@@ -20,6 +20,8 @@ namespace ProjectMeteor
         public Vector3 Point;
         public Vector3 Normal;
         public Quaternion Rotation;
+        /// <summary>이 위치가 속한 천체. 건물은 이 천체의 자식으로 세워진다.</summary>
+        public CelestialBody Body;
 
         public bool IsValid => Result == PlaceResult.Ok;
     }
@@ -45,27 +47,34 @@ namespace ProjectMeteor
             return kind == BuildingKind.Extractor ? gm.Catalog.GetExtractorPrefab(1) : gm.Catalog.turretPrefab;
         }
 
-        /// <summary>조준 광선이 행성 표면과 만나는 지점에 대한 배치 판정.</summary>
+        /// <summary>조준 광선이 모든 천체와 만나는 교점 중 가장 가까운 지점에 대한 배치 판정.</summary>
         public Placement Evaluate(Ray aim, Vector3? playerPosition, Vector3 forwardHint, BuildingKind kind)
         {
-            Planet planet = gm.Planet;
-            if (!SphereMath.RaySphere(aim, planet.Center, planet.Radius, out float t))
+            if (!CelestialBody.RaycastNearest(aim, out CelestialBody body, out float t))
             {
                 return new Placement { Result = PlaceResult.NoSurface, Rotation = Quaternion.identity };
             }
-            return EvaluateAt(aim.GetPoint(t), forwardHint, playerPosition, kind);
+            return EvaluateAt(body, aim.GetPoint(t), forwardHint, playerPosition, kind);
         }
 
-        /// <summary>지표의 한 점에 대한 배치 판정. 점은 자동으로 정확한 지표로 보정된다.</summary>
+        /// <summary>지표의 한 점에 대한 배치 판정. 점에서 가장 가까운 천체의 지표로 자동 보정된다.</summary>
         public Placement EvaluateAt(Vector3 point, Vector3 forwardHint, Vector3? playerPosition, BuildingKind kind)
         {
-            Planet planet = gm.Planet;
-            Vector3 normal = planet.UpAt(point);
+            CelestialBody body = CelestialBody.Nearest(point);
+            if (body == null) return new Placement { Result = PlaceResult.NoSurface, Rotation = Quaternion.identity };
+            return EvaluateAt(body, point, forwardHint, playerPosition, kind);
+        }
+
+        /// <summary>지정한 천체의 지표 한 점에 대한 배치 판정. 점은 자동으로 정확한 지표로 보정된다.</summary>
+        public Placement EvaluateAt(CelestialBody body, Vector3 point, Vector3 forwardHint, Vector3? playerPosition, BuildingKind kind)
+        {
+            Vector3 normal = body.UpAt(point);
             var p = new Placement
             {
-                Point = planet.SurfacePointBelow(point),
+                Point = body.SurfacePointBelow(point),
                 Normal = normal,
                 Rotation = SphereMath.SurfaceRotation(normal, forwardHint),
+                Body = body,
             };
 
             BuildConfig cfg = gm.Config.build;
@@ -77,7 +86,7 @@ namespace ProjectMeteor
             {
                 p.Result = PlaceResult.TooFar;
             }
-            else if (!HasClearance(p.Point))
+            else if (!HasClearance(body, p.Point))
             {
                 p.Result = PlaceResult.TooClose;
             }
@@ -92,13 +101,21 @@ namespace ProjectMeteor
             return p;
         }
 
-        /// <summary>모든 기존 시설과 최소 간격 이상 떨어져 있는가.</summary>
+        /// <summary>점에서 가장 가까운 천체 위의 기존 시설과 최소 간격 이상 떨어져 있는가.</summary>
         public bool HasClearance(Vector3 point)
+        {
+            return HasClearance(CelestialBody.Nearest(point), point);
+        }
+
+        /// <summary>같은 천체 위의 모든 기존 시설과 최소 간격 이상 떨어져 있는가. (다른 천체의 시설은 보지 않는다)</summary>
+        public bool HasClearance(CelestialBody body, Vector3 point)
         {
             float min = gm.Config.build.minSpacing;
             for (int i = 0; i < Building.All.Count; i++)
             {
-                if (!BuildRules.IsFarEnough(point, Building.All[i].transform.position, min)) return false;
+                Building other = Building.All[i];
+                if (other.Body != body) continue;
+                if (!BuildRules.IsFarEnough(point, other.transform.position, min)) return false;
             }
             return true;
         }
@@ -106,12 +123,12 @@ namespace ProjectMeteor
         /// <summary>판정이 Ok인 위치에 실제로 세운다. 자원을 지불하고 건물을 반환(실패 시 null).</summary>
         public Building Place(BuildingKind kind, Placement placement)
         {
-            if (!placement.IsValid || !HasClearance(placement.Point)) return null;
+            if (!placement.IsValid || placement.Body == null || !HasClearance(placement.Body, placement.Point)) return null;
             GameObject prefab = PrefabOf(kind);
             if (prefab == null || !gm.Wallet.TrySpend(CostOf(kind))) return null;
 
-            // 행성의 자식으로 두어 자전을 따라 돈다.
-            GameObject go = Object.Instantiate(prefab, placement.Point, placement.Rotation, gm.Planet.transform);
+            // 그 천체의 자식으로 두어 자전/공전을 따라 움직인다.
+            GameObject go = Object.Instantiate(prefab, placement.Point, placement.Rotation, placement.Body.transform);
             go.name = prefab.name;
             return go.GetComponent<Building>();
         }

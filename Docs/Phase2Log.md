@@ -4,3 +4,84 @@
 2차 목표: 행성 확대 + 낙하 구역 확장 + 신규 방어시설/레이더 + 우주 단계.
 형식과 규칙은 `Docs/DevNotes.md` 7·8장을 따른다. 새 섹션은 아래에 이어 붙인다.
 
+
+## 단계 1A: 구조 준비 - CelestialBody 도입 (동작 변경 없음)
+- 상태: 완료 (컴파일 error CS 0 / warning CS 0, EditMode 61/61 · PlayMode 87/87 통과, 리뷰 통과)
+- 커밋: `[2차-1A단계] 구조 준비: CelestialBody 도입 (동작 변경 없음)` (해시는 `git log --oneline --grep "2차-1A단계"`로 확인)
+- 구현 요약:
+  - 사용자 명세에 없는 내부 구조 정리(오케스트레이터 지정). 2차 작업의 소행성/천체별 건설/로켓이 필요로 하는 "세계에 행성이 하나뿐" 가정(Planet.Current, GameManager.Planet 직접 사용)을 걷어 냈다. **게임 동작/수치/모양은 그대로**(행성 150m, 구체 메시 SphereMeshBuilder, GameConfig 변경 없음).
+  - 새 파일 `Assets/Scripts/Runtime/Planet/CelestialBody.cs`(추상 MonoBehaviour).
+  - `Planet`은 `CelestialBody`를 상속하고 생명력/자전/`Current`/`LifeChanged`/`Died`는 그대로 둔다. `Rotated(Quaternion)` 이벤트는 삭제하고 `Moved(Matrix4x4)`로 대체, 구독처 전부(PlayerController, Debris) 교체.
+  - 새 테스트: `CelestialBodyPlayTests`(PlayMode 26개 케이스: 천체 목록/Nearest, MoveTo delta, 이동 천체 위 플레이어·파편, 천체 갈아타기·구독 해제, 건물 소속/간격/충돌 분리, 전선 표시), 테스트 전용 이동 천체 `TestBody`(일반 행렬 곱 경로 `Step`과 `MoveTo` 경로 `StepViaMoveTo`), `TestWorld.SpawnBuilding(body, kind, dir)` 오버로드. (수정 라운드 11에서 MoveTo 이동 성분 · 천체 갈아타기 구독 해제 · 전선 표시 검증을 보강: 첫 구현은 14개 메서드/15개 케이스.)
+  - `Docs/DevNotes.md` 3장(핵심 클래스 지도)을 새 구조에 맞게 갱신.
+- 정한 방식:
+  - **새 API(CelestialBody)**: 추상 프로퍼티 `BodyName`(표시 이름, 행성은 "행성"), `Radius`, `Gravity`(표면 중력 가속도) / `Center`(= transform.position) / `UpAt`, `GravityAt`, `SurfacePointBelow`, `SurfaceDistance`(Planet의 기존 구현을 그대로 이동) / `SignedDistanceToSurface(point)`(= 중심까지 거리 - 반지름) / 정적 `All`(`IReadOnlyList<CelestialBody>`, `protected virtual OnEnable/OnDisable`에서 등록/제거, `RuntimeInitializeOnLoadMethod(SubsystemRegistration)`에서 초기화) / 정적 `Nearest(point)` / 정적 `RaycastNearest(Ray, out body, out distance)` / 이벤트 `Moved(Matrix4x4 delta)` / `protected NotifyMoved(delta)` / `protected MoveTo(position, rotation)`.
+  - **Moved 의미**: delta 는 "이전 포즈의 월드 점 -> 새 포즈의 월드 점"으로 옮기는 강체 변환(회전 + 이동, 스케일 없음). 구독자는 `delta.MultiplyPoint3x4(위치)`, `delta.MultiplyVector(방향/속도)`, `delta.rotation * 회전`으로 따라 움직인다.
+  - **MoveTo(pos, rot)**: 오케스트레이터 지침의 "새 localToWorld * 이전 worldToLocal"을 같은 값의 강체 항으로 풀어서 쓴다(회전 dq = 새 회전 * 이전 회전^-1, 이동 dp = 새 위치 - dq * 이전 위치, `Matrix4x4.TRS(dp, dq, one)`). 일반 행렬 역행렬을 쓰지 않아 더 정확하고 스케일을 섞지 않는다. 이동 뒤 `Physics.SyncTransforms()`도 여기서 호출한다. `Planet.Rotate(deg)`는 `MoveTo(현재 위치, 회전 적용 포즈)`를 부른다(기존과 같은 순서: 포즈 설정 -> 구독자 알림 -> SyncTransforms). 
+    - **검증 범위(정정)**: 처음에는 "`TestBody`가 일반 행렬 곱으로 delta 를 계산해 두 계산이 서로를 검증한다"고 적었지만 사실이 아니었다. `Planet.Rotate`만 `MoveTo`를 타고 행성은 원점에서 제자리 회전이라 이동 성분 dp 가 항상 0 이었고, `TestBody.Step`은 `MoveTo`를 쓰지 않아 두 경로가 같은 움직임에서 비교된 적이 없었다(공전하는 천체가 `MoveTo`를 쓰면 dp 부호/순서가 틀려도 통과했을 것). 지금은 `TestBody.StepViaMoveTo`(MoveTo 경로)와 `Step`(행렬 곱 경로)을 따로 두고 다음으로 검증한다: (1) `MoveTo_Delta_*`: 원점에서 떨어진 궤도(중심 (150,-50,100))를 도는 같은 천체 둘 중 하나는 MoveTo, 하나는 행렬 곱으로 보내 delta 를 임의 점 9개에 적용한 결과를 서로, 그리고 "새 포즈에서 그 점이 있어야 할 곳"과 비교(< 1e-3m). 점검용으로 틀린 식(이동 성분 = 새 위치 - 이전 위치, 이동 성분 없음)이 이 시나리오에서 4m 넘게 틀린다는 것도 단정해 테스트의 검출력을 확인. (2) `PlanetRotate_AwayFromTheOrigin_*`: 행성을 원점 밖 (300,-200,100)에 두고 `Planet.Rotate(30)` -> delta 가 "행성 중심을 지나는 자전축 둘레의 회전"과 일치하는지, 위에 선 플레이어가 행성 로컬 좌표를 유지하는지. (3) 플레이어(서 있기 · 걷기)와 파편 낙하 테스트를 `MoveTo` 경로로도 한 번씩 돌림(TestCase).
+  - **천체 갈아타기 구독**: `Player_SwitchingBodies_*`(행성 -> 바위 -> 행성으로 `PlaceOnSurface(body, dir)` 하며 이전 천체의 자전/공전에는 위치·자세 변화가 0, 새 천체에는 따라감, 플레이어 파괴 뒤 천체가 움직여도 예외 없음)와 `Debris_FollowsOnlyItsOwnBody_*`(낙하 중 행성 자전 무시 / 자기 천체 추종 / 낙하 중 파괴 · 착지 뒤 파괴 후 천체 이동에 예외 없음)가 `PlayerController.SetBody`/`OnDestroy`와 `Debris.OnDestroy`의 `Moved` 구독 해제를 행동으로 확인한다.
+  - **전선 표시 관찰용 접근자**: `WireView.LineAt(index)`(연결 순서의 전선 렌더러), `WireView.PreviewLine`(미리보기 선, 한 번도 안 보였으면 null)을 읽기 전용으로 추가했다(동작 변경 없음, 테스트가 부모 · 좌표계 · 점을 직접 읽으려는 용도). 이걸로 `Wire_*`/`WirePreview_*`/`WireTool_Preview_*`가 같은 천체 전선의 부모(그 천체, 로컬 좌표)와 이동 추종, 천체 간 전선(WireView 쪽 부모, 월드 좌표 2점 직선), 미리보기가 시작 앵커에서 가장 가까운 천체 중심 기준으로 휘는 것, 전선 도구 미리보기 끝점이 조준 광선이 닿은 천체(`RaycastNearest`)에 놓이는 것을 확인한다.
+  - **변이 점검(일회성, 원복함)**: 새 테스트가 실제로 결함을 잡는지 두 번 확인했다. (a) `s1Af11mut` 실행: `MoveTo`의 `dp = 새 위치 - 이전 위치`, `PlayerController.SetBody`의 이전 천체 구독 해제 제거, `WireView.ShowPreview`의 기준 천체를 `Planet.Current`로 변경을 한꺼번에 적용(`Debris.OnDestroy` 해제 제거도 같이 넣었지만 같은 실행에서 MoveTo 변이로 먼저 실패해 이 변이는 이 실행에서는 검증되지 않음) -> `CelestialBodyPlayTests` 10개 케이스 실패. 예: MoveTo delta 오차 4.278m, 원점 밖 행성 자전 delta 오차 113.608m, MoveTo 경로 서 있기의 로컬 좌표 오차 336.571m, 바위 위 플레이어가 행성 자전에 끌려간 거리 218.824m, 미리보기가 행성 기준으로 휘어 바위 중심 거리 40.107m(기대 41.5m). (b) `s1Af11mut2` 실행: `Debris.OnDestroy`와 `PlayerController.OnDestroy`의 구독 해제만 제거 -> 두 테스트가 `MissingReferenceException`으로 실패. 변이는 모두 되돌렸고(`Assets` 안에 `MUTATION` 문자열 없음) 되돌린 뒤 build/edit/play 를 다시 돌려 통과를 확인했다(아래 수치가 그 실행). 변이 점검 전의 기존 테스트로도 이 변이들이 통과하는지는 직접 돌려 보지 않았다(리뷰 지적에 따른 판단).
+  - **Nearest 기준**: "표면까지의 부호 있는 거리"(`중심까지 거리 - 반지름`, 천체 안쪽은 음수)가 가장 작은 천체. 부호를 남긴 이유: 행성 깊숙한 안쪽 점이 절댓값 때문에 다른 천체로 넘어가지 않게 하려는 것. 같으면 먼저 등록된 쪽. 천체가 없으면 null. 파괴된(null) 항목은 건너뛴다.
+  - **PlayerController**: `CurrentBody`(기본 `GameManager.Planet`). `PlaceOnSurface(dir)`은 기본 천체로, `PlaceOnSurface(body, dir)` 오버로드 추가(천체가 바뀌면 `Moved` 구독도 옮김, `dir`은 천체 중심에서 바깥쪽을 향하는 월드 방향). `Step`의 `planet.*`는 전부 `current.*`(현재 천체). 위치/회전/접선 속도에 delta 적용. 천체 자동 전환(걸어서 다른 천체로 넘어가기)은 하지 않는다(로켓 단계 몫).
+  - **Debris**: 생성 때 `CelestialBody.Nearest(position)`를 자기 천체(`Body`)로 정하고(천체가 없으면 `GameManager.Planet`) 그 천체의 중력/반지름으로 낙하, 착지하면 `Moved` 구독을 해제하고 그 천체의 자식이 된다.
+  - **Building.Body**: 부모 체인에서 `GetComponentInParent<CelestialBody>()`로 찾아 캐시(파괴되면 다시 찾음).
+  - **BuildingService**: `Placement.Body` 필드 추가. `Evaluate(ray,...)`는 `CelestialBody.RaycastNearest`로 모든 천체와의 교점 중 가장 가까운 것을 지표로 삼는다. `EvaluateAt(point,...)`는 `Nearest(point)`로 천체를 정하고(없으면 NoSurface), `EvaluateAt(body, point,...)` 오버로드 추가. `HasClearance(point)`는 `Nearest`의 천체로, `HasClearance(body, point)` 오버로드는 `building.Body == body`인 건물끼리만 본다. `Place`의 부모는 `placement.Body.transform`(Body 가 null 이면 거부).
+  - **ImpactResolver.Resolve(CelestialBody body, point, damageRadius, planetDamage)**: `b.Body == body`인 건물만 대상, 지표 거리도 그 천체의 중심/반지름으로 잰다. `planetDamage`는 `body is Planet`일 때만 적용. `body == null`이면 0 반환. Meteor 의 충돌 대상은 그대로 `GameManager.Planet`이고 기존 호출 코드는 수정 없이 컴파일된다.
+  - **WireView**: 전선은 양 끝 건물이 같은 천체이면 그 천체의 자식(지표를 따라 휘는 호)으로 만든다. 서로 다른 천체 사이의 선은 이 단계에서는 월드 좌표 직선으로만 그린다(천체 사이 연결은 아직 존재하지 않는 기능이라 임시 처리, 9단계 송신기/수신기 몫). 미리보기 선은 시작 앵커에서 가장 가까운 천체를 기준으로 휜다.
+  - **BuildController 전선 미리보기 끝점**: `RaycastNearest`로 모든 천체와의 교점을 쓴다. **PlayerCameraRig.ClampToWorld**: 카메라 충돌 대상 판별을 `Planet` 대신 `CelestialBody`로. **Hitscan**에는 Planet 직접 참조가 없어 변경 없음.
+  - 행성 전용으로 남긴 곳: HUD 생명력/추출기 출력 계산(`Extractor.Production`), `WaveManager.SpawnMeteor`와 `Meteor`의 낙하/충돌 대상(`GameManager.Planet`), `GameManager`.
+  - 씬/프리팹/카탈로그/GameConfig 내용 변경 없음. build 모드(`PrototypeBuilder` 재생성)는 컴파일·회귀 확인용으로 돌렸고(`s1Af11_build.log`, `s1Ar1_build.log`), 그때마다 `Assets/Scenes/Game.unity`가 **fileID 만 새로 매겨져** 파일 전체가 바뀐 것처럼 나온다(584줄 diff). HEAD 의 씬과 줄 단위 다중집합(6자리 이상 숫자는 N 으로 치환)이 완전히 같음을 확인했고(765줄 = 765줄, 차이 없음) 의미 변경이 아니라서 **커밋에서 제외하고 HEAD 로 되돌렸다**. 이후 단계에서 build 모드를 돌린 뒤 씬 내용을 실제로 바꾼 게 아니면 같은 방식으로 되돌릴 것. Game 씬은 VisualSmokePlayTests가 불러 정상 동작을 확인.
+- 바뀐 호출 지점 (이름 -> 새 이름):
+  - `Planet.Rotated`(Action<Quaternion>) -> `CelestialBody.Moved`(Action<Matrix4x4>): `PlayerController`(OnPlanetRotated -> OnBodyMoved), `Debris`(OnPlanetRotated -> OnBodyMoved).
+  - `Planet.UpAt/GravityAt/SurfacePointBelow/SurfaceDistance/Center` -> `CelestialBody`로 이동(호출 코드는 그대로 컴파일). `Planet.Radius/Gravity`는 읽기 전용 override 프로퍼티(값은 `Configure(PlanetConfig)`에서 설정).
+  - `PlayerController.planet`(Planet) -> `current`(CelestialBody) + 공개 `CurrentBody`. `PlaceOnSurface(body, dir)` 추가.
+  - `Debris.planet` -> `body`(CelestialBody) + 공개 `Body`.
+  - `BuildingService`: 위 항목 참고(`Evaluate/EvaluateAt/HasClearance/Place`). `Placement.Body` 추가.
+  - `ImpactResolver.Resolve(Planet, ...)` -> `Resolve(CelestialBody, ...)`.
+  - `WireView`: 내부 `Fill/NewLine`이 천체를 받는다. 공개 API(`Init/ShowPreview/HidePreview/LineCount`) 시그니처는 그대로. 수정 라운드 11에서 읽기 전용 관찰 접근자 `LineAt(index)`/`PreviewLine`만 추가(동작 변경 없음).
+  - `BuildController.ShowWirePreview`, `PlayerCameraRig.ClampToWorld`: `Planet` -> `CelestialBody`.
+  - 테스트 도우미: `TestWorld.SpawnBuilding(CelestialBody body, kind, direction, level)` 오버로드 추가(기존 시그니처는 행성으로 위임).
+- 검증 수치: (Metric 로그 값 그대로, 수정 라운드 11 최종 실행 `TestResults\s1Af11_play.log` / `s1Af11_edit.log` / `s1Af11_build.log`. 코드 변경 없이 다시 돌린 리뷰 실행 `TestResults\s1Ar1_*.log`도 컴파일 0/0, EditMode 61/61, PlayMode 87/87 이고, `[METRIC]` 60줄이 s1Af11 과 줄 단위로 완전히 같다. 아래 수치 25줄은 s1Ar1 로그와 문자열 일치를 확인했다.)
+  - 컴파일: error CS 0 / warning CS 0 (build · edit · play 로그 모두). EditMode 61/61 통과. PlayMode 87/87 통과(기존 61 + 천체 테스트 26 케이스; 이 중 `CelestialBodyPlayTests` 26/26).
+  - a) 목록/Nearest
+    - `[METRIC] 행성은 CelestialBody: 이름 행성, 반지름 150m, 중력 22m/s², 지표 1/4 호 길이 235.6194m (기대 235.6195m)`
+    - `[METRIC] CelestialBody.All: 기준 1개 -> 천체 2개 추가 3개 -> 비활성화 1개 2개 -> 재활성화 3개 -> 파괴 1개 2개`
+    - `[METRIC] CelestialBody.Nearest: 점 (0,0,-200)에서 행성 표면까지 50.0m / 작은 천체 표면까지 90.0m (중심까지는 200m / 100m) -> 행성 선택`
+    - `[METRIC] 천체가 없을 때: Nearest -> null, RaycastNearest -> false, EvaluateAt -> NoSurface`
+  - b) MoveTo 의 delta (허용: 점 위치 오차 < 1e-3 m)
+    - `[METRIC] MoveTo delta (120프레임, 궤도 중심 (150.00, -50.00, 100.00), 공전 34.91m + 자전 80°): MoveTo 경로 오차 최대 0.000063m, 일반 행렬 경로 오차 최대 0.000094m, 두 경로 delta 차이 최대 0.000104m (이벤트 120/120회, delta 이동 성분 최대 4.56m) / 점검용 틀린 식: (새-이전) 이동 성분 4.278m, 이동 성분 없음 4.563m`
+    - `[METRIC] 원점에서 떨어진 행성(중심 (300.00, -200.00, 100.00)) 자전 30°: delta 와 '행성 중심 둘레 회전' 차이 최대 0.000017m, 일반 행렬 계산과 차이 최대 0.000032m, 위에 선 플레이어 월드 이동 77.65m / 행성 기준 로컬 좌표 오차 0.000016m, 위쪽 정렬 오차 0.00000°`
+  - c) 이동 천체(TestBody: 반지름 40m, 중력 10m/s², 원점 주위 반지름 200m 공전 5°/초 + 자전 40°/초, 매 프레임 이동) 위의 플레이어/파편 (허용: 로컬 좌표 < 1e-3 m, 정렬 < 0.05°). 천체 이동 경로 두 가지(일반 행렬 곱 / MoveTo)를 모두 돌렸다.
+    - `[METRIC] 이동 천체 위 서 있기(360프레임, 플레이어 Step 없이 Moved 이벤트만, 천체 이동 경로 일반 행렬 곱): 천체 이동 103.53m, 플레이어 월드 이동 166.10m, 천체 기준 로컬 좌표 오차 최대 0.000299m, 위쪽 정렬 오차 최대 0.00018°, 자세 오차 최대 0.00008°, 고도 오차 최대 0.00030m`
+    - `[METRIC] 이동 천체 위 서 있기(360프레임, 플레이어 Step 함께 호출, 천체 이동 경로 일반 행렬 곱): 천체 이동 103.53m, 플레이어 월드 이동 166.10m, 천체 기준 로컬 좌표 오차 최대 0.000351m, 위쪽 정렬 오차 최대 0.00016°, 자세 오차 최대 0.00007°, 고도 오차 최대 0.00035m`
+    - `[METRIC] 이동 천체 위 서 있기(360프레임, 플레이어 Step 없이 Moved 이벤트만, 천체 이동 경로 MoveTo): 천체 이동 103.53m, 플레이어 월드 이동 166.10m, 천체 기준 로컬 좌표 오차 최대 0.000387m, 위쪽 정렬 오차 최대 0.00058°, 자세 오차 최대 0.00008°, 고도 오차 최대 0.00018m`
+    - `[METRIC] 이동 천체 위 서 있기(360프레임, 플레이어 Step 함께 호출, 천체 이동 경로 MoveTo): 천체 이동 103.53m, 플레이어 월드 이동 166.10m, 천체 기준 로컬 좌표 오차 최대 0.000369m, 위쪽 정렬 오차 최대 0.00056°, 자세 오차 최대 0.00007°, 고도 오차 최대 0.00022m`
+    - `[METRIC] 이동 천체 위 걷기(180프레임, 천체 이동 경로 일반 행렬 곱): 걸은 거리 23.53m, 정지 천체 결과와 천체 기준 위치 차이 0.000103m`
+    - `[METRIC] 이동 천체 위 걷기(180프레임, 천체 이동 경로 MoveTo): 걸은 거리 23.53m, 정지 천체 결과와 천체 기준 위치 차이 0.000294m`
+    - `[METRIC] 다른 천체 위 점프: 중력 10m/s² -> 최고 2.05m, 체공 1.28초 (기대 1.26초, 행성 중력이면 0.85초)`
+    - `[METRIC] 이동 천체 위 파편 낙하(천체 이동 경로 일반 행렬 곱): 고도 40m, 2.82초 (기대 2.82초, 중력 10m/s²), 낙하 중 방향 오차 최대 0.00016°, 착지 로컬 좌표 오차 0.000049m, 착지 뒤 2초 이동 후 오차 0.000050m / 위쪽 정렬 0.00007°`
+    - `[METRIC] 이동 천체 위 파편 낙하(천체 이동 경로 MoveTo): 고도 40m, 2.82초 (기대 2.82초, 중력 10m/s²), 낙하 중 방향 오차 최대 0.00037°, 착지 로컬 좌표 오차 0.000235m, 착지 뒤 2초 이동 후 오차 0.000237m / 위쪽 정렬 0.00033°`
+    - `[METRIC] 이동 천체 위 건물(자식): 2초 뒤 천체 기준 위치 오차 0.000004m, 자세 오차 0.00000°`
+    - `[METRIC] 천체 갈아타기: 행성->바위 뒤 행성 자전 60° 에도 플레이어 위치 변화 0.000000m / 자세 0.00000°, 바위 기준 로컬 오차 0.000077m; 바위->행성 뒤 바위 공전·자전 4초에도 위치 변화 0.000000m / 자세 0.00000°, 행성 자전 30° 에는 월드 77.65m 이동하며 행성 기준 로컬 오차 0.000031m; 파괴 뒤 천체 이동 예외 없음`
+    - `[METRIC] 파편 구독: 낙하 중 행성 자전 30° 에도 위치 변화 0.000000m, 자기 천체(바위) 이동에는 로컬 오차 0.000015m; 낙하 중 파괴 / 착지 뒤 파괴 후 천체 이동 예외 없음`
+  - d) 건물의 소속 천체/간격 검사
+    - `[METRIC] 건물 소속 천체: 행성 건물과 바위 표면 점의 월드 거리 3.00m (최소 간격 8m) -> 바위 위 건설 가능(Body=바위), 같은 점 근처 행성 위는 TooClose, 바위 위 두 번째 건물은 간격 검사에 걸림`
+    - `[METRIC] 조준 광선 교점: 위에서 아래로 쏘면 바위(먼저 닿음), 옆에서 쏘면 행성, 허공은 NoSurface. 바위 위 건물 법선 오차 0.00000°`
+  - e) 충돌 판정의 천체 분리
+    - `[METRIC] 천체별 충돌 판정: 같은 월드 점의 행성 건물/바위 건물 -> 행성 충돌은 행성 건물만 1개 파괴(생명력 1000 -> 967), 바위 충돌은 바위 건물만 1개 파괴(생명력 그대로 967)`
+  - f) 전선 표시 (WireView / BuildController 미리보기)
+    - `[METRIC] 이동 천체 위 전선: 부모 = 그 천체, 로컬 좌표 선(점 8개). 천체 3초 이동(고정점 월드 이동 95.86m) 뒤 선 끝과 고정점 거리 0.000016m / 0.000016m (이동 전 0.000002m / 0.000004m), 선 점의 로컬 변화 0.000000m, 천체 중심에서의 거리 41.900~42.200m (고정점 41.900/42.200m: 호이므로 이 범위를 벗어나지 않는다)`
+    - `[METRIC] 천체 간 전선: 행성 건물끼리는 행성의 자식 로컬 선(점 34개, 끝점 오차 0.000000m / 0.000017m), 행성-바위 건물은 월드 좌표 2점 직선(끝점 오차 0.000000m / 0.000000m, 부모 = WireView 쪽)`
+    - `[METRIC] 전선 미리보기 기준 천체: 바위에서 시작하면 바위 중심 거리 41.5000~41.5000m (바위 반지름 40m + 1.5m), 행성에서 시작하면 행성 중심 거리 151.5000~151.5000m (행성 반지름 150m + 1.5m), 끝점 오차 0.000000m / 0.000003m`
+    - `[METRIC] 전선 도구 미리보기 끝점: 바위 표면 위 1.4000m (전선 높이 1.4m), 플레이어와 2.80m, 시작점과 첫 건물 고정점 차이 0.000002m, 바위 중심 거리 81.400~81.900m`
+  - 이 표의 b)~f) 중 MoveTo 경로 · 천체 갈아타기 · 파편 구독 · 전선 표시 항목은 수정 라운드 11 에서 추가한 검증이다(첫 구현에는 없었다).
+  - 회귀: 기존 61개 PlayMode 테스트와 61개 EditMode 테스트의 단정(허용치)은 수정 없이 전부 통과. 참고용 현재 값: 행성 한 바퀴 걷기 최대 고도 오차 0.0008m, 파편 낙하 각도 오차 0.0000°, 자전 흔들림 0.0033m. (변경 전 기준 실행을 따로 하지 않아 이 값들이 이전과 완전히 같은지는 확인하지 못했다.)
+  - 스크린샷(변화 없음 확인용): `TestResults\shots_s1Ai\` 9장(00~08). 3인칭 건설 장면(02)과 우주 전경(06)을 직접 열어 전선 호/행성/건물/HUD 정상 표시 확인. (수정 라운드 11 의 최종 PlayMode 실행도 `TestResults\shots_s1Af11\`에 9장을 저장했다. 이 라운드에서는 렌더링 코드를 바꾸지 않아 다시 열어 보지는 않았다.)
+  - 측정 한계: float 좌표 오차. 이동 천체 테스트는 좌표가 작은(원점에서 약 400m 이내) 구성이라 로컬 좌표 오차가 3e-4m 수준이다. 천체가 원점에서 수천 m 떨어진 상태(6000m 행성/소행성 궤도)에서의 정밀도는 이 단계에서 측정하지 않았다(1단계 floating origin 판단의 몫).
+- 갱신한 기존 테스트와 이유: 없음. 기존 EditMode 61개/PlayMode 61개는 수정 없이 통과했다(`ImpactResolver.Resolve(world.Planet, ...)` 호출은 Planet 이 CelestialBody 라서 그대로 컴파일). 테스트 도우미 `TestWorld`에 오버로드만 추가했다. (수정 라운드 11 에서 이 단계의 신규 테스트 `CelestialBodyPlayTests`의 서 있기 · 걷기 · 파편 낙하에 `viaMoveTo` 인자를 더해 MoveTo 경로 케이스를 추가했다. 기존 케이스 이름과 단정은 그대로이고 약화하지 않았으며, Metric 문구에 천체 이동 경로 표기만 붙였다.)
+- 막힘 / 미해결:
+  - `Vector3.Angle`/`Quaternion.Angle`은 acos 라서 0 근처에서 0.02~0.03° 단위로 거칠다(기존 "행성 한 바퀴 걷기" 기울기 오차 0.0280°도 이 양자화). 새 테스트는 작은 각도에 정확한 `SphereMath.AngleBetween`(atan2)과 같은 방식의 `RotationErrorDeg`로 쟀다. 기존 테스트의 0.05° 허용치는 그대로 두었다.
+  - 이동 천체 delta 를 float `Matrix4x4`로 전달해서, 천체가 원점에서 멀수록 프레임마다 float 반올림 오차(좌표 크기 x 6e-8)가 따라 움직이는 객체에 누적된다. 이후 단계에서 천체가 멀어지면(소행성 궤도) 라이더가 월드 변환 누적 대신 "천체 로컬 좌표를 저장하고 매 프레임 천체 포즈로 다시 계산"하는 방식으로 바꿔야 할 수 있다. 이 단계에서는 하지 않았다.
+  - MoveTo 경로의 float 오차는 일반 행렬 경로보다 크거나 같게 나왔다(파편 착지 로컬 오차 0.000235m 대 0.000049m, 서 있기 위쪽 정렬 오차 0.00058° 대 0.00018°, 걷기 차이 0.000294m 대 0.000103m). 모두 허용치(1e-3m, 0.05°) 안이고 원점에서 약 400m 이내 구성에서 잰 값이다. 원인은 따로 측정하지 않았지만, 이동 성분 `dp = 새 위치 - dq * 이전 위치`가 큰 좌표끼리의 뺄셈이라 천체가 원점에서 멀어질수록(소행성 궤도, 6000m 행성) 커질 것으로 추정한다. 7단계에서 먼 좌표로 실측해 판단한다.
+  - 교차 천체 전선(서로 다른 천체 건물 사이)은 월드 좌표 직선이라 천체가 움직여도 따라가지 않는다. 이 단계에서는 임시 처리로 정한 대로이며 테스트도 이 동작을 고정하지 않았다(끝점 위치만 만들 때 확인). 9단계 송신기/수신기에서 다시 다룬다.

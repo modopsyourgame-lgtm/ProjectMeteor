@@ -92,7 +92,7 @@ namespace ProjectMeteor
             if (bodyModel != null) bodyModel.SetActive(blend > 0.15f);
         }
 
-        /// <summary>머리에서 카메라까지의 선분이 행성/건물에 막히면 그 앞에서 멈춘다.</summary>
+        /// <summary>머리에서 카메라까지의 선분이 천체/건물에 막히면 그 앞에서 멈춘다.</summary>
         Vector3 ClampToWorld(Vector3 head, Vector3 wanted)
         {
             Vector3 delta = wanted - head;
@@ -108,7 +108,7 @@ namespace ProjectMeteor
             {
                 Collider c = hits[i].collider;
                 if (c.transform.IsChildOf(transform)) continue;
-                if (c.GetComponentInParent<Planet>() == null && c.GetComponentInParent<Building>() == null) continue;
+                if (c.GetComponentInParent<CelestialBody>() == null && c.GetComponentInParent<Building>() == null) continue;
                 if (hits[i].distance < best)
                 {
                     best = hits[i].distance;

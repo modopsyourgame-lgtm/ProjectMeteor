@@ -18,6 +18,7 @@ namespace ProjectMeteor
 
         MaterialPropertyBlock block;
         Renderer[] renderers;
+        CelestialBody body;
 
         public abstract BuildingKind Kind { get; }
         public abstract string DisplayName { get; }
@@ -29,6 +30,16 @@ namespace ProjectMeteor
         public virtual float Consumption => 0f;
 
         public bool IsDestroyed { get; private set; }
+
+        /// <summary>이 시설이 세워진 천체. 건물은 천체의 자식이므로 부모 체인에서 찾아 캐시한다. 천체 밖에 있으면 null.</summary>
+        public CelestialBody Body
+        {
+            get
+            {
+                if (body == null) body = GetComponentInParent<CelestialBody>();
+                return body;
+            }
+        }
 
         public int NodeId => GetInstanceID();
 

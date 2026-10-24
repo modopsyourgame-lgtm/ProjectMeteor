@@ -111,9 +111,15 @@ namespace ProjectMeteor.Tests
         /// <summary>배치 규칙(간격/자원)을 거치지 않고 프리팹을 지표에 바로 세운다.</summary>
         public Building SpawnBuilding(BuildingKind kind, Vector3 direction, int extractorLevel = 1)
         {
+            return SpawnBuilding(Planet, kind, direction, extractorLevel);
+        }
+
+        /// <summary>지정한 천체의 지표(그 천체 중심에서 direction 방향)에 건물을 바로 세운다. 부모는 그 천체.</summary>
+        public Building SpawnBuilding(CelestialBody body, BuildingKind kind, Vector3 direction, int extractorLevel = 1)
+        {
             GameObject prefab = kind == BuildingKind.Turret ? Catalog.turretPrefab : Catalog.GetExtractorPrefab(extractorLevel);
             Vector3 up = direction.normalized;
-            GameObject go = Object.Instantiate(prefab, SurfacePoint(up), SphereMath.SurfaceRotation(up, Vector3.forward), Planet.transform);
+            GameObject go = Object.Instantiate(prefab, body.Center + up * body.Radius, SphereMath.SurfaceRotation(up, Vector3.forward), body.transform);
             return go.GetComponent<Building>();
         }
 

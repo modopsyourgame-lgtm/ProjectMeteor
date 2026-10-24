@@ -244,8 +244,8 @@ namespace ProjectMeteor
             else
             {
                 Ray ray = rig.AimRay;
-                end = SphereMath.RaySphere(ray, gm.Planet.Center, gm.Planet.Radius, out float t)
-                    ? ray.GetPoint(t) + gm.Planet.UpAt(ray.GetPoint(t)) * gm.Config.fx.wireHeight
+                end = CelestialBody.RaycastNearest(ray, out CelestialBody aimedBody, out float t)
+                    ? ray.GetPoint(t) + aimedBody.UpAt(ray.GetPoint(t)) * gm.Config.fx.wireHeight
                     : ray.GetPoint(20f);
             }
             wires.ShowPreview(WireFirst.WireAnchorPosition, end);
