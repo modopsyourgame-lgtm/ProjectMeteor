@@ -46,11 +46,31 @@ namespace ProjectMeteor
         public PowerNetwork Power { get; private set; }
         public BuildingService Buildings { get; private set; }
         public WaveManager Waves { get; private set; }
+        /// <summary>운석 낙하 허용 구역 (중심 = 플레이어 최초 스폰 지점, 반경은 PlayTime 에 따라 커진다)</summary>
+        public DropZone DropZone { get; private set; }
         public WireView Wires { get; private set; }
         public PlayerController Player { get; private set; }
         public GameStats Stats { get; private set; }
         public System.Random Rng { get; private set; }
         public GameState State { get; private set; } = GameState.Playing;
+
+        /// <summary>
+        /// 게임 진행 시간 (초). Playing 상태에서만 흐른다 (게임오버 뒤에는 멈춘다). 낙하 허용 구역의 반경이 이 값으로 정해진다.
+        /// 실제 게임은 Update 에서 Time.deltaTime 만큼 올리고, 테스트는 AdvancePlayTime / SetPlayTime 으로 직접 조작한다.
+        /// </summary>
+        public double PlayTime { get; private set; }
+
+        /// <summary>Playing 상태일 때만 게임 진행 시간을 dt(초) 만큼 올린다.</summary>
+        public void AdvancePlayTime(float dt)
+        {
+            if (State == GameState.Playing && dt > 0f) PlayTime += dt;
+        }
+
+        /// <summary>게임 진행 시간을 직접 지정한다 (테스트/디버그용).</summary>
+        public void SetPlayTime(double seconds)
+        {
+            PlayTime = Math.Max(0.0, seconds);
+        }
 
         /// <summary>false 로 두면 커서 잠금 없이 항상 조작이 살아 있다. (테스트/스크린샷용)</summary>
         public bool CursorLockEnabled
@@ -69,15 +89,15 @@ namespace ProjectMeteor
             && (!lockCursor || Cursor.lockState == CursorLockMode.Locked)
             && Time.frameCount != cursorLockFrame;
 
-        /// <summary>테스트용 생성: 설정/카탈로그를 주입하고, 플레이어·웨이브·커서 잠금은 끈 채로 시작한다.</summary>
-        public static GameManager CreateForTests(GameConfig testConfig, PrefabCatalog testCatalog, bool withWaves = false)
+        /// <summary>테스트용 생성: 설정/카탈로그를 주입하고, 플레이어·웨이브·커서 잠금은 끈 채로 시작한다. withPlayer 면 실제 게임처럼 Awake 에서 플레이어를 스폰한다.</summary>
+        public static GameManager CreateForTests(GameConfig testConfig, PrefabCatalog testCatalog, bool withWaves = false, bool withPlayer = false)
         {
             var go = new GameObject("GameManager (Test)");
             go.SetActive(false);
             var gm = go.AddComponent<GameManager>();
             gm.config = testConfig;
             gm.catalog = testCatalog;
-            gm.spawnPlayer = false;
+            gm.spawnPlayer = withPlayer;
             gm.runWaves = withWaves;
             gm.lockCursor = false;
             go.SetActive(true);
@@ -97,6 +117,7 @@ namespace ProjectMeteor
             Rng = new System.Random(seed != 0 ? seed : Environment.TickCount);
             Stats = new GameStats();
             State = GameState.Playing;
+            PlayTime = 0.0;
 
             Wallet = new Wallet(config.economy.startingResources);
             Power = new PowerNetwork();
@@ -107,6 +128,7 @@ namespace ProjectMeteor
             planet.Configure(config.planet, config.planetSurface, surfaceMaterial);
             planet.LifeChanged += OnPlanetLifeChanged;
             planet.Died += OnPlanetDied;
+            DropZone = new DropZone(this);
 
             var fxGo = new GameObject("FX");
             fxGo.transform.SetParent(transform, false);
@@ -156,7 +178,9 @@ namespace ProjectMeteor
             GameObject go = Instantiate(catalog.playerPrefab);
             go.name = "Player";
             Player = go.GetComponent<PlayerController>();
-            Player.PlaceOnSurface(ChooseSpawnDirection());
+            Vector3 spawnDirection = ChooseSpawnDirection();
+            Player.PlaceOnSurface(spawnDirection);
+            DropZone.SetCenterFromWorldDirection(spawnDirection); // 낙하 허용 구역의 중심 = 최초 스폰 지점 (행성 로컬 방향으로 저장되어 행성과 함께 돈다)
         }
 
         /// <summary>시작 위치: 항성광이 바로 위에서 비치는 지점. 자전축의 극 근처이면 밀어낸다. (햇빛 아래에서 시작하고, 자전축 극점을 피한다)</summary>
@@ -182,6 +206,8 @@ namespace ProjectMeteor
 
         void Update()
         {
+            AdvancePlayTime(Time.deltaTime);
+
             if (State == GameState.GameOver)
             {
                 if (GameInput.RestartPressed) Restart();

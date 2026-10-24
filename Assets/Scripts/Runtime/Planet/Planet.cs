@@ -122,15 +122,11 @@ namespace ProjectMeteor
             MoveTo(transform.position, SpinRotation(spinDegrees));
         }
 
+        /// <summary>누적 자전 각도가 degrees 일 때의 행성 회전 (월드). 지금 각도가 아니어도 된다 - 앞으로의 자전을 미리 계산하는 데 쓴다 (운석 생성 방향의 자전 보정).</summary>
+        public Quaternion RotationAtSpin(double degrees) => SpinRotation(degrees);
+
         /// <summary>누적 각도(double)에서 자전 회전을 직접 만든다. float 쿼터니언을 매 프레임 곱해 가지 않으므로 오차가 쌓이지 않는다.</summary>
-        Quaternion SpinRotation(double degrees)
-        {
-            double ax = axis.x, ay = axis.y, az = axis.z;
-            double inv = 1.0 / Math.Sqrt(ax * ax + ay * ay + az * az);
-            double half = degrees * (Math.PI / 360.0);
-            double s = Math.Sin(half) * inv;
-            return new Quaternion((float)(ax * s), (float)(ay * s), (float)(az * s), (float)Math.Cos(half));
-        }
+        Quaternion SpinRotation(double degrees) => SphereMath.SpinRotation(axis, degrees);
 
         public void ApplyDamage(float amount)
         {

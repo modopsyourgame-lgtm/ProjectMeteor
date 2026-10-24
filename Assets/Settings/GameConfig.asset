@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 1
+  schemaVersion: 2
   planet:
     radius: 6000
     gravity: 22
@@ -62,8 +62,12 @@ MonoBehaviour:
     maxMeteorCount: 24
     spawnSpreadSeconds: 12
     beltHalfAngleDeg: 25
-    spawnAltitude: 200
+    spawnAltitude: 8000
     randomSeed: 0
+  dropZone:
+    startRadius: 300
+    maxReachSeconds: 5400
+    curve: 0
   meteors:
   - label: Small
     health: 25

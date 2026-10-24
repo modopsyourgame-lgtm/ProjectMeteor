@@ -44,7 +44,8 @@ namespace ProjectMeteor.Tests
         public Planet Planet => Gm.Planet;
         public Camera Camera { get; private set; }
 
-        public static TestWorld Create(Action<GameConfig> tweak = null, bool withWaves = false, bool terrain = false)
+        /// <param name="withPlayer">true 면 실제 게임처럼 GameManager 가 Awake 에서 플레이어를 스폰한다 (낙하 구역 중심이 그 스폰 지점으로 정해진다). 기본은 플레이어 없음.</param>
+        public static TestWorld Create(Action<GameConfig> tweak = null, bool withWaves = false, bool terrain = false, bool withPlayer = false)
         {
             ResetStatics();
             var world = new TestWorld();
@@ -53,7 +54,7 @@ namespace ProjectMeteor.Tests
             world.Config.planetSurface.enabled = terrain;
             tweak?.Invoke(world.Config);
             world.Catalog = LoadAsset<PrefabCatalog>(CatalogPath);
-            world.Gm = GameManager.CreateForTests(world.Config, world.Catalog, withWaves);
+            world.Gm = GameManager.CreateForTests(world.Config, world.Catalog, withWaves, withPlayer);
             return world;
         }
 
@@ -173,6 +174,7 @@ namespace ProjectMeteor.Tests
 
             if (Gm != null)
             {
+                if (Gm.Player != null) Object.DestroyImmediate(Gm.Player.gameObject); // withPlayer 로 스폰된 플레이어
                 GameObject planetGo = Gm.Planet != null ? Gm.Planet.gameObject : null;
                 Object.DestroyImmediate(Gm.gameObject);
                 if (planetGo != null) Object.DestroyImmediate(planetGo);

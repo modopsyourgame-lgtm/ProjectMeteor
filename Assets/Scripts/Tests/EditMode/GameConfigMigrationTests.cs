@@ -48,21 +48,35 @@ namespace ProjectMeteor.Tests
             c.schemaVersion = 0;
             c.planet.radius = 150f;      // 1단계 이전 에셋 값
             c.fx.starRadius = 1500f;
+            c.wave.spawnAltitude = 200f; // 2단계 이전 에셋 값
 
             int applied = GameConfigMigrations.Apply(c);
             Assert.AreEqual(GameConfigMigrations.Steps.Count, applied);
             Assert.AreEqual(GameConfigMigrations.LatestVersion, c.schemaVersion);
             Assert.AreEqual(6000f, c.planet.radius);
             Assert.AreEqual(30000f, c.fx.starRadius);
+            Assert.AreEqual(8000f, c.wave.spawnAltitude);
 
             // 사용자가 적용 뒤에 값을 고쳤다 -> 다시 적용해도 덮어쓰지 않는다
             c.planet.radius = 8000f;
             c.fx.starRadius = 40000f;
+            c.wave.spawnAltitude = 5000f;
             Assert.AreEqual(0, GameConfigMigrations.Apply(c), "이미 적용된 마이그레이션은 건너뛴다");
             Assert.AreEqual(8000f, c.planet.radius);
             Assert.AreEqual(40000f, c.fx.starRadius);
+            Assert.AreEqual(5000f, c.wave.spawnAltitude);
             Object.DestroyImmediate(c);
-            Metric.Log($"GameConfig 마이그레이션: 최신 버전 {GameConfigMigrations.LatestVersion}, 구 에셋(반지름 150, 별 1500) -> 반지름 6000 / 별 30000 적용 1회, 이후 사용자 값(8000/40000) 보존");
+
+            // 1단계까지만 적용된 에셋(schemaVersion 1)에는 2단계 항목만 적용된다
+            GameConfig v1 = ScriptableObject.CreateInstance<GameConfig>();
+            v1.schemaVersion = 1;
+            v1.planet.radius = 7000f;
+            v1.wave.spawnAltitude = 200f;
+            Assert.AreEqual(1, GameConfigMigrations.Apply(v1), "버전 1 -> 2: 항목 1개");
+            Assert.AreEqual(7000f, v1.planet.radius, "1단계 값은 다시 건드리지 않는다");
+            Assert.AreEqual(8000f, v1.wave.spawnAltitude);
+            Object.DestroyImmediate(v1);
+            Metric.Log($"GameConfig 마이그레이션: 최신 버전 {GameConfigMigrations.LatestVersion}, 구 에셋(반지름 150, 별 1500, 생성 고도 200) -> 반지름 6000 / 별 30000 / 생성 고도 8000 적용 1회, 이후 사용자 값(8000/40000/5000) 보존, 버전 1 에셋에는 2단계 항목만 적용");
         }
 
         [Test]
@@ -83,6 +97,10 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(6000f, fresh.planet.radius);
             Assert.AreEqual(22f, fresh.planet.gravity);
             Assert.AreEqual(30000f, fresh.fx.starRadius);
+            Assert.AreEqual(8000f, fresh.wave.spawnAltitude, "2단계: 운석 생성 고도 8000m");
+            Assert.AreEqual(300f, fresh.dropZone.startRadius);
+            Assert.AreEqual(5400f, fresh.dropZone.maxReachSeconds);
+            Assert.AreEqual(DropZoneCurve.Linear, fresh.dropZone.curve);
             Object.DestroyImmediate(fresh);
             Object.DestroyImmediate(migrated);
         }
@@ -96,6 +114,8 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(6000f, asset.planet.radius);
             Assert.AreEqual(22f, asset.planet.gravity, "중력은 22 유지");
             Assert.AreEqual(30000f, asset.fx.starRadius);
+            Assert.AreEqual(8000f, asset.wave.spawnAltitude, "2단계: 운석 생성 고도 8000m");
+            Assert.AreEqual(2, GameConfigMigrations.LatestVersion, "2단계까지 마이그레이션 항목 2개");
 
             // 로드된 객체가 필드 초기값으로 채워진 것이 아니라 파일에 실제로 직렬화돼 있는지 YAML 텍스트로 확인한다.
             string yaml = ReadYaml(AssetPath);
@@ -104,6 +124,8 @@ namespace ProjectMeteor.Tests
             StringAssert.IsMatch(@"starRadius: 30000\b", yaml);
             StringAssert.IsMatch(@"planetSurface:\s*\n\s+enabled: 1\n\s+gridResolution: 16\n", yaml);
             StringAssert.IsMatch(@"maxDepth: 8\b", yaml);
+            StringAssert.IsMatch(@"spawnAltitude: 8000\b", yaml);
+            StringAssert.IsMatch(@"dropZone:\s*\n\s+startRadius: 300\n\s+maxReachSeconds: 5400\n\s+curve: 0\n", yaml);
 
             // 새 그룹의 값이 코드 기본값과 같다
             var defaults = new PlanetSurfaceConfig();
@@ -114,7 +136,16 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(defaults.splitDistanceFactor, s.splitDistanceFactor);
             Assert.AreEqual(defaults.chunksPerFrame, s.chunksPerFrame);
             Assert.AreEqual(defaults.skirtDepthRatio, s.skirtDepthRatio);
-            Metric.Log($"GameConfig 에셋 파일: schemaVersion {asset.schemaVersion}, 행성 반지름 {asset.planet.radius}m, 중력 {asset.planet.gravity}, 별 구 반지름 {asset.fx.starRadius}m, 청크 격자 {s.gridResolution}칸/깊이 {s.minDepth}~{s.maxDepth}/분할 계수 {s.splitDistanceFactor}/프레임당 {s.chunksPerFrame}개/스커트 {s.skirtDepthRatio:P1}");
+
+            // 2단계 새 그룹 dropZone: 에셋 값 = 코드 기본값 = 명세 값 (시작 반경 300m, 90분 = 5400초, 선형)
+            var zoneDefaults = new DropZoneConfig();
+            Assert.AreEqual(zoneDefaults.startRadius, asset.dropZone.startRadius);
+            Assert.AreEqual(zoneDefaults.maxReachSeconds, asset.dropZone.maxReachSeconds);
+            Assert.AreEqual(zoneDefaults.curve, asset.dropZone.curve);
+            Assert.AreEqual(300f, asset.dropZone.startRadius);
+            Assert.AreEqual(5400f, asset.dropZone.maxReachSeconds);
+            Assert.AreEqual(DropZoneCurve.Linear, asset.dropZone.curve);
+            Metric.Log($"GameConfig 에셋 파일: schemaVersion {asset.schemaVersion}, 행성 반지름 {asset.planet.radius}m, 중력 {asset.planet.gravity}, 별 구 반지름 {asset.fx.starRadius}m, 청크 격자 {s.gridResolution}칸/깊이 {s.minDepth}~{s.maxDepth}/분할 계수 {s.splitDistanceFactor}/프레임당 {s.chunksPerFrame}개/스커트 {s.skirtDepthRatio:P1}, 운석 생성 고도 {asset.wave.spawnAltitude}m, 낙하 구역 시작 반경 {asset.dropZone.startRadius}m / 최대 도달 {asset.dropZone.maxReachSeconds}초 / 곡선 {asset.dropZone.curve}");
         }
 
         [Test]

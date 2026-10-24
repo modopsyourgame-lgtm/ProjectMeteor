@@ -203,6 +203,32 @@ namespace ProjectMeteor.Tests
             yield return Frames(30);
             yield return Shot(cam, "15_scale_buildings_altitude_2500");
 
+            // ── 16) 생성 고도(8000m)에서 내려오는 운석: 지상에서 올려다본 모습 (2차 2단계) ──
+            // 웨이브와 같은 경로(SpawnMeteorToTarget)로 만들고 낙하를 한 번에 감아 지상에서 보이는 고도(180~350m)에 세운다. 이 컷은 자전을 멈춘 상태라 보정은 0 이다.
+            // 카메라가 바라보는 방향(지표에 투영) 앞쪽 300~600m 지점의 상공에 두어 화면 가운데에 걸리게 한다.
+            rig.enabled = true;
+            cam.fieldOfView = defaultFov;
+            rig.SetMode(CameraMode.FirstPerson);
+            rig.SetPitch(28f);
+            yield return new WaitForSeconds(0.4f);
+            Vector3 groundUp = player.transform.up;
+            Vector3 look = Vector3.ProjectOnPlane(cam.transform.forward, groundUp).normalized;
+            Vector3 lookRight = Vector3.Cross(groundUp, look);
+            MeteorSize[] skySizes = { MeteorSize.Small, MeteorSize.Medium, MeteorSize.Large };
+            float[] skyAltitudes = { 180f, 250f, 350f };
+            float[] skyAhead = { 300f, 450f, 600f };
+            float[] skySide = { 60f, -150f, 120f };
+            for (int i = 0; i < skySizes.Length; i++)
+            {
+                Vector3 target = Offset(planet, Offset(planet, groundUp, skyAhead[i], look), skySide[i], lookRight);
+                Meteor falling = gm.Waves.SpawnMeteorToTarget(skySizes[i], target);
+                falling.Advance((gm.Config.wave.spawnAltitude - skyAltitudes[i]) / falling.Settings.fallSpeed);
+                Assert.IsTrue(falling.IsAlive);
+                falling.enabled = false; // 그림을 위해 허공에 고정
+            }
+            yield return null;
+            yield return Shot(cam, "16_meteors_falling_from_8000m");
+
             // ── 7) 야간(행성이 많이 돈 뒤) 1인칭 ───────────────
             rig.enabled = true;
             cam.fieldOfView = defaultFov;

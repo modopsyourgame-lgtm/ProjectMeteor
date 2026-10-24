@@ -94,6 +94,19 @@ namespace ProjectMeteor
             return (a * Mathf.Cos(target) + around * Mathf.Sin(target)).normalized;
         }
 
+        /// <summary>
+        /// 축(axis) 둘레로 누적 각도(도) 만큼 돈 자전 회전. 각도를 double 로 받아 double 로 계산한 뒤 쿼터니언으로 내린다
+        /// (float 쿼터니언을 매 프레임 곱해 가지 않으므로 오차가 쌓이지 않는다). Planet 의 자전과 운석 생성 방향의 자전 보정이 같은 함수를 쓴다.
+        /// </summary>
+        public static Quaternion SpinRotation(Vector3 axis, double degrees)
+        {
+            double ax = axis.x, ay = axis.y, az = axis.z;
+            double inv = 1.0 / System.Math.Sqrt(ax * ax + ay * ay + az * az);
+            double half = degrees * (System.Math.PI / 360.0);
+            double s = System.Math.Sin(half) * inv;
+            return new Quaternion((float)(ax * s), (float)(ay * s), (float)(az * s), (float)System.Math.Cos(half));
+        }
+
         /// <summary>구 전체에서 균일한 무작위 방향.</summary>
         public static Vector3 RandomUnitVector(System.Random rng)
         {

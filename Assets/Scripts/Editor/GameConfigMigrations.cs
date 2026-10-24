@@ -37,6 +37,10 @@ namespace ProjectMeteor.EditorTools
                 c.planet.radius = 6000f;
                 c.fx.starRadius = 30000f;
             }),
+            new Step(2, "2차 2단계: 운석 생성 고도 200 -> 8000m (낙하 구역 dropZone 그룹은 새 필드라 코드 기본값 startRadius 300 / maxReachSeconds 5400 / Linear 이 쓰인다)", c =>
+            {
+                c.wave.spawnAltitude = 8000f;
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

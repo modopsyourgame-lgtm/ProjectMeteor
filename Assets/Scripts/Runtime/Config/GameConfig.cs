@@ -5,6 +5,9 @@ namespace ProjectMeteor
 {
     public enum MeteorSize { Small = 0, Medium = 1, Large = 2 }
 
+    /// <summary>낙하 허용 구역 반경이 시간에 따라 커지는 곡선. 선형 하나뿐이다 ('선형 고정').</summary>
+    public enum DropZoneCurve { Linear = 0 }
+
     /// <summary>
     /// 게임 수치를 전부 모아 둔 단일 설정 파일.
     /// 밸런스는 이 에셋의 인스펙터에서만 조정한다. (모델/머티리얼 참조는 PrefabCatalog)
@@ -20,6 +23,7 @@ namespace ProjectMeteor
         public PlayerConfig player = new PlayerConfig();
         public PistolConfig pistol = new PistolConfig();
         public WaveConfig wave = new WaveConfig();
+        public DropZoneConfig dropZone = new DropZoneConfig();
         [Tooltip("인덱스 = MeteorSize (0 소, 1 중, 2 대)")]
         public MeteorConfig[] meteors = MeteorConfig.CreateDefaults();
         public EnergyConfig energy = new EnergyConfig();
@@ -115,7 +119,8 @@ namespace ProjectMeteor
         [Tooltip("한 웨이브의 운석이 이 시간(초) 안에 흩어져 생성됨")] public float spawnSpreadSeconds = 12f;
         [Tooltip("운석대 반각 (도). 웨이브마다 정한 중심 방향에서 이 각도 안에서만 생성. 180 = 완전 무작위(운석대 없음)")]
         [Range(0f, 180f)] public float beltHalfAngleDeg = 25f;
-        [Tooltip("운석 생성 고도: 지표 위 몇 m에서 시작하는지")] public float spawnAltitude = 200f;
+        [Tooltip("운석 생성 고도: 지표 위 몇 m에서 시작하는지. 운석은 이 높이에서 행성 중심으로 곧게 떨어지고 그동안 행성이 자전하므로, 생성 방향은 자전만큼 미리 돌려서 정한다(DropZoneMath.SpawnDirection)")]
+        public float spawnAltitude = 8000f;
         [Tooltip("0이면 매번 다른 시드, 0이 아니면 같은 웨이브 재현")] public int randomSeed = 0;
 
         public int CountForWave(int wave)
@@ -123,6 +128,18 @@ namespace ProjectMeteor
             int n = baseMeteorCount + meteorCountGrowth * Mathf.Max(0, wave - 1);
             return Mathf.Clamp(n, 1, Mathf.Max(1, maxMeteorCount));
         }
+    }
+
+    /// <summary>
+    /// 운석 낙하 허용 구역: 플레이어 최초 스폰 지점을 중심으로 한 원(지표 호 길이 기준 반경). 게임 시간에 따라 커져서 maxReachSeconds 에 행성 전체가 된다.
+    /// 설정값은 이 세 개뿐이다.
+    /// </summary>
+    [Serializable]
+    public class DropZoneConfig
+    {
+        [Tooltip("게임 시작 때의 구역 반경 (m, 지표를 따라 잰 호 길이)")] [Min(0f)] public float startRadius = 300f;
+        [Tooltip("구역이 행성 전체(스폰 지점의 대척점까지 = π × 행성 반지름)에 이르는 게임 시간 (초). 5400 = 90분")] [Min(1f)] public float maxReachSeconds = 5400f;
+        [Tooltip("반경이 커지는 곡선. 선형 고정")] public DropZoneCurve curve = DropZoneCurve.Linear;
     }
 
     [Serializable]
