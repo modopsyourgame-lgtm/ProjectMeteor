@@ -28,6 +28,8 @@ namespace ProjectMeteor.Tests
     /// <summary>
     /// PlayMode 테스트용 작은 세계. 실제 에셋(GameConfig, PrefabCatalog, 프리팹)을 그대로 쓰되
     /// 설정은 복사본이라 에셋을 건드리지 않는다. 플레이어/웨이브/커서 잠금은 필요할 때만 켠다.
+    /// 행성 반지름은 에셋 값(6000m)을 그대로 쓴다. 행성 표면 청크(큐브스피어 LOD)는 느려지지 않도록 기본으로 끈다(충돌 구체는 그대로)
+    /// -> 청크를 검증하는 테스트만 terrain: true 로 켠다.
     /// </summary>
     public sealed class TestWorld : IDisposable
     {
@@ -42,12 +44,13 @@ namespace ProjectMeteor.Tests
         public Planet Planet => Gm.Planet;
         public Camera Camera { get; private set; }
 
-        public static TestWorld Create(Action<GameConfig> tweak = null, bool withWaves = false)
+        public static TestWorld Create(Action<GameConfig> tweak = null, bool withWaves = false, bool terrain = false)
         {
             ResetStatics();
             var world = new TestWorld();
             world.Config = Object.Instantiate(LoadAsset<GameConfig>(ConfigPath));
             world.Config.wave.randomSeed = 20240131;
+            world.Config.planetSurface.enabled = terrain;
             tweak?.Invoke(world.Config);
             world.Catalog = LoadAsset<PrefabCatalog>(CatalogPath);
             world.Gm = GameManager.CreateForTests(world.Config, world.Catalog, withWaves);

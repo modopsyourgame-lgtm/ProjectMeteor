@@ -1,0 +1,132 @@
+using System;
+using System.IO;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using ProjectMeteor.EditorTools;
+using UnityEditor;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace ProjectMeteor.Tests
+{
+    /// <summary>
+    /// GameConfig 마이그레이션 장치: 미적용 항목만 한 번 적용되는가 / 새로 만든 에셋과 코드 기본값이 일치하는가 /
+    /// 저장소의 에셋 파일에 새 값이 실제로 들어 있는가 / 씬 카메라 설정
+    /// </summary>
+    public class GameConfigMigrationTests
+    {
+        const string AssetPath = "Assets/Settings/GameConfig.asset";
+
+        /// <summary>
+        /// 프로젝트 파일 텍스트. core.autocrlf=true 인 저장소에서 clone/checkout/stash 로 git 이 파일을 다시 쓰면 CRLF 가 되므로
+        /// 줄 끝을 LF 로 통일한 뒤 정규식을 건다 (값 바로 뒤의 줄바꿈을 요구하는 패턴이 환경에 따라 거짓 실패하지 않게).
+        /// </summary>
+        static string ReadYaml(string projectRelativePath)
+        {
+            return File.ReadAllText(Path.Combine(Application.dataPath, "..", projectRelativePath)).Replace("\r\n", "\n");
+        }
+
+        const string PlanetPattern = @"planet:\s*\n\s+radius: 6000\n\s+gravity: 22\n";
+
+        [Test]
+        public void ReadYaml_NormalizesCrlf_SoTheValuePatternsDoNotDependOnTheCheckoutLineEndings()
+        {
+            // 점검: 같은 에셋 텍스트를 CRLF 로 바꾸면 줄바꿈을 요구하는 패턴이 매치되지 않는다(= 정규화가 필요한 이유).
+            // ReadYaml 은 줄 끝을 통일하므로 어떤 체크아웃에서도 같은 결과다.
+            string lf = ReadYaml(AssetPath);
+            string crlf = lf.Replace("\n", "\r\n");
+            Assert.IsFalse(lf.Contains("\r"), "ReadYaml 결과에는 CR 이 없다");
+            Assert.IsTrue(Regex.IsMatch(lf, PlanetPattern));
+            Assert.IsFalse(Regex.IsMatch(crlf, PlanetPattern), "CRLF 텍스트에서는 값 뒤에 CR 이 끼어 LF 패턴이 매치되지 않는다");
+            Assert.IsTrue(Regex.IsMatch(crlf.Replace("\r\n", "\n"), PlanetPattern), "정규화하면 다시 매치된다");
+        }
+
+        [Test]
+        public void Migration_AppliesOnlyPendingSteps_AndNeverOverwritesLaterUserEdits()
+        {
+            GameConfig c = ScriptableObject.CreateInstance<GameConfig>();
+            c.schemaVersion = 0;
+            c.planet.radius = 150f;      // 1단계 이전 에셋 값
+            c.fx.starRadius = 1500f;
+
+            int applied = GameConfigMigrations.Apply(c);
+            Assert.AreEqual(GameConfigMigrations.Steps.Count, applied);
+            Assert.AreEqual(GameConfigMigrations.LatestVersion, c.schemaVersion);
+            Assert.AreEqual(6000f, c.planet.radius);
+            Assert.AreEqual(30000f, c.fx.starRadius);
+
+            // 사용자가 적용 뒤에 값을 고쳤다 -> 다시 적용해도 덮어쓰지 않는다
+            c.planet.radius = 8000f;
+            c.fx.starRadius = 40000f;
+            Assert.AreEqual(0, GameConfigMigrations.Apply(c), "이미 적용된 마이그레이션은 건너뛴다");
+            Assert.AreEqual(8000f, c.planet.radius);
+            Assert.AreEqual(40000f, c.fx.starRadius);
+            Object.DestroyImmediate(c);
+            Metric.Log($"GameConfig 마이그레이션: 최신 버전 {GameConfigMigrations.LatestVersion}, 구 에셋(반지름 150, 별 1500) -> 반지름 6000 / 별 30000 적용 1회, 이후 사용자 값(8000/40000) 보존");
+        }
+
+        [Test]
+        public void StepNumbersAreConsecutiveFromOne()
+        {
+            for (int i = 0; i < GameConfigMigrations.Steps.Count; i++) Assert.AreEqual(i + 1, GameConfigMigrations.Steps[i].Version);
+        }
+
+        [Test]
+        public void NewAssetAndCodeDefaults_Agree_SoMigrationsAreNoOpsOnFreshAssets()
+        {
+            GameConfig fresh = ScriptableObject.CreateInstance<GameConfig>();
+            GameConfig migrated = ScriptableObject.CreateInstance<GameConfig>();
+            Assert.AreEqual(0, fresh.schemaVersion, "코드 기본 schemaVersion 은 0(미적용) - 새 에셋도 같은 경로로 마이그레이션을 거친다");
+            GameConfigMigrations.Apply(migrated);
+            migrated.schemaVersion = 0;
+            Assert.AreEqual(JsonUtility.ToJson(fresh), JsonUtility.ToJson(migrated), "마이그레이션이 쓰는 값과 코드 기본값이 같아야 한다");
+            Assert.AreEqual(6000f, fresh.planet.radius);
+            Assert.AreEqual(22f, fresh.planet.gravity);
+            Assert.AreEqual(30000f, fresh.fx.starRadius);
+            Object.DestroyImmediate(fresh);
+            Object.DestroyImmediate(migrated);
+        }
+
+        [Test]
+        public void TheAssetFile_ActuallyContainsTheNewValues()
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<GameConfig>(AssetPath);
+            Assert.IsNotNull(asset);
+            Assert.AreEqual(GameConfigMigrations.LatestVersion, asset.schemaVersion);
+            Assert.AreEqual(6000f, asset.planet.radius);
+            Assert.AreEqual(22f, asset.planet.gravity, "중력은 22 유지");
+            Assert.AreEqual(30000f, asset.fx.starRadius);
+
+            // 로드된 객체가 필드 초기값으로 채워진 것이 아니라 파일에 실제로 직렬화돼 있는지 YAML 텍스트로 확인한다.
+            string yaml = ReadYaml(AssetPath);
+            StringAssert.IsMatch(@"schemaVersion: " + GameConfigMigrations.LatestVersion + @"\b", yaml);
+            StringAssert.IsMatch(@"planet:\s*\n\s+radius: 6000\n\s+gravity: 22\n", yaml);
+            StringAssert.IsMatch(@"starRadius: 30000\b", yaml);
+            StringAssert.IsMatch(@"planetSurface:\s*\n\s+enabled: 1\n\s+gridResolution: 16\n", yaml);
+            StringAssert.IsMatch(@"maxDepth: 8\b", yaml);
+
+            // 새 그룹의 값이 코드 기본값과 같다
+            var defaults = new PlanetSurfaceConfig();
+            PlanetSurfaceConfig s = asset.planetSurface;
+            Assert.AreEqual(defaults.gridResolution, s.gridResolution);
+            Assert.AreEqual(defaults.minDepth, s.minDepth);
+            Assert.AreEqual(defaults.maxDepth, s.maxDepth);
+            Assert.AreEqual(defaults.splitDistanceFactor, s.splitDistanceFactor);
+            Assert.AreEqual(defaults.chunksPerFrame, s.chunksPerFrame);
+            Assert.AreEqual(defaults.skirtDepthRatio, s.skirtDepthRatio);
+            Metric.Log($"GameConfig 에셋 파일: schemaVersion {asset.schemaVersion}, 행성 반지름 {asset.planet.radius}m, 중력 {asset.planet.gravity}, 별 구 반지름 {asset.fx.starRadius}m, 청크 격자 {s.gridResolution}칸/깊이 {s.minDepth}~{s.maxDepth}/분할 계수 {s.splitDistanceFactor}/프레임당 {s.chunksPerFrame}개/스커트 {s.skirtDepthRatio:P1}");
+        }
+
+        [Test]
+        public void TheGameScene_HasTheNewCameraClipPlanes()
+        {
+            string yaml = ReadYaml(PrototypeBuilder.ScenePath);
+            Match far = Regex.Match(yaml, @"far clip plane: ([0-9.eE+-]+)");
+            Match near = Regex.Match(yaml, @"near clip plane: ([0-9.eE+-]+)");
+            Assert.IsTrue(far.Success && near.Success, "씬에 카메라가 있어야 한다");
+            Assert.AreEqual(PrototypeBuilder.CameraFarClip, float.Parse(far.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture));
+            Assert.AreEqual(0.1f, float.Parse(near.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), 1e-6f);
+            Metric.Log($"Game 씬 카메라: near {near.Groups[1].Value}, far {far.Groups[1].Value}");
+        }
+    }
+}

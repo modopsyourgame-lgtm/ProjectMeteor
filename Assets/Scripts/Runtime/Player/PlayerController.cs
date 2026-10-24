@@ -7,6 +7,8 @@ namespace ProjectMeteor
     ///  - 위쪽은 항상 지금 서 있는 천체(CurrentBody) 중심의 반대 방향, 중력은 중심 방향.
     ///  - 걸을 때는 위치를 천체 중심 기준으로 회전시켜(대원 호) 고도를 정확히 유지한다.
     ///  - 천체가 자전/공전으로 움직이면 같이 움직인다(CelestialBody.Moved 구독).
+    ///    위치/자세/접선 속도는 천체 로컬 좌표로 들고 있다가 천체의 현재 포즈에서 월드 포즈를 매번 다시 계산한다.
+    ///    (월드 좌표에 델타를 곱해 가면 반지름 6000m 에서는 프레임마다 반올림 오차가 쌓여 자전 한 시간에 수 m 씩 밀린다)
     ///  - 건물과는 캡슐 침투 해소(ComputePenetration)로 부딪힌다.
     /// </summary>
     public sealed class PlayerController : MonoBehaviour
@@ -19,7 +21,15 @@ namespace ProjectMeteor
         GameManager gm;
         PlayerConfig s;
         CelestialBody current;
-        Vector3 planar;          // 접선 방향 속도 (월드)
+        // 천체 중심에서 플레이어 쪽 단위 방향 (천체 로컬). double 로 들고 있어야 프레임당 0.0005m(=8e-8 라디안, float 한 칸 이하) 같은
+        // 작은 걸음이 float 반올림에 먹혀 멈추지 않는다. (월드 transform 은 float 라 위치 양자화 0.5mm 는 남는다)
+        double upX, upY = 1.0, upZ;
+        float localAlt;          // 지표(반지름 R)로부터 높이. 방향과 높이를 따로 들고 있어야 6000m 에서 float 반올림이 높이를 흔들지 않는다.
+        Quaternion localRot;     // 천체 자세 기준 자세
+        Vector3 planar;          // 접선 방향 속도 (천체 로컬)
+        Vector3 lastWorldPos;    // 마지막으로 우리가 transform 에 쓴 값. 다르면 누군가 직접 옮긴 것이다.
+        Quaternion lastWorldRot;
+        bool localValid;
         float verticalSpeed;     // 반지름 방향 속도 (위가 +)
         float supportTimer;      // 건물 위에 서 있었던 시간 여유
         bool initialized;
@@ -27,7 +37,7 @@ namespace ProjectMeteor
 
         public bool IsGrounded { get; private set; }
         public Vector3 Up => transform.up;
-        public Vector3 Velocity => planar + transform.up * verticalSpeed;
+        public Vector3 Velocity => (current != null ? current.transform.rotation * planar : planar) + transform.up * verticalSpeed;
 
         /// <summary>지금 서 있는(중력을 받는) 천체. 기본은 행성.</summary>
         public CelestialBody CurrentBody => current;
@@ -70,14 +80,80 @@ namespace ProjectMeteor
             if (current == next) return;
             if (current != null) current.Moved -= OnBodyMoved;
             current = next;
+            localValid = false;
             if (current != null) current.Moved += OnBodyMoved;
         }
 
-        /// <summary>천체가 움직인 만큼(delta) 같이 움직인다. (천체 표면에 서 있는 것처럼 보이게) 위치·회전·접선 속도에 적용.</summary>
+        Vector3 LocalUp => new Vector3((float)upX, (float)upY, (float)upZ);
+
+        void SetLocalUp(Vector3 v)
+        {
+            double x = v.x, y = v.y, z = v.z;
+            double len = System.Math.Sqrt(x * x + y * y + z * z);
+            if (len < 1e-9) { upX = 0.0; upY = 1.0; upZ = 0.0; return; }
+            upX = x / len; upY = y / len; upZ = z / len;
+        }
+
+        /// <summary>방향을 단위 축 axis 둘레로 angle(라디안) 만큼 double 로 돌린다. (축은 방향에 수직이라 로드리게스 공식의 마지막 항이 0)</summary>
+        void RotateLocalUp(Vector3 axis, float angle)
+        {
+            double kx = axis.x, ky = axis.y, kz = axis.z;
+            double kl = System.Math.Sqrt(kx * kx + ky * ky + kz * kz);
+            if (kl < 1e-12) return;
+            kx /= kl; ky /= kl; kz /= kl;
+            double c = System.Math.Cos(angle), s = System.Math.Sin(angle);
+            double cx = ky * upZ - kz * upY, cy = kz * upX - kx * upZ, cz = kx * upY - ky * upX; // k x up
+            double dot = kx * upX + ky * upY + kz * upZ;
+            double nx = upX * c + cx * s + kx * dot * (1.0 - c);
+            double ny = upY * c + cy * s + ky * dot * (1.0 - c);
+            double nz = upZ * c + cz * s + kz * dot * (1.0 - c);
+            double len = System.Math.Sqrt(nx * nx + ny * ny + nz * nz);
+            upX = nx / len; upY = ny / len; upZ = nz / len;
+        }
+
+        static bool Same(Vector3 a, Vector3 b) => a.x == b.x && a.y == b.y && a.z == b.z;
+        static bool Same(Quaternion a, Quaternion b) => a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w;
+
+        /// <summary>마지막으로 우리가 쓴 뒤에 transform 이 바뀌었는가 (텔레포트/외부 이동). 연산자 ==(근사 비교)를 쓰지 않는다.</summary>
+        bool ExternallyMoved => !localValid || !Same(transform.position, lastWorldPos) || !Same(transform.rotation, lastWorldRot);
+
+        /// <summary>현재 transform 을 천체 로컬 상태로 읽어 둔다.</summary>
+        void CaptureLocal()
+        {
+            Transform bt = current.transform;
+            Quaternion inv = Quaternion.Inverse(bt.rotation);
+            Vector3 pos = inv * (transform.position - bt.position);
+            float dist = pos.magnitude;
+            SetLocalUp(dist > 1e-4f ? pos / dist : Vector3.up);
+            localAlt = dist - current.Radius;
+            localRot = inv * transform.rotation;
+            lastWorldPos = transform.position;
+            lastWorldRot = transform.rotation;
+            localValid = true;
+        }
+
+        /// <summary>천체 로컬 상태 + 천체의 현재 포즈 -> 월드 포즈. 누적 없이 매번 새로 계산한다.</summary>
+        void ApplyLocal()
+        {
+            Transform bt = current.transform;
+            Quaternion br = bt.rotation;
+            transform.SetPositionAndRotation(bt.position + br * (LocalUp * (current.Radius + localAlt)), br * localRot);
+            lastWorldPos = transform.position;
+            lastWorldRot = transform.rotation;
+        }
+
+        /// <summary>천체가 움직였다: 로컬 좌표는 그대로 두고 천체의 새 포즈에서 월드 포즈를 다시 계산한다.</summary>
         void OnBodyMoved(Matrix4x4 delta)
         {
-            transform.SetPositionAndRotation(delta.MultiplyPoint3x4(transform.position), delta.rotation * transform.rotation);
-            planar = delta.MultiplyVector(planar);
+            if (current == null) return;
+            if (ExternallyMoved)
+            {
+                // 누군가 transform 을 직접 옮겨 두었다: 이전 포즈 기준이므로 이번만 델타로 따라간 뒤 로컬 상태를 다시 잡는다.
+                transform.SetPositionAndRotation(delta.MultiplyPoint3x4(transform.position), delta.rotation * transform.rotation);
+                CaptureLocal();
+                return;
+            }
+            ApplyLocal();
         }
 
         /// <summary>기본 천체(행성)에서 주어진 방향의 지표 위에 세운다. (시작 위치 / 텔레포트)</summary>
@@ -98,6 +174,7 @@ namespace ProjectMeteor
             transform.SetPositionAndRotation(
                 target.Center + up * target.Radius,
                 SphereMath.SurfaceRotation(up, Vector3.forward));
+            CaptureLocal();
             planar = Vector3.zero;
             verticalSpeed = 0f;
             supportTimer = 0f;
@@ -128,16 +205,14 @@ namespace ProjectMeteor
         {
             EnsureInit();
             if (!initialized || dt <= 0f || current == null) return;
+            if (ExternallyMoved) CaptureLocal(); // 텔레포트 등 외부에서 옮긴 경우 새 위치를 로컬 상태로 받아들인다.
 
-            Vector3 center = current.Center;
-            Vector3 pos = transform.position;
-            Vector3 radial = pos - center;
-            float dist = radial.magnitude;
-            Vector3 up = dist > 1e-4f ? radial / dist : Vector3.up;
-            float altitude = dist - current.Radius;
+            // 계산은 전부 천체 로컬 좌표(천체 중심이 원점)에서 한다. 월드 좌표는 마지막에 천체 포즈로 다시 만든다.
+            Vector3 up = LocalUp;
+            float altitude = localAlt;
 
             // 자세: 위쪽을 반지름 방향에 맞추고(바라보는 방향은 유지), 마우스 요(yaw)를 더한다.
-            Quaternion rot = Quaternion.FromToRotation(transform.up, up) * transform.rotation;
+            Quaternion rot = Quaternion.Normalize(SphereMath.AlignRotation(localRot * Vector3.up, up) * localRot);
             if (!Mathf.Approximately(yawDeltaDeg, 0f)) rot = Quaternion.AngleAxis(yawDeltaDeg, up) * rot;
 
             // 수평(접선) 속도
@@ -179,23 +254,28 @@ namespace ProjectMeteor
                 Vector3 axis = Vector3.Cross(up, dir);
                 float angle = speed * dt / (current.Radius + Mathf.Max(altitude, 0f));
                 Quaternion q = Quaternion.AngleAxis(angle * Mathf.Rad2Deg, axis);
-                up = q * up;
+                RotateLocalUp(axis, angle);
+                up = LocalUp;
                 planar = q * planar;
-                rot = q * rot;
+                rot = Quaternion.Normalize(q * rot); // 쿼터니언 곱이 수십만 번 쌓여도 길이가 벗어나지 않게
             }
-            pos = center + up * (current.Radius + altitude);
+            Vector3 pos = up * (current.Radius + altitude);
+            Vector3 beforeResolve = pos;
 
-            bool supported = ResolveObstacles(ref pos, rot, center);
+            bool supported = ResolveObstacles(ref pos, rot);
+
+            // 건물에 밀려 위치가 바뀐 경우에만 위치에서 방향/높이를 다시 읽는다. (밀리지 않았다면 상태 그대로: 높이가 매 프레임 반올림에 흔들려 쌓이지 않게)
+            bool pushedAway = !Same(pos, beforeResolve);
+            if (pushedAway)
+            {
+                float d = pos.magnitude;
+                if (d > 1e-4f) up = pos / d;
+                altitude = d - current.Radius;
+            }
+            if (altitude < 0f) altitude = 0f; // 지면 아래로는 내려가지 않는다
 
             // 충돌 해소 뒤의 실제 고도로 지면/지지 상태를 갱신한다.
-            Vector3 finalRadial = pos - center;
-            float finalDist = finalRadial.magnitude;
-            if (finalDist < current.Radius)
-            {
-                pos = center + finalRadial / Mathf.Max(finalDist, 1e-4f) * current.Radius;
-                finalDist = current.Radius;
-            }
-            bool landed = finalDist - current.Radius <= GroundEpsilon;
+            bool landed = altitude <= GroundEpsilon;
             if (landed && verticalSpeed < 0f) verticalSpeed = 0f;
             if (supported)
             {
@@ -208,20 +288,31 @@ namespace ProjectMeteor
             }
             IsGrounded = landed || supportTimer > 0f;
 
-            transform.SetPositionAndRotation(pos, rot);
+            if (pushedAway) SetLocalUp(up); // 건물에 밀렸을 때만 위치에서 방향을 다시 잡는다 (아니면 double 상태 그대로)
+            localAlt = altitude;
+            localRot = rot;
+            ApplyLocal();
         }
 
-        /// <summary>건물 콜라이더와 겹치면 밀어낸다. 건물 위에 올라섰으면 true.</summary>
-        bool ResolveObstacles(ref Vector3 pos, Quaternion rot, Vector3 center)
+        /// <summary>건물 콜라이더와 겹치면 밀어낸다. 건물 위에 올라섰으면 true. pos/rot 는 천체 로컬이고 충돌 질의만 월드에서 한다.</summary>
+        bool ResolveObstacles(ref Vector3 pos, Quaternion rot)
         {
             if (body == null) return false;
             bool supported = false;
 
+            Transform bt = current.transform;
+            Quaternion br = bt.rotation;
+            Quaternion brInverse = Quaternion.Inverse(br);
+            Vector3 bp = bt.position;
+
             for (int iter = 0; iter < 3; iter++)
             {
-                Vector3 u = SphereMath.DirectionFromCenter(pos, center);
-                Vector3 p0 = pos + u * s.radius;
-                Vector3 p1 = pos + u * (s.height - s.radius);
+                Vector3 u = pos.sqrMagnitude > 1e-8f ? pos.normalized : Vector3.up;
+                Vector3 worldUp = br * u;
+                Vector3 worldPos = bp + br * pos;
+                Quaternion worldRot = br * rot;
+                Vector3 p0 = worldPos + worldUp * s.radius;
+                Vector3 p1 = worldPos + worldUp * (s.height - s.radius);
                 int n = Physics.OverlapCapsuleNonAlloc(p0, p1, s.radius, overlaps, ~0, QueryTriggerInteraction.Ignore);
 
                 bool pushed = false;
@@ -230,13 +321,21 @@ namespace ProjectMeteor
                     Collider c = overlaps[i];
                     if (c == body || c.GetComponentInParent<Building>() == null) continue;
 
-                    if (Physics.ComputePenetration(body, pos, rot, c, c.transform.position, c.transform.rotation,
+                    if (Physics.ComputePenetration(body, worldPos, worldRot, c, c.transform.position, c.transform.rotation,
                             out Vector3 pushDir, out float pushDist))
                     {
-                        pos += pushDir * pushDist;
+                        worldPos += pushDir * pushDist;
+                        pos = brInverse * (worldPos - bp);
                         pushed = true;
-                        if (Vector3.Dot(pushDir, u) > 0.5f) supported = true;
-                        else if (Vector3.Dot(planar, pushDir) < 0f) planar -= Vector3.Project(planar, pushDir);
+                        if (Vector3.Dot(pushDir, worldUp) > 0.5f)
+                        {
+                            supported = true;
+                        }
+                        else
+                        {
+                            Vector3 localPush = brInverse * pushDir;
+                            if (Vector3.Dot(planar, localPush) < 0f) planar -= Vector3.Project(planar, localPush);
+                        }
                     }
                 }
                 if (!pushed) break;

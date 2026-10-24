@@ -1,7 +1,9 @@
 {
     "name": "Meteor.Tests.Common",
     "rootNamespace": "ProjectMeteor.Tests",
-    "references": [],
+    "references": [
+        "Meteor.Runtime"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

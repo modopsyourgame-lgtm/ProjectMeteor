@@ -20,27 +20,31 @@ namespace ProjectMeteor.Tests
         [Test]
         public void WalkingAroundTheWholePlanet_KeepsTheFeetOnTheSurface_AndComesBackToTheStart()
         {
+            // 반지름 6000m 한 바퀴(둘레 37699m)는 8m/s 로 약 78분(1/60초 프레임 28만 개)이라 이 테스트만 고정 dt 를 게임이 허용하는 최대값(0.05초,
+            // PlayerController.Update 가 dt 를 이 값으로 자른다)으로 키워 9만 4천 걸음으로 돈다. 1/60초 프레임으로 반 바퀴를 걷는
+            // 시뮬레이션(시작점 -> 정반대 지점)은 PlanetScalePlayTests 가 맡는다.
+            const float stepDt = 0.05f;
             PlayerController p = world.SpawnPlayer(TestWorld.Dir(30f, 20f));
             Planet planet = world.Planet;
             float speed = world.Config.player.moveSpeed;
             Vector3 start = p.transform.position;
             float circumference = 2f * Mathf.PI * planet.Radius;
-            int steps = Mathf.RoundToInt(circumference / speed / Dt);
+            int steps = Mathf.RoundToInt(circumference / speed / stepDt);
 
             float maxAltitude = 0f, maxTilt = 0f;
             for (int i = 0; i < steps; i++)
             {
-                p.Step(Dt, new Vector2(0f, 1f), false, 0f);
+                p.Step(stepDt, new Vector2(0f, 1f), false, 0f);
                 maxAltitude = Mathf.Max(maxAltitude, Mathf.Abs(p.Altitude));
                 Vector3 radial = (p.transform.position - planet.Center).normalized;
-                maxTilt = Mathf.Max(maxTilt, Vector3.Angle(p.transform.up, radial));
+                maxTilt = Mathf.Max(maxTilt, SphereMath.AngleBetween(p.transform.up, radial));
             }
 
             float closure = Vector3.Distance(start, p.transform.position);
             Assert.Less(maxAltitude, 0.02f, "걷는 동안 고도가 유지돼야 한다");
             Assert.Less(maxTilt, 0.05f, "머리 방향이 항상 행성 중심 반대쪽");
             Assert.Less(closure, 3f, "한 바퀴를 걸으면 출발점 근처로 돌아온다");
-            Metric.Log($"행성 한 바퀴 걷기: 둘레 {circumference:F1}m / 속도 {speed}m/s -> {steps}프레임, 최대 고도 오차 {maxAltitude:F4}m, 최대 기울기 오차 {maxTilt:F4}°, 출발점까지 {closure:F2}m");
+            Metric.Log($"행성 한 바퀴 걷기(dt {stepDt}초): 둘레 {circumference:F1}m / 속도 {speed}m/s -> {steps}걸음, 최대 고도 오차 {maxAltitude:F4}m, 최대 기울기 오차 {maxTilt:F4}°, 출발점까지 {closure:F2}m");
         }
 
         [Test]
@@ -190,6 +194,9 @@ namespace ProjectMeteor.Tests
         [UnityTest]
         public IEnumerator PressingV_SwitchesBetweenFirstAndThirdPerson()
         {
+            // 반지름 6000m 에서는 자전(0.8°/초)이 프레임당 수십 cm~1m 다. 코루틴은 Update 뒤 LateUpdate(카메라 배치) 앞에서 재개되므로
+            // 카메라가 한 프레임 전 위치로 보인다. 카메라 모드 검사는 자전과 무관해서 이 테스트에서는 자전을 멈춘다. (1차 150m 에서는 프레임당 약 3cm 라 가려져 있었다)
+            world.Planet.RotationSpeedDeg = 0f;
             var input = new FakeInput();
             GameInput.Source = input;
             Camera cam = world.CreateCamera();
@@ -231,6 +238,9 @@ namespace ProjectMeteor.Tests
         [UnityTest]
         public IEnumerator MouseLook_TurnsThePlayerAndTiltsTheCamera()
         {
+            // 반지름 6000m 에서는 자전(0.8°/초)이 프레임당 수십 cm~1m 다. 코루틴은 Update 뒤 LateUpdate(카메라 배치) 앞에서 재개되므로
+            // 카메라가 한 프레임 전 위치로 보인다. 카메라 모드 검사는 자전과 무관해서 이 테스트에서는 자전을 멈춘다. (1차 150m 에서는 프레임당 약 3cm 라 가려져 있었다)
+            world.Planet.RotationSpeedDeg = 0f;
             var input = new FakeInput();
             GameInput.Source = input;
             Camera cam = world.CreateCamera();

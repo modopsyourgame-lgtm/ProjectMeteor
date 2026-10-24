@@ -10,7 +10,8 @@ namespace ProjectMeteor.EditorTools
     /// <summary>
     /// 프로토타입 에셋/씬 생성기. 한 번에 다음을 만든다:
     /// URP 에셋 + 블룸 볼륨 / 머티리얼 / 임시 모델 프리팹 / GameConfig·PrefabCatalog / Game 씬.
-    /// GameConfig는 이미 있으면 건드리지 않는다(밸런스 수정 보존). 나머지는 덮어쓴다.
+    /// GameConfig는 이미 있으면 덮어쓰지 않는다(밸런스 수정 보존). 다만 코드 기본값이 바뀐 필드는 GameConfigMigrations 의
+    /// 미적용 항목만 한 번씩 적용한다. 나머지는 덮어쓴다.
     /// </summary>
     public static class PrototypeBuilder
     {
@@ -21,6 +22,9 @@ namespace ProjectMeteor.EditorTools
         public const string UrpAssetPath = SettingsDir + "/Meteor_URP.asset";
         public const string RendererPath = SettingsDir + "/Meteor_Renderer.asset";
         public const string VolumePath = SettingsDir + "/Meteor_BloomVolume.asset";
+
+        /// <summary>카메라 far clip (m). 별 구 반지름(fx.starRadius 30000)과 행성 반대편(약 2만 m)보다 멀어야 한다. near 는 0.1 그대로(근거는 Phase2Log).</summary>
+        public const float CameraFarClip = 60000f;
 
         [MenuItem("ProjectMeteor/Build Prototype (assets + scene)")]
         static void BuildFromMenu()
@@ -42,8 +46,9 @@ namespace ProjectMeteor.EditorTools
             EnsureRenderPipeline();
             EnsureBloomProfile();
 
-            MeteorMaterials mats = MaterialFactory.CreateAll();
-            LoadOrCreate<GameConfig>(ConfigPath);
+            GameConfig gameConfig = LoadOrCreate<GameConfig>(ConfigPath);
+            GameConfigMigrations.MigrateAsset(gameConfig);
+            MeteorMaterials mats = MaterialFactory.CreateAll(gameConfig);
             PrefabCatalog catalog = LoadOrCreate<PrefabCatalog>(CatalogPath);
             PrefabFactory.Populate(catalog, mats);
 
@@ -151,7 +156,7 @@ namespace ProjectMeteor.EditorTools
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.004f, 0.007f, 0.016f);
             cam.nearClipPlane = 0.1f;
-            cam.farClipPlane = 4000f;
+            cam.farClipPlane = CameraFarClip; // 행성 반지름 6000m: 우주 시점에서 행성 전체와 별 배경 구(30000m)가 들어가야 한다
             cam.fieldOfView = config.player.firstPersonFov;
             cam.allowHDR = true;
             camGo.AddComponent<AudioListener>();
@@ -188,8 +193,8 @@ namespace ProjectMeteor.EditorTools
             volume.priority = 1f;
             volume.sharedProfile = bloom;
 
-            // 행성 (구조는 런타임 생성 코드와 동일하게 Planet.Create 사용)
-            Planet planet = Planet.Create(config.planet, catalog.planetMaterial, catalog.planetMesh);
+            // 행성 (구조는 런타임 생성 코드와 동일하게 Planet.Create 사용: Surface(청크) + Collision)
+            Planet planet = Planet.Create(config.planet, config.planetSurface, catalog.planetMaterial);
 
             // 게임 매니저 + HUD
             var gmGo = new GameObject("GameManager");

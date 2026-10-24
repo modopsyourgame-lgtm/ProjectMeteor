@@ -30,22 +30,39 @@ namespace ProjectMeteor
             return radius * deg * Mathf.Deg2Rad;
         }
 
-        /// <summary>광선과 구의 가장 가까운 교점까지의 거리 t. 광선 방향은 정규화돼 있어야 한다.</summary>
+        /// <summary>
+        /// 광선과 구의 가장 가까운 교점까지의 거리 t. 광선 방향은 정규화돼 있어야 한다.
+        /// 반지름 6000m 에서는 float 로 |oc|² - r² 를 빼면 자릿수가 날아가(지평선 근처 광선에서 cm 단위 오차) double 로 계산한다.
+        /// </summary>
         public static bool RaySphere(Ray ray, Vector3 center, float radius, out float t)
         {
-            Vector3 oc = ray.origin - center;
-            float b = Vector3.Dot(oc, ray.direction);
-            float c = oc.sqrMagnitude - radius * radius;
-            float disc = b * b - c;
+            double ocx = (double)ray.origin.x - center.x;
+            double ocy = (double)ray.origin.y - center.y;
+            double ocz = (double)ray.origin.z - center.z;
+            double b = ocx * ray.direction.x + ocy * ray.direction.y + ocz * ray.direction.z;
+            double c = ocx * ocx + ocy * ocy + ocz * ocz - (double)radius * radius;
+            double disc = b * b - c;
             t = 0f;
-            if (disc < 0f) return false;
+            if (disc < 0.0) return false;
 
-            float s = Mathf.Sqrt(disc);
-            float t0 = -b - s;
-            float t1 = -b + s;
-            if (t0 >= 0f) { t = t0; return true; }
-            if (t1 >= 0f) { t = t1; return true; }
+            double s = System.Math.Sqrt(disc);
+            double t0 = -b - s;
+            double t1 = -b + s;
+            if (t0 >= 0.0) { t = (float)t0; return true; }
+            if (t1 >= 0.0) { t = (float)t1; return true; }
             return false;
+        }
+
+        /// <summary>
+        /// 단위 벡터 from 을 to 로 보내는 최단 호 회전. 반각 공식 (a x b, 1 + a·b)이라 두 벡터가 거의 같을 때(걸을 때 매 프레임 수 마이크로 라디안)
+        /// Quaternion.FromToRotation 보다 정확하다.
+        /// </summary>
+        public static Quaternion AlignRotation(Vector3 from, Vector3 to)
+        {
+            float dot = Vector3.Dot(from, to);
+            if (dot < -0.9999f) return Quaternion.FromToRotation(from, to);
+            Vector3 c = Vector3.Cross(from, to);
+            return Quaternion.Normalize(new Quaternion(c.x, c.y, c.z, 1f + dot));
         }
 
         /// <summary>표면 법선을 위쪽으로 세우고, 앞쪽은 forwardHint를 접평면에 투영해 정한다.</summary>

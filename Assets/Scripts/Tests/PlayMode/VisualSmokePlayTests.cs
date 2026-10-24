@@ -13,6 +13,7 @@ namespace ProjectMeteor.Tests
     /// 실제 Game 씬을 불러 와서 장면을 꾸미고 스크린샷을 저장한다. (사람이 눈으로 확인하는 용도)
     /// 판정은 "씬 연결이 끊기지 않았는가 / 화면이 비어 있지 않은가" 정도만 한다.
     /// 저장 위치: 환경변수 METEOR_SHOT_DIR, 없으면 프로젝트의 TestResults/screenshots
+    /// 2차 1B단계(행성 반지름 6000m): 지표 / 고도 6000m / 지평선 / LOD 경계(깊이별 색 입힌 것과 그대로) / 건물 대비 행성 크기 컷을 추가했다.
     /// </summary>
     public class VisualSmokePlayTests
     {
@@ -31,20 +32,16 @@ namespace ProjectMeteor.Tests
             }
         }
 
-        static Vector3 Offset(Planet planet, Vector3 fromDir, float meters, Vector3 tangentHint)
-        {
-            Vector3 up = fromDir.normalized;
-            Vector3 heading = Vector3.ProjectOnPlane(tangentHint, up).normalized;
-            Vector3 axis = Vector3.Cross(up, heading).normalized;
-            return Quaternion.AngleAxis(meters / planet.Radius * Mathf.Rad2Deg, axis) * up;
-        }
+        static Vector3 Offset(Planet planet, Vector3 fromDir, float meters, Vector3 tangentHint) => GameSceneDecor.Offset(planet, fromDir, meters, tangentHint);
 
-        static T Spawn<T>(GameManager gm, GameObject prefab, Vector3 dir) where T : Component
+        /// <summary>
+        /// 테스트 본문 어디서 단정이 실패하거나 예외가 나도 Game 씬을 내린다. 안 내리면 씬의 행성/카메라/GameManager 가 남아
+        /// 이후 모든 PlayMode 테스트(CelestialBody.All, Camera.main, GameManager.Instance)를 연쇄 실패시킨다.
+        /// </summary>
+        [UnityTearDown]
+        public IEnumerator Cleanup()
         {
-            Vector3 up = dir.normalized;
-            GameObject go = Object.Instantiate(prefab, gm.Planet.Center + up * gm.Planet.Radius,
-                SphereMath.SurfaceRotation(up, Vector3.forward), gm.Planet.transform);
-            return go.GetComponent<T>();
+            yield return GameSceneDecor.UnloadGameScene();
         }
 
         [UnityTest]
@@ -63,11 +60,14 @@ namespace ProjectMeteor.Tests
             Assert.IsNotNull(gm.Planet, "행성");
             Assert.IsNotNull(gm.Player, "플레이어가 생성돼야 한다");
             Assert.IsNotNull(gm.MainCamera, "메인 카메라");
+            Assert.AreEqual(6000f, gm.Planet.Radius, "씬의 행성 반지름");
+            Assert.AreEqual(PrototypeBuilderFar, gm.MainCamera.farClipPlane, "카메라 far clip");
 
             gm.CursorLockEnabled = false;
             gm.Waves.Running = false;
             Camera cam = gm.MainCamera;
             Planet planet = gm.Planet;
+            planet.RotationSpeedDeg = 0f; // 카메라를 월드 좌표로 놓는 컷이 많아서 자전을 멈춘다 (야간 컷은 planet.Rotate 로 직접 돌린다)
             PlayerController player = gm.Player;
             var rig = player.GetComponent<PlayerCameraRig>();
             var build = player.GetComponent<BuildController>();
@@ -75,6 +75,7 @@ namespace ProjectMeteor.Tests
             Assert.IsNotNull(hud, "HUD");
             yield return null;
             hud.AttachToCamera(cam);
+            float defaultFov = cam.fieldOfView;
 
             // 시작점은 항성광이 바로 위에서 비치는 지점(극점 회피)이라 월드 +Y가 아니다. 플레이어 기준 좌표를 쓴다.
             Vector3 up = player.transform.up;
@@ -84,28 +85,13 @@ namespace ProjectMeteor.Tests
             // ── 0) 아무것도 놓기 전, 1인칭 지면 (그레이징 각도 글레어 확인용) ──
             rig.SetMode(CameraMode.FirstPerson);
             rig.SetPitch(0f);
+            yield return new WaitForSeconds(0.5f);
             yield return Shot(cam, "00_first_person_empty_ground");
 
             // ── 장면 꾸미기 ─────────────────────────────────────
-            Vector3 rowCenter = Offset(planet, up, 16f, forward);
-            var extractors = new Extractor[5];
-            for (int i = 0; i < 5; i++)
-            {
-                Vector3 dir = Offset(planet, rowCenter, (i - 2) * 8.5f, right);
-                extractors[i] = Spawn<Extractor>(gm, gm.Catalog.GetExtractorPrefab(i + 1), dir);
-            }
-            Turret turret = Spawn<Turret>(gm, gm.Catalog.turretPrefab, Offset(planet, Offset(planet, rowCenter, 11f, forward), -4f, right));
-            gm.Power.Connect(extractors[0], extractors[1]);
-            gm.Power.Connect(extractors[1], extractors[2]);
-            gm.Power.Connect(extractors[2], turret);
-            gm.Wallet.Add(150);
-
-            for (int i = 0; i < 3; i++)
-            {
-                Vector3 dir = Offset(planet, up, 3.5f + i * 0.8f, right * (i - 1) + forward * 0.4f);
-                Debris d = Debris.Spawn(planet.Center + dir * (planet.Radius + 0.3f), 15 + i * 10);
-                for (int g = 0; g < 100 && !d.Landed; g++) d.Fall(0.02f);
-            }
+            GameSceneDecor.Result decor = GameSceneDecor.Decorate(gm);
+            Extractor[] extractors = decor.Extractors;
+            Vector3 rowCenter = decor.RowCenter;
 
             void Sky(MeteorSize size, float alongMeters, float sideMeters, float altitude)
             {
@@ -152,23 +138,78 @@ namespace ProjectMeteor.Tests
             yield return new WaitForSeconds(0.2f);
             yield return Shot(cam, "05_impact_range_fx");
 
-            // ── 6) 우주에서 본 행성 ────────────────────────────
-            for (int i = 0; i < 10; i++)
-            {
-                Sky(i % 3 == 0 ? MeteorSize.Medium : MeteorSize.Small, 40f + i * 20f, (i - 5) * 18f, 40f + i * 12f);
-            }
+            // ── 6) 우주에서 본 행성 (중심에서 반지름의 3.5배) ───
             rig.enabled = false;
-            Vector3 spaceCam = planet.Center + (up * 0.75f - forward * 0.45f + right * 0.30f).normalized * 520f;
+            Vector3 spaceCam = planet.Center + (up * 0.75f - forward * 0.45f + right * 0.30f).normalized * (planet.Radius * 3.5f);
             cam.transform.position = spaceCam;
-            cam.transform.rotation = Quaternion.LookRotation(planet.Center + up * 40f - spaceCam, Vector3.up);
+            cam.transform.rotation = Quaternion.LookRotation(planet.Center + up * (planet.Radius * 0.27f) - spaceCam, Vector3.up);
             cam.fieldOfView = 40f;
+            yield return Frames(20);
             yield return Shot(cam, "06_space_overview");
+
+            // ── 9) 고도 6000m 에서 본 행성 (플레이어 바로 위, 중심까지 12000m) ──
+            Vector3 high = planet.Center + up * (planet.Radius + 6000f);
+            cam.transform.position = high;
+            cam.transform.rotation = Quaternion.LookRotation(planet.Center - high, forward);
+            cam.fieldOfView = 70f;
+            yield return Frames(30);
+            yield return Shot(cam, "09_altitude_6000_planet");
+            PlanetSurface surface = planet.Surface;
+            Debug.Log($"[SURFACE] 고도 6000m: 활성 청크 {surface.ActiveCount}개, 삼각형 {surface.ActiveTriangleCount}개, 마지막 갱신 {surface.Stats.UpdateMs:F3}ms");
+
+            // ── 10) 고도 6000m, 행성 가장자리(지평선)를 비스듬히 ──
+            cam.transform.rotation = Quaternion.LookRotation(planet.Center + forward * 5200f - high, up);
+            cam.fieldOfView = 60f;
+            yield return Frames(10);
+            yield return Shot(cam, "10_altitude_6000_limb");
+
+            // ── 11) 눈높이에서 지평선 (건물을 등지고 바라본다) ──
             rig.enabled = true;
+            cam.fieldOfView = defaultFov;
+            player.transform.rotation = Quaternion.AngleAxis(180f, up) * player.transform.rotation;
+            rig.SetMode(CameraMode.FirstPerson);
+            rig.SetPitch(2f);
+            yield return new WaitForSeconds(0.6f); // 3인칭 -> 1인칭 전환(시간 기반)이 끝나도록
+            yield return Shot(cam, "11_horizon_eye_level");
+
+            // ── 12/13) LOD 경계: 지표 위 60m 에서 지평선 쪽을 본다 (깊이별 색으로 / 그대로) ──
+            rig.enabled = false;
+            Vector3 eyeHigh = player.transform.position + up * 60f;
+            Vector3 away = -forward;
+            cam.transform.position = eyeHigh;
+            cam.transform.rotation = Quaternion.LookRotation(Vector3.Slerp(away, -up, 0.08f), up);
+            cam.fieldOfView = 75f;
+            surface.DebugTintByDepth = true;
+            yield return Frames(40);
+            yield return Shot(cam, "12_lod_boundaries_tinted_by_depth");
+            surface.DebugTintByDepth = false;
+            yield return Frames(5);
+            yield return Shot(cam, "13_lod_boundaries_natural");
+            Debug.Log($"[SURFACE] 지표 위 60m: 깊이별 청크 수 {string.Join("/", surface.CountPerDepth())}, 활성 {surface.ActiveCount}개");
+
+            // ── 14) 건물 대비 크기: 건물 줄 뒤 70m, 고도 40m 에서 건물 쪽을 내려다본다 ──
+            Vector3 back = planet.Center + Offset(planet, rowCenter, -70f, forward) * (planet.Radius + 40f);
+            cam.transform.position = back;
+            cam.transform.rotation = Quaternion.LookRotation(extractors[2].transform.position - back, forward);
+            cam.fieldOfView = 60f;
+            yield return Frames(30);
+            yield return Shot(cam, "14_scale_buildings_altitude_40");
+
+            // ── 15) 건물 대비 행성: 건물 줄 위 고도 2500m (소행성 낮은 궤도 높이) 에서 비스듬히 내려다본다 ──
+            Vector3 orbitLow = planet.Center + Offset(planet, rowCenter, -1500f, forward) * (planet.Radius + 2500f);
+            cam.transform.position = orbitLow;
+            cam.transform.rotation = Quaternion.LookRotation(extractors[2].transform.position - orbitLow, forward);
+            cam.fieldOfView = 60f;
+            yield return Frames(30);
+            yield return Shot(cam, "15_scale_buildings_altitude_2500");
 
             // ── 7) 야간(행성이 많이 돈 뒤) 1인칭 ───────────────
+            rig.enabled = true;
+            cam.fieldOfView = defaultFov;
             planet.Rotate(150f);
             rig.SetMode(CameraMode.FirstPerson);
             rig.SetPitch(-5f);
+            yield return new WaitForSeconds(0.3f);
             yield return Shot(cam, "07_night_side_first_person");
 
             // ── 8) 게임오버 ────────────────────────────────────
@@ -179,6 +220,13 @@ namespace ProjectMeteor.Tests
 #else
             yield break;
 #endif
+        }
+
+        const float PrototypeBuilderFar = 60000f;
+
+        static IEnumerator Frames(int count)
+        {
+            for (int i = 0; i < count; i++) yield return null;
         }
 
         // ── 촬영 ────────────────────────────────────────────────

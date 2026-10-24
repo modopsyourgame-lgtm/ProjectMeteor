@@ -42,6 +42,12 @@ namespace ProjectMeteor.EditorTools
         /// <summary>추출기 발광 피크. 1.0 바로 위로 두어야 블룸에 번지면서도 색조가 잘리지 않는다.</summary>
         const float LevelPeak = 1.35f;
 
+        /// <summary>
+        /// 행성 지표 기본색 (sRGB). 1차 행성 텍스처(어두운 청회색 ~ 중간 청회색 얼룩)로 렌더한 지면의 평균 밝기(스크린샷 약 (57,74,93))에 맞춘 값이다.
+        /// (텍스처 평균색 (0.112,0.156,0.224)로 시작했더니 지면이 약 20% 어두워서 1.25배로 올렸다)
+        /// </summary>
+        static readonly Color PlanetBaseColor = new Color(0.14f, 0.195f, 0.28f);
+
         public static Color LevelHue(int level) => LevelHues[Mathf.Clamp(level, 1, 5) - 1];
 
         /// <summary>색조는 유지하고 가장 큰 채널이 peak가 되도록 맞춘 HDR 발광 색.</summary>
@@ -51,17 +57,23 @@ namespace ProjectMeteor.EditorTools
             return m > 0f ? new Color(hue.r / m * peak, hue.g / m * peak, hue.b / m * peak, 1f) : Color.black;
         }
 
-        public static MeteorMaterials CreateAll()
+        public static MeteorMaterials CreateAll(GameConfig config)
         {
             EnsureFolder(MaterialDir);
             EnsureFolder(TextureDir);
 
             var m = new MeteorMaterials();
-            Texture2D planetBase = LoadOrGenerate(TextureDir + "/PlanetSurface.png", false);
-            Texture2D planetEmission = LoadOrGenerate(TextureDir + "/PlanetGrid.png", true);
+            // 행성 표면은 큐브스피어 청크(면 전체 기준 연속 UV)라서 위경도(equirect) 텍스처를 쓰지 않는다.
+            // 기본색은 한 가지 청회색(이전 행성 텍스처의 평균색, 톤 유지), 발광은 타일 테두리의 청록 선(약 1km 간격 격자), 지면 디테일은 약 4m 타일.
+            // (타일을 반복하는 큰 얼룩 텍스처는 우주에서 보면 반복 무늬가 눈에 띄어 쓰지 않는다.
+            //  이전 equirect 텍스처 PlanetSurface.png / PlanetGrid.png 와 LoadOrGenerate 는 7단계 소행성 후보로 남겨 둔다.)
+            Texture2D planetEmission = EnsureFaceGridTexture();
 
-            m.Planet = Lit("Planet", Color.white, Glow(new Color(0.25f, 0.85f, 1f)), 0.1f, planetBase, planetEmission);
+            m.Planet = Lit("Planet", PlanetBaseColor, Glow(new Color(0.25f, 0.85f, 1f)), 0.1f, null, planetEmission);
             ApplyGroundDetail(m.Planet, EnsureDetailTexture());
+            // 에셋에도 기본 설정 기준의 타일링을 넣어 둔다. (런타임에는 PlanetSurface 가 설정값으로 다시 정한다)
+            PlanetSurface.ApplyTiling(m.Planet, config.planet.radius, config.planetSurface);
+            EditorUtility.SetDirty(m.Planet);
 
             m.Wire = Lit("Wire", Color.black, Glow(new Color(0.35f, 0.95f, 1.4f), 1.7f), 0f);
             m.Tracer = Lit("Tracer", Color.black, Glow(new Color(1f, 0.85f, 0.4f), 1.8f), 0f);
@@ -225,14 +237,66 @@ namespace ProjectMeteor.EditorTools
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
-        /// <summary>구체 UV 기준 타일 수: 적도 둘레(2πR ≈ 942m) / 4m ≈ 236칸, 위아래(πR ≈ 471m) / 4m ≈ 118칸</summary>
+        /// <summary>타일링(칸 수)은 PlanetSurface.ApplyTiling 이 큐브 면 한 변(π/2 x 반지름)과 설정의 타일 크기로 정한다.</summary>
         static void ApplyGroundDetail(Material m, Texture2D detail)
         {
             m.SetTexture("_DetailAlbedoMap", detail);
-            m.SetTextureScale("_DetailAlbedoMap", new Vector2(236f, 118f));
             m.SetFloat("_DetailAlbedoMapScale", 1f);
             m.EnableKeyword("_DETAIL_MULX2");
             EditorUtility.SetDirty(m);
+        }
+
+        // ── 큐브 면 기준 지표 텍스처 (타일로 반복) ──────────────
+
+        const int FaceTextureSize = 512;
+
+        /// <summary>
+        /// 타일 테두리를 따라 지나는 청록 발광선. 타일을 이어 붙이면 격자가 된다. (면 경계에서 어긋나는 것은 허용)
+        /// 선 폭: 타일 한 변 512px = 약 1km(2m/px). 중심 3px 는 최대 밝기, 9px 까지 부드럽게 줄어 전체 약 18m 폭이다.
+        /// 우주(고도 6000m)에서는 한 픽셀이 약 20m 라서 이보다 훨씬 얇으면 밉맵에 묻혀 격자가 안 보인다.
+        /// </summary>
+        static Texture2D EnsureFaceGridTexture()
+        {
+            const string path = TextureDir + "/PlanetFaceGrid.png";
+            var existing = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (existing != null) return existing;
+
+            int size = FaceTextureSize;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    // 가장 가까운 테두리까지의 거리(픽셀, 타일을 이어 붙여 양쪽에서 대칭)
+                    float dx = Mathf.Min(x + 0.5f, size - x - 0.5f);
+                    float dy = Mathf.Min(y + 0.5f, size - y - 0.5f);
+                    float d = Mathf.Min(dx, dy);
+                    float line = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((d - 3f) / 6f)); // 중심 3px 는 최대, 9px 에서 0 (Mathf.SmoothStep 은 GLSL smoothstep 이 아니라 from~to 사이 보간이다)
+                    pixels[y * size + x] = ToColor32(new Color(0.25f, 0.85f, 1f) * (line * 0.9f));
+                }
+            }
+            SaveTilingTexture(path, pixels, size, TextureImporterCompression.Uncompressed);
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        static void SaveTilingTexture(string path, Color32[] pixels, int size, TextureImporterCompression compression)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false, false);
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.textureType = TextureImporterType.Default;
+            importer.sRGBTexture = true;
+            importer.mipmapEnabled = true;
+            importer.anisoLevel = 8;
+            importer.wrapMode = TextureWrapMode.Repeat;
+            importer.maxTextureSize = 2048;
+            importer.textureCompression = compression;
+            importer.SaveAndReimport();
         }
 
         /// <summary>격자 한 칸이 cells × cells 인 값 노이즈. 가장자리를 감아서 타일로 이어 붙여도 이음매가 없다.</summary>

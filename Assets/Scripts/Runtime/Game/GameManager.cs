@@ -102,13 +102,9 @@ namespace ProjectMeteor
             Power = new PowerNetwork();
             Buildings = new BuildingService(this);
 
-            if (planet == null)
-            {
-                planet = Planet.Create(config.planet,
-                    catalog != null ? catalog.planetMaterial : null,
-                    catalog != null ? catalog.planetMesh : null);
-            }
-            planet.Configure(config.planet);
+            Material surfaceMaterial = catalog != null ? catalog.planetMaterial : null;
+            if (planet == null) planet = Planet.Create(config.planet, config.planetSurface, surfaceMaterial);
+            planet.Configure(config.planet, config.planetSurface, surfaceMaterial);
             planet.LifeChanged += OnPlanetLifeChanged;
             planet.Died += OnPlanetDied;
 
@@ -163,7 +159,7 @@ namespace ProjectMeteor
             Player.PlaceOnSurface(ChooseSpawnDirection());
         }
 
-        /// <summary>시작 위치: 항성광이 바로 위에서 비치는 지점. 극 근처이면 밀어낸다. (햇빛 아래에서 시작하고, 격자선이 모이는 극점을 피한다)</summary>
+        /// <summary>시작 위치: 항성광이 바로 위에서 비치는 지점. 자전축의 극 근처이면 밀어낸다. (햇빛 아래에서 시작하고, 자전축 극점을 피한다)</summary>
         Vector3 ChooseSpawnDirection()
         {
             Vector3 dir = RenderSettings.sun != null ? -RenderSettings.sun.transform.forward : Vector3.up;

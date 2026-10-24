@@ -20,8 +20,16 @@ namespace ProjectMeteor.Tests
         static readonly Vector3 FarFromSpinAxis = new Vector3(0.8f, 0.3f, -0.5f);
         TestWorld world;
 
+        /// <summary>
+        /// 이 클래스의 시나리오는 "원점의 작은 행성(반지름 150m) 주변에 손으로 배치한 보조 천체(반지름 10~80m)"라는 구성이고
+        /// 허용치(1e-3m)는 좌표가 수백 m 이내일 때의 float 오차(약 3e-5m) 기준이다. 반지름 6000m 에서는 float 한 칸이 0.49mm 라
+        /// 같은 허용치가 흔들리고 배치 좌표(원점 기준 200~500m)가 행성 안쪽이 되므로, 이 클래스만 행성 반지름을 150m 로 두고 돈다.
+        /// (6000m 행성에서의 동작은 PlanetScalePlayTests / PrecisionPlayTests / PlanetSurfacePlayTests 가 따로 검증한다.)
+        /// </summary>
+        const float SmallPlanetRadius = 150f;
+
         [SetUp]
-        public void SetUp() => world = TestWorld.Create();
+        public void SetUp() => world = TestWorld.Create(c => c.planet.radius = SmallPlanetRadius);
 
         [TearDown]
         public void TearDown() => world.Dispose();

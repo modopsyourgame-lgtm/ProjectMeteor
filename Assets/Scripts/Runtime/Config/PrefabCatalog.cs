@@ -23,10 +23,11 @@ namespace ProjectMeteor
         public GameObject debrisPrefab;
 
         [Header("행성")]
-        [Tooltip("지름 1짜리 구체 메시. 비워 두면 코드로 만든 촘촘한 구체를 쓴다.")]
+        [Tooltip("지름 1짜리 구체 메시(SphereMeshBuilder). 행성은 2차 1B단계부터 청크 지표(PlanetSurface)를 쓰므로 더는 쓰지 않는다. 7단계 소행성이 다시 쓴다.")]
         public Mesh planetMesh;
 
         [Header("재질")]
+        [Tooltip("행성 청크 지표 재질 (큐브 면 UV 기준 타일링은 PlanetSurface 가 런타임에 정한다)")]
         public Material planetMaterial;
         public Material wireMaterial;
         public Material tracerMaterial;

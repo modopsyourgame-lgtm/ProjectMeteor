@@ -12,7 +12,11 @@ namespace ProjectMeteor
     [CreateAssetMenu(fileName = "GameConfig", menuName = "ProjectMeteor/Game Config")]
     public class GameConfig : ScriptableObject
     {
+        [Tooltip("이 에셋에 적용된 마이그레이션 번호. 코드 기본값이 바뀔 때 Editor 의 GameConfigMigrations 가 에셋 값을 한 번만 갱신하는 데 쓴다. 직접 고치지 말 것")]
+        public int schemaVersion = 0;
+
         public PlanetConfig planet = new PlanetConfig();
+        public PlanetSurfaceConfig planetSurface = new PlanetSurfaceConfig();
         public PlayerConfig player = new PlayerConfig();
         public PistolConfig pistol = new PistolConfig();
         public WaveConfig wave = new WaveConfig();
@@ -32,13 +36,41 @@ namespace ProjectMeteor
     [Serializable]
     public class PlanetConfig
     {
-        [Tooltip("행성 반지름 (m)")] [Min(1f)] public float radius = 150f;
+        [Tooltip("행성 반지름 (m)")] [Min(1f)] public float radius = 6000f;
         [Tooltip("행성 중심 방향 중력 가속도 (m/s²). 플레이어/파편에 적용")] public float gravity = 22f;
         [Tooltip("자전 속도 (도/초). 0이면 정지")] public float rotationSpeedDeg = 0.8f;
         [Tooltip("자전축 기울기 (도)")] public float axisTiltDeg = 23.5f;
         [Tooltip("행성 최대 생명력. 0이 되면 게임오버")] [Min(1f)] public float maxLife = 1000f;
-        [Tooltip("플레이어 시작점이 자전축의 극에서 최소한 이만큼(도) 떨어지게 한다. 극 근처는 격자선이 한 점으로 모인다")]
+        [Tooltip("플레이어 시작점이 자전축의 극에서 최소한 이만큼(도) 떨어지게 한다. (표면은 큐브스피어라 메시 극은 없지만 자전축 극 근처는 자전 속도 감각이 어색하다)")]
         [Range(0f, 80f)] public float spawnPoleClearanceDeg = 25f;
+    }
+
+    /// <summary>
+    /// 행성 표면 청크(큐브스피어 쿼드트리 + 거리별 LOD) 설정. 면 하나 = 2^깊이 x 2^깊이 청크, 청크 하나 = gridResolution x gridResolution 칸.
+    /// </summary>
+    [Serializable]
+    public class PlanetSurfaceConfig
+    {
+        [Tooltip("false 면 표면 청크를 만들지 않는다 (지표가 필요 없는 테스트용). 충돌 구체는 그대로 있다")]
+        public bool enabled = true;
+        [Tooltip("청크 한 변의 칸 수 (정점은 +1개). 청크 하나의 삼각형 수 = 2 x 이 값^2")]
+        [Range(2, 64)] public int gridResolution = 16;
+        [Tooltip("이 깊이까지는 항상 쪼갠다 (멀리서도 윤곽이 너무 거칠어지지 않게). 큐브 면 한 변 = 2^깊이 청크")]
+        [Range(0, 8)] public int minDepth = 2;
+        [Tooltip("가장 잘게 쪼갠 깊이. 잎 청크 한 변 = (π/2 x 행성 반지름) / 2^깊이")]
+        [Range(1, 14)] public int maxDepth = 8;
+        [Tooltip("분할 거리 계수 K: 카메라~청크 중심 거리 < K x 청크 한 변이면 4개로 쪼갠다. 2 이상이면 이웃 청크의 깊이 차이가 1을 넘지 않는다")]
+        [Min(1f)] public float splitDistanceFactor = 3f;
+        [Tooltip("프레임당 새로 만드는 청크 수. (아직 아무것도 덮지 않은 자리를 메우는 청크는 예산과 무관하게 바로 만든다)")]
+        [Min(1)] public int chunksPerFrame = 4;
+        [Tooltip("청크 가장자리 아래로 내린 치마(스커트)의 깊이: 청크 한 변 길이에 대한 비율. LOD 가 다른 이웃 사이의 틈을 가린다")]
+        [Range(0.001f, 0.5f)] public float skirtDepthRatio = 0.02f;
+        [Tooltip("카메라가 이 거리(m) 이상 움직였을 때만 쿼드트리를 다시 계산한다")]
+        [Min(0f)] public float selectionRefreshMeters = 2f;
+        [Tooltip("지면 디테일 타일 한 칸의 크기 (m). 큐브 면 한 변이 정수 칸이 되도록 반올림")]
+        [Min(0.1f)] public float detailTileMeters = 4f;
+        [Tooltip("지표 청록 발광 격자선 간격 (m). 큐브 면 한 변이 정수 칸이 되도록 반올림")]
+        [Min(10f)] public float gridSpacingMeters = 1000f;
     }
 
     [Serializable]
@@ -177,6 +209,6 @@ namespace ProjectMeteor
         [Tooltip("파편 자전 속도 (도/초, 시각 효과)")] public float debrisSpinDeg = 90f;
         [Tooltip("파편이 지표에 놓일 때 띄우는 높이 (m)")] public float debrisRestHeight = 0.25f;
         [Tooltip("별 배경 개수")] public int starCount = 900;
-        [Tooltip("별 배경 구 반지름 (m)")] public float starRadius = 1500f;
+        [Tooltip("별 배경 구 반지름 (m). 카메라 far clip(60000)보다 작고 행성(반지름 6000m, 반대편까지 약 2만 m)보다 멀어야 한다")] public float starRadius = 30000f;
     }
 }

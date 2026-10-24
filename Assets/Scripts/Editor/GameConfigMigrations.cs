@@ -1,0 +1,72 @@
+using System;
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEngine;
+
+namespace ProjectMeteor.EditorTools
+{
+    /// <summary>
+    /// GameConfig 에셋 마이그레이션. PrototypeBuilder 는 이미 있는 GameConfig.asset 을 덮어쓰지 않으므로(밸런스 수정 보존),
+    /// 코드의 기존 필드 기본값을 바꿀 때는 여기에 "이 버전으로 올릴 때 바꿀 필드들"을 한 항목으로 추가한다.
+    ///  - 에셋의 schemaVersion 보다 큰 항목만 순서대로 적용하고 schemaVersion 을 올린다. 적용한 뒤 사용자가 값을 고쳐도 다시 덮어쓰지 않는다.
+    ///  - 새로 만든 에셋(schemaVersion 0)도 같은 경로를 탄다. 항목이 쓰는 값은 코드 기본값과 같아야 하고, 테스트가 이를 확인한다.
+    ///  - 새 필드는 마이그레이션이 필요 없다(필드 초기값이 쓰인다). 이미 있는 필드의 값을 바꿀 때만 항목을 만든다.
+    /// 다음 단계들도 이 장치를 재사용한다: 항목을 맨 뒤에 추가(버전 +1)하고 코드 기본값도 같은 값으로 바꾼다.
+    /// </summary>
+    public static class GameConfigMigrations
+    {
+        public sealed class Step
+        {
+            public readonly int Version;
+            public readonly string Description;
+            public readonly Action<GameConfig> Apply;
+
+            public Step(int version, string description, Action<GameConfig> apply)
+            {
+                Version = version;
+                Description = description;
+                Apply = apply;
+            }
+        }
+
+        /// <summary>버전 1부터 연속 번호로, 오름차순</summary>
+        public static readonly IReadOnlyList<Step> Steps = new[]
+        {
+            new Step(1, "2차 1B단계: 행성 반지름 150 -> 6000m, 별 배경 구 반지름 1500 -> 30000m", c =>
+            {
+                c.planet.radius = 6000f;
+                c.fx.starRadius = 30000f;
+            }),
+        };
+
+        public static int LatestVersion => Steps[Steps.Count - 1].Version;
+
+        /// <summary>미적용 항목만 순서대로 적용하고 적용한 항목 수를 돌려준다. config 가 바뀌었으면 호출한 쪽이 저장한다.</summary>
+        public static int Apply(GameConfig config)
+        {
+            int applied = 0;
+            for (int i = 0; i < Steps.Count; i++)
+            {
+                if (Steps[i].Version != i + 1) throw new InvalidOperationException("마이그레이션 번호는 1부터 연속이어야 합니다: " + Steps[i].Version);
+                if (Steps[i].Version <= config.schemaVersion) continue;
+                Steps[i].Apply(config);
+                config.schemaVersion = Steps[i].Version;
+                applied++;
+            }
+            return applied;
+        }
+
+        /// <summary>에셋에 미적용 마이그레이션을 적용하고 저장 표시를 한다. 적용한 항목 수를 돌려준다.</summary>
+        public static int MigrateAsset(GameConfig config)
+        {
+            int before = config.schemaVersion;
+            int applied = Apply(config);
+            if (applied > 0)
+            {
+                EditorUtility.SetDirty(config);
+                Debug.Log("[GameConfigMigrations] GameConfig 스키마 " + before + " -> " + config.schemaVersion + " (" + applied + "개 항목 적용)");
+            }
+            return applied;
+        }
+    }
+}

@@ -6,6 +6,8 @@ namespace ProjectMeteor
     /// <summary>
     /// 파편(자원). 격추된 자리에서 가장 가까운 천체의 중심 방향 중력으로 떨어져 지표에 놓이고, E키로 줍는다.
     /// 떨어지는 동안에도 그 천체의 움직임(자전/공전)을 따라 움직여서, 격추 지점 바로 아래 지표에 떨어진다.
+    /// 낙하 중 위치는 천체 로컬 좌표(방향 + 중심까지 거리)로 들고 있다가 천체의 현재 포즈에서 월드 위치를 매번 다시 계산한다.
+    /// (월드 좌표에 델타를 곱해 가면 반지름 6000m 에서는 프레임마다 반올림 오차가 쌓인다)
     /// </summary>
     public sealed class Debris : MonoBehaviour
     {
@@ -15,6 +17,8 @@ namespace ProjectMeteor
         FxConfig fx;
         float fallSpeed;
         Vector3 spinAxis = Vector3.up;
+        Vector3 localDir = Vector3.up;   // 천체 로컬에서 중심 -> 파편 방향 (단위 벡터)
+        float localRadius;               // 천체 중심에서의 거리
 
         public int Amount { get; private set; }
         public bool Landed { get; private set; }
@@ -44,7 +48,13 @@ namespace ProjectMeteor
             if (body == null) body = gm.Planet;
             fx = gm.Config.fx;
             spinAxis = Random.onUnitSphere;
-            if (body != null) body.Moved += OnBodyMoved;
+            if (body != null)
+            {
+                Vector3 local = body.transform.InverseTransformPoint(transform.position);
+                localRadius = local.magnitude;
+                localDir = localRadius > 1e-6f ? local / localRadius : Vector3.up;
+                body.Moved += OnBodyMoved;
+            }
         }
 
         void OnEnable()
@@ -64,8 +74,14 @@ namespace ProjectMeteor
 
         void OnBodyMoved(Matrix4x4 delta)
         {
-            if (Landed) return; // 착지 후에는 천체의 자식이라 자동으로 같이 움직인다.
-            transform.position = delta.MultiplyPoint3x4(transform.position);
+            if (Landed || body == null) return; // 착지 후에는 천체의 자식이라 자동으로 같이 움직인다.
+            Place();
+        }
+
+        /// <summary>천체 로컬 상태(방향, 거리)를 천체의 현재 포즈로 월드 위치에 옮긴다.</summary>
+        void Place()
+        {
+            transform.position = body.transform.TransformPoint(localDir * localRadius);
         }
 
         void Update()
@@ -79,20 +95,18 @@ namespace ProjectMeteor
         {
             if (Landed || body == null) return;
 
-            Vector3 up = body.UpAt(transform.position);
             float restRadius = body.Radius + fx.debrisRestHeight;
-            float radius = (transform.position - body.Center).magnitude;
 
             fallSpeed += body.Gravity * dt;
-            radius -= fallSpeed * dt;
-            if (radius <= restRadius)
+            localRadius -= fallSpeed * dt;
+            if (localRadius <= restRadius)
             {
-                radius = restRadius;
+                localRadius = restRadius;
                 Landed = true;
                 body.Moved -= OnBodyMoved;
-                transform.SetParent(body.transform, true);
             }
-            transform.position = body.Center + up * radius;
+            Place();
+            if (Landed) transform.SetParent(body.transform, true);
         }
 
         /// <summary>줍기. 자원을 지갑에 넣고 사라진다.</summary>
