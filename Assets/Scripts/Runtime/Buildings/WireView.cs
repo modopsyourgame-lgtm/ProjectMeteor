@@ -1,0 +1,101 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ProjectMeteor
+{
+    /// <summary>
+    /// 전선을 눈에 보이게 그린다. 지표를 따라 휘는 호(대원)로 그리고, 행성의 자식으로 둬서 자전과 함께 돈다.
+    /// PowerNetwork.Changed 가 올 때마다 전부 다시 만든다. (전선이 수십 개 이하라 충분히 가볍다)
+    /// </summary>
+    public sealed class WireView : MonoBehaviour
+    {
+        GameManager gm;
+        readonly List<LineRenderer> lines = new List<LineRenderer>();
+        LineRenderer previewLine;
+
+        public int LineCount => lines.Count;
+
+        public void Init(GameManager manager)
+        {
+            gm = manager;
+            gm.Power.Changed += Rebuild;
+            Rebuild();
+        }
+
+        void OnDestroy()
+        {
+            if (gm != null) gm.Power.Changed -= Rebuild;
+        }
+
+        void Rebuild()
+        {
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (lines[i] != null) Destroy(lines[i].gameObject);
+            }
+            lines.Clear();
+
+            IReadOnlyList<PowerNetwork.Link> links = gm.Power.Links;
+            for (int i = 0; i < links.Count; i++)
+            {
+                if (links[i].A == null || links[i].B == null) continue;
+                LineRenderer lr = NewLine("Wire", true);
+                Fill(lr, links[i].A.WireAnchorPosition, links[i].B.WireAnchorPosition, true);
+                lines.Add(lr);
+            }
+        }
+
+        /// <summary>전선 도구로 첫 건물을 고른 뒤, 건물에서 조준점까지 임시 선을 보여 준다.</summary>
+        public void ShowPreview(Vector3 fromWorld, Vector3 toWorld)
+        {
+            if (previewLine == null) previewLine = NewLine("WirePreview", false);
+            previewLine.gameObject.SetActive(true);
+            Fill(previewLine, fromWorld, toWorld, false);
+        }
+
+        public void HidePreview()
+        {
+            if (previewLine != null) previewLine.gameObject.SetActive(false);
+        }
+
+        LineRenderer NewLine(string lineName, bool underPlanet)
+        {
+            var go = new GameObject(lineName);
+            go.transform.SetParent(underPlanet ? gm.Planet.transform : transform, false);
+            var lr = go.AddComponent<LineRenderer>();
+            lr.useWorldSpace = !underPlanet;
+            if (gm.Catalog != null) lr.sharedMaterial = gm.Catalog.wireMaterial;
+            lr.widthMultiplier = gm.Config.fx.wireWidth;
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            lr.receiveShadows = false;
+            lr.numCornerVertices = 2;
+            return lr;
+        }
+
+        /// <summary>두 점 사이를 지표를 따라 휘는 호로 채운다. (행성 중심 기준 구면 보간)</summary>
+        void Fill(LineRenderer lr, Vector3 a, Vector3 b, bool planetLocal)
+        {
+            Transform pt = gm.Planet.transform;
+            Vector3 center = planetLocal ? Vector3.zero : gm.Planet.Center;
+            Vector3 pa = planetLocal ? pt.InverseTransformPoint(a) : a;
+            Vector3 pb = planetLocal ? pt.InverseTransformPoint(b) : b;
+
+            Vector3 da = (pa - center).normalized;
+            Vector3 db = (pb - center).normalized;
+            float ra = (pa - center).magnitude;
+            float rb = (pb - center).magnitude;
+
+            float radius = gm.Planet.Radius;
+            float arc = radius * Mathf.Deg2Rad * SphereMath.AngleBetween(da, db);
+            int segments = Mathf.Clamp(Mathf.CeilToInt(arc / Mathf.Max(0.5f, gm.Config.fx.wireSegmentLength)), 1, 200);
+
+            lr.positionCount = segments + 1;
+            for (int i = 0; i <= segments; i++)
+            {
+                float t = i / (float)segments;
+                Vector3 dir = Vector3.Slerp(da, db, t);
+                lr.SetPosition(i, center + dir * Mathf.Lerp(ra, rb, t));
+            }
+        }
+    }
+}

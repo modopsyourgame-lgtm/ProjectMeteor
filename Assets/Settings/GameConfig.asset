@@ -1,0 +1,120 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
+  m_Name: GameConfig
+  m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
+  planet:
+    radius: 150
+    gravity: 22
+    rotationSpeedDeg: 0.8
+    axisTiltDeg: 23.5
+    maxLife: 1000
+  player:
+    height: 1.8
+    radius: 0.4
+    eyeHeight: 1.65
+    moveSpeed: 8
+    groundAcceleration: 60
+    airAcceleration: 12
+    jumpHeight: 2
+    mouseSensitivity: 0.1
+    pitchLimit: 85
+    firstPersonFov: 80
+    thirdPersonFov: 70
+    thirdPersonDistance: 5.5
+    thirdPersonHeight: 0.5
+    thirdPersonShoulder: 0.6
+    cameraBlendSeconds: 0.2
+    cameraCollisionRadius: 0.25
+    interactRange: 14
+    pickupRadius: 5
+  pistol:
+    damage: 10
+    fireRate: 5
+    range: 400
+  wave:
+    firstWaveDelay: 25
+    waveInterval: 40
+    baseMeteorCount: 3
+    meteorCountGrowth: 1
+    maxMeteorCount: 24
+    spawnSpreadSeconds: 12
+    beltHalfAngleDeg: 25
+    spawnAltitude: 200
+    randomSeed: 0
+  meteors:
+  - label: Small
+    health: 25
+    damageRadius: 8
+    fallSpeed: 45
+    planetDamage: 25
+    visualRadius: 1.2
+    debrisAmount: 15
+    spawnWeight: 6
+    firstWave: 1
+  - label: Medium
+    health: 120
+    damageRadius: 16
+    fallSpeed: 30
+    planetDamage: 80
+    visualRadius: 2.5
+    debrisAmount: 55
+    spawnWeight: 3
+    firstWave: 2
+  - label: Large
+    health: 400
+    damageRadius: 30
+    fallSpeed: 20
+    planetDamage: 220
+    visualRadius: 5
+    debrisAmount: 200
+    spawnWeight: 1
+    firstWave: 4
+  energy:
+    maxLevel: 5
+    outputByLevel:
+    - 10
+    - 22
+    - 38
+    - 60
+    - 90
+    upgradeBaseCost: 40
+    upgradeCostMultiplier: 1.8
+  turret:
+    energyConsumption: 12
+    range: 60
+    damage: 5
+    fireRate: 12
+    turnSpeedDeg: 540
+    aimToleranceDeg: 5
+  build:
+    buildRange: 30
+    minSpacing: 8
+    extractorCost: 60
+    turretCost: 80
+  economy:
+    startingResources: 150
+  fx:
+    tracerSeconds: 0.06
+    tracerWidth: 0.07
+    sparkSeconds: 0.15
+    sparkSize: 0.5
+    impactSeconds: 0.7
+    wireHeight: 1.4
+    wireSegmentLength: 4
+    wireWidth: 0.12
+    toastSeconds: 2.5
+    meteorSpinDeg: 40
+    debrisSpinDeg: 90
+    debrisRestHeight: 0.25
+    starCount: 900
+    starRadius: 1500

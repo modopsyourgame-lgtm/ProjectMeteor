@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: edbfbe41d3d51e74a8f6f700ab09798e, type: 3}
+  m_Name: PrefabCatalog
+  m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.PrefabCatalog
+  playerPrefab: {fileID: 8842205346994633509, guid: b74fd1d253e946447a83e3a7c2feaa22, type: 3}
+  extractorLevelPrefabs:
+  - {fileID: 9004443834478181060, guid: d185e7ec5f920784eaf6688f230cb452, type: 3}
+  - {fileID: 6117296276984516176, guid: 8057bc91639775248b140a56d7b5fe3d, type: 3}
+  - {fileID: 5125800175746805255, guid: 32278cc66f16d6f4b8f091d898214e34, type: 3}
+  - {fileID: 393153872254485836, guid: f5eda2fb70b0eb34ca94abced8151f3e, type: 3}
+  - {fileID: 278177364252622973, guid: 999c4f366cfaff449baf1484245a4612, type: 3}
+  turretPrefab: {fileID: 5176614943859128111, guid: 7ba160f810a7f4a4d86ce66b31fab56a, type: 3}
+  meteorPrefabs:
+  - {fileID: 821796366220483005, guid: 828879f86abbc2546bd96da89319ca7a, type: 3}
+  - {fileID: 5954937016850081, guid: aad77eaa74aba07448a1c868a55e9ea2, type: 3}
+  - {fileID: 5830029754817829857, guid: 45cdced1fdebfb34080ef83307534118, type: 3}
+  debrisPrefab: {fileID: 2658384343188629041, guid: 44b4a7a6a79daba4eac7c090f1012b28, type: 3}
+  planetMesh: {fileID: 4300000, guid: aa8fa7b66bb465a4188dea83c97f9e8b, type: 2}
+  planetMaterial: {fileID: 2100000, guid: 10fef3e99a036464197c917460da8cd9, type: 2}
+  wireMaterial: {fileID: 2100000, guid: 5d915af59fd556142b14eee3de99f9d8, type: 2}
+  tracerMaterial: {fileID: 2100000, guid: 3186b30a429e94648a251b7591e71444, type: 2}
+  sparkMaterial: {fileID: 2100000, guid: 573c107348b3f074c8ef280bfea31e52, type: 2}
+  impactMaterial: {fileID: 2100000, guid: 8fb2dfb26ed511f4c9603e8da56c33d2, type: 2}
+  previewValidMaterial: {fileID: 2100000, guid: 9ab8c483f05eb51409811d41eb1ba289, type: 2}
+  previewInvalidMaterial: {fileID: 2100000, guid: 6ac422bc25aeef841b3fb7738d085a46, type: 2}
+  starMaterial: {fileID: 2100000, guid: 586329e7d673a4c4e8a1932facba2af6, type: 2}

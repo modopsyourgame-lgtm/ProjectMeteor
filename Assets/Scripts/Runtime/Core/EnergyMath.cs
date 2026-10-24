@@ -1,0 +1,31 @@
+using UnityEngine;
+
+namespace ProjectMeteor
+{
+    /// <summary>에너지/업그레이드 수식. 상태가 없는 순수 함수라 EditMode 테스트로 바로 검증한다.</summary>
+    public static class EnergyMath
+    {
+        /// <summary>업그레이드 비용 = 기본비용 × 배율^(현재레벨)</summary>
+        public static float UpgradeCost(float baseCost, float multiplier, int currentLevel)
+        {
+            return baseCost * Mathf.Pow(multiplier, currentLevel);
+        }
+
+        /// <summary>실제 결제에 쓰는 정수 비용(반올림).</summary>
+        public static int UpgradeCostInt(float baseCost, float multiplier, int currentLevel)
+        {
+            return Mathf.RoundToInt(UpgradeCost(baseCost, multiplier, currentLevel));
+        }
+
+        public static float LifeRatio(float life, float maxLife)
+        {
+            return maxLife > 0f ? Mathf.Clamp01(life / maxLife) : 0f;
+        }
+
+        /// <summary>추출기 출력 = 레벨별 기본출력 × (현재 행성 생명력 / 최대 생명력)</summary>
+        public static float ExtractorOutput(float baseOutput, float life, float maxLife)
+        {
+            return baseOutput * LifeRatio(life, maxLife);
+        }
+    }
+}

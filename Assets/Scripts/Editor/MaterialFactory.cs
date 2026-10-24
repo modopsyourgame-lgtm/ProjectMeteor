@@ -1,0 +1,399 @@
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace ProjectMeteor.EditorTools
+{
+    /// <summary>프로토타입에 쓰는 머티리얼 묶음. (전부 URP Lit; 발광체는 검은 베이스 + HDR Emission)</summary>
+    public sealed class MeteorMaterials
+    {
+        public Material Planet, Wire, Tracer, Spark, Impact, PreviewValid, PreviewInvalid, Star;
+        public Material PlayerBody, PlayerAccent, PlayerGun;
+        public Material ExtractorBase;
+        public readonly Material[] ExtractorLevel = new Material[5];
+        public Material TurretBase, TurretHead, TurretAccent;
+        public readonly Material[] Meteor = new Material[3];
+        public Material Debris;
+    }
+
+    public static class MaterialFactory
+    {
+        public const string MaterialDir = "Assets/Materials";
+        public const string TextureDir = "Assets/Textures";
+        public const string MeshDir = "Assets/Meshes";
+
+        /// <summary>
+        /// 발광 색의 최대 채널(피크). 톤맵 없이 블룸만 쓰므로 1을 넘는 값은 채널별로 잘려 색이 흰색으로 빠진다.
+        /// 피크를 1.5 안팎으로 두면 색조(hue)를 지키면서도 블룸 임계값(1.0 미만)을 넘어 번진다.
+        /// </summary>
+        const float Peak = 1.6f;
+
+        /// <summary>레벨 구분이 한눈에 되도록 색조를 멀리 떼어 놓았다. (블룸이 색을 흰색 쪽으로 끌기 때문에 가까운 색은 구분이 안 된다)</summary>
+        static readonly Color[] LevelHues =
+        {
+            new Color(0.30f, 1.00f, 0.30f), // Lv1 초록
+            new Color(0.10f, 0.95f, 1.00f), // Lv2 청록
+            new Color(0.20f, 0.35f, 1.00f), // Lv3 파랑
+            new Color(0.75f, 0.30f, 1.00f), // Lv4 보라
+            new Color(1.00f, 0.75f, 0.15f), // Lv5 금색
+        };
+
+        /// <summary>추출기 발광 피크. 1.0 바로 위로 두어야 블룸에 번지면서도 색조가 잘리지 않는다.</summary>
+        const float LevelPeak = 1.35f;
+
+        public static Color LevelHue(int level) => LevelHues[Mathf.Clamp(level, 1, 5) - 1];
+
+        /// <summary>색조는 유지하고 가장 큰 채널이 peak가 되도록 맞춘 HDR 발광 색.</summary>
+        static Color Glow(Color hue, float peak = Peak)
+        {
+            float m = hue.maxColorComponent;
+            return m > 0f ? new Color(hue.r / m * peak, hue.g / m * peak, hue.b / m * peak, 1f) : Color.black;
+        }
+
+        public static MeteorMaterials CreateAll()
+        {
+            EnsureFolder(MaterialDir);
+            EnsureFolder(TextureDir);
+
+            var m = new MeteorMaterials();
+            Texture2D planetBase = LoadOrGenerate(TextureDir + "/PlanetSurface.png", false);
+            Texture2D planetEmission = LoadOrGenerate(TextureDir + "/PlanetGrid.png", true);
+
+            m.Planet = Lit("Planet", Color.white, Glow(new Color(0.25f, 0.85f, 1f)), 0.1f, planetBase, planetEmission);
+            ApplyGroundDetail(m.Planet, EnsureDetailTexture());
+
+            m.Wire = Lit("Wire", Color.black, Glow(new Color(0.35f, 0.95f, 1.4f), 1.7f), 0f);
+            m.Tracer = Lit("Tracer", Color.black, Glow(new Color(1f, 0.85f, 0.4f), 1.8f), 0f);
+            m.Spark = Lit("Spark", Color.black, Glow(new Color(1f, 0.55f, 0.2f), 1.8f), 0f);
+            m.Star = Lit("Star", Color.black, Glow(new Color(0.8f, 0.85f, 1.1f), 1.2f), 0f);
+            m.Star.SetFloat("_Cull", 0f); // 양면
+
+            m.Impact = Transparent(Lit("ImpactRange", new Color(1f, 0.5f, 0.15f, 0.35f), Glow(new Color(1f, 0.45f, 0.1f), 1.0f), 0f));
+            m.PreviewValid = Transparent(Lit("PreviewValid", new Color(0.2f, 1f, 0.55f, 0.38f), Glow(new Color(0.2f, 1f, 0.55f), 0.8f), 0f));
+            m.PreviewInvalid = Transparent(Lit("PreviewInvalid", new Color(1f, 0.2f, 0.2f, 0.38f), Glow(new Color(1f, 0.2f, 0.2f), 0.8f), 0f));
+
+            m.PlayerBody = Lit("PlayerBody", new Color(0.82f, 0.88f, 0.95f), Color.black, 0.15f);
+            m.PlayerAccent = Lit("PlayerAccent", new Color(0.05f, 0.1f, 0.12f), Glow(new Color(0.2f, 0.9f, 1f)), 0.1f);
+            m.PlayerGun = Lit("PlayerGun", new Color(0.2f, 0.2f, 0.24f), Color.black, 0.2f);
+
+            m.ExtractorBase = Lit("ExtractorBase", new Color(0.22f, 0.26f, 0.32f), Color.black, 0.2f);
+            for (int i = 0; i < 5; i++)
+            {
+                m.ExtractorLevel[i] = Lit("ExtractorLv" + (i + 1), new Color(0.05f, 0.07f, 0.1f), Glow(LevelHues[i], LevelPeak), 0.2f);
+            }
+
+            m.TurretBase = Lit("TurretBase", new Color(0.24f, 0.25f, 0.29f), Color.black, 0.2f);
+            m.TurretHead = Lit("TurretHead", new Color(0.32f, 0.35f, 0.40f), Color.black, 0.25f);
+            m.TurretAccent = Lit("TurretAccent", new Color(0.1f, 0.06f, 0.03f), Glow(new Color(1f, 0.45f, 0.1f), 1.7f), 0.1f);
+
+            m.Meteor[0] = Lit("MeteorSmall", new Color(0.09f, 0.06f, 0.05f), Glow(new Color(1f, 0.50f, 0.10f), 1.7f), 0.1f);
+            m.Meteor[1] = Lit("MeteorMedium", new Color(0.09f, 0.05f, 0.05f), Glow(new Color(1f, 0.30f, 0.08f), 1.7f), 0.1f);
+            m.Meteor[2] = Lit("MeteorLarge", new Color(0.08f, 0.04f, 0.05f), Glow(new Color(1f, 0.15f, 0.10f), 1.7f), 0.1f);
+
+            m.Debris = Lit("Debris", new Color(0.1f, 0.08f, 0.02f), Glow(new Color(1f, 0.85f, 0.2f), 1.5f), 0.2f);
+
+            AssetDatabase.SaveAssets();
+            return m;
+        }
+
+        // ── 머티리얼 ────────────────────────────────────────────
+
+        /// <summary>
+        /// 무광 URP Lit. 환경 반사가 없는 장면에서는 금속성/정반사가 어둡거나 그레이징 각도에서 번쩍이기만 하므로
+        /// 스페큘러와 환경 반사를 끄고 금속성을 0으로 둔다.
+        /// </summary>
+        static Material Lit(string name, Color baseColor, Color emission, float smoothness,
+            Texture2D baseMap = null, Texture2D emissionMap = null)
+        {
+            string path = MaterialDir + "/" + name + ".mat";
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            Material m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null)
+            {
+                m = new Material(shader);
+                AssetDatabase.CreateAsset(m, path);
+            }
+            else
+            {
+                m.shader = shader;
+            }
+
+            m.SetColor("_BaseColor", baseColor);
+            m.SetFloat("_Smoothness", smoothness);
+            m.SetFloat("_Metallic", 0f);
+            m.SetFloat("_SpecularHighlights", 0f);
+            m.SetFloat("_EnvironmentReflections", 0f);
+            m.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            m.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            if (baseMap != null) m.SetTexture("_BaseMap", baseMap);
+
+            if (emission.maxColorComponent > 0f)
+            {
+                m.EnableKeyword("_EMISSION");
+                m.SetColor("_EmissionColor", emission);
+                if (emissionMap != null) m.SetTexture("_EmissionMap", emissionMap);
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            }
+            else
+            {
+                m.DisableKeyword("_EMISSION");
+                m.SetColor("_EmissionColor", Color.black);
+            }
+
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// <summary>URP Lit을 알파 블렌딩 투명으로 바꾼다. (머티리얼 인스펙터가 하는 설정을 코드로 옮긴 것)</summary>
+        static Material Transparent(Material m)
+        {
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", 0f);
+            m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+            m.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            m.SetShaderPassEnabled("ShadowCaster", false);
+            m.renderQueue = (int)RenderQueue.Transparent;
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        // ── 행성 메시 (촘촘한 UV 구체) ──────────────────────────
+
+        public static Mesh EnsurePlanetMesh()
+        {
+            EnsureFolder(MeshDir);
+            const string path = MeshDir + "/PlanetSphere.asset";
+            var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (existing != null) return existing;
+
+            Mesh mesh = SphereMeshBuilder.Create(SphereMeshBuilder.DefaultLongitudeSegments, SphereMeshBuilder.DefaultLatitudeSegments);
+            AssetDatabase.CreateAsset(mesh, path);
+            return mesh;
+        }
+
+        // ── 지면 디테일 (걷는 속도감을 주는 촘촘한 타일 격자) ────
+
+        /// <summary>
+        /// 약 4m 칸의 은은한 격자 + 얼룩. 행성 전체 텍스처(2048px)는 1픽셀이 0.5m라 발밑 디테일이 없어서
+        /// 걸어도 움직이는 느낌이 약하다. URP Lit의 Detail Albedo(×2 곱셈)로 타일링해 덧입힌다.
+        /// 중립색은 선형 0.5(= sRGB 188)이다. 이보다 어두우면 어두워지고 밝으면 밝아진다.
+        /// </summary>
+        static Texture2D EnsureDetailTexture()
+        {
+            const string path = TextureDir + "/PlanetDetail.png";
+            var existing = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (existing != null) return existing;
+
+            const int size = 256;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float blotch = PeriodicNoise(x, y, size, 6) - 0.5f;   // 큰 얼룩
+                    float patch = PeriodicNoise(x, y, size, 24) - 0.5f;   // 중간 얼룩
+                    float grain = Hash2(x, y) - 0.5f;                     // 잔 알갱이
+                    float v = 188f + blotch * 30f + patch * 16f + grain * 12f;
+                    if (x < 2 || y < 2) v -= 62f;                         // 타일 경계선(= 칸 사이 선)
+                    byte b = (byte)Mathf.Clamp(Mathf.RoundToInt(v), 0, 255);
+                    pixels[y * size + x] = new Color32(b, b, b, 255);
+                }
+            }
+
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false, false);
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.textureType = TextureImporterType.Default;
+            importer.sRGBTexture = true;
+            importer.mipmapEnabled = true;
+            importer.anisoLevel = 8;
+            importer.wrapMode = TextureWrapMode.Repeat;
+            importer.textureCompression = TextureImporterCompression.Uncompressed; // 얇은 선이 압축으로 뭉개지지 않게
+            importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        /// <summary>구체 UV 기준 타일 수: 적도 둘레(2πR ≈ 942m) / 4m ≈ 236칸, 위아래(πR ≈ 471m) / 4m ≈ 118칸</summary>
+        static void ApplyGroundDetail(Material m, Texture2D detail)
+        {
+            m.SetTexture("_DetailAlbedoMap", detail);
+            m.SetTextureScale("_DetailAlbedoMap", new Vector2(236f, 118f));
+            m.SetFloat("_DetailAlbedoMapScale", 1f);
+            m.EnableKeyword("_DETAIL_MULX2");
+            EditorUtility.SetDirty(m);
+        }
+
+        /// <summary>격자 한 칸이 cells × cells 인 값 노이즈. 가장자리를 감아서 타일로 이어 붙여도 이음매가 없다.</summary>
+        static float PeriodicNoise(int x, int y, int size, int cells)
+        {
+            float fx = x / (float)size * cells;
+            float fy = y / (float)size * cells;
+            int x0 = Mathf.FloorToInt(fx), y0 = Mathf.FloorToInt(fy);
+            float tx = Fade(fx - x0), ty = Fade(fy - y0);
+            int x1 = (x0 + 1) % cells, y1 = (y0 + 1) % cells;
+            x0 %= cells; y0 %= cells;
+            float a = Mathf.Lerp(Hash2(x0 * 7919, y0 * 104729), Hash2(x1 * 7919, y0 * 104729), tx);
+            float b = Mathf.Lerp(Hash2(x0 * 7919, y1 * 104729), Hash2(x1 * 7919, y1 * 104729), tx);
+            return Mathf.Lerp(a, b, ty);
+        }
+
+        static float Hash2(int x, int y)
+        {
+            unchecked
+            {
+                uint h = (uint)(x * 374761393 + y * 668265263);
+                h = (h ^ (h >> 13)) * 1274126177u;
+                h ^= h >> 16;
+                return (h & 0xFFFFFF) / (float)0x1000000;
+            }
+        }
+
+        // ── 행성 표면 텍스처 (절차 생성) ────────────────────────
+
+        /// <summary>
+        /// 3D 노이즈로 만든 이음매 없는 행성 표면. 격자선(15도 간격)은 걸어 다니거나 행성이 도는 것을 눈으로 확인하는 기준점이다.
+        /// emissionOnly = true 이면 격자선만 있는 발광 맵(절반 해상도).
+        /// </summary>
+        static Texture2D LoadOrGenerate(string path, bool emissionOnly)
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (existing != null) return existing;
+
+            int w = emissionOnly ? 1024 : 2048;
+            int h = emissionOnly ? 512 : 1024;
+            var pixels = new Color32[w * h];
+
+            for (int y = 0; y < h; y++)
+            {
+                float lat = ((y + 0.5f) / h - 0.5f) * Mathf.PI;
+                float latDeg = lat * Mathf.Rad2Deg;
+                float cosLat = Mathf.Cos(lat);
+                float sinLat = Mathf.Sin(lat);
+                float latLine = LineMask(latDeg, 15f, 0.14f);
+
+                for (int x = 0; x < w; x++)
+                {
+                    float lon = (x + 0.5f) / w * Mathf.PI * 2f;
+                    float lonDeg = lon * Mathf.Rad2Deg;
+                    float lonLine = LineMask(lonDeg, 15f, 0.14f / Mathf.Max(cosLat, 0.15f));
+                    float grid = Mathf.Max(latLine, lonLine * Mathf.Clamp01(cosLat * 3f));
+
+                    if (emissionOnly)
+                    {
+                        pixels[y * w + x] = ToColor32(new Color(0.25f, 0.85f, 1f) * (grid * 0.9f));
+                        continue;
+                    }
+
+                    var dir = new Vector3(cosLat * Mathf.Cos(lon), sinLat, cosLat * Mathf.Sin(lon));
+                    float n = Fbm(dir * 2.4f);
+                    float detail = Fbm(dir * 9f + new Vector3(5.2f, 1.3f, 8.7f));
+                    Color land = Color.Lerp(new Color(0.065f, 0.095f, 0.150f), new Color(0.200f, 0.270f, 0.360f), Mathf.SmoothStep(0.25f, 0.8f, n));
+                    land *= 0.85f + 0.3f * detail;
+                    land += new Color(0.05f, 0.10f, 0.13f) * grid;
+                    land.a = 1f;
+                    pixels[y * w + x] = ToColor32(land);
+                }
+            }
+
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false, false);
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.textureType = TextureImporterType.Default;
+            importer.sRGBTexture = true;
+            importer.mipmapEnabled = true;
+            importer.anisoLevel = 8;
+            importer.wrapModeU = TextureWrapMode.Repeat;
+            importer.wrapModeV = TextureWrapMode.Clamp;
+            importer.maxTextureSize = 2048;
+            importer.textureCompression = TextureImporterCompression.Compressed;
+            importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        static Color32 ToColor32(Color c)
+        {
+            return new Color32(
+                (byte)Mathf.Clamp(Mathf.RoundToInt(c.r * 255f), 0, 255),
+                (byte)Mathf.Clamp(Mathf.RoundToInt(c.g * 255f), 0, 255),
+                (byte)Mathf.Clamp(Mathf.RoundToInt(c.b * 255f), 0, 255),
+                255);
+        }
+
+        /// <summary>value를 spacing 간격 격자에 맞췄을 때 가장 가까운 선까지의 거리로 만든 0~1 마스크</summary>
+        static float LineMask(float valueDeg, float spacingDeg, float halfWidthDeg)
+        {
+            float d = Mathf.Abs(Mathf.Repeat(valueDeg + spacingDeg * 0.5f, spacingDeg) - spacingDeg * 0.5f);
+            return 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(d / Mathf.Max(halfWidthDeg, 0.0001f)));
+        }
+
+        static float Fbm(Vector3 p)
+        {
+            float sum = 0f, amp = 0.5f, norm = 0f;
+            for (int i = 0; i < 4; i++)
+            {
+                sum += amp * Noise3(p);
+                norm += amp;
+                p *= 2.03f;
+                amp *= 0.5f;
+            }
+            return sum / norm;
+        }
+
+        static float Noise3(Vector3 p)
+        {
+            int xi = Mathf.FloorToInt(p.x), yi = Mathf.FloorToInt(p.y), zi = Mathf.FloorToInt(p.z);
+            float xf = p.x - xi, yf = p.y - yi, zf = p.z - zi;
+            float u = Fade(xf), v = Fade(yf), w = Fade(zf);
+
+            float c000 = Hash(xi, yi, zi), c100 = Hash(xi + 1, yi, zi);
+            float c010 = Hash(xi, yi + 1, zi), c110 = Hash(xi + 1, yi + 1, zi);
+            float c001 = Hash(xi, yi, zi + 1), c101 = Hash(xi + 1, yi, zi + 1);
+            float c011 = Hash(xi, yi + 1, zi + 1), c111 = Hash(xi + 1, yi + 1, zi + 1);
+
+            float x00 = Mathf.Lerp(c000, c100, u), x10 = Mathf.Lerp(c010, c110, u);
+            float x01 = Mathf.Lerp(c001, c101, u), x11 = Mathf.Lerp(c011, c111, u);
+            return Mathf.Lerp(Mathf.Lerp(x00, x10, v), Mathf.Lerp(x01, x11, v), w);
+        }
+
+        static float Fade(float t) => t * t * t * (t * (t * 6f - 15f) + 10f);
+
+        static float Hash(int x, int y, int z)
+        {
+            unchecked
+            {
+                uint h = (uint)(x * 374761393 + y * 668265263 + z * 2147483647);
+                h = (h ^ (h >> 13)) * 1274126177u;
+                h ^= h >> 16;
+                return (h & 0xFFFFFF) / (float)0x1000000;
+            }
+        }
+
+        // ── 유틸 ────────────────────────────────────────────────
+
+        public static void EnsureFolder(string path)
+        {
+            if (AssetDatabase.IsValidFolder(path)) return;
+            string parent = Path.GetDirectoryName(path).Replace('\\', '/');
+            string leaf = Path.GetFileName(path);
+            if (!AssetDatabase.IsValidFolder(parent)) EnsureFolder(parent);
+            AssetDatabase.CreateFolder(parent, leaf);
+        }
+    }
+}

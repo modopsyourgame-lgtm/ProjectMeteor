@@ -1,0 +1,178 @@
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace ProjectMeteor.Tests
+{
+    /// <summary>키보드/마우스 대신 테스트가 직접 값을 넣는 입력. "눌림"은 한 프레임만 유효해야 하므로 호출한 쪽이 직접 끈다.</summary>
+    public sealed class FakeInput : IInputSource
+    {
+        public Vector2 Move { get; set; }
+        public Vector2 Look { get; set; }
+        public bool JumpPressed { get; set; }
+        public bool FirePressed { get; set; }
+        public bool FireHeld { get; set; }
+        public bool CancelPressed { get; set; }
+        public bool InteractPressed { get; set; }
+        public bool CameraTogglePressed { get; set; }
+        public bool BuildMenuPressed { get; set; }
+        public bool UpgradePressed { get; set; }
+        public bool RestartPressed { get; set; }
+        public bool UnlockCursorPressed { get; set; }
+        public int NumberPressed { get; set; }
+        public float Scroll { get; set; }
+    }
+
+    /// <summary>
+    /// PlayMode 테스트용 작은 세계. 실제 에셋(GameConfig, PrefabCatalog, 프리팹)을 그대로 쓰되
+    /// 설정은 복사본이라 에셋을 건드리지 않는다. 플레이어/웨이브/커서 잠금은 필요할 때만 켠다.
+    /// </summary>
+    public sealed class TestWorld : IDisposable
+    {
+        public const string ConfigPath = "Assets/Settings/GameConfig.asset";
+        public const string CatalogPath = "Assets/Settings/PrefabCatalog.asset";
+
+        readonly List<GameObject> extras = new List<GameObject>();
+
+        public GameConfig Config { get; private set; }
+        public PrefabCatalog Catalog { get; private set; }
+        public GameManager Gm { get; private set; }
+        public Planet Planet => Gm.Planet;
+        public Camera Camera { get; private set; }
+
+        public static TestWorld Create(Action<GameConfig> tweak = null, bool withWaves = false)
+        {
+            ResetStatics();
+            var world = new TestWorld();
+            world.Config = Object.Instantiate(LoadAsset<GameConfig>(ConfigPath));
+            world.Config.wave.randomSeed = 20240131;
+            tweak?.Invoke(world.Config);
+            world.Catalog = LoadAsset<PrefabCatalog>(CatalogPath);
+            world.Gm = GameManager.CreateForTests(world.Config, world.Catalog, withWaves);
+            return world;
+        }
+
+        static T LoadAsset<T>(string path) where T : Object
+        {
+#if UNITY_EDITOR
+            var asset = UnityEditor.AssetDatabase.LoadAssetAtPath<T>(path);
+            Assert.IsNotNull(asset, path + " 가 없습니다. 먼저 'ProjectMeteor > Build Prototype (assets + scene)' 를 실행하세요.");
+            return asset;
+#else
+            return null;
+#endif
+        }
+
+        public static void ResetStatics()
+        {
+            Building.All.Clear();
+            Meteor.Active.Clear();
+            Debris.All.Clear();
+            GameInput.ResetToDevice();
+        }
+
+        // ── 방향 / 위치 도우미 ──────────────────────────────────
+
+        /// <summary>경도/위도(도)로 만든 단위 방향. 위도 90 = 위(+Y)</summary>
+        public static Vector3 Dir(float lonDeg, float latDeg)
+        {
+            float lo = lonDeg * Mathf.Deg2Rad;
+            float la = latDeg * Mathf.Deg2Rad;
+            return new Vector3(Mathf.Cos(la) * Mathf.Sin(lo), Mathf.Sin(la), Mathf.Cos(la) * Mathf.Cos(lo));
+        }
+
+        /// <summary>from 방향에서 tangentHint 쪽으로 지표를 따라 meters 만큼 이동한 방향.</summary>
+        public Vector3 Offset(Vector3 fromDir, float meters, Vector3 tangentHint)
+        {
+            Vector3 up = fromDir.normalized;
+            Vector3 heading = Vector3.ProjectOnPlane(tangentHint, up);
+            if (heading.sqrMagnitude < 1e-6f) heading = Vector3.ProjectOnPlane(Vector3.right, up);
+            heading.Normalize();
+            Vector3 axis = Vector3.Cross(up, heading).normalized;
+            return Quaternion.AngleAxis(meters / Planet.Radius * Mathf.Rad2Deg, axis) * up;
+        }
+
+        /// <summary>from 방향 둘레에서 heading(도) 방향으로 meters 만큼 떨어진 방향.</summary>
+        public Vector3 Ring(Vector3 fromDir, float meters, float headingDeg)
+        {
+            Vector3 up = fromDir.normalized;
+            Vector3 baseTangent = Vector3.ProjectOnPlane(Vector3.forward, up);
+            if (baseTangent.sqrMagnitude < 1e-6f) baseTangent = Vector3.ProjectOnPlane(Vector3.right, up);
+            Vector3 tangent = Quaternion.AngleAxis(headingDeg, up) * baseTangent.normalized;
+            return Offset(up, meters, tangent);
+        }
+
+        public Vector3 SurfacePoint(Vector3 direction) => Planet.Center + direction.normalized * Planet.Radius;
+
+        // ── 오브젝트 생성 ───────────────────────────────────────
+
+        /// <summary>배치 규칙(간격/자원)을 거치지 않고 프리팹을 지표에 바로 세운다.</summary>
+        public Building SpawnBuilding(BuildingKind kind, Vector3 direction, int extractorLevel = 1)
+        {
+            GameObject prefab = kind == BuildingKind.Turret ? Catalog.turretPrefab : Catalog.GetExtractorPrefab(extractorLevel);
+            Vector3 up = direction.normalized;
+            GameObject go = Object.Instantiate(prefab, SurfacePoint(up), SphereMath.SurfaceRotation(up, Vector3.forward), Planet.transform);
+            return go.GetComponent<Building>();
+        }
+
+        public Extractor SpawnExtractor(Vector3 direction, int level = 1) => (Extractor)SpawnBuilding(BuildingKind.Extractor, direction, level);
+
+        public Turret SpawnTurret(Vector3 direction) => (Turret)SpawnBuilding(BuildingKind.Turret, direction);
+
+        public Meteor SpawnMeteor(MeteorSize size, Vector3 worldPosition) => Gm.Waves.SpawnMeteorAt(size, worldPosition);
+
+        public PlayerController SpawnPlayer(Vector3 direction)
+        {
+            GameObject go = Object.Instantiate(Catalog.playerPrefab);
+            extras.Add(go);
+            var player = go.GetComponent<PlayerController>();
+            player.PlaceOnSurface(direction);
+            return player;
+        }
+
+        public Camera CreateCamera()
+        {
+            var go = new GameObject("Test Camera") { tag = "MainCamera" };
+            Camera = go.AddComponent<Camera>();
+            extras.Add(go);
+            return Camera;
+        }
+
+        public void Track(GameObject go) => extras.Add(go);
+
+        // ── 정리 ────────────────────────────────────────────────
+
+        public void Dispose()
+        {
+            GameInput.ResetToDevice();
+
+            foreach (Meteor m in Meteor.Active.ToArray())
+            {
+                if (m != null) Object.DestroyImmediate(m.gameObject);
+            }
+            foreach (Debris d in Debris.All.ToArray())
+            {
+                if (d != null) Object.DestroyImmediate(d.gameObject);
+            }
+            foreach (GameObject go in extras)
+            {
+                if (go != null) Object.DestroyImmediate(go);
+            }
+            extras.Clear();
+
+            if (Gm != null)
+            {
+                GameObject planetGo = Gm.Planet != null ? Gm.Planet.gameObject : null;
+                Object.DestroyImmediate(Gm.gameObject);
+                if (planetGo != null) Object.DestroyImmediate(planetGo);
+            }
+            if (Config != null) Object.DestroyImmediate(Config);
+
+            Building.All.Clear();
+            Meteor.Active.Clear();
+            Debris.All.Clear();
+        }
+    }
+}

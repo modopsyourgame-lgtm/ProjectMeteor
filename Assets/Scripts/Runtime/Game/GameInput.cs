@@ -1,0 +1,98 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace ProjectMeteor
+{
+    /// <summary>게임이 쓰는 입력 목록. 실제 장치 구현과 테스트용 가짜 구현을 갈아 끼울 수 있다.</summary>
+    public interface IInputSource
+    {
+        Vector2 Move { get; }           // WASD
+        Vector2 Look { get; }           // 마우스 이동량(픽셀)
+        bool JumpPressed { get; }       // Space (누른 프레임)
+        bool FirePressed { get; }       // 좌클릭 (누른 프레임)
+        bool FireHeld { get; }          // 좌클릭 (누르고 있는 동안)
+        bool CancelPressed { get; }     // 우클릭
+        bool InteractPressed { get; }   // E
+        bool CameraTogglePressed { get; } // V
+        bool BuildMenuPressed { get; }  // B
+        bool UpgradePressed { get; }    // U
+        bool RestartPressed { get; }    // R
+        bool UnlockCursorPressed { get; } // Esc
+        int NumberPressed { get; }      // 1~9를 누른 프레임에 그 숫자, 아니면 0
+        float Scroll { get; }           // 마우스 휠
+    }
+
+    public static class GameInput
+    {
+        static IInputSource source;
+
+        public static IInputSource Source
+        {
+            get => source ?? (source = new DeviceInputSource());
+            set => source = value;
+        }
+
+        public static void ResetToDevice() => source = null;
+
+        public static Vector2 Move => Source.Move;
+        public static Vector2 Look => Source.Look;
+        public static bool JumpPressed => Source.JumpPressed;
+        public static bool FirePressed => Source.FirePressed;
+        public static bool FireHeld => Source.FireHeld;
+        public static bool CancelPressed => Source.CancelPressed;
+        public static bool InteractPressed => Source.InteractPressed;
+        public static bool CameraTogglePressed => Source.CameraTogglePressed;
+        public static bool BuildMenuPressed => Source.BuildMenuPressed;
+        public static bool UpgradePressed => Source.UpgradePressed;
+        public static bool RestartPressed => Source.RestartPressed;
+        public static bool UnlockCursorPressed => Source.UnlockCursorPressed;
+        public static int NumberPressed => Source.NumberPressed;
+        public static float Scroll => Source.Scroll;
+    }
+
+    /// <summary>Input System 패키지로 키보드/마우스를 직접 읽는다. (장치가 없으면 전부 0/false)</summary>
+    sealed class DeviceInputSource : IInputSource
+    {
+        public Vector2 Move
+        {
+            get
+            {
+                Keyboard k = Keyboard.current;
+                if (k == null) return Vector2.zero;
+                var v = new Vector2(
+                    (k.dKey.isPressed ? 1f : 0f) - (k.aKey.isPressed ? 1f : 0f),
+                    (k.wKey.isPressed ? 1f : 0f) - (k.sKey.isPressed ? 1f : 0f));
+                return v.sqrMagnitude > 1f ? v.normalized : v;
+            }
+        }
+
+        public Vector2 Look => Mouse.current != null ? Mouse.current.delta.ReadValue() : Vector2.zero;
+
+        public bool JumpPressed => Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame;
+        public bool FirePressed => Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+        public bool FireHeld => Mouse.current != null && Mouse.current.leftButton.isPressed;
+        public bool CancelPressed => Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame;
+        public bool InteractPressed => Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame;
+        public bool CameraTogglePressed => Keyboard.current != null && Keyboard.current.vKey.wasPressedThisFrame;
+        public bool BuildMenuPressed => Keyboard.current != null && Keyboard.current.bKey.wasPressedThisFrame;
+        public bool UpgradePressed => Keyboard.current != null && Keyboard.current.uKey.wasPressedThisFrame;
+        public bool RestartPressed => Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame;
+        public bool UnlockCursorPressed => Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
+
+        public int NumberPressed
+        {
+            get
+            {
+                Keyboard k = Keyboard.current;
+                if (k == null) return 0;
+                for (int i = 0; i < 9; i++)
+                {
+                    if (k[Key.Digit1 + i].wasPressedThisFrame) return i + 1;
+                }
+                return 0;
+            }
+        }
+
+        public float Scroll => Mouse.current != null ? Mouse.current.scroll.ReadValue().y : 0f;
+    }
+}
