@@ -18,13 +18,22 @@ namespace ProjectMeteor
         public static List<int> DestinationIndices(int bodyCount, int currentIndex, IReadOnlyList<bool> hasPad, bool requireDestinationPad)
         {
             var result = new List<int>();
-            for (int i = 0; i < bodyCount && result.Count < MaxDestinations; i++)
+            FillDestinationIndices(result, bodyCount, currentIndex, hasPad, requireDestinationPad);
+            return result;
+        }
+
+        /// <summary>
+        /// <see cref="DestinationIndices"/> 와 같은 규칙으로 into 를 비우고 채운다 (2차 10단계: 목적지 선택 화면이 열려 있는 동안 프레임마다 목록을 다시 만들므로 목록을 새로 할당하지 않고 재사용하려는 것).
+        /// </summary>
+        public static void FillDestinationIndices(List<int> into, int bodyCount, int currentIndex, IReadOnlyList<bool> hasPad, bool requireDestinationPad)
+        {
+            into.Clear();
+            for (int i = 0; i < bodyCount && into.Count < MaxDestinations; i++)
             {
                 if (i == currentIndex) continue;
                 if (requireDestinationPad && !(hasPad != null && i < hasPad.Count && hasPad[i])) continue;
-                result.Add(i);
+                into.Add(i);
             }
-            return result;
         }
 
         /// <summary>

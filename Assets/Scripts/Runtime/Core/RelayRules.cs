@@ -43,6 +43,25 @@ namespace ProjectMeteor
             return first == BuildingKind.Transmitter ? "짝지을 수신기를 클릭하세요" : "짝지을 송신기를 클릭하세요";
         }
 
+        /// <summary>
+        /// 전선 도구로 송신기/수신기를 첫 클릭한 뒤 건설 메뉴 아래에 뜨는 안내 (2차 10단계): 전선 연결용 문구('두 번째 건물 선택 ...') 대신 짝짓기 중이라는 것과 눌러야 할 반대 종류를 알려 준다.
+        /// 예: "송수신기 짝짓기: 짝으로 지을 반대 종류(수신기)를 클릭". first 가 송수신기가 아니면 빈 문자열(전선 문구를 쓴다).
+        /// </summary>
+        public static string PairingHint(BuildingKind first)
+        {
+            if (!IsRelay(first)) return string.Empty;
+            return "송수신기 짝짓기: 짝으로 지을 반대 종류(" + (first == BuildingKind.Transmitter ? "수신기" : "송신기") + ")를 클릭";
+        }
+
+        /// <summary>
+        /// <see cref="PairingHint"/> 를 건설 메뉴 폭(글자 450px)에 맞게 콜론 뒤에서 두 줄로 나눈 것. 한 줄로는 약 540px 라 메뉴 패널 밖으로 나간다.
+        /// 예: 첫 줄 "송수신기 짝짓기:" 와 둘째 줄 "짝으로 지을 반대 종류(수신기)를 클릭" (줄바꿈으로 이어진 하나의 문자열)
+        /// </summary>
+        public static string PairingHintWrapped(BuildingKind first)
+        {
+            return PairingHint(first).Replace(": ", ":\n");
+        }
+
         /// <summary>짝짓기에 성공했을 때의 알림 (상태 문구 포함). replaced = 기존 짝이 풀렸다</summary>
         public static string PairedMessage(TransmissionState state, bool replaced)
         {

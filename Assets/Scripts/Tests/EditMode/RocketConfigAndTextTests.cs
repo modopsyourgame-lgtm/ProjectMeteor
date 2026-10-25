@@ -105,9 +105,10 @@ namespace ProjectMeteor.Tests
         {
             Assert.AreEqual("로켓 목적지 선택", HudView.RocketPanelTitleText);
             Assert.AreEqual("현재 천체  행성", HudView.RocketCurrentText("행성"));
-            Assert.AreEqual("비행 중: 소행성 L1  12.3s", HudView.RocketFlightText("소행성 L1", 12.34f), "비행 중: 목적지 이름 남은 시간 s");
-            Assert.AreEqual("비행 중: 행성  0.0s", HudView.RocketFlightText("행성", -0.5f), "음수는 0 으로");
-            Assert.AreEqual("비행 중: 소행성 H2  20.0s", HudView.RocketFlightText("소행성 H2", 20f));
+            // 2차 10단계: 비행 중 한 줄을 상태 패널의 '현재 천체' 줄과 합치며 형식을 바꿨다 ('비행 중: 소행성 L1  12.3s' -> '비행 중 → 소행성 L1 (12.3s)')
+            Assert.AreEqual("비행 중 → 소행성 L1 (12.3s)", HudView.RocketFlightText("소행성 L1", 12.34f), "비행 중 → 목적지 이름 (남은 시간 s)");
+            Assert.AreEqual("비행 중 → 행성 (0.0s)", HudView.RocketFlightText("행성", -0.5f), "음수는 0 으로");
+            Assert.AreEqual("비행 중 → 소행성 H2 (20.0s)", HudView.RocketFlightText("소행성 H2", 20f));
             Assert.AreEqual("숫자 키 1~5: 목적지 선택   Esc / 우클릭: 취소", HudView.RocketFooterText(5, false));
             StringAssert.Contains("갈 수 있는 천체가 없습니다", HudView.RocketFooterText(0, false));
             StringAssert.Contains("발사대가 있는 다른 천체가 없습니다", HudView.RocketFooterText(0, true), "발사대 필수 설정이면 이유가 다르다");

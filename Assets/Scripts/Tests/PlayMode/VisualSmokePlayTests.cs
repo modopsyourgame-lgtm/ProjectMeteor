@@ -1050,20 +1050,20 @@ namespace ProjectMeteor.Tests
             cam.transform.position = groundCam;
             cam.transform.rotation = Quaternion.LookRotation(padPos + padUp * 14f - groundCam, padUp);
             cam.fieldOfView = 66f;
-            Metric.Log($"로켓 컷 41: 이륙 중 진행도 {gm.Rockets.Progress:F3}, 발사대 위 높이 {takeoffHeight:F1}m (이륙 높이 {gm.Config.rocket.takeoffAltitude}m), HUD '{hud.PromptContent}'");
+            Metric.Log($"로켓 컷 41: 이륙 중 진행도 {gm.Rockets.Progress:F3}, 발사대 위 높이 {takeoffHeight:F1}m (이륙 높이 {gm.Config.rocket.takeoffAltitude}m), HUD 현재 천체 줄 '{hud.Status.LocationContent}'");
             yield return Shot(cam, "41_rocket_takeoff");
 
             // 42: 순항 중 - 카메라를 로켓에 붙여 옆에서 본다
             guard = 0;
             while (gm.Rockets.IsFlying && gm.Rockets.Progress < 0.45 && guard++ < 400) yield return null;
             Assert.AreEqual(RocketPhase.Cruise, gm.Rockets.Phase);
-            StringAssert.StartsWith("비행 중: 소행성 H1", hud.PromptContent, "HUD 비행 중 한 줄");
+            StringAssert.StartsWith("비행 중 → 소행성 H1", hud.Status.LocationContent, "HUD 비행 중 한 줄 (2차 10단계: 상태 패널의 현재 천체 줄)");
             Transform rocketT = gm.Rockets.Rocket.transform;
             cam.transform.SetParent(rocketT, false);
             cam.transform.localPosition = new Vector3(13f, 3.5f, -10f);
             cam.transform.localRotation = Quaternion.LookRotation(new Vector3(0f, 2.5f, 0f) - new Vector3(13f, 3.5f, -10f), Vector3.up);
             cam.fieldOfView = 60f;
-            Metric.Log($"로켓 컷 42: 순항 중 진행도 {gm.Rockets.Progress:F3}, 행성 중심 거리 {gm.Rockets.LastPosition.Length:F0}m, HUD '{hud.PromptContent}'");
+            Metric.Log($"로켓 컷 42: 순항 중 진행도 {gm.Rockets.Progress:F3}, 행성 중심 거리 {gm.Rockets.LastPosition.Length:F0}m, HUD '{hud.Status.LocationContent}'");
             yield return Shot(cam, "42_rocket_cruise");
             cam.transform.SetParent(null, true);   // 로켓이 사라질 때 카메라가 같이 없어지지 않게
 
@@ -1096,7 +1096,7 @@ namespace ProjectMeteor.Tests
             cam.transform.position = camWorld;
             cam.transform.rotation = Quaternion.LookRotation(lookDirection, upA);
             cam.fieldOfView = 66f;
-            Metric.Log($"로켓 컷 43: 소행성 H1 도착 - 고도 {player.Altitude:F5}m, 발사대까지 {toPad:F2}m, 행성 방향 고도각 {planetElevation:F1}도 (카메라 피치 {lookPitch:F1}도), 자원 {gm.Wallet.Amount}, HUD '{hud.PromptContent}'");
+            Metric.Log($"로켓 컷 43: 소행성 H1 도착 - 고도 {player.Altitude:F5}m, 발사대까지 {toPad:F2}m, 행성 방향 고도각 {planetElevation:F1}도 (카메라 피치 {lookPitch:F1}도), 자원 {gm.Wallet.Amount}, HUD '{hud.Status.LocationContent}'");
             yield return Shot(cam, "43_arrived_on_the_asteroid");
             cam.transform.SetParent(null, true);
 #else
@@ -1298,6 +1298,220 @@ namespace ProjectMeteor.Tests
             Assert.LessOrEqual(10f + label.preferredHeight, ((RectTransform)panel).rect.height);
             Metric.Log($"조준 건물 정보 패널(송신기, 끊김): 텍스트 '{label.text.Replace("\n", " | ")}' (PlayTime {blockedTime:F0}초), 연결선 {gm.TransmissionLinks.ActiveCount}개; 거리 초과로 끊기는 시각 예: {outOfRangeTime:F0}초");
             yield return Shot(cam, "50_panel_transmitter_blocked");
+#else
+            yield break;
+#endif
+        }
+
+        /// <summary>
+        /// 전역 HUD 정리 (2차 10단계) 컷 (Game 씬을 따로 불러 쓴다). 51: 보호막 없음(상태 패널 3줄: 현재 천체 · 낙하 구역 · 탐지 운석, 탐지 마커) / 52: 보호막 3기 가동(가장 낮은 체력) /
+        /// 53: 재가동 중 + 무전력(목록 4줄 + 외 k기) / 54: 소행성 L1 위(현재 천체 이름) / 55: 로켓 비행 중('비행 중 → 목적지 (남은 시간)') /
+        /// 56: 목적지 선택 화면(자원 충분: 보유 자원 · 선택 가능 번호) / 57: 목적지 선택 화면(자원 부족: 부족분 · 선택 가능 없음) / 58: 송신기를 첫 클릭한 전선 도구(짝짓기 안내 + 금빛 미리보기).
+        /// 각 컷에서 HUD 글자를 단정하고, 상태 패널 글자가 패널 안에 들어가는지 잰다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Capture_Hud_Screenshots()
+        {
+#if UNITY_EDITOR
+            yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
+                ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+
+            GameManager gm = GameManager.Instance;
+            Assert.IsNotNull(gm, "Game 씬에 GameManager가 있어야 한다");
+            Assert.AreEqual(5, gm.Asteroids.Count);
+            gm.CursorLockEnabled = false;
+            gm.Waves.Running = false;
+            Camera cam = gm.MainCamera;
+            Planet planet = gm.Planet;
+            planet.RotationSpeedDeg = 0f;
+            PlayerController player = gm.Player;
+            var rig = player.GetComponent<PlayerCameraRig>();
+            var build = player.GetComponent<BuildController>();
+            var aimer = player.GetComponent<PlayerInteractor>();
+            var hud = Object.FindFirstObjectByType<HudView>();
+            Assert.IsNotNull(hud, "HUD");
+            yield return null;
+            hud.AttachToCamera(cam);
+            gm.Wallet.Add(600);
+            float[] saved = new float[3];
+            for (int i = 0; i < 3; i++) saved[i] = gm.Config.meteors[i].fallSpeed;
+            float savedRegen = gm.Config.shield.regenPerSecond;
+            try
+            {
+                gm.Config.shield.regenPerSecond = 0f;   // 컷을 찍는 동안 보호막 체력이 회복되지 않게 (끝나면 되돌린다)
+                // 컷을 찍는 동안 운석이 움직이지 않게 낙하 속도를 1m/s 로 (끝나면 되돌린다)
+                for (int i = 0; i < 3; i++) gm.Config.meteors[i].fallSpeed = 1f;
+                Vector3 up = player.transform.up, forward = player.transform.forward, right = player.transform.right;
+                Vector3 At(Vector3 dir, float altitude) => planet.Center + dir.normalized * (planet.Radius + altitude);
+                HudConfig hudCfg = gm.Config.hud;
+
+                string StatusReport(string cut)
+                {
+                    var sb = new System.Text.StringBuilder();
+                    float widest = 0f;
+                    for (int i = 0; i < hud.Status.VisibleRowCount; i++)
+                    {
+                        Assert.LessOrEqual(hud.Status.RowLabel(i).preferredWidth + 32f, hud.Status.PanelWidth, cut + ": 상태 패널 줄 " + i + " 글자가 패널 가로 안에 들어간다");
+                        widest = Mathf.Max(widest, hud.Status.RowLabel(i).preferredWidth);
+                        sb.Append(hud.Status.RowText(i)).Append(" | ");
+                    }
+                    return sb + "(가장 긴 줄 " + widest.ToString("F0") + " / 패널 안쪽 " + (hud.Status.PanelWidth - 32f).ToString("F0") + ", 패널 가로 " + hud.Status.PanelWidth.ToString("F0") + ")";
+                }
+
+                // ── 51) 보호막 없음: 탐지 운석 4개(고도 120m, 화면 안) + 미탐지 2개(고도 900m) ──
+                gm.SetPlayTime(20 * 60.0);
+                rig.SetMode(CameraMode.FirstPerson);
+                rig.SetPitch(12f);
+                for (int i = 0; i < 4; i++)
+                {
+                    Vector3 dir = Offset(planet, Offset(planet, up, 220f + i * 20f, forward), (i - 1.5f) * 50f, right);
+                    gm.Waves.SpawnMeteorAt(i % 2 == 0 ? MeteorSize.Small : MeteorSize.Medium, At(dir, 120f + i * 25f));
+                }
+                for (int i = 0; i < 2; i++) gm.Waves.SpawnMeteorAt(MeteorSize.Small, At(Offset(planet, up, 600f, forward + right * (i * 2 - 1)), 900f));
+                yield return new WaitForSeconds(0.5f);
+                Assert.AreEqual(0, ShieldGenerator.Generators.Count);
+                Assert.AreEqual("현재 천체  행성", hud.Status.LocationContent);
+                StringAssert.StartsWith("낙하 구역 반경 ", hud.Status.ZoneContent);
+                Assert.AreEqual("탐지 운석 4 / 전체 6", hud.Status.DetectionContent);
+                Assert.AreEqual(string.Empty, hud.Status.ShieldContent, "보호막이 없으면 줄이 없다");
+                Assert.AreEqual(HudLayout.StatusFixedRows, hud.Status.VisibleRowCount);
+                Metric.Log($"HUD 컷 51: 보호막 없음 - 상태 패널 {StatusReport("51")} / 탐지 마커 {hud.DetectionMarkerCount}개(화면 안 {hud.VisibleDetectionMarkerCount}개)");
+                yield return Shot(cam, "51_hud_without_shields");
+
+                // ── 52) 보호막 3기 가동 (체력 35% · 70% · 100%) ──
+                Extractor plant = GameSceneDecor.Spawn<Extractor>(gm, gm.Catalog.GetExtractorPrefab(5), Offset(planet, up, 520f, -forward));
+                var shields = new List<ShieldGenerator>();
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 dir = Offset(planet, Offset(planet, up, 420f + (i % 4) * 90f, i < 4 ? -right : right), -300f - (i / 2) * 40f, forward);
+                    ShieldGenerator s = GameSceneDecor.Spawn<ShieldGenerator>(gm, gm.Catalog.shieldGeneratorPrefab, dir);
+                    shields.Add(s);
+                    if (i < 6) gm.Power.Connect(plant, s);   // 소비 15 x 6 = 90 = 추출기 Lv5 생산 -> 충족률 100%
+                }
+                shields[0].SetHealth(140f);
+                shields[1].SetHealth(280f);
+                // 아직은 3기만 보이게 나머지 5기는 치워 둔다 (53 컷에서 다시 켠다)
+                for (int i = 3; i < 8; i++) shields[i].gameObject.SetActive(false);
+                yield return new WaitForSeconds(0.5f);
+                Assert.AreEqual("보호막 3기: 가동 3 · 가장 낮은 체력 35%", hud.Status.RowText(3));
+                Assert.AreEqual(1, hud.Status.ShieldRowCount, "재가동이 없으면 요약 한 줄");
+                Metric.Log($"HUD 컷 52: 보호막 3기 가동 - 상태 패널 {StatusReport("52")}");
+                yield return Shot(cam, "52_hud_shields_active");
+
+                // ── 53) 재가동 중 6기 (목록 4줄 + 외 2기) + 무전력 1기 + 가동 1기 ──
+                for (int i = 3; i < 8; i++) shields[i].gameObject.SetActive(true);
+                // 전력은 인덱스 0..5 에만 이어져 있다 (6, 7 은 무전력). 1..5 를 재가동으로 만든다.
+                for (int i = 1; i <= 5; i++)
+                {
+                    shields[i].SetHealth(0f);
+                    shields[i].Tick(40f + i * 90f);
+                }
+                shields[6].SetHealth(0f);   // 전력이 없는 채로 꺼진 보호막: 무전력으로 센다 (카운트다운 멈춤)
+                yield return new WaitForSeconds(0.5f);
+                string shieldText = hud.Status.ShieldContent;
+                StringAssert.StartsWith("보호막 8기: ", shieldText);
+                StringAssert.Contains("재가동 5 (가장 빠른 ", shieldText);
+                StringAssert.Contains("무전력 2", shieldText);
+                StringAssert.Contains("외 1기", shieldText, "재가동 5기 중 4기는 목록, 나머지 1기는 '외 1기'");
+                Assert.AreEqual(HudLayout.StatusMaxRows(hudCfg), hud.Status.VisibleRowCount, "보호막 줄이 가장 많은 상태");
+                Metric.Log($"HUD 컷 53: 재가동 중 - 상태 패널 {StatusReport("53")}");
+                yield return Shot(cam, "53_hud_shields_restarting");
+                foreach (ShieldGenerator s in shields) s.gameObject.SetActive(false);
+                plant.gameObject.SetActive(false);
+                yield return null;
+
+                // ── 54) 소행성 L1 위 ──
+                Asteroid l1 = null;
+                foreach (Asteroid a in gm.Asteroids) if (a.DisplayName == "소행성 L1") l1 = a;
+                Assert.IsNotNull(l1);
+                player.EnterBody(l1, Vector3.up);
+                rig.SetPitch(8f);
+                yield return new WaitForSeconds(0.5f);
+                Assert.AreEqual("현재 천체  소행성 L1", hud.Status.LocationContent);
+                Metric.Log($"HUD 컷 54: 소행성 L1 위 - 상태 패널 {StatusReport("54")}");
+                yield return Shot(cam, "54_hud_on_asteroid");
+
+                // ── 55) 로켓 비행 중 (소행성 L1 -> 행성) ──
+                LaunchPad padL1 = SpawnOn<LaunchPad>(l1, gm.Catalog.launchPadPrefab, new Vector3(0.3f, 1f, 0f));
+                Assert.IsTrue(gm.Rockets.Launch(padL1, player, planet), "소행성 L1 에서 행성으로 발사");
+                Time.captureDeltaTime = 0.25f;
+                yield return null;
+                int guard = 0;
+                while (gm.Rockets.IsFlying && gm.Rockets.Progress < 0.4 && guard++ < 400) yield return null;
+                Assert.IsTrue(gm.Rockets.IsFlying);
+                StringAssert.StartsWith("비행 중 → 행성 (", hud.Status.LocationContent);
+                Assert.AreEqual(string.Empty, hud.PromptContent, "하단 안내 줄에는 비행 중 문구가 없다");
+                Metric.Log($"HUD 컷 55: 비행 중(진행도 {gm.Rockets.Progress:F3}) - 상태 패널 {StatusReport("55")}");
+                yield return Shot(cam, "55_hud_in_flight");
+                guard = 0;
+                while (gm.Rockets.IsFlying && guard++ < 400) yield return null;
+                Time.captureDeltaTime = 0f;
+                Assert.IsFalse(gm.Rockets.IsFlying);
+                yield return null;
+                Assert.AreEqual("현재 천체  행성", hud.Status.LocationContent, "행성에 착륙하면 현재 천체가 행성");
+
+                // ── 56) 목적지 선택 화면 (자원 충분) / 57) (자원 부족) ──
+                up = player.transform.up; forward = player.transform.forward; right = player.transform.right;
+                LaunchPad padPlanet = GameSceneDecor.Spawn<LaunchPad>(gm, gm.Catalog.launchPadPrefab, Offset(planet, up, 14f, forward));
+                Asteroid h1 = null;
+                foreach (Asteroid a in gm.Asteroids) if (a.DisplayName == "소행성 H1") h1 = a;
+                SpawnOn<LaunchPad>(h1, gm.Catalog.launchPadPrefab, Vector3.up);
+                rig.enabled = true;
+                rig.SetMode(CameraMode.FirstPerson);
+                rig.SetPitch(6f);
+                int wallet = gm.Wallet.Amount;
+                if (wallet < 600) gm.Wallet.Add(600 - wallet);
+                yield return new WaitForSeconds(0.3f);
+                Assert.IsTrue(gm.Rockets.OpenPanel(padPlanet, player));
+                yield return new WaitForSeconds(0.4f);
+                Assert.IsTrue(hud.RocketPanelShown);
+                HudRocketPanel panel = hud.RocketPanelView;
+                StringAssert.Contains("현재 천체  행성   보유 자원 " + gm.Wallet.Amount, panel.HeaderLabel.text);
+                Assert.AreEqual("지금 선택 가능  [1]~[5]", panel.SelectableLabel.text);
+                var panelRect = (RectTransform)hud.Canvas.transform.Find("RocketPanel");
+                Metric.Log($"HUD 컷 56: 목적지 선택(자원 {gm.Wallet.Amount}) - '{hud.RocketPanelContent.Replace("\n", " | ")}' / 패널 {panelRect.rect.width:F0}x{panelRect.rect.height:F0} 열 너비 {panel.ColumnWidth(0):F0}/{panel.ColumnWidth(1):F0}/{panel.ColumnWidth(2):F0}/{panel.ColumnWidth(3):F0}");
+                yield return Shot(cam, "56_hud_rocket_panel");
+
+                Assert.IsTrue(gm.Wallet.TrySpend(gm.Wallet.Amount - 120));
+                yield return new WaitForSeconds(0.4f);
+                Assert.AreEqual("지금 선택 가능  없음 (자원 부족)", panel.SelectableLabel.text);
+                StringAssert.Contains("부족 30", panel.Cell(0, 3).text);
+                Metric.Log($"HUD 컷 57: 목적지 선택(자원 120) - '{hud.RocketPanelContent.Replace("\n", " | ")}' / 패널 {panelRect.rect.width:F0}x{panelRect.rect.height:F0}");
+                yield return Shot(cam, "57_hud_rocket_panel_short");
+                gm.Rockets.ClosePanel();
+                gm.Wallet.Add(600);
+                yield return null;
+
+                // ── 58) 송신기를 첫 클릭한 전선 도구: 짝짓기 안내 + 금빛 미리보기 (정면 수신기를 가리키는 중) ──
+                Vector3 aimUp = player.transform.up;
+                Vector3 aimLook = Vector3.ProjectOnPlane(cam.transform.forward, aimUp).normalized;
+                Receiver receiver = GameSceneDecor.Spawn<Receiver>(gm, gm.Catalog.receiverPrefab, Offset(planet, aimUp, 9f, aimLook));
+                Transmitter transmitter = GameSceneDecor.Spawn<Transmitter>(gm, gm.Catalog.transmitterPrefab, Offset(planet, aimUp, 11f, -aimLook + player.transform.right));
+                rig.SetPitch(8f);
+                build.OpenMenu();
+                build.SelectTool(BuildTool.Wire);
+                build.HandleWireClick(transmitter);
+                yield return new WaitForSeconds(0.5f);
+                Assert.AreSame(receiver, aimer.AimedBuilding, "정면 9m 앞의 수신기를 바라보고 있다");
+                StringAssert.Contains("송수신기 짝짓기:\n짝으로 지을 반대 종류(수신기)를 클릭", hud.MenuContent);
+                Assert.IsNotNull(gm.Wires.PairingPreviewLine);
+                Assert.IsTrue(gm.Wires.PairingPreviewLine.gameObject.activeSelf, "금빛 짝짓기 미리보기");
+                Assert.IsFalse(gm.Wires.PreviewLine != null && gm.Wires.PreviewLine.gameObject.activeSelf, "청록 전선 미리보기는 꺼짐");
+                var menuLabel = hud.Canvas.transform.Find("BuildMenu").Find("MenuText").GetComponent<UnityEngine.UI.Text>();
+                Assert.LessOrEqual(18f + menuLabel.preferredWidth, ((RectTransform)hud.Canvas.transform.Find("BuildMenu")).rect.width, "안내 문구가 건설 메뉴 가로 안에 들어간다");
+                Assert.LessOrEqual(14f + menuLabel.preferredHeight, ((RectTransform)hud.Canvas.transform.Find("BuildMenu")).rect.height, "건설 메뉴 세로 안");
+                Metric.Log($"HUD 컷 58: 송신기를 첫 클릭 - 건설 메뉴 아래 안내 '{hud.MenuContent.Substring(hud.MenuContent.LastIndexOf("송수신기 짝짓기", System.StringComparison.Ordinal)).Replace("\n", " / ")}' / 글자 가로 {18f + menuLabel.preferredWidth:F1} <= 메뉴 {((RectTransform)hud.Canvas.transform.Find("BuildMenu")).rect.width:F0}");
+                yield return Shot(cam, "58_hud_relay_pairing_hint");
+                build.CloseMenu();
+            }
+            finally
+            {
+                Time.captureDeltaTime = 0f;
+                for (int i = 0; i < 3; i++) gm.Config.meteors[i].fallSpeed = saved[i];
+                gm.Config.shield.regenPerSecond = savedRegen;
+            }
 #else
             yield break;
 #endif

@@ -1,0 +1,400 @@
+using System;
+using System.Collections;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace ProjectMeteor.Tests
+{
+    /// <summary>
+    /// 전역 HUD 의 힙 할당 (2차 10단계): 내용이 바뀌지 않는 프레임(정상 상태)에 HUD 갱신이 0 바이트를 쓰는가. 모든 글자는 보이는 값(정수)의 키가 바뀔 때만 문자열을 새로 만든다.
+    /// 같은 프레임 안에서 <see cref="HudView.RefreshNow"/> + <see cref="HudView.RefreshMarkersNow"/>(Update + LateUpdate 가 하는 일)를 1000번 부르며 관리 힙 사용량 <c>GC.GetTotalMemory(false)</c> 의 차이를 잰다.
+    /// <b>측정 도구 주의</b>: Unity Mono 에서 <c>GC.GetAllocatedBytesForCurrentThread()</c> 는 항상 0 을 돌려줘서 쓸 수 없다(대조군으로 확인) - 그래서 0 이 나와도 의미가 없는 도구로 '할당 0' 을 단정하지 않도록
+    /// 알려진 할당(문자열 연결 · 배열)이 잡히는 도구(GetTotalMemory)를 쓰고, 측정 도중 수집(GC)이 일어난 시도는 버리고 다시 잰다.
+    /// <b>측정 상태 맞추기(수정 라운드 11)</b>: 같은 코드가 실행마다 통과/실패했다 - 수집이 막 일어난 뒤에는 작은 할당이 수집이 남긴 빈 칸을 재사용해서 힙 사용량이 늘지 않아(알려진 할당도 0 으로 보여)
+    /// '0 바이트' 단정이 아무것도 증명하지 못하는 상태가 된다. 그래서 잴 때마다 먼저 <see cref="PrimeHeap"/> 으로 빈 칸을 산 객체로 채워 이후의 작은 할당이 힙을 늘리게(= 잡히게) 한다.
+    /// 값이 바뀌는 경우(낙하 구역 반경이 커지는 중)는 바뀐 프레임에만 문자열을 새로 만드는지(쓰기 횟수가 정수 m 이 바뀐 횟수와 같은지)와 그때의 바이트를 본다.
+    /// 건설 메뉴가 열려 있는 상태(건설은 정상 플레이 중 가장 자주 있는 상태)도 같다: 도구 · 안내 문구를 정하는 값 · 도구별 비용 · 살 수 있는지가 그대로이면 0 바이트이고 바뀌는 때만 다시 만든다 (수정 라운드 11).
+    /// 조준 건물 정보 패널(시설마다 줄이 다른 패널) 하나만 매 프레임 문자열을 만든다 - 10단계에서 바꾸지 않았고 측정값만 [METRIC] 으로 남긴다 (할당이 있어야 한다는 단정은 두지 않는다: 나중에 줄이면 이 테스트가 깨지지 않게).
+    /// </summary>
+    public class HudAllocationPlayTests
+    {
+        const int Iterations = 1000;
+
+        TestWorld world;
+        HudView hud;
+
+        GameManager Gm => world.Gm;
+
+        [TearDown]
+        public void TearDown()
+        {
+            Time.captureDeltaTime = 0f;
+            GameInput.ResetToDevice();
+            world?.Dispose();
+        }
+
+        IEnumerator Setup()
+        {
+            world = TestWorld.Create(c =>
+            {
+                foreach (MeteorConfig m in c.meteors) m.fallSpeed = 0.001f;
+            }, withPlayer: true, asteroids: true);
+            world.Planet.RotationSpeedDeg = 0f;
+            GameInput.Source = new FakeInput();
+            world.CreateCamera();
+            var go = new GameObject("HUD (Test)");
+            world.Track(go);
+            hud = go.AddComponent<HudView>();
+            yield return null;
+            yield return null;
+        }
+
+        /// <summary>관리 힙 사용량 (바이트)</summary>
+        static long Used() => GC.GetTotalMemory(false);
+
+        /// <summary>
+        /// 측정 상태 맞추기: 이전 수집이 남긴 빈 칸을 크기 부류마다 '산' 객체로 채운다.
+        /// 수집 뒤에는 작은 할당이 수집이 남긴 칸(게으른 청소를 기다리는 블록)을 재사용해 힙 사용량이 안 늘고, 알려진 할당도 0 이나 일부만 잡힌다 (같은 HUD 갱신 1000번이 수집 직후에는 0 · 69KB · 176KB,
+        /// 수집이 없던 때는 약 430KB 로 잡혔다 - 임시 진단으로 확인). 크기 부류별로 칸이 다 차야 그 부류의 새 할당이 새 블록을 받아 증가로 잡힌다.
+        /// 문자열(길이 0~120) · 바이트 배열(0~240) · 참조 배열(1~33) 각 크기마다 300개씩 산 채로 할당하며 힙이 명목 크기의 절반 이상 자랄 때까지 반복한다.
+        /// 도중에 수집이 일어나 앞서 채운 부류가 다시 비었을 수 있으니, 한 바퀴가 수집 없이 모든 부류에서 첫 묶음부터 자라 보일 때까지 최대 6바퀴 한다.
+        /// 만든 객체는 곧 쓰레기가 되지만 다음 수집 전까지는 재사용되지 않는다.
+        /// </summary>
+        static void PrimeHeap()
+        {
+            var live = new System.Collections.Generic.List<object>(8192);
+            for (int pass = 0; pass < 6; pass++)
+            {
+                int collections = GC.CollectionCount(0);
+                bool allSightedAtOnce = true;
+                for (int kind = 0; kind < 3; kind++)
+                {
+                    int steps = kind == 0 ? 21 : (kind == 1 ? 16 : 17);
+                    for (int step = 0; step < steps; step++)
+                    {
+                        long nominal = 300L * (kind == 0 ? 22 + 2 * (step * 6) : (kind == 1 ? 32 + step * 16 : 24 + 8 * (1 + step * 2)));
+                        for (int batch = 0; batch < 600; batch++)
+                        {
+                            long before = Used();
+                            for (int i = 0; i < 300; i++)
+                            {
+                                switch (kind)
+                                {
+                                    case 0: live.Add(new string('a', step * 6)); break;
+                                    case 1: live.Add(new byte[step * 16]); break;
+                                    default: live.Add(new object[1 + step * 2]); break;
+                                }
+                            }
+                            if (Used() - before >= nominal / 2) break;
+                            allSightedAtOnce = false;
+                        }
+                    }
+                }
+                if (allSightedAtOnce && GC.CollectionCount(0) == collections) break;
+            }
+            GC.KeepAlive(live);
+        }
+
+        /// <summary>
+        /// body 를 count 번 부르며 힙 사용량 증가를 잰다. 도중에 수집(GC)이 일어나면(증가가 줄거나 수집 횟수가 변함) 그 시도는 버리고 최대 5번 다시 한다.
+        /// </summary>
+        static long MeasureBytes(int count, Action body, bool prime = true)
+        {
+            if (prime) PrimeHeap();
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                int collections = GC.CollectionCount(0);
+                long before = Used();
+                for (int i = 0; i < count; i++) body();
+                long after = Used();
+                if (GC.CollectionCount(0) == collections && after >= before) return after - before;
+            }
+            Assert.Fail("측정 도중 수집이 계속 일어났다");
+            return -1;
+        }
+
+        /// <summary>
+        /// '할당이 없어야 한다' 는 측정용: 같은 측정을 세 번 해서 가장 작은 값을 쓴다. 진짜 할당은 세 번 모두 잡히고, 다른 스레드(에디터 · 테스트 러너)의 우연한 할당은 한 번에만 섞이기 때문이다.
+        /// </summary>
+        static long MeasureMinBytes(int count, Action body)
+        {
+            long min = long.MaxValue;
+            for (int trial = 0; trial < 3; trial++) min = Math.Min(min, MeasureBytes(count, body));
+            return min;
+        }
+
+        void RefreshBoth()
+        {
+            hud.RefreshNow();
+            hud.RefreshMarkersNow();
+        }
+
+        void Warm()
+        {
+            Gm.Power.Refresh();
+            Gm.Detection.Refresh();
+            for (int i = 0; i < 5; i++) RefreshBoth();
+        }
+
+        [Test]
+        public void TheProbe_SeesKnownAllocations_SoAZeroMeansZero()
+        {
+            // 대조군 1: Unity Mono 의 GC.GetAllocatedBytesForCurrentThread 는 쓸 수 없다 (알려진 할당에도 0)
+            long thread0 = GC.GetAllocatedBytesForCurrentThread();
+            object keep = null;
+            for (int i = 0; i < 200; i++) keep = new byte[1024];
+            long threadDelta = GC.GetAllocatedBytesForCurrentThread() - thread0;
+
+            // 대조군 2: GetTotalMemory 는 잡는다 - 1KB 배열 200개, 그리고 짧은 문자열 연결 5000번(각 수십 바이트).
+            // GetTotalMemory 는 힙 청크(수 KB) 단위로 늘어서 작은 합계(수 KB)는 0 으로 보일 수 있다 - 그래서 대조군도 수백 KB 규모로 잡는다.
+            const int stringCount = 5000;
+            long arrays = MeasureBytes(1, () =>
+            {
+                for (int i = 0; i < 200; i++) keep = new byte[1024];
+            });
+            string text = "";
+            int counter = 0;
+            long strings = MeasureBytes(stringCount, () => text = "낙하 구역 반경 " + (counter++) + " m");
+            long nothing = MeasureBytes(Iterations, () => counter += 0);
+            Assert.IsNotNull(keep);
+            Assert.IsNotNull(text);
+            Assert.AreEqual(0L, threadDelta, "(확인) GetAllocatedBytesForCurrentThread 는 알려진 200KB 할당에도 0 이다 -> 쓰지 않는다");
+            Assert.GreaterOrEqual(arrays, 150L * 1024L, "1KB 배열 200개(약 200KB)가 잡힌다");
+            Assert.Greater(strings, 64L * 1024L, "문자열 연결 5000번(수백 KB)이 잡힌다");
+            Assert.AreEqual(0L, nothing, "아무것도 안 하면 0");
+            Metric.Log($"할당 측정 도구 대조군: GetAllocatedBytesForCurrentThread 는 200KB 할당에도 {threadDelta}바이트(쓸 수 없음) / GetTotalMemory 는 1KB 배열 200개 {arrays}바이트, 문자열 연결 {stringCount}번 {strings}바이트(1번당 약 {strings / (double)stringCount:F0}바이트), 아무것도 안 할 때 {nothing}바이트");
+        }
+
+        [Test]
+        public void AfterAFullCollection_ThePrimedProbeStillSeesAKnownMixedSizeAllocation()
+        {
+            // 쓰레기를 많이 만든 뒤 수집하면(같은 코드가 실행마다 다른 결과를 냈던 상태) 수집이 남긴 칸 때문에 작은 할당이 힙 증가로 덜 잡히거나 아예 안 잡힌다.
+            // 프라이밍한 도구는 그 직후에도 알려진 혼합 크기 할당(길이 10/25/45/70 문자열 각 1000개, 명목 약 400KB)을 대부분 잡아야 한다 - 안 잡히면 이 파일의 모든 '0 바이트' 단정이 헛것이다.
+            object keep = null;
+            for (int i = 0; i < 300000; i++) keep = "쓰레기 " + i;
+            int gcBefore = GC.CollectionCount(0);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            int gcAfter = GC.CollectionCount(0);
+            object sink = null;
+            Action mixed = () =>
+            {
+                sink = new string('a', 10);
+                sink = new string('b', 25);
+                sink = new string('c', 45);
+                sink = new string('d', 70);
+            };
+            const int sets = 1000;
+            const long nominal = sets * (48L + 72L + 112L + 168L);   // 22 + 2 x 길이, 8 바이트 단위로 올림
+            long unprimed = MeasureBytes(sets, mixed, prime: false);
+            GC.Collect();
+            long primed = MeasureBytes(sets, mixed);
+            Assert.IsNotNull(keep);
+            Assert.IsNotNull(sink);
+            Assert.GreaterOrEqual(primed, nominal * 7 / 10, "수집 직후에도 프라이밍한 도구는 명목 " + nominal + "바이트의 70% 이상을 잡는다");
+            Assert.LessOrEqual(primed, nominal * 14 / 10, "(과대 측정도 아니다)");
+            Metric.Log($"할당 측정 도구 상태 맞추기: 쓰레기 30만 개를 수집한 직후(수집 횟수 {gcAfter - gcBefore}) 혼합 크기 문자열 {sets}세트(명목 {nominal}바이트)가 프라이밍 없이 {unprimed}바이트 / 프라이밍 뒤 {primed}바이트");
+        }
+
+        [UnityTest]
+        public IEnumerator InTheSteadyState_TheHudRefreshAllocatesNothing_WithAndWithoutShieldsAndDetectedMeteors()
+        {
+            yield return Setup();
+
+            // ① 아무것도 없는 정상 상태
+            Warm();
+            long empty = MeasureMinBytes(Iterations, RefreshBoth);
+            Assert.AreEqual(0L, empty, "빈 세계: HUD 갱신 " + Iterations + "번 동안 할당 0바이트");
+
+            // ② 보호막 3기(가동 · 재가동 · 무전력) + 탐지 운석 12개 + 전체 비행 중 운석 15개
+            Extractor plant = world.SpawnExtractor(TestWorld.Dir(30f, 70f), 5);
+            ShieldGenerator active = world.SpawnShield(TestWorld.Dir(0f, 80f));
+            ShieldGenerator restarting = world.SpawnShield(TestWorld.Dir(20f, 80f));
+            world.SpawnShield(TestWorld.Dir(40f, 80f));
+            Gm.Power.Connect(plant, active);
+            Gm.Power.Connect(plant, restarting);
+            active.SetHealth(200f);
+            restarting.SetHealth(0f);
+            restarting.Tick(120f);
+            for (int i = 0; i < 12; i++) world.SpawnMeteor(MeteorSize.Small, world.Planet.Center + world.Offset(Vector3.up, 30f + i * 30f, Vector3.right) * (world.Planet.Radius + 300f));
+            for (int i = 0; i < 3; i++) world.SpawnMeteor(MeteorSize.Small, world.Planet.Center + world.Offset(Vector3.up, 30f + i * 30f, Vector3.forward) * (world.Planet.Radius + 3000f));
+            yield return null;   // 프레임을 하나 지나 HUD 가 새 상태를 채우게 한다
+            Warm();
+            Assert.AreEqual("탐지 운석 12 / 전체 15", hud.Status.DetectionContent, "구성: 탐지 12 / 전체 15");
+            StringAssert.Contains("보호막 3기: 가동 1 · 재가동 1", hud.Status.ShieldContent);
+            int writesBefore = hud.Status.TextWriteCount;
+            long busy = MeasureMinBytes(Iterations, RefreshBoth);
+            Assert.AreEqual(0L, busy, "보호막 · 탐지 운석이 있어도 내용이 그대로인 프레임은 할당 0바이트");
+            Assert.AreEqual(writesBefore, hud.Status.TextWriteCount, "문자열을 새로 만든 횟수도 0");
+            Assert.Greater(hud.DetectionMarkerCount, 0, "탐지 마커도 같은 호출 안에서 갱신된다");
+
+            // ③ 목적지 선택 화면이 열려 있는 동안
+            Gm.Wallet.Add(500);
+            LaunchPad pad = world.SpawnLaunchPad(TestWorld.Dir(100f, 60f));
+            Assert.IsTrue(Gm.Rockets.OpenPanel(pad, Gm.Player));
+            yield return null;
+            Warm();
+            int rebuildsBefore = hud.RocketPanelView.RebuildCount;
+            long modal = MeasureMinBytes(Iterations, RefreshBoth);
+            Assert.AreEqual(0L, modal, "목적지 선택 화면이 열려 있어도 내용이 그대로인 프레임은 할당 0바이트 (목록 재사용 + 키 비교)");
+            Assert.AreEqual(rebuildsBefore, hud.RocketPanelView.RebuildCount, "내용을 다시 만든 횟수 0");
+            Gm.Rockets.ClosePanel();
+
+            // ④ 비행 중 (같은 프레임이면 남은 시간이 그대로)
+            Assert.IsTrue(Gm.Rockets.Launch(pad, Gm.Player, world.AsteroidNamed("L1")));
+            yield return null;
+            Warm();
+            long flight = MeasureMinBytes(Iterations, RefreshBoth);
+            Assert.AreEqual(0L, flight, "비행 중에도 같은 프레임 안에서는 할당 0바이트");
+            Gm.Rockets.Cancel();
+
+            Metric.Log($"HUD 정상 상태 할당(같은 프레임에서 갱신 {Iterations}번, GetTotalMemory 차이): 빈 세계 {empty}바이트 / 보호막 3기 + 탐지 운석 12·전체 15 {busy}바이트 (문자열 새로 만든 횟수 0) / 목적지 선택 화면 열림 {modal}바이트 / 비행 중 {flight}바이트");
+        }
+
+        [UnityTest]
+        public IEnumerator WithTheBuildMenuOpen_TheTextIsRebuiltOnlyWhenItsKeyChanges_AndTheSteadyFrameAllocatesNothing()
+        {
+            // 건설 메뉴를 열어 두고 짓는 것이 가장 흔한 정상 상태다. 이전에는 메뉴 글자를 프레임마다 새로 만들었다 (수정 라운드 11).
+            yield return Setup();
+            var build = Gm.Player.GetComponent<BuildController>();
+            BuildConfig cost = Gm.Config.build;
+            build.OpenMenu();
+            build.SelectTool(BuildTool.Turret);
+            yield return null;   // BuildController.Update 가 설치 판정(LastPlacement)을 평가한다
+            yield return null;
+            Warm();
+            Assert.IsTrue(build.MenuOpen);
+            StringAssert.Contains("건설 메뉴", hud.MenuContent);
+            StringAssert.Contains("> [2]", hud.MenuContent, "포탑 도구가 선택돼 있다");
+
+            // ① 정상 상태: 메뉴가 열려 있고 아무것도 안 바뀐 프레임은 0 바이트, 글자를 새로 만든 횟수도 0
+            int writes = hud.MenuWriteCount;
+            long steady = MeasureMinBytes(Iterations, RefreshBoth);
+            Assert.AreEqual(0L, steady, "건설 메뉴가 열려 있어도 내용이 그대로인 프레임은 할당 0바이트 (키 비교)");
+            Assert.AreEqual(writes, hud.MenuWriteCount, "메뉴 글자를 새로 만든 횟수도 0");
+
+            // ② 도구를 바꾸면 한 번 다시 만든다
+            int expected = writes;
+            build.SelectTool(BuildTool.Pylon);
+            hud.RefreshNow();
+            Assert.AreEqual(++expected, hud.MenuWriteCount, "도구 바꿈: 다시 만든다");
+            StringAssert.Contains("> [8]", hud.MenuContent);
+            hud.RefreshNow();
+            Assert.AreEqual(expected, hud.MenuWriteCount, "같은 상태로 다시 갱신하면 안 만든다");
+
+            // ③ 지갑: 살 수 있는 도구가 바뀌면 다시 만든다 (비용이 모자란 줄은 경고색), 액수만 바뀌면 안 만든다
+            string warnTag = "<color=#" + UiKit.Hex(UiKit.Warn) + ">";
+            Gm.Wallet.TrySpend(Gm.Wallet.Amount);
+            hud.RefreshNow();
+            Assert.AreEqual(++expected, hud.MenuWriteCount, "지갑 0: 살 수 있는 도구가 바뀌었다");
+            StringAssert.Contains(warnTag, hud.MenuContent);
+            Gm.Wallet.Add(cost.pylonCost);   // 송전탑 값만큼: 송전탑(70)과 추출기(60)만 살 수 있다
+            hud.RefreshNow();
+            Assert.AreEqual(++expected, hud.MenuWriteCount);
+            StringAssert.DoesNotContain(warnTag, LineWith(hud.MenuContent, "[8]"), "송전탑은 살 수 있다");
+            StringAssert.Contains(warnTag, LineWith(hud.MenuContent, "[2]"), "포탑(80)은 살 수 없다");
+            Gm.Wallet.Add(1);                // 71: 살 수 있는 도구는 그대로
+            hud.RefreshNow();
+            Assert.AreEqual(expected, hud.MenuWriteCount, "지갑 액수만 바뀌고 살 수 있는 도구가 그대로이면 안 만든다");
+
+            // ④ 비용 설정이 바뀌면 다시 만든다 (모두 살 수 있는 상태에서 비용 값만 바꿔 본다)
+            Gm.Wallet.Add(1000);
+            hud.RefreshNow();
+            Assert.AreEqual(++expected, hud.MenuWriteCount, "전부 살 수 있게 됨");
+            StringAssert.DoesNotContain(warnTag, hud.MenuContent);
+            cost.pylonCost += 1;
+            hud.RefreshNow();
+            Assert.AreEqual(++expected, hud.MenuWriteCount, "비용 설정 바뀜");
+            StringAssert.EndsWith("비용 " + cost.pylonCost, LineWith(hud.MenuContent, "[8]"), "새 비용이 보인다 (살 수 있으니 경고색 없음)");
+
+            // ⑤ 전선 도구: 안내 문구가 바뀐다
+            build.SelectTool(BuildTool.Wire);
+            hud.RefreshNow();
+            Assert.AreEqual(++expected, hud.MenuWriteCount);
+            StringAssert.Contains("좌클릭: 첫 번째 건물 선택", hud.MenuContent);
+
+            // ⑥ 정상 상태로 돌아오면 다시 0 바이트
+            Warm();
+            Assert.AreEqual(expected, hud.MenuWriteCount);
+            long steadyWire = MeasureMinBytes(Iterations, RefreshBoth);
+            Assert.AreEqual(0L, steadyWire, "전선 도구로 바꾼 뒤에도 정상 상태는 0바이트");
+            Assert.AreEqual(expected, hud.MenuWriteCount);
+
+            // 메뉴를 닫으면 갱신하지 않는다 (글자 그대로)
+            build.CloseMenu();
+            hud.RefreshNow();
+            Assert.AreEqual(expected, hud.MenuWriteCount, "메뉴가 닫혀 있으면 글자를 만들지 않는다");
+            Metric.Log($"HUD 건설 메뉴 열림 할당(같은 프레임에서 갱신 {Iterations}번, GetTotalMemory 차이): 포탑 도구 {steady}바이트 / 전선 도구 {steadyWire}바이트 (메뉴 글자를 새로 만든 횟수 0); 값이 바뀔 때 다시 만든 횟수: 도구 바꿈 1 · 지갑으로 살 수 있는 도구가 바뀜 3 · 액수만 바뀜 0 · 비용 설정 바뀜 1 · 전선 도구 1 (합계 {expected - writes})");
+        }
+
+        static string LineWith(string text, string token)
+        {
+            foreach (string line in text.Split('\n'))
+            {
+                if (line.Contains(token)) return line;
+            }
+            Assert.Fail("줄이 없습니다: " + token);
+            return null;
+        }
+
+        [UnityTest]
+        public IEnumerator WhenTheZoneRadiusGrows_OnlyTheFramesWhereTheWholeMeterChangesWriteAString()
+        {
+            yield return Setup();
+            Gm.SetPlayTime(2000.0);
+            Warm();
+            const int frames = 6000;   // 60fps 로 100초 (GetTotalMemory 가 청크 단위라 문자열 수십 개의 합(수 KB)은 0 으로 보일 수 있어 수백 번 바뀌는 길이로 잰다)
+            // 같은 프레임 수의 대조군: 시간을 안 흘리면 0바이트
+            long still = MeasureMinBytes(frames, () => hud.RefreshNow());
+            Assert.AreEqual(0L, still, "대조군: 시간이 멈춰 있으면 0바이트");
+
+            int writesBefore = hud.Status.ZoneWriteCount;
+            int expectedChanges = 0;
+            int previous = (int)Math.Floor(Gm.DropZone.RadiusAt(2000.0) + 0.5);
+            for (int i = 1; i <= frames; i++)
+            {
+                double t = 2000.0 + i / 60.0;
+                int meters = (int)Math.Floor(Gm.DropZone.RadiusAt(t) + 0.5);
+                if (meters != previous) expectedChanges++;
+                previous = meters;
+            }
+            int step = 0;
+            long grown = MeasureBytes(1, () =>
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    step++;
+                    Gm.SetPlayTime(2000.0 + step / 60.0);
+                    hud.RefreshNow();
+                }
+            });
+            int writes = hud.Status.ZoneWriteCount - writesBefore;
+            Assert.AreEqual(expectedChanges, writes, "문자열을 새로 만든 횟수 = 정수 m 이 바뀐 횟수 (6000프레임 중)");
+            Assert.Greater(expectedChanges, 250);
+            Assert.Less(expectedChanges, 450);
+            Assert.Greater(grown, 0L, "바뀐 프레임에는 문자열을 새로 만들어 힙을 쓴다");
+            Assert.Less(grown, 6000L * 500L, "그래도 6000프레임에 3MB 미만 (프레임 평균 500바이트 미만)");
+            Metric.Log($"HUD 값이 바뀌는 경우(낙하 구역 반경이 커지는 중, 60fps {frames}프레임): 문자열을 새로 만든 프레임 {writes}개 (= 정수 m 이 바뀐 횟수 {expectedChanges}), 힙 증가 합계 {grown}바이트 = 프레임 평균 {grown / (double)frames:F1}바이트 = 바뀐 프레임 한 번에 약 {grown / (double)Math.Max(1, writes):F0}바이트 (시간이 멈춘 대조군 {still}바이트)");
+        }
+
+        [UnityTest]
+        public IEnumerator TheAimedBuildingPanel_IsMeasured_ButNotChangedInThisPhase()
+        {
+            yield return Setup();
+            PlayerController player = Gm.Player;
+            Vector3 playerDir = (player.transform.position - world.Planet.Center).normalized;
+            Turret turret = world.SpawnTurret(world.Offset(playerDir, 6f, player.transform.forward));
+            var interactor = player.GetComponent<PlayerInteractor>();
+            yield return null;
+            yield return null;
+            Assert.AreSame(turret, interactor.AimedBuilding, "구성: 정면 6m 앞의 포탑을 바라본다");
+            Warm();
+            long aimed = MeasureBytes(Iterations, RefreshBoth);
+            // 조준 패널은 시설 종류마다 줄이 다르고 값(소비 · 효율 · 전력망 · 표적)이 모두 섞여 있어 이번 단계에서는 바꾸지 않았다 (매 프레임 문자열을 만든다). 측정만 남긴다.
+            // 수정 라운드 11: '할당이 있어야 한다' 는 단정 Assert.Greater(aimed, 0)는 뺐다 - 측정값 기록용이었고 요구사항을 검증하던 단정이 아니다. 이 패널을 나중에 캐시해도 이 테스트가 깨지면 안 된다.
+            Metric.Log($"HUD 조준 건물 정보 패널(포탑을 조준한 동안, 10단계에서 바꾸지 않음): 갱신 {Iterations}번 합계 {aimed}바이트 = 갱신 1번당 약 {aimed / (double)Iterations:F0}바이트");
+        }
+    }
+}

@@ -52,6 +52,7 @@ namespace ProjectMeteor
         public BuildConfig build = new BuildConfig();
         public EconomyConfig economy = new EconomyConfig();
         public FxConfig fx = new FxConfig();
+        public HudConfig hud = new HudConfig();
 
         public MeteorConfig GetMeteor(MeteorSize size) => meteors[(int)size];
 
@@ -445,5 +446,55 @@ namespace ProjectMeteor
         [Tooltip("파편이 지표에 놓일 때 띄우는 높이 (m)")] public float debrisRestHeight = 0.25f;
         [Tooltip("별 배경 개수")] public int starCount = 900;
         [Tooltip("별 배경 구 반지름 (m). 카메라 far clip(60000)보다 작고 행성(반지름 6000m, 반대편까지 약 2만 m)보다 멀어야 한다")] public float starRadius = 30000f;
+    }
+
+    /// <summary>
+    /// 전역 HUD (2차 10단계). 화면 우상단(웨이브 패널 아래)의 상태 패널 - 현재 천체 · 낙하 허용 구역 반경 · 탐지 운석 수 · 보호막 상태 - 와 로켓 목적지 선택 화면의 표 간격 값.
+    /// 이 단계에서 새로 생긴 배치 값(여백 · 간격 · 글자 크기 · 바탕 불투명도 · 최소 가로)은 전부 여기에 있다 (이전 단계에서 정해 <see cref="HudLayout"/> 로 옮긴 기존 패널 위치 · 크기는 제외).
+    /// 길이 값은 모두 참조 해상도(1920x1080) 기준 캔버스 픽셀이다 (CanvasScaler 가 실제 해상도에 맞춰 늘리고 줄인다).
+    /// </summary>
+    [Serializable]
+    public class HudConfig
+    {
+        /// <summary>
+        /// <see cref="shieldListMaxLines"/> 의 허용 한계. 상태 패널은 줄이 많을수록 아래로 자라 십자선 오른쪽의 조준 건물 정보 패널과 만나는데,
+        /// 1920x1080 캔버스에서 목록 5줄(패널 최대 10줄)까지가 조준 패널(y 460~)과 겹치지 않는 가장 큰 값이다 (y 124~440). 6줄부터는 겹친다 (HudLayoutTests 가 0~5 전부에서 4개 해상도의 겹침 0 을 단정한다).
+        /// </summary>
+        public const int ShieldListLimit = 5;
+
+        [Tooltip("보호막 재가동 목록의 최대 줄 수 (0~5). 재가동 중인 보호막이 이보다 많으면 남은 시간이 짧은 순서로 이만큼만 보이고 나머지는 '외 k기' 한 줄로 줄인다. 5 가 넘는 값은 5 로 본다 - 6줄부터 상태 패널이 조준 건물 정보 패널과 겹친다")] [Range(0, ShieldListLimit)] public int shieldListMaxLines = 4;
+        [Tooltip("상태 패널 최소 가로 (px). 패널은 가장 긴 줄의 글자를 잰 너비에 맞춰 이 값과 아래 최대 가로 사이에서 늘고 줄어든다 (보호막이 없으면 낙하 구역 줄(약 520px)이 가장 길다)")] [Min(200f)] public float statusPanelWidth = 580f;
+        [Tooltip("상태 패널 최대 가로 (px). 보호막 요약이 가동 · 재가동 · 무전력 · 가장 낮은 체력을 다 담는 가장 긴 경우(약 750px + 여백 32)가 들어가는 너비")] [Min(200f)] public float statusPanelMaxWidth = 800f;
+        [Tooltip("상태 패널 한 줄 높이 (px)")] [Min(12f)] public float statusRowHeight = 30f;
+        [Tooltip("상태 패널 글자 크기")] [Range(10, 40)] public int statusFontSize = 21;
+        [Tooltip("로켓 목적지 선택 화면: 표의 열 사이 간격 (px). 열 너비는 글자를 잰 값이라 이 간격만 정하면 폰트가 달라져도 열이 겹치지 않는다")] [Min(0f)] public float rocketColumnGap = 36f;
+        [Tooltip("로켓 목적지 선택 화면: 표의 줄 사이 간격 (px). 줄 높이 = 글자 높이를 잰 값 + 이 간격")] [Min(0f)] public float rocketRowSpacing = 6f;
+
+        // ── 배치 값 (2차 10단계 수정 라운드 11: 코드에 박혀 있던 상수를 설정으로 옮겼다. 값은 그대로) ──
+        [Tooltip("상태 패널 안쪽 위아래 여백 (px)")] [Min(0f)] public float statusPadding = 8f;
+        [Tooltip("상태 패널 좌우 여백의 합 (px). 글자는 왼쪽에서 이 값의 절반 떨어져 시작하고 글자 상자 가로 = 패널 가로 - 이 값")] [Min(0f)] public float statusSidePadding = 32f;
+        [Tooltip("상태 패널과 그 위 웨이브 패널 사이 간격 (px)")] [Min(0f)] public float statusGap = 8f;
+        [Tooltip("상태 패널 가로를 가장 긴 줄의 글자 너비에 맞출 때 더하는 오차 여유 (px). 폰트마다 잰 너비가 조금씩 달라서 둔다")] [Min(0f)] public float statusWidthSlack = 4f;
+        [Tooltip("상태 패널 바탕 불투명도 (0~1). 다른 패널(0.55)보다 진하다 - 이 패널이 탐지 운석 마커가 그려지는 하늘 위쪽을 덮어서 마커 글자가 줄 글자와 겹쳐 보이지 않게 한다")] [Range(0f, 1f)] public float statusBackgroundAlpha = 0.9f;
+        [Tooltip("로켓 목적지 선택 화면을 화면 가운데에서 위로 올리는 거리 (px). 아래 알림 줄과 덜 겹치게 한다")] public float rocketLift = 40f;
+        [Tooltip("로켓 목적지 선택 화면 좌우 안쪽 여백 (px). 패널 가로 = 가장 긴 줄 + 이 값의 두 배")] [Min(0f)] public float rocketPanelPadding = 44f;
+        [Tooltip("로켓 목적지 선택 화면 최소 가로 (px)")] [Min(100f)] public float rocketPanelMinWidth = 640f;
+        [Tooltip("로켓 목적지 선택 화면 글자 크기: 제목")] [Range(10, 80)] public int rocketTitleFontSize = 36;
+        [Tooltip("로켓 목적지 선택 화면 글자 크기: 머리(현재 천체 · 보유 자원)")] [Range(10, 80)] public int rocketHeaderFontSize = 26;
+        [Tooltip("로켓 목적지 선택 화면 글자 크기: 선택 가능 번호 줄")] [Range(10, 80)] public int rocketSelectableFontSize = 22;
+        [Tooltip("로켓 목적지 선택 화면 글자 크기: 표 머리글")] [Range(10, 80)] public int rocketColumnHeaderFontSize = 20;
+        [Tooltip("로켓 목적지 선택 화면 글자 크기: 목적지 줄 (기본값. 열 너비와 줄 높이는 이 글자를 잰 값이다)")] [Range(10, 80)] public int rocketRowFontSize = 26;
+        [Tooltip("로켓 목적지 선택 화면 글자 크기: 귀환 주의 줄 · 안내 줄")] [Range(10, 80)] public int rocketFooterFontSize = 22;
+        [Tooltip("로켓 목적지 선택 화면: 패널 위 끝에서 제목까지 (px)")] [Min(0f)] public float rocketMarginTop = 22f;
+        [Tooltip("로켓 목적지 선택 화면: 제목과 머리 사이 (px)")] [Min(0f)] public float rocketTitleGap = 8f;
+        [Tooltip("로켓 목적지 선택 화면: 머리와 선택 가능 번호 줄 사이 (px)")] [Min(0f)] public float rocketHeaderGap = 4f;
+        [Tooltip("로켓 목적지 선택 화면: 선택 가능 번호 줄과 표 머리글 사이 (px)")] [Min(0f)] public float rocketSelectableGap = 12f;
+        [Tooltip("로켓 목적지 선택 화면: 표 머리글과 첫 목적지 줄 사이 (px)")] [Min(0f)] public float rocketColumnHeaderGap = 6f;
+        [Tooltip("로켓 목적지 선택 화면: 표 마지막 줄과 그 아래(귀환 주의 줄), 귀환 주의 줄과 안내 줄 사이 (px)")] [Min(0f)] public float rocketTableGap = 8f;
+        [Tooltip("로켓 목적지 선택 화면: 안내 줄 아래에서 패널 아래 끝까지 (px)")] [Min(0f)] public float rocketMarginBottom = 28f;
+        [Tooltip("로켓 목적지 선택 화면: 표 칸 글자 상자를 열 너비보다 넓히는 여유 (px). 잰 너비의 반올림 오차로 글자 끝이 잘리지 않게 한다")] [Min(0f)] public float rocketCellSlack = 2f;
+
+        /// <summary>실제로 쓰는 보호막 목록 줄 수: <see cref="shieldListMaxLines"/> 를 0~<see cref="ShieldListLimit"/> 로 자른 값 (에셋을 손으로 고쳐 범위를 넘겨도 배치 보장이 깨지지 않게)</summary>
+        public int ShieldListLines => shieldListMaxLines < 0 ? 0 : (shieldListMaxLines > ShieldListLimit ? ShieldListLimit : shieldListMaxLines);
     }
 }

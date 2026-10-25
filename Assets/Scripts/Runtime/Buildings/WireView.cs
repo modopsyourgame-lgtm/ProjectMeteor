@@ -14,6 +14,7 @@ namespace ProjectMeteor
         GameManager gm;
         readonly List<LineRenderer> lines = new List<LineRenderer>();
         LineRenderer previewLine;
+        LineRenderer pairingLine;
 
         public int LineCount => lines.Count;
 
@@ -22,6 +23,9 @@ namespace ProjectMeteor
 
         /// <summary>전선 도구의 임시 미리보기 선. 한 번도 보인 적이 없으면 null.</summary>
         public LineRenderer PreviewLine => previewLine;
+
+        /// <summary>송신기/수신기 짝짓기 미리보기 선 (2차 10단계). 한 번도 보인 적이 없으면 null.</summary>
+        public LineRenderer PairingPreviewLine => pairingLine;
 
         public void Init(GameManager manager)
         {
@@ -72,6 +76,36 @@ namespace ProjectMeteor
         public void HidePreview()
         {
             if (previewLine != null) previewLine.gameObject.SetActive(false);
+        }
+
+        /// <summary>
+        /// 송신기/수신기 짝짓기 미리보기 (2차 10단계): 첫 번째로 고른 송수신기의 안테나에서 짝으로 지을 반대 종류 송수신기의 안테나까지, 연결된 뒤의 모습과 같은 금빛 직선
+        /// (<see cref="PrefabCatalog.transmissionLinkMaterial"/>, 굵기 <c>transmission.linkWidth</c>)을 보여 준다. 전선 도구의 청록 전선 미리보기와 다르다.
+        /// </summary>
+        public void ShowPairingPreview(Vector3 fromWorld, Vector3 toWorld)
+        {
+            if (pairingLine == null)
+            {
+                var go = new GameObject("PairingPreview");
+                go.transform.SetParent(transform, false);
+                pairingLine = go.AddComponent<LineRenderer>();
+                pairingLine.useWorldSpace = true;
+                if (gm.Catalog != null) pairingLine.sharedMaterial = gm.Catalog.transmissionLinkMaterial;
+                pairingLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                pairingLine.receiveShadows = false;
+                pairingLine.numCornerVertices = 0;
+                pairingLine.alignment = LineAlignment.View;
+                pairingLine.positionCount = 2;
+            }
+            pairingLine.widthMultiplier = gm.Config.transmission.linkWidth;
+            pairingLine.gameObject.SetActive(true);
+            pairingLine.SetPosition(0, fromWorld);
+            pairingLine.SetPosition(1, toWorld);
+        }
+
+        public void HidePairingPreview()
+        {
+            if (pairingLine != null) pairingLine.gameObject.SetActive(false);
         }
 
         LineRenderer NewLine(string lineName, Transform parent, bool worldSpace)

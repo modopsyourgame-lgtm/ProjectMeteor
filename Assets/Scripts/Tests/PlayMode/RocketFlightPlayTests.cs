@@ -1153,30 +1153,31 @@ namespace ProjectMeteor.Tests
             StringAssert.Contains("부족", hud.RocketPanelContent);
             world.Gm.Wallet.Add(wallet - 149);
 
-            // 발사: 패널이 꺼지고 비행 중 한 줄이 뜬다
+            // 발사: 패널이 꺼지고 비행 중 한 줄이 뜬다 (2차 10단계: 하단 안내 줄이 아니라 상태 패널의 '현재 천체' 줄이 '비행 중 → 목적지 (남은 시간 s)' 로 바뀐다)
             Time.captureDeltaTime = 0.5f;
             yield return null;
             Assert.IsTrue(Rockets.SelectDestination(0));
             yield return null;
             yield return null;
             Assert.IsFalse(hud.RocketPanelShown, "발사하면 패널이 꺼진다");
-            Match m1 = Regex.Match(hud.PromptContent, @"^비행 중: 소행성 L1  (\d+\.\d)s$");
-            Assert.IsTrue(m1.Success, "비행 중 한 줄: '" + hud.PromptContent + "'");
+            Match m1 = Regex.Match(hud.Status.LocationContent, @"^비행 중 → 소행성 L1 \((\d+\.\d)s\)$");
+            Assert.IsTrue(m1.Success, "비행 중 한 줄: '" + hud.Status.LocationContent + "'");
+            Assert.AreEqual(string.Empty, hud.PromptContent, "하단 안내 줄에는 더 이상 비행 중 문구가 없다 (상태 패널과 중복 제거)");
             float remaining1 = float.Parse(m1.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
             yield return null;
             yield return null;
-            Match m2 = Regex.Match(hud.PromptContent, @"^비행 중: 소행성 L1  (\d+\.\d)s$");
-            Assert.IsTrue(m2.Success, hud.PromptContent);
+            Match m2 = Regex.Match(hud.Status.LocationContent, @"^비행 중 → 소행성 L1 \((\d+\.\d)s\)$");
+            Assert.IsTrue(m2.Success, hud.Status.LocationContent);
             float remaining2 = float.Parse(m2.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
             Assert.Less(remaining2, remaining1 - 0.5f, "남은 시간이 줄어든다");
             Assert.Less(remaining1, 20f);
-            string flightLine = hud.PromptContent;
+            string flightLine = hud.Status.LocationContent;
             int guard = 0;
             while (Rockets.IsFlying && guard++ < 200) yield return null;
             yield return null;
             Time.captureDeltaTime = 0f;
-            Assert.IsFalse(hud.PromptContent.StartsWith("비행 중"), "착륙하면 비행 중 줄이 사라진다: '" + hud.PromptContent + "'");
-            Metric.Log($"로켓 HUD: 패널 줄 5개 · 현재 천체 · 안내, 자원 부족이면 회색, 비행 중 한 줄 '{flightLine}' (이후 남은 시간 {remaining1:F1}s -> {remaining2:F1}s), 착륙 뒤 사라짐");
+            Assert.IsFalse(hud.Status.LocationContent.StartsWith("비행 중"), "착륙하면 비행 중 줄이 사라진다: '" + hud.Status.LocationContent + "'");
+            Metric.Log($"로켓 HUD: 패널 줄 5개 · 현재 천체 · 안내, 자원 부족이면 회색, 비행 중 한 줄(상태 패널) '{flightLine}' (이후 남은 시간 {remaining1:F1}s -> {remaining2:F1}s), 착륙 뒤 '{hud.Status.LocationContent}' (이 테스트의 플레이어는 직접 만든 것이라 gm.Player 가 없어 '-' 로 돌아간다. 착륙 뒤 천체 이름은 HudStatusPlayTests 가 실제 플레이어로 본다)");
         }
 
         // ── 수정 라운드 11: 모달 중 Esc 와 커서 / 귀환 불능(편도 소프트락) 주의 ─────────────────

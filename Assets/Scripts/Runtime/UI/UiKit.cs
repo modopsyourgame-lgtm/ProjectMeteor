@@ -45,6 +45,12 @@ namespace ProjectMeteor
             return rt;
         }
 
+        /// <summary>배치 명세(<see cref="UiBox"/>)대로 만드는 패널 (2차 10단계: 화면에 놓이는 숫자와 레이아웃 테스트가 검사하는 숫자를 같은 한 벌로 둔다).</summary>
+        public static RectTransform Panel(Transform parent, string name, UiBox box, Color color)
+        {
+            return Panel(parent, name, box.Anchor, box.Pivot, box.Position, box.Size, color);
+        }
+
         /// <summary>부모의 좌상단을 (0,0)으로 본 픽셀 좌표로 배치하는 텍스트.</summary>
         public static Text Label(Transform parent, string name, int fontSize, TextAnchor align, Color color,
             float x, float y, float w, float h)

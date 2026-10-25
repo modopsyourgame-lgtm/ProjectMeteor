@@ -46,6 +46,30 @@ namespace ProjectMeteor
         /// <summary>마지막 <see cref="Refresh"/> 기준 탐지된 운석 수</summary>
         public int DetectedCount => detected.Count;
 
+        /// <summary>
+        /// 전역 HUD 의 '탐지 운석 n / 전체 m' (2차 10단계): 지금 살아 있는 탐지 운석 수와 살아 있는 전체 비행 중 운석 수.
+        /// 탐지 목록(<see cref="Detected"/>)은 마지막 <see cref="Refresh"/> 기준이라 그 뒤 격추된 운석이 남아 있을 수 있어(방어시설 순서 10 &gt; 탐지 5) 살아 있는 것만 센다 -
+        /// 그래야 탐지 수가 전체 수를 넘지 않는다. 목록 두 개를 한 번씩 훑을 뿐이라 매 프레임 불러도 싸고 할당이 없다.
+        /// </summary>
+        public void CountForHud(out int detectedAlive, out int totalAlive)
+        {
+            int d = 0;
+            for (int i = 0; i < detected.Count; i++)
+            {
+                Meteor m = detected[i];
+                if (m != null && m.IsAlive && m.isActiveAndEnabled) d++; // 꺼진 운석(enabled=false)은 Meteor.Active 에서도 빠지므로 전체 수와 같은 기준으로 센다
+            }
+            int t = 0;
+            List<Meteor> active = Meteor.Active;
+            for (int i = 0; i < active.Count; i++)
+            {
+                Meteor m = active[i];
+                if (m != null && m.IsAlive) t++;
+            }
+            detectedAlive = d;
+            totalAlive = t;
+        }
+
         /// <summary>관찰용(테스트): 운석 한 마리의 탐지 여부를 새로 계산한 횟수. 캐시가 일하면 질의 횟수보다 훨씬 적다</summary>
         public int EvaluationCount { get; private set; }
 

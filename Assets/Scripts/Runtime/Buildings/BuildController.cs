@@ -287,6 +287,20 @@ namespace ProjectMeteor
         {
             WireView wires = gm.Wires;
             if (wires == null) return;
+
+            // 송신기/수신기를 첫 클릭했으면 전선이 아니라 짝짓기 중이다 (2차 10단계, 9단계 리뷰 지적): 청록 전선 미리보기는 숨기고,
+            // 반대 종류 송수신기를 가리킬 때만 연결된 뒤의 모습(금빛 직선)을 보여 준다. 일반 건물을 첫 클릭했으면 기존 전선 미리보기 그대로.
+            var firstRelay = WireFirst as RelayNode;
+            if (firstRelay != null)
+            {
+                wires.HidePreview();
+                var other = hoverTarget as RelayNode;
+                if (other != null && other != firstRelay && other.Kind != firstRelay.Kind) wires.ShowPairingPreview(firstRelay.AntennaPosition, other.AntennaPosition);
+                else wires.HidePairingPreview();
+                return;
+            }
+            wires.HidePairingPreview();
+
             Vector3 end;
             if (hoverTarget != null && hoverTarget != WireFirst)
             {
@@ -304,7 +318,11 @@ namespace ProjectMeteor
 
         void HideWirePreview()
         {
-            if (gm != null && gm.Wires != null) gm.Wires.HidePreview();
+            if (gm != null && gm.Wires != null)
+            {
+                gm.Wires.HidePreview();
+                gm.Wires.HidePairingPreview();
+            }
         }
 
         // ── 업그레이드 ──────────────────────────────────────────

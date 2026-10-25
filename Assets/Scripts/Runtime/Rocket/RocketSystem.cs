@@ -55,6 +55,7 @@ namespace ProjectMeteor
         readonly List<RocketDestination> destinations = new List<RocketDestination>();
         readonly List<CelestialBody> bodyScratch = new List<CelestialBody>();
         readonly List<bool> padScratch = new List<bool>();
+        readonly List<int> indexScratch = new List<int>();   // 목적지 인덱스 (패널이 열린 동안 프레임마다 다시 만들므로 재사용한다: 2차 10단계)
 
         LaunchPad panelPad;
         PlayerController panelRider;
@@ -172,7 +173,8 @@ namespace ProjectMeteor
             padScratch.Clear();
             for (int i = 0; i < bodyScratch.Count; i++) padScratch.Add(LaunchPad.CountOn(bodyScratch[i]) > 0);
             int currentIndex = from != null ? bodyScratch.IndexOf(from) : -1;
-            List<int> indices = RocketRules.DestinationIndices(bodyScratch.Count, currentIndex, padScratch, cfg.requireDestinationPad);
+            List<int> indices = indexScratch;
+            RocketRules.FillDestinationIndices(indices, bodyScratch.Count, currentIndex, padScratch, cfg.requireDestinationPad);
             bool affordable = gm.Wallet.CanAfford(cfg.launchCost);
             int walletAfterLaunch = gm.Wallet.Amount - cfg.launchCost;
             int padCost = gm.Config.build.launchPadCost;

@@ -9,9 +9,13 @@ namespace ProjectMeteor
     /// HUD. 자원량 / 전력망 생산·소비 / 행성 생명력 바 / 다음 웨이브까지 시간 / 카메라 모드 + 건설 메뉴, 조준 정보, 게임오버 화면.
     /// 캔버스를 코드로 만들어서 씬 파일이 단순하다.
     /// 2차 5단계: 탐지된 운석에 화면 마커(운석 위치의 작은 마름모 + 고도 · 낙하까지 남은 시간 라벨)를 그린다.
+    /// 2차 10단계: 전역 HUD 정리. 우상단(웨이브 패널 아래)에 <b>상태 패널</b>(<see cref="HudStatusPanel"/>: 현재 있는 천체 · 비행 중 · 낙하 허용 구역 반경 · 탐지 운석 수 · 보호막 상태 / 재가동 시간)을 모았고,
+    /// 로켓 목적지 선택 화면은 <see cref="HudRocketPanel"/> 로 옮겨 열 너비를 글자를 잰 값으로 다듬었다. 화면 배치는 <see cref="HudLayout"/> 의 숫자 한 벌이다 (배치 표는 DevNotes 3장).
+    /// 모든 글자는 <b>내용이 바뀔 때만</b> 새로 만든다 (정수로 보이는 값의 키 비교) - 정상 상태의 프레임에는 문자열 할당이 없다.
+    /// 건설 메뉴도 같다(수정 라운드 11: 도구 · 안내 문구를 정하는 값 · 도구별 비용 · 살 수 있는지가 키). 예외는 조준 건물 정보 패널(<c>Target</c>) 하나뿐이다 - 시설마다 줄과 값이 달라 매 프레임 문자열을 만든다 (측정만 한다).
     /// 실행 순서 30: 탐지 시스템(5)이 이번 프레임에 만든 탐지 목록과 운석의 이동이 끝난 뒤에 읽는다.
     /// 탐지 마커만 <c>LateUpdate</c> 에서 그린다: 카메라는 <see cref="PlayerCameraRig"/> 의 LateUpdate(순서 0)에서 놓이므로, 그 뒤(30)에 투영해야
-    /// 이번 프레임에 렌더되는 자세로 운석 위치를 화면 좌표로 바꾼다 (Update 에서 투영하면 지난 프레임의 카메라 자세라 시점을 돌리거나 행성이 자전하면 한 프레임 뒤처진다).
+    /// 이번 프레임에 렌더되는 자세로 운석을 화면 좌표로 바꾼다 (Update 에서 투영하면 지난 프레임의 카메라 자세라 시점을 돌리거나 행성이 자전하면 한 프레임 뒤처진다).
     /// 나머지 갱신(Refresh*)은 카메라와 무관해서 Update 에 둔다.
     /// </summary>
     [DefaultExecutionOrder(30)]
@@ -19,18 +23,12 @@ namespace ProjectMeteor
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-        // 조준 건물 정보 패널 크기(참조 해상도 1920x1080 기준 픽셀). 포탑은 줄이 하나 더 있고(조준 기준) 문구가 길어서 더 크다.
-        static readonly Vector2 TargetPanelSize = new Vector2(470f, 132f);
-        static readonly Vector2 TurretPanelSize = new Vector2(540f, 160f);
-        // 건설 메뉴 패널: 도구 11개 (2차 4단계에서 480x346 = 6개, 5단계에서 한 줄 더 378, 6단계에서 한 줄 더 410, 8단계에서 한 줄 더 442, 9단계에서 두 줄 더 506: 한 줄에 32px)
-        static readonly Vector2 MenuPanelSize = new Vector2(480f, 506f);
+        // 조준 건물 정보 패널 · 건설 메뉴 크기는 HudLayout 으로 옮겼다 (2차 10단계. 값은 그대로: 보통 470x132, 포탑 등 한 줄 더 있는 시설 540x160, 건설 메뉴 도구 11개 480x506)
+        static readonly Vector2 TargetPanelSize = HudLayout.TargetSize;
+        static readonly Vector2 TurretPanelSize = HudLayout.TargetSizeLarge;
 
-        // 로켓 목적지 선택 패널 (2차 8단계): 화면 가운데. 가로 920, 세로는 목적지 줄 수에 따라 달라진다. 열(번호 + 천체 이름 / 발사대 / 비행 시간 / 비용)마다 글자 상자를 따로 두어 세로로 맞춘다.
-        const float RocketPanelWidth = 920f;
-        const float RocketRowsTop = 168f;      // 첫 목적지 줄의 위쪽 y (패널 위쪽 기준)
-        const float RocketRowPitch = 40f;      // 목적지 줄 간격 (글자 크기 26 x 줄 간격 1.15 에 맞춘 값)
-        static readonly float[] RocketColumnX = { 44f, 392f, 598f, 760f };
-        static readonly float[] RocketColumnWidth = { 340f, 200f, 150f, 130f };
+        /// <summary>하단 안내 줄: 조작이 막혀 있을 때(커서가 풀렸을 때)의 문구</summary>
+        public const string PausedPromptText = "화면을 클릭하면 조작이 재개됩니다";
 
         GameManager gm;
         BuildController build;
@@ -42,17 +40,31 @@ namespace ProjectMeteor
         Text gameOverTitle, gameOverBody;
         RectTransform lifeFill;
         Image lifeFillImage;
-        GameObject gameOverPanel, menuPanel, targetPanel;
+        GameObject gameOverPanel, menuPanel, targetPanel, crosshair;
         RectTransform targetPanelRect;
 
-        // 로켓 목적지 선택 패널 (2차 8단계)
-        GameObject rocketPanel;
-        RectTransform rocketPanelRect;
-        Text rocketTitleText, rocketCurrentText, rocketFooterText, rocketWarningText;
-        readonly List<int> rocketRiskRows = new List<int>();
-        readonly Text[] rocketColumnTexts = new Text[4];
-        readonly Text[] rocketHeaderTexts = new Text[4];
-        string rocketPanelContent = string.Empty;
+        // 전역 상태 패널 (2차 10단계) / 로켓 목적지 선택 패널 (2차 8단계, 10단계에서 HudRocketPanel 로)
+        HudStatusPanel status;
+        HudRocketPanel rocketPanel;
+
+        // 위 막대 · 안내 줄의 값 캐시 (같은 값이면 문자열을 다시 만들지 않는다)
+        int lastWallet = int.MinValue;
+        float lastProduction = float.NaN, lastConsumption = float.NaN;
+        int lastGridCount = -1;
+        float lastLife = float.NaN, lastMaxLife = float.NaN;
+        int lastWaveNumber = -1, lastWaveTenths = int.MinValue;
+        bool lastWaveOver;
+        int lastCameraMode = -1;
+        string boardPrompt = string.Empty, debrisPrompt = string.Empty;
+        int boardPromptCost = -1, debrisPromptAmount = -1;
+        int lastGameOverWave = -1, lastGameOverShot = -1, lastGameOverImpacts = -1, lastGameOverDestroyed = -1;
+
+        // 건설 메뉴의 값 캐시 (2차 10단계 수정 라운드 11): 메뉴를 열어 두고 짓는 것이 가장 흔한 상태다.
+        // 키 = [도구, 설치 판정 결과(설치 도구일 때, 아니면 -1), 전선 도구의 첫 건물 종류(없으면 -1), 도구별 비용 x 11, 살 수 없는 도구의 비트 마스크]
+        const int MenuToolCount = 11;
+        const int MenuKeyLength = 3 + MenuToolCount + 1;
+        int[] menuKey = new int[MenuKeyLength], menuLastKey = new int[MenuKeyLength];
+        bool menuKeyValid;
 
         // 탐지된 운석 마커 (2차 5단계): 운석 위치에 작은 마름모 + 짧은 라벨. 풀링한다.
         sealed class MeteorMarker
@@ -91,13 +103,25 @@ namespace ProjectMeteor
         public Canvas Canvas => canvas;
 
         /// <summary>로켓 목적지 선택 패널이 지금 화면에 켜져 있는가 (2차 8단계)</summary>
-        public bool RocketPanelShown => rocketPanel != null && rocketPanel.activeSelf;
+        public bool RocketPanelShown => rocketPanel != null && rocketPanel.Shown;
 
-        /// <summary>패널에 보이는 글자 전체 (현재 천체 줄 + 목적지 줄들(열을 공백으로 이은 것) + 안내). 켜져 있지 않으면 빈 문자열</summary>
-        public string RocketPanelContent => RocketPanelShown ? rocketPanelContent : string.Empty;
+        /// <summary>패널에 보이는 글자 전체 (현재 천체/보유 자원 + 선택 가능 번호 + 목적지 줄들(열을 공백으로 이은 것) + 안내). 켜져 있지 않으면 빈 문자열</summary>
+        public string RocketPanelContent => rocketPanel != null ? rocketPanel.Content : string.Empty;
 
-        /// <summary>하단 중앙 안내 줄의 현재 문구 (E 탑승 안내 · 파편 줍기 안내 · 비행 중 한 줄 ...)</summary>
+        /// <summary>로켓 목적지 선택 패널 (테스트가 열 배치를 읽는다)</summary>
+        public HudRocketPanel RocketPanelView => rocketPanel;
+
+        /// <summary>우상단 상태 패널 (현재 천체 · 낙하 구역 · 탐지 운석 · 보호막, 2차 10단계)</summary>
+        public HudStatusPanel Status => status;
+
+        /// <summary>하단 중앙 안내 줄의 현재 문구 (E 탑승 안내 · 파편 줍기 안내 ...). 비행 중 한 줄은 10단계에서 상태 패널의 현재 천체 줄로 합쳤다.</summary>
         public string PromptContent => promptText != null ? promptText.text : string.Empty;
+
+        /// <summary>건설 메뉴 패널의 글자 (테스트용: 메뉴가 닫혀 있으면 마지막 내용)</summary>
+        public string MenuContent => menuText != null ? menuText.text : string.Empty;
+
+        /// <summary>건설 메뉴 글자를 새로 만든 횟수 (관찰용: 키가 그대로인 프레임에는 올라가지 않는다)</summary>
+        public int MenuWriteCount { get; private set; }
 
         void Start()
         {
@@ -125,8 +149,8 @@ namespace ProjectMeteor
             canvas.sortingOrder = 10;
             var scaler = go.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.referenceResolution = HudLayout.ReferenceResolution;
+            scaler.matchWidthOrHeight = HudLayout.MatchWidthOrHeight;
             Transform root = go.transform;
 
             // 탐지 운석 마커 층: 화면 전체를 덮는 빈 사각형. 다른 패널보다 먼저 만들어 패널 뒤에 그려진다. 마커는 뷰포트 비율 앵커로 놓는다.
@@ -137,12 +161,12 @@ namespace ProjectMeteor
             markerRoot.offsetMax = Vector2.zero;
 
             // 좌상단: 자원 / 전력
-            RectTransform tl = UiKit.Panel(root, "TopLeft", new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -24), new Vector2(460, 124), UiKit.PanelColor);
+            RectTransform tl = UiKit.Panel(root, "TopLeft", HudLayout.TopLeft, UiKit.PanelColor);
             resourceText = UiKit.Label(tl, "Resources", 32, TextAnchor.UpperLeft, UiKit.Accent, 18, 8, 420, 44);
             powerText = UiKit.Label(tl, "Power", 22, TextAnchor.UpperLeft, UiKit.TextMain, 18, 58, 430, 60);
 
             // 상단 중앙: 행성 생명력
-            RectTransform tc = UiKit.Panel(root, "TopCenter", new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -24), new Vector2(640, 92), UiKit.PanelColor);
+            RectTransform tc = UiKit.Panel(root, "TopCenter", HudLayout.TopCenter, UiKit.PanelColor);
             lifeText = UiKit.Label(tc, "LifeText", 24, TextAnchor.UpperCenter, UiKit.TextMain, 0, 8, 640, 34);
             RectTransform barBg = UiKit.Panel(tc, "LifeBarBg", new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -52), new Vector2(592, 24), new Color(0f, 0f, 0f, 0.55f));
             RectTransform fill = UiKit.Panel(barBg, "LifeBarFill", new Vector2(0, 0), new Vector2(0, 0), Vector2.zero, Vector2.zero, UiKit.Good);
@@ -154,56 +178,48 @@ namespace ProjectMeteor
             lifeFillImage = fill.GetComponent<Image>();
 
             // 우상단: 웨이브
-            RectTransform tr = UiKit.Panel(root, "TopRight", new Vector2(1, 1), new Vector2(1, 1), new Vector2(-24, -24), new Vector2(430, 92), UiKit.PanelColor);
+            RectTransform tr = UiKit.Panel(root, "TopRight", HudLayout.TopRight, UiKit.PanelColor);
             waveText = UiKit.Label(tr, "Wave", 26, TextAnchor.UpperRight, UiKit.TextMain, 10, 8, 404, 80);
 
+            // 우상단 그 아래: 상태 패널 (현재 천체 · 낙하 구역 · 탐지 운석 · 보호막) - 2차 10단계
+            status = new HudStatusPanel(gm, root);
+
             // 좌하단: 카메라 모드
-            RectTransform bl = UiKit.Panel(root, "BottomLeft", new Vector2(0, 0), new Vector2(0, 0), new Vector2(24, 24), new Vector2(330, 52), UiKit.PanelColor);
+            RectTransform bl = UiKit.Panel(root, "BottomLeft", HudLayout.BottomLeft, UiKit.PanelColor);
             cameraText = UiKit.Label(bl, "Camera", 22, TextAnchor.MiddleLeft, UiKit.TextMain, 16, 0, 300, 52);
 
-            // 십자선
-            Color cross = new Color(0.9f, 1f, 1f, 0.85f);
-            UiKit.Panel(root, "CrossL", new Vector2(0.5f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-6, 0), new Vector2(10, 2), cross);
-            UiKit.Panel(root, "CrossR", new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f), new Vector2(6, 0), new Vector2(10, 2), cross);
-            UiKit.Panel(root, "CrossU", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0f), new Vector2(0, 6), new Vector2(2, 10), cross);
-            UiKit.Panel(root, "CrossD", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 1f), new Vector2(0, -6), new Vector2(2, 10), cross);
+            // 십자선 (모달이 열려 있는 동안은 숨는다)
+            UiBox crossBox = HudLayout.Crosshair;
+            RectTransform cross = UiKit.Rect(root, "Crosshair", crossBox.Anchor, crossBox.Pivot, crossBox.Position, crossBox.Size);
+            crosshair = cross.gameObject;
+            Color crossColor = new Color(0.9f, 1f, 1f, 0.85f);
+            UiKit.Panel(cross, "CrossL", new Vector2(0.5f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-6, 0), new Vector2(10, 2), crossColor);
+            UiKit.Panel(cross, "CrossR", new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f), new Vector2(6, 0), new Vector2(10, 2), crossColor);
+            UiKit.Panel(cross, "CrossU", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0f), new Vector2(0, 6), new Vector2(2, 10), crossColor);
+            UiKit.Panel(cross, "CrossD", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 1f), new Vector2(0, -6), new Vector2(2, 10), crossColor);
 
             // 조준한 건물 정보 (십자선 오른쪽)
-            RectTransform tp = UiKit.Panel(root, "Target", new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f), new Vector2(46, 0), TargetPanelSize, UiKit.PanelColor);
+            RectTransform tp = UiKit.Panel(root, "Target", HudLayout.Target(TargetPanelSize), UiKit.PanelColor);
             targetPanel = tp.gameObject;
             targetPanelRect = tp;
             targetText = UiKit.Label(tp, "TargetText", 21, TextAnchor.UpperLeft, UiKit.TextMain, 16, 10, 440, 118);
 
             // 하단 중앙: 상호작용 안내 / 알림
+            UiBox promptBox = HudLayout.Prompt, toastBox = HudLayout.Toast;
             promptText = UiKit.Label(
-                UiKit.Rect(root, "Prompt", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 150), new Vector2(900, 40)),
-                "PromptText", 26, TextAnchor.MiddleCenter, UiKit.Accent, 0, 0, 900, 40);
+                UiKit.Rect(root, "Prompt", promptBox.Anchor, promptBox.Pivot, promptBox.Position, promptBox.Size),
+                "PromptText", 26, TextAnchor.MiddleCenter, UiKit.Accent, 0, 0, promptBox.Size.x, promptBox.Size.y);
             toastText = UiKit.Label(
-                UiKit.Rect(root, "Toast", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 200), new Vector2(900, 44)),
-                "ToastText", 28, TextAnchor.MiddleCenter, UiKit.Good, 0, 0, 900, 44);
+                UiKit.Rect(root, "Toast", toastBox.Anchor, toastBox.Pivot, toastBox.Position, toastBox.Size),
+                "ToastText", 28, TextAnchor.MiddleCenter, UiKit.Good, 0, 0, toastBox.Size.x, toastBox.Size.y);
 
             // 좌측 중앙: 건설 메뉴
-            RectTransform mp = UiKit.Panel(root, "BuildMenu", new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(24, 0), MenuPanelSize, UiKit.PanelColor); // 도구 11개 (2차 4단계에서 3개 -> 6개, 5단계에서 7개, 6단계에서 8개, 8단계에서 9개, 9단계에서 11개)
+            RectTransform mp = UiKit.Panel(root, "BuildMenu", HudLayout.BuildMenu, UiKit.PanelColor); // 도구 11개 (2차 4단계에서 3개 -> 6개, 5단계에서 7개, 6단계에서 8개, 8단계에서 9개, 9단계에서 11개)
             menuPanel = mp.gameObject;
-            menuText = UiKit.Label(mp, "MenuText", 22, TextAnchor.UpperLeft, UiKit.TextMain, 18, 14, 450, MenuPanelSize.y - 24f);
+            menuText = UiKit.Label(mp, "MenuText", 22, TextAnchor.UpperLeft, UiKit.TextMain, 18, 14, 450, HudLayout.BuildMenu.Size.y - 24f);
 
-            // 로켓 목적지 선택 패널 (모달, 화면 가운데). 처음에는 꺼 둔다. 위치 · 크기는 열 때마다 목적지 줄 수에 맞춘다.
-            RectTransform rp = UiKit.Panel(root, "RocketPanel", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(RocketPanelWidth, 520f), new Color(0.02f, 0.05f, 0.09f, 0.9f));
-            rocketPanel = rp.gameObject;
-            rocketPanelRect = rp;
-            rocketTitleText = UiKit.Label(rp, "RocketTitle", 36, TextAnchor.UpperCenter, UiKit.Accent, 0f, 22f, RocketPanelWidth, 48f);
-            rocketCurrentText = UiKit.Label(rp, "RocketCurrent", 26, TextAnchor.UpperCenter, UiKit.TextMain, 0f, 78f, RocketPanelWidth, 36f);
-            string[] headers = { "목적지", "발사대", "비행 시간", "비용" };
-            for (int c = 0; c < 4; c++)
-            {
-                rocketHeaderTexts[c] = UiKit.Label(rp, "RocketHeader" + c, 20, TextAnchor.UpperLeft, new Color(0.54f, 0.64f, 0.70f, 1f), RocketColumnX[c], 128f, RocketColumnWidth[c], 28f);
-                rocketHeaderTexts[c].text = headers[c];
-                rocketColumnTexts[c] = UiKit.Label(rp, "RocketColumn" + c, 26, TextAnchor.UpperLeft, UiKit.TextMain, RocketColumnX[c], RocketRowsTop, RocketColumnWidth[c], 400f);
-                rocketColumnTexts[c].lineSpacing = 1.15f;
-            }
-            rocketFooterText = UiKit.Label(rp, "RocketFooter", 22, TextAnchor.UpperCenter, new Color(0.54f, 0.78f, 0.88f, 1f), 0f, 470f, RocketPanelWidth, 30f);
-            rocketWarningText = UiKit.Label(rp, "RocketWarning", 22, TextAnchor.UpperCenter, UiKit.Warn, 0f, 430f, RocketPanelWidth, 30f);
-            rocketPanel.SetActive(false);
+            // 로켓 목적지 선택 패널 (모달, 화면 가운데). 처음에는 꺼 둔다. 크기는 열 때마다 글자를 잰 값으로 맞춘다.
+            rocketPanel = new HudRocketPanel(gm, root);
 
             // 게임오버
             RectTransform gop = UiKit.Panel(root, "GameOver", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(4000, 4000), new Color(0.01f, 0.02f, 0.04f, 0.82f));
@@ -221,6 +237,15 @@ namespace ProjectMeteor
 
         void Update()
         {
+            RefreshNow();
+        }
+
+        /// <summary>
+        /// 카메라와 무관한 화면 갱신 한 번 (Update 가 프레임마다 부른다. 테스트가 같은 프레임에 직접 불러 상태를 바로 읽을 수도 있다).
+        /// 모든 줄은 보이는 값이 바뀐 때만 문자열을 새로 만든다.
+        /// </summary>
+        public void RefreshNow()
+        {
             if (gm == null || canvas == null) return;
             if (build == null && gm.Player != null)
             {
@@ -229,11 +254,15 @@ namespace ProjectMeteor
                 rig = gm.Player.GetComponent<PlayerCameraRig>();
             }
 
+            bool modalOpen = gm.Rockets != null && gm.Rockets.PanelOpen;
+            if (crosshair.activeSelf == modalOpen) crosshair.SetActive(!modalOpen); // 모달이 가운데를 덮는 동안 십자선은 숨는다
+
             RefreshTopBars();
+            status.Refresh(modalOpen);
             RefreshTarget();
             RefreshPrompts();
             RefreshMenu();
-            RefreshRocketPanel();
+            rocketPanel.Refresh();
             RefreshGameOver();
         }
 
@@ -241,6 +270,12 @@ namespace ProjectMeteor
         /// 탐지 마커는 카메라가 이번 프레임 자세로 놓인 뒤에 투영한다 (<see cref="PlayerCameraRig"/> LateUpdate 순서 0 -> 이 컴포넌트 30).
         /// </summary>
         void LateUpdate()
+        {
+            RefreshMarkersNow();
+        }
+
+        /// <summary>탐지 마커 갱신 한 번 (LateUpdate 가 프레임마다 부른다. 테스트가 같은 프레임에 직접 불러 마커 상태나 할당을 잴 수도 있다).</summary>
+        public void RefreshMarkersNow()
         {
             if (gm == null || canvas == null) return;
             RefreshDetectionMarkers();
@@ -252,28 +287,60 @@ namespace ProjectMeteor
             net.Refresh();
             float prod = net.TotalProduction;
             float cons = net.TotalConsumption;
-            bool shortage = cons > prod + 1e-4f;
+            int gridCount = net.Grids.Count;
+            int wallet = gm.Wallet.Amount;
 
-            resourceText.text = "자원  <b>" + gm.Wallet.Amount + "</b>";
-            powerText.text = "전력  생산 " + F(prod) + " / 소비 " + F(cons)
-                + (shortage ? "  <color=#" + UiKit.Hex(UiKit.Warn) + ">부족</color>" : "")
-                + "\n전력망 " + net.Grids.Count + "개";
+            if (wallet != lastWallet)
+            {
+                lastWallet = wallet;
+                resourceText.text = "자원  <b>" + wallet + "</b>";
+            }
+
+            if (prod != lastProduction || cons != lastConsumption || gridCount != lastGridCount)
+            {
+                lastProduction = prod;
+                lastConsumption = cons;
+                lastGridCount = gridCount;
+                bool shortage = cons > prod + 1e-4f;
+                powerText.text = "전력  생산 " + F(prod) + " / 소비 " + F(cons)
+                    + (shortage ? "  <color=#" + UiKit.Hex(UiKit.Warn) + ">부족</color>" : "")
+                    + "\n전력망 " + gridCount + "개";
+            }
 
             Planet planet = gm.Planet;
-            float ratio = planet.LifeRatio;
-            lifeText.text = "행성 생명력  " + planet.Life.ToString("0", Inv) + " / " + planet.MaxLife.ToString("0", Inv)
-                + "  (" + (ratio * 100f).ToString("0", Inv) + "%)";
-            lifeFill.anchorMax = new Vector2(Mathf.Max(0.0001f, ratio), 1f);
-            lifeFillImage.color = Color.Lerp(UiKit.Warn, UiKit.Good, ratio);
+            float life = planet.Life, maxLife = planet.MaxLife;
+            if (life != lastLife || maxLife != lastMaxLife)
+            {
+                lastLife = life;
+                lastMaxLife = maxLife;
+                float ratio = planet.LifeRatio;
+                lifeText.text = "행성 생명력  " + life.ToString("0", Inv) + " / " + maxLife.ToString("0", Inv)
+                    + "  (" + (ratio * 100f).ToString("0", Inv) + "%)";
+                lifeFill.anchorMax = new Vector2(Mathf.Max(0.0001f, ratio), 1f);
+                lifeFillImage.color = Color.Lerp(UiKit.Warn, UiKit.Good, ratio);
+            }
 
             WaveManager waves = gm.Waves;
-            waveText.text = gm.State == GameState.GameOver
-                ? "웨이브 " + waves.WaveNumber + "\n종료"
-                : "웨이브 " + waves.WaveNumber + "\n다음 웨이브까지 <b>" + Mathf.Max(0f, waves.TimeToNextWave).ToString("0.0", Inv) + "</b>초";
+            bool over = gm.State == GameState.GameOver;
+            int tenths = HudText.Tenths(waves.TimeToNextWave);
+            if (waves.WaveNumber != lastWaveNumber || over != lastWaveOver || (!over && tenths != lastWaveTenths))
+            {
+                lastWaveNumber = waves.WaveNumber;
+                lastWaveOver = over;
+                lastWaveTenths = tenths;
+                waveText.text = over
+                    ? "웨이브 " + waves.WaveNumber + "\n종료"
+                    : "웨이브 " + waves.WaveNumber + "\n다음 웨이브까지 <b>" + (tenths / 10).ToString(Inv) + "." + (tenths % 10).ToString(Inv) + "</b>초";
+            }
 
-            cameraText.text = rig == null || rig.Mode == CameraMode.FirstPerson
-                ? "카메라  <b>1인칭</b>   [V] 전환"
-                : "카메라  <b>3인칭</b>   [V] 전환";
+            int mode = rig == null ? (int)CameraMode.FirstPerson : (int)rig.Mode;
+            if (mode != lastCameraMode)
+            {
+                lastCameraMode = mode;
+                cameraText.text = mode == (int)CameraMode.FirstPerson
+                    ? "카메라  <b>1인칭</b>   [V] 전환"
+                    : "카메라  <b>3인칭</b>   [V] 전환";
+            }
         }
 
         void RefreshTarget()
@@ -612,39 +679,31 @@ namespace ProjectMeteor
             return "발사 비용  " + launchCost.ToString(Inv) + "   비행 시간  " + F(flightSeconds) + "초";
         }
 
-        /// <summary>비행 중 한 줄. 예: "비행 중: 소행성 L1  12.3s"</summary>
+        /// <summary>
+        /// 비행 중 줄. 예: "비행 중 → 소행성 L1 (12.3s)". 2차 10단계에서 8단계의 하단 안내 줄('비행 중: 소행성 L1  12.3s')을 상태 패널의 '현재 천체' 줄과 합쳐
+        /// 중복을 없앴다 - 비행 중에는 그 줄이 이 문구로 바뀐다 (<see cref="HudText.Flight"/>).
+        /// </summary>
         public static string RocketFlightText(string destinationName, float remainingSeconds)
         {
-            return "비행 중: " + destinationName + "  " + Mathf.Max(0f, remainingSeconds).ToString("0.0", Inv) + "s";
+            return HudText.Flight(destinationName, HudText.Tenths(remainingSeconds));
         }
 
         /// <summary>목적지 선택 패널의 제목</summary>
         public const string RocketPanelTitleText = "로켓 목적지 선택";
 
-        /// <summary>패널의 현재 천체 줄. 예: "현재 천체  행성"</summary>
+        /// <summary>패널의 현재 천체 줄 (8단계). 예: "현재 천체  행성". 10단계 패널 머리는 여기에 보유 자원을 붙인 <see cref="HudText.RocketHeader"/> 를 쓴다.</summary>
         public static string RocketCurrentText(string currentBodyName)
         {
             return "현재 천체  " + currentBodyName;
         }
 
         /// <summary>
-        /// 목적지 한 줄의 네 칸: [번호 + 천체 이름, 발사대 유무, 비행 시간, 비용]. 자원이 모자라면 줄 전체를 회색으로 하고 마지막 칸에 '자원 부족'을 덧붙인다 (선택할 수 없다).
-        /// 예: ["[1]  행성", "발사대 있음", "20초", "비용 150"]
+        /// 목적지 한 줄의 네 칸: [번호 + 천체 이름, 발사대 유무, 비행 시간, 비용]. 자원이 모자라면 줄 전체를 회색으로 하고 마지막 칸에 '부족'을 덧붙인다 (선택할 수 없다).
+        /// 예: ["[1]  행성", "발사대 있음", "20초", "비용 150"]. 모자란 양까지 보여 주는 10단계 버전은 <see cref="HudText.RocketRowCells"/>.
         /// </summary>
         public static string[] RocketRowCells(int number, string bodyName, bool hasPad, float flightSeconds, int cost, bool affordable)
         {
-            string[] cells =
-            {
-                "[" + number.ToString(Inv) + "]  " + bodyName,
-                hasPad ? "발사대 있음" : "발사대 없음",
-                F(flightSeconds) + "초",
-                "비용 " + cost.ToString(Inv) + (affordable ? "" : "  부족"),
-            };
-            if (!affordable)
-            {
-                for (int i = 0; i < cells.Length; i++) cells[i] = "<color=#6f7a83>" + cells[i] + "</color>";
-            }
-            return cells;
+            return HudText.RocketRowCells(number, bodyName, hasPad, flightSeconds, cost, affordable, 0);
         }
 
         /// <summary>목적지 한 줄을 한 줄 글자로 이은 것 (칸 사이 세 칸 공백). 로그 · 테스트용이고 화면은 칸마다 글자 상자를 따로 쓴다.</summary>
@@ -653,7 +712,7 @@ namespace ProjectMeteor
             return string.Join("   ", RocketRowCells(number, bodyName, hasPad, flightSeconds, cost, affordable));
         }
 
-        /// <summary>패널 아래 안내 줄. 목적지가 있으면 "[1]~[N] 목적지 선택   Esc / 우클릭: 취소", 없으면 이유</summary>
+        /// <summary>패널 아래 안내 줄. 목적지가 있으면 "숫자 키 1~N: 목적지 선택   Esc / 우클릭: 취소", 없으면 이유</summary>
         public static string RocketFooterText(int destinationCount, bool requireDestinationPad)
         {
             if (destinationCount <= 0)
@@ -678,61 +737,6 @@ namespace ProjectMeteor
             return sb.ToString();
         }
 
-        void RefreshRocketPanel()
-        {
-            RocketSystem rockets = gm.Rockets;
-            bool open = rockets != null && rockets.PanelOpen;
-            if (rocketPanel.activeSelf != open) rocketPanel.SetActive(open);
-            if (!open)
-            {
-                rocketPanelContent = string.Empty;
-                return;
-            }
-
-            IReadOnlyList<RocketDestination> rows = rockets.RefreshDestinations();
-            CelestialBody from = rockets.PanelFromBody;
-            rocketTitleText.text = RocketPanelTitleText;
-            rocketCurrentText.text = RocketCurrentText(from != null ? from.DisplayName : "-");
-
-            var columns = new System.Text.StringBuilder[4];
-            for (int c = 0; c < 4; c++) columns[c] = new System.Text.StringBuilder();
-            var content = new System.Text.StringBuilder();
-            content.Append(rocketTitleText.text).Append('\n').Append(rocketCurrentText.text);
-            rocketRiskRows.Clear();
-            for (int i = 0; i < rows.Count; i++)
-            {
-                RocketDestination d = rows[i];
-                if (d.StrandRisk) rocketRiskRows.Add(i + 1);
-                string[] cells = RocketRowCells(i + 1, d.Body.DisplayName, d.HasPad, d.FlightSeconds, d.Cost, d.Affordable);
-                for (int c = 0; c < 4; c++)
-                {
-                    if (i > 0) columns[c].Append('\n');
-                    columns[c].Append(cells[c]);
-                }
-                content.Append('\n').Append(string.Join("   ", cells));
-            }
-            for (int c = 0; c < 4; c++) rocketColumnTexts[c].text = columns[c].ToString();
-
-            // 귀환 주의 줄 (있을 때만): 줄 아래, 안내 줄 위. 없으면 안내 줄 위치는 이전과 같다
-            RocketConfig rc = gm.Config.rocket;
-            string warning = RocketStrandWarningText(rocketRiskRows, gm.Wallet.Amount - rc.launchCost, rc.launchCost, gm.Config.build.launchPadCost);
-            rocketWarningText.text = warning;
-            bool hasWarning = warning.Length > 0;
-            if (hasWarning) content.Append('\n').Append(warning);
-
-            string footer = RocketFooterText(rows.Count, rc.requireDestinationPad);
-            rocketFooterText.text = footer;
-            content.Append('\n').Append(footer);
-            rocketPanelContent = content.ToString();
-
-            int shownRows = Mathf.Max(rows.Count, 1);
-            float warningY = RocketRowsTop + shownRows * RocketRowPitch + 10f;
-            ((RectTransform)rocketWarningText.transform).anchoredPosition = new Vector2(0f, -warningY);
-            float footerY = RocketRowsTop + shownRows * RocketRowPitch + 14f + (hasWarning ? 36f : 0f);
-            ((RectTransform)rocketFooterText.transform).anchoredPosition = new Vector2(0f, -footerY);
-            rocketPanelRect.sizeDelta = new Vector2(RocketPanelWidth, footerY + 58f);
-        }
-
         void RefreshPrompts()
         {
             string prompt = string.Empty;
@@ -740,25 +744,32 @@ namespace ProjectMeteor
             var aimedPad = interactor != null ? interactor.AimedBuilding as LaunchPad : null;
             if (gm.State == GameState.Playing && !gm.InputLive)
             {
-                prompt = "화면을 클릭하면 조작이 재개됩니다";
+                prompt = PausedPromptText;
             }
-            else if (rockets != null && rockets.IsFlying)
+            else if (rockets != null && (rockets.IsFlying || rockets.PanelOpen))
             {
-                // 2차 8단계: 비행 중 한 줄 (전역 HUD 개편은 10단계)
-                prompt = RocketFlightText(rockets.ToBody != null ? rockets.ToBody.DisplayName : string.Empty, rockets.RemainingSeconds);
-            }
-            else if (rockets != null && rockets.PanelOpen)
-            {
-                prompt = string.Empty; // 목적지 선택 패널이 안내를 대신한다
+                prompt = string.Empty; // 비행 중 한 줄은 상태 패널의 '현재 천체' 줄이 대신한다 (2차 10단계) / 목적지 선택 패널이 안내를 대신한다
             }
             else if (aimedPad != null && !aimedPad.IsDestroyed)
             {
                 // E 키는 발사대를 바라보고 있을 때 탑승이 우선이다 (파편 줍기보다)
-                prompt = LaunchPadBoardText(false) + "  (발사 비용 " + gm.Config.rocket.launchCost + ")";
+                int cost = gm.Config.rocket.launchCost;
+                if (cost != boardPromptCost)
+                {
+                    boardPromptCost = cost;
+                    boardPrompt = LaunchPadBoardText(false) + "  (발사 비용 " + cost + ")";
+                }
+                prompt = boardPrompt;
             }
             else if (interactor != null && interactor.NearbyDebrisCount > 0)
             {
-                prompt = "[E] 파편 줍기  (+" + interactor.NearbyDebrisAmount + ")";
+                int amount = interactor.NearbyDebrisAmount;
+                if (amount != debrisPromptAmount)
+                {
+                    debrisPromptAmount = amount;
+                    debrisPrompt = "[E] 파편 줍기  (+" + amount + ")";
+                }
+                prompt = debrisPrompt;
             }
             promptText.text = prompt;
             toastText.text = gm.ToastVisible ? gm.ToastText : string.Empty;
@@ -771,15 +782,38 @@ namespace ProjectMeteor
             if (!open) return;
 
             BuildConfig b = gm.Config.build;
+            BuildTool tool = build.Tool;
+            bool placementTool = BuildController.TryKindOf(tool, out _);
+            Building wireFirst = tool == BuildTool.Wire ? build.WireFirst : null;
+
+            // 글자를 정하는 값이 모두 그대로이면 문자열을 새로 만들지 않는다 (할당 0)
+            menuKey[0] = (int)tool;
+            menuKey[1] = placementTool ? (int)build.LastPlacement.Result : -1;
+            menuKey[2] = wireFirst != null ? (int)wireFirst.Kind : -1;
+            int cannotAfford = 0;
+            for (int i = 0; i < MenuToolCount; i++)
+            {
+                int cost = MenuCost(b, i);
+                menuKey[3 + i] = cost;
+                if (!gm.Wallet.CanAfford(cost)) cannotAfford |= 1 << i;
+            }
+            menuKey[3 + MenuToolCount] = cannotAfford;
+            if (menuKeyValid && SameKey(menuKey, menuLastKey)) return;
+            int[] swap = menuLastKey;
+            menuLastKey = menuKey;
+            menuKey = swap;
+            menuKeyValid = true;
+            MenuWriteCount++;
 
             string hint;
-            if (BuildController.TryKindOf(build.Tool, out _))
+            if (placementTool)
             {
                 hint = build.LastPlacement.IsValid ? "좌클릭: 설치" : BuildController.Describe(build.LastPlacement.Result);
             }
-            else if (build.Tool == BuildTool.Wire)
+            else if (tool == BuildTool.Wire)
             {
-                hint = build.WireFirst == null ? "좌클릭: 첫 번째 건물 선택" : "좌클릭: 두 번째 건물 선택 (이미 연결돼 있으면 끊김)";
+                // 송신기/수신기를 첫 클릭했으면 전선용 안내 대신 짝짓기 안내 (2차 10단계, 9단계 리뷰 지적)
+                hint = HudText.WireHint(wireFirst != null, wireFirst != null ? wireFirst.Kind : BuildingKind.Extractor, true);
             }
             else
             {
@@ -787,19 +821,47 @@ namespace ProjectMeteor
             }
 
             menuText.text = "<b><color=#" + UiKit.Hex(UiKit.Accent) + ">건설 메뉴</color></b>   [B] 닫기"
-                + "\n" + MenuLine(build.Tool == BuildTool.Extractor, "1", "추출기      ", b.extractorCost)
-                + "\n" + MenuLine(build.Tool == BuildTool.Turret, "2", "기관총 포탑  ", b.turretCost)
-                + "\n" + Mark(build.Tool == BuildTool.Wire) + " [3]  전선 연결 / 끊기"
-                + "\n" + MenuLine(build.Tool == BuildTool.MissileLauncher, "4", "미사일 발사대", b.missileLauncherCost)
-                + "\n" + MenuLine(build.Tool == BuildTool.Laser, "5", "레이저      ", b.laserCost)
-                + "\n" + MenuLine(build.Tool == BuildTool.ShieldGenerator, "6", "보호막 발생기", b.shieldGeneratorCost)
-                + "\n" + MenuLine(build.Tool == BuildTool.Radar, "7", "레이더      ", b.radarCost)
-                + "\n" + MenuLine(build.Tool == BuildTool.Pylon, "8", "송전탑      ", b.pylonCost)
-                + "\n" + MenuLine(build.Tool == BuildTool.LaunchPad, "9", "로켓 발사대  ", b.launchPadCost)
-                + "\n" + MenuLine(build.Tool == BuildTool.Transmitter, "0", "송신기      ", b.transmitterCost)
-                + "\n" + MenuLine(build.Tool == BuildTool.Receiver, "-", "수신기      ", b.receiverCost)
+                + "\n" + MenuLine(tool == BuildTool.Extractor, "1", "추출기      ", b.extractorCost)
+                + "\n" + MenuLine(tool == BuildTool.Turret, "2", "기관총 포탑  ", b.turretCost)
+                + "\n" + Mark(tool == BuildTool.Wire) + " [3]  전선 연결 / 끊기"
+                + "\n" + MenuLine(tool == BuildTool.MissileLauncher, "4", "미사일 발사대", b.missileLauncherCost)
+                + "\n" + MenuLine(tool == BuildTool.Laser, "5", "레이저      ", b.laserCost)
+                + "\n" + MenuLine(tool == BuildTool.ShieldGenerator, "6", "보호막 발생기", b.shieldGeneratorCost)
+                + "\n" + MenuLine(tool == BuildTool.Radar, "7", "레이더      ", b.radarCost)
+                + "\n" + MenuLine(tool == BuildTool.Pylon, "8", "송전탑      ", b.pylonCost)
+                + "\n" + MenuLine(tool == BuildTool.LaunchPad, "9", "로켓 발사대  ", b.launchPadCost)
+                + "\n" + MenuLine(tool == BuildTool.Transmitter, "0", "송신기      ", b.transmitterCost)
+                + "\n" + MenuLine(tool == BuildTool.Receiver, "-", "수신기      ", b.receiverCost)
                 + "\n\n" + hint
                 + "\n<color=#8aa4b3>우클릭: 취소</color>";
+        }
+
+        /// <summary>건설 메뉴 i 번째 줄(0 부터: 추출기, 포탑, 전선(비용 없음 -> 0), 미사일 발사대, ... 수신기)의 비용</summary>
+        static int MenuCost(BuildConfig b, int index)
+        {
+            switch (index)
+            {
+                case 0: return b.extractorCost;
+                case 1: return b.turretCost;
+                case 2: return 0;   // 전선 도구: 비용 없음 (줄에 비용이 안 보이고 살 수 있는지도 보지 않는다)
+                case 3: return b.missileLauncherCost;
+                case 4: return b.laserCost;
+                case 5: return b.shieldGeneratorCost;
+                case 6: return b.radarCost;
+                case 7: return b.pylonCost;
+                case 8: return b.launchPadCost;
+                case 9: return b.transmitterCost;
+                default: return b.receiverCost;
+            }
+        }
+
+        static bool SameKey(int[] a, int[] b)
+        {
+            for (int i = 0; i < a.Length; i++)
+            {
+                if (a[i] != b[i]) return false;
+            }
+            return true;
         }
 
         /// <summary>도구를 아무것도 들지 않았을 때의 건설 메뉴 안내 (숫자 키 1~9, 0, 마이너스)</summary>
@@ -817,13 +879,23 @@ namespace ProjectMeteor
         void RefreshGameOver()
         {
             bool over = gm.State == GameState.GameOver;
-            gameOverPanel.SetActive(over);
-            if (!over) return;
+            if (gameOverPanel.activeSelf != over) gameOverPanel.SetActive(over);
+            if (!over)
+            {
+                lastGameOverWave = -1;
+                return;
+            }
 
             GameStats s = gm.Stats;
+            int wave = gm.Waves.WaveNumber;
+            if (wave == lastGameOverWave && s.MeteorsShotDown == lastGameOverShot && s.MeteorImpacts == lastGameOverImpacts && s.BuildingsDestroyed == lastGameOverDestroyed) return;
+            lastGameOverWave = wave;
+            lastGameOverShot = s.MeteorsShotDown;
+            lastGameOverImpacts = s.MeteorImpacts;
+            lastGameOverDestroyed = s.BuildingsDestroyed;
             gameOverTitle.text = "GAME OVER";
             gameOverBody.text = "행성이 파괴되었습니다\n\n"
-                + "웨이브 " + gm.Waves.WaveNumber + " 까지 버텼습니다\n"
+                + "웨이브 " + wave + " 까지 버텼습니다\n"
                 + "격추 " + s.MeteorsShotDown + "  ·  지표 충돌 " + s.MeteorImpacts + "  ·  파괴된 시설 " + s.BuildingsDestroyed
                 + "\n\n<color=#" + UiKit.Hex(UiKit.Accent) + ">[R] 다시 시작</color>";
         }

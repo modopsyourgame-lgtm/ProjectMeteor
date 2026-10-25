@@ -84,6 +84,10 @@ namespace ProjectMeteor.EditorTools
                 c.build.transmitterCost = build.transmitterCost;
                 c.build.receiverCost = build.receiverCost;
             }),
+            new Step(10, "2차 10단계: 새 그룹 hud (보호막 재가동 목록 최대 줄 수 4 / 상태 패널 가로 580~800 · 줄 높이 30 · 글자 크기 21 / 로켓 목적지 표의 열 간격 36 · 줄 간격 6 / 패널 여백 · 간격 · 글자 크기 · 바탕 불투명도 등 배치 값 22개). 모두 새 필드라 기존 값 변경은 없고, 코드 기본값을 그대로 대입해 에셋 파일에 실제로 직렬화되게 한다", c =>
+            {
+                c.hud = new HudConfig();
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

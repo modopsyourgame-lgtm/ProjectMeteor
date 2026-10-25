@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 9
+  schemaVersion: 10
   planet:
     radius: 6000
     gravity: 22
@@ -231,3 +231,33 @@ MonoBehaviour:
     debrisRestHeight: 0.25
     starCount: 900
     starRadius: 30000
+  hud:
+    shieldListMaxLines: 4
+    statusPanelWidth: 580
+    statusPanelMaxWidth: 800
+    statusRowHeight: 30
+    statusFontSize: 21
+    rocketColumnGap: 36
+    rocketRowSpacing: 6
+    statusPadding: 8
+    statusSidePadding: 32
+    statusGap: 8
+    statusWidthSlack: 4
+    statusBackgroundAlpha: 0.9
+    rocketLift: 40
+    rocketPanelPadding: 44
+    rocketPanelMinWidth: 640
+    rocketTitleFontSize: 36
+    rocketHeaderFontSize: 26
+    rocketSelectableFontSize: 22
+    rocketColumnHeaderFontSize: 20
+    rocketRowFontSize: 26
+    rocketFooterFontSize: 22
+    rocketMarginTop: 22
+    rocketTitleGap: 8
+    rocketHeaderGap: 4
+    rocketSelectableGap: 12
+    rocketColumnHeaderGap: 6
+    rocketTableGap: 8
+    rocketMarginBottom: 28
+    rocketCellSlack: 2
