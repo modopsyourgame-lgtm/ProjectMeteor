@@ -38,6 +38,9 @@ namespace ProjectMeteor.Tests
         public const string CatalogPath = "Assets/Settings/PrefabCatalog.asset";
 
         readonly List<GameObject> extras = new List<GameObject>();
+        bool frameRateSaved;
+        int savedVSync;
+        int savedTargetFrameRate;
 
         public GameConfig Config { get; private set; }
         public PrefabCatalog Catalog { get; private set; }
@@ -75,7 +78,18 @@ namespace ProjectMeteor.Tests
             Building.All.Clear();
             Meteor.Active.Clear();
             Debris.All.Clear();
+            DestroyMissiles();
             GameInput.ResetToDevice();
+        }
+
+        /// <summary>날고 있는 미사일을 모두 없앤다 (Missile.Active 는 OnDisable 에서 비워진다)</summary>
+        static void DestroyMissiles()
+        {
+            foreach (Missile missile in Missile.Active.ToArray())
+            {
+                if (missile != null) Object.DestroyImmediate(missile.gameObject);
+            }
+            Missile.Active.Clear();
         }
 
         // ── 방향 / 위치 도우미 ──────────────────────────────────
@@ -122,7 +136,8 @@ namespace ProjectMeteor.Tests
         /// <summary>지정한 천체의 지표(그 천체 중심에서 direction 방향)에 건물을 바로 세운다. 부모는 그 천체.</summary>
         public Building SpawnBuilding(CelestialBody body, BuildingKind kind, Vector3 direction, int extractorLevel = 1)
         {
-            GameObject prefab = kind == BuildingKind.Turret ? Catalog.turretPrefab : Catalog.GetExtractorPrefab(extractorLevel);
+            GameObject prefab = Catalog.GetBuildingPrefab(kind, extractorLevel);
+            Assert.IsNotNull(prefab, kind + " 프리팹이 카탈로그에 없습니다. 먼저 'ProjectMeteor > Build Prototype (assets + scene)' (build 모드)를 실행하세요.");
             Vector3 up = direction.normalized;
             GameObject go = Object.Instantiate(prefab, body.Center + up * body.Radius, SphereMath.SurfaceRotation(up, Vector3.forward), body.transform);
             return go.GetComponent<Building>();
@@ -131,6 +146,12 @@ namespace ProjectMeteor.Tests
         public Extractor SpawnExtractor(Vector3 direction, int level = 1) => (Extractor)SpawnBuilding(BuildingKind.Extractor, direction, level);
 
         public Turret SpawnTurret(Vector3 direction) => (Turret)SpawnBuilding(BuildingKind.Turret, direction);
+
+        public MissileLauncher SpawnMissileLauncher(Vector3 direction) => (MissileLauncher)SpawnBuilding(BuildingKind.MissileLauncher, direction);
+
+        public Laser SpawnLaser(Vector3 direction) => (Laser)SpawnBuilding(BuildingKind.Laser, direction);
+
+        public ShieldGenerator SpawnShield(Vector3 direction) => (ShieldGenerator)SpawnBuilding(BuildingKind.ShieldGenerator, direction);
 
         public Meteor SpawnMeteor(MeteorSize size, Vector3 worldPosition) => Gm.Waves.SpawnMeteorAt(size, worldPosition);
 
@@ -153,11 +174,33 @@ namespace ProjectMeteor.Tests
 
         public void Track(GameObject go) => extras.Add(go);
 
+        /// <summary>
+        /// 실제 Update 루프를 도는 테스트([UnityTest])용: 프레임을 fps 로 맞춘다. 배치 모드의 프레임은 0.2ms 처럼 아주 짧을 수 있어 프레임 하나의 어긋남(실행 순서, 한 프레임 전 위치)이 묻힌다.
+        /// 바꾼 전역 설정(vSync, targetFrameRate)은 <see cref="Dispose"/> 가 되돌린다.
+        /// </summary>
+        public void LimitFrameRate(int fps)
+        {
+            if (!frameRateSaved)
+            {
+                savedVSync = QualitySettings.vSyncCount;
+                savedTargetFrameRate = Application.targetFrameRate;
+                frameRateSaved = true;
+            }
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = fps;
+        }
+
         // ── 정리 ────────────────────────────────────────────────
 
         public void Dispose()
         {
             GameInput.ResetToDevice();
+            if (frameRateSaved)
+            {
+                QualitySettings.vSyncCount = savedVSync;
+                Application.targetFrameRate = savedTargetFrameRate;
+                frameRateSaved = false;
+            }
 
             foreach (Meteor m in Meteor.Active.ToArray())
             {
@@ -167,6 +210,7 @@ namespace ProjectMeteor.Tests
             {
                 if (d != null) Object.DestroyImmediate(d.gameObject);
             }
+            DestroyMissiles();
             foreach (GameObject go in extras)
             {
                 if (go != null) Object.DestroyImmediate(go);

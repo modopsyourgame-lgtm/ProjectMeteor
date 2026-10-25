@@ -13,6 +13,10 @@ namespace ProjectMeteor.EditorTools
         public Material ExtractorBase;
         public readonly Material[] ExtractorLevel = new Material[5];
         public Material TurretBase, TurretHead, TurretAccent;
+        // 2차 4단계 신규 방어시설 3종: 미사일(주황) / 레이저(청록) / 보호막(파랑)
+        public Material LauncherBase, LauncherHead, LauncherGlow, MissileBody, MissileTrail;
+        public Material LaserBase, LaserGlow, LaserBeam;
+        public Material ShieldBase, ShieldGlow, ShieldDome;
         public readonly Material[] Meteor = new Material[3];
         public Material Debris;
     }
@@ -99,6 +103,27 @@ namespace ProjectMeteor.EditorTools
             m.TurretHead = Lit("TurretHead", new Color(0.32f, 0.35f, 0.40f), Color.black, 0.25f);
             m.TurretAccent = Lit("TurretAccent", new Color(0.1f, 0.06f, 0.03f), Glow(new Color(1f, 0.45f, 0.1f), 1.7f), 0.1f);
 
+            // 신규 방어시설 3종의 발광 피크는 1.4~1.5 (톤맵이 없고 블룸이 색을 흰색 쪽으로 끌어서, 1.6~1.8 로 두면 청록/파랑이 하얗게 떠 서로 구분이 안 된다)
+            // 미사일 발사대 (주황): 어두운 회색 몸체 + 주황 발광 포구/줄무늬. 미사일 본체는 어둡고 탄두/꼬리만 주황
+            m.LauncherBase = Lit("LauncherBase", new Color(0.20f, 0.21f, 0.24f), Color.black, 0.2f);
+            m.LauncherHead = Lit("LauncherHead", new Color(0.30f, 0.30f, 0.33f), Color.black, 0.25f);
+            m.LauncherGlow = Lit("LauncherGlow", new Color(0.10f, 0.05f, 0.02f), Glow(new Color(1f, 0.36f, 0.03f), 1.5f), 0.1f); // 초록 성분이 0.55 를 넘으면 블룸에서 노랗게 뜬다
+            m.MissileBody = Lit("MissileBody", new Color(0.26f, 0.26f, 0.30f), Color.black, 0.2f);
+            m.MissileTrail = Lit("MissileTrail", Color.black, Glow(new Color(1f, 0.36f, 0.03f), 1.5f), 0f);
+
+            // 레이저 (청록): 검청색 방첨탑 + 청록 발광 선/마름모 렌즈, 빔은 밝은 청록
+            m.LaserBase = Lit("LaserBase", new Color(0.12f, 0.16f, 0.18f), Color.black, 0.25f);
+            m.LaserGlow = Lit("LaserGlow", new Color(0.02f, 0.08f, 0.08f), Glow(new Color(0.05f, 1f, 0.8f), 1.45f), 0.1f);
+            m.LaserBeam = Lit("LaserBeam", Color.black, Glow(new Color(0.1f, 1f, 0.9f), 1.5f), 0f);
+
+            // 보호막 발생기 (파랑): 남색 받침 + 파란 발광 구/기둥 끝, 돔은 반투명 파랑.
+            // 돔은 양면(앞면+뒷면 두 겹)이고 premultiplied 블렌드라 발광이 알파로 줄지 않고 두 겹이 그대로 더해진다 -> 발광 피크 0.08 (두 겹 0.16).
+            // 플레이어가 돔 안에 서서 하늘을 올려다봐도 거슬리지 않게 아주 옅게 둔다. 충돌 순간에만 ShieldGenerator 가 프로퍼티 블록으로 발광을 최대 4배(피크 0.32)까지 올린다. 모두 발광 피크 1.8 이하.
+            m.ShieldBase = Lit("ShieldBase", new Color(0.13f, 0.15f, 0.26f), Color.black, 0.2f);
+            m.ShieldGlow = Lit("ShieldGlow", new Color(0.03f, 0.05f, 0.12f), Glow(new Color(0.12f, 0.3f, 1f), 1.4f), 0.1f);
+            m.ShieldDome = Transparent(Lit("ShieldDome", new Color(0.2f, 0.45f, 1f, 0.06f), Glow(new Color(0.15f, 0.35f, 1f), 0.08f), 0f));
+            m.ShieldDome.SetFloat("_Cull", 0f);
+
             m.Meteor[0] = Lit("MeteorSmall", new Color(0.09f, 0.06f, 0.05f), Glow(new Color(1f, 0.50f, 0.10f), 1.7f), 0.1f);
             m.Meteor[1] = Lit("MeteorMedium", new Color(0.09f, 0.05f, 0.05f), Glow(new Color(1f, 0.30f, 0.08f), 1.7f), 0.1f);
             m.Meteor[2] = Lit("MeteorLarge", new Color(0.08f, 0.04f, 0.05f), Glow(new Color(1f, 0.15f, 0.10f), 1.7f), 0.1f);
@@ -157,19 +182,26 @@ namespace ProjectMeteor.EditorTools
             return m;
         }
 
-        /// <summary>URP Lit을 알파 블렌딩 투명으로 바꾼다. (머티리얼 인스펙터가 하는 설정을 코드로 옮긴 것)</summary>
+        /// <summary>
+        /// URP Lit을 알파 블렌딩 투명으로 바꾼다. (머티리얼 인스펙터가 하는 설정을 코드로 옮긴 것)
+        /// URP 17 의 알파 블렌드는 '스페큘러 보존'(_BlendModePreserveSpecular = 1, 기본값)이면 premultiplied 로 그려진다: 소스 블렌드 One + _ALPHAPREMULTIPLY_ON 이고
+        /// 셰이더가 알베도에만 알파를 곱한다 -> **발광(Emission)은 알파로 줄지 않고 화면에 그대로 더해진다.** 그래서 반투명 재질의 발광은 낮게 잡아야 한다(보호막 돔 0.08).
+        /// (처음에는 소스 블렌드를 SrcAlpha 로 쓰고 키워드를 껐는데, 그 상태는 Unity 가 그래픽 모드에서 머티리얼을 다시 검증할 때 위 형태로 바뀌어
+        ///  build 를 돌릴 때마다 ImpactRange / PreviewValid / PreviewInvalid 가 바뀐 것처럼 보였다. 처음부터 같은 형태로 쓴다.)
+        /// </summary>
         static Material Transparent(Material m)
         {
             m.SetFloat("_Surface", 1f);
             m.SetFloat("_Blend", 0f);
-            m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            m.SetFloat("_BlendModePreserveSpecular", 1f);
+            m.SetFloat("_SrcBlend", (float)BlendMode.One);
             m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
             m.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
             m.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
             m.SetFloat("_ZWrite", 0f);
             m.SetOverrideTag("RenderType", "Transparent");
             m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            m.EnableKeyword("_ALPHAPREMULTIPLY_ON");
             m.SetShaderPassEnabled("ShadowCaster", false);
             m.renderQueue = (int)RenderQueue.Transparent;
             EditorUtility.SetDirty(m);

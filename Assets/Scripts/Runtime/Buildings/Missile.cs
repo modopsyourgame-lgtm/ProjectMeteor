@@ -1,0 +1,151 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ProjectMeteor
+{
+    public enum MissileOutcome { Flying, Hit, Expired }
+
+    /// <summary>
+    /// 미사일 발사대가 쏜 유도 미사일 (2차 4단계). 표적 운석 하나를 매 프레임 추적한다: 비행 방향을 표적 방향으로 초당 turnSpeedDeg 까지 돌리며 일정한 속도로 날아간다.
+    /// 명중 판정은 이번 프레임에 움직인 선분과 표적 구(운석 반지름 + 여유)의 교차로 한다: 표적도 움직이므로 '표적에 대한 상대 위치'의 선분으로 바꿔 판정하고
+    /// (ShieldMath.SegmentSphereEntry), 그래서 한 프레임에 표적 지름보다 멀리 날아가도 뚫고 지나가지 않는다. 명중하면 표적에 damage 를 주고 사라진다.
+    /// 표적이 사라지면(격추/충돌/보호막에 흡수) 마지막 방향으로 직진하다가 수명이 끝나면 사라진다. 재조준은 하지 않는다.
+    /// 실행 순서: 운석(<see cref="Meteor"/>, 기본 순서 0)이 이번 프레임 위치로 옮겨 간 뒤에 <c>Update</c> 가 불려야 표적 위치를 같은 시점의 값으로 읽는다
+    /// (앞서 불리면 표적 위치가 한 프레임 전 값이라 45m/s · 20fps 에서 2.25m 어긋나 판정 반경 1.7m 와 비슷해진다). 그래서 20 으로 고정한다
+    /// (발사대 <see cref="MissileLauncher"/> 는 10: 미사일을 만들며 읽는 표적 위치도 운석이 움직인 뒤의 값이어야 한다).
+    /// </summary>
+    [DefaultExecutionOrder(20)]
+    public sealed class Missile : MonoBehaviour
+    {
+        /// <summary>날고 있는 모든 미사일 (명중/소멸하면 바로 빠진다)</summary>
+        public static readonly List<Missile> Active = new List<Missile>();
+
+        Meteor target;
+        Vector3 direction = Vector3.forward;
+        float speed;
+        float turnSpeedDeg;
+        float lifetime;
+        float damage;
+        float hitMargin;
+        // 지난 Step 에서 본 표적 위치: 표적 쪽 선분의 시작점 (미사일 선분과 같은 시각의 표본이라야 상대 위치가 맞는다)
+        Vector3 lastTargetPosition;
+
+        public MissileOutcome Outcome { get; private set; }
+
+        /// <summary>추적하던 표적 (사라졌어도 마지막 참조가 남는다. 지금도 유효한지는 <see cref="IsTracking"/>)</summary>
+        public Meteor Target => target;
+
+        /// <summary>표적이 살아 있어 지금 쫓고 있는가</summary>
+        public bool IsTracking => target != null && target.IsAlive;
+
+        public Vector3 Direction => direction;
+        public float Speed => speed;
+        public float Damage => damage;
+
+        /// <summary>쏜 뒤 흐른 시간 (초)</summary>
+        public float Age { get; private set; }
+
+        /// <summary>Step 을 부른 횟수 (프레임 수)</summary>
+        public int Steps { get; private set; }
+
+        /// <summary>표적 중심에 가장 가까이 지나간 거리 (m, 표적에 대한 상대 이동 선분 기준). 표적을 한 번도 못 쫓았으면 +무한대</summary>
+        public float ClosestApproach { get; private set; } = float.PositiveInfinity;
+
+        /// <summary>명중한 지점 (월드 좌표, Outcome == Hit 일 때)</summary>
+        public Vector3 HitPoint { get; private set; }
+
+        /// <summary>지난 Step(첫 Step 전에는 Init)에서 읽은 표적 위치 = 다음 Step 의 상대 선분이 시작하는 표적 쪽 점 (관찰용: 테스트가 실행 순서와 갱신을 확인한다)</summary>
+        public Vector3 LastTargetSample => lastTargetPosition;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Active.Clear();
+
+        public void Init(Meteor targetMeteor, Vector3 launchDirection, MissileLauncherConfig cfg)
+        {
+            target = targetMeteor;
+            direction = launchDirection.sqrMagnitude > 1e-8f ? launchDirection.normalized : transform.forward;
+            speed = cfg.missileSpeed;
+            turnSpeedDeg = cfg.turnSpeedDeg;
+            lifetime = cfg.missileLifetime;
+            damage = cfg.damage;
+            hitMargin = cfg.hitMargin;
+            lastTargetPosition = target != null ? target.TargetPosition : transform.position;
+            Outcome = MissileOutcome.Flying;
+            transform.rotation = Quaternion.LookRotation(direction);
+            if (!Active.Contains(this)) Active.Add(this);
+        }
+
+        void OnEnable()
+        {
+            if (Outcome == MissileOutcome.Flying && speed > 0f && !Active.Contains(this)) Active.Add(this);
+        }
+
+        void OnDisable()
+        {
+            Active.Remove(this);
+        }
+
+        void Update()
+        {
+            Step(Time.deltaTime);
+        }
+
+        /// <summary>한 프레임 진행: 표적 쪽으로 방향을 돌리고, 날아가고, 명중을 판정하고, 수명을 줄인다.</summary>
+        public void Step(float dt)
+        {
+            if (Outcome != MissileOutcome.Flying || !(dt > 0f)) return;
+            Steps++;
+            Age += dt;
+
+            Vector3 from = transform.position;
+            bool tracking = IsTracking;
+            Vector3 targetNow = default;
+            if (tracking)
+            {
+                targetNow = target.TargetPosition;
+                Vector3 toTarget = targetNow - from;
+                if (toTarget.sqrMagnitude > 1e-8f)
+                {
+                    direction = Vector3.RotateTowards(direction, toTarget.normalized, turnSpeedDeg * Mathf.Deg2Rad * dt, 0f);
+                }
+            }
+            Vector3 to = from + direction * (speed * dt);
+
+            if (tracking)
+            {
+                // 표적에 대한 상대 위치의 선분: 시작 = (미사일 시작 - 지난 번 본 표적 위치), 끝 = (미사일 끝 - 지금 표적 위치)
+                Vector3 relStart = from - lastTargetPosition;
+                Vector3 relEnd = to - targetNow;
+                float closest = ShieldMath.SegmentMinDistanceToOrigin(relStart, relEnd);
+                if (closest < ClosestApproach) ClosestApproach = closest;
+
+                float radius = target.Settings.visualRadius + hitMargin;
+                if (ShieldMath.SegmentSphereEntry(relStart, relEnd, radius, out float fraction))
+                {
+                    HitPoint = from + (to - from) * fraction;
+                    transform.position = HitPoint;
+                    Outcome = MissileOutcome.Hit;
+                    Fx.Spark(HitPoint);
+                    target.TakeDamage(damage);
+                    Finish();
+                    return;
+                }
+                lastTargetPosition = targetNow;
+            }
+
+            transform.position = to;
+            transform.rotation = Quaternion.LookRotation(direction);
+            if (Age >= lifetime)
+            {
+                Outcome = MissileOutcome.Expired;
+                Finish();
+            }
+        }
+
+        void Finish()
+        {
+            Active.Remove(this);
+            Destroy(gameObject);
+        }
+    }
+}

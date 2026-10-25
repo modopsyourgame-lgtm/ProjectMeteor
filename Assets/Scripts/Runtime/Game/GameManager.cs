@@ -14,6 +14,8 @@ namespace ProjectMeteor
         public int MeteorsSpawned;
         public int MeteorsShotDown;
         public int MeteorImpacts;
+        /// <summary>보호막 돔에 닿아 흡수돼 사라진 운석 수 (2차 4단계). 격추도 지표 충돌도 아니다</summary>
+        public int MeteorsAbsorbed;
         public int BuildingsDestroyed;
         public int ResourcesCollected;
     }

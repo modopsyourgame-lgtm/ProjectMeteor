@@ -108,9 +108,9 @@ namespace ProjectMeteor
                 "ToastText", 28, TextAnchor.MiddleCenter, UiKit.Good, 0, 0, 900, 44);
 
             // 좌측 중앙: 건설 메뉴
-            RectTransform mp = UiKit.Panel(root, "BuildMenu", new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(24, 0), new Vector2(430, 236), UiKit.PanelColor);
+            RectTransform mp = UiKit.Panel(root, "BuildMenu", new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(24, 0), new Vector2(480, 346), UiKit.PanelColor); // 도구 6개 (2차 4단계에서 3개 -> 6개)
             menuPanel = mp.gameObject;
-            menuText = UiKit.Label(mp, "MenuText", 22, TextAnchor.UpperLeft, UiKit.TextMain, 18, 14, 400, 210);
+            menuText = UiKit.Label(mp, "MenuText", 22, TextAnchor.UpperLeft, UiKit.TextMain, 18, 14, 450, 322);
 
             // 게임오버
             RectTransform gop = UiKit.Panel(root, "GameOver", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(4000, 4000), new Color(0.01f, 0.02f, 0.04f, 0.82f));
@@ -179,7 +179,8 @@ namespace ProjectMeteor
             targetPanel.SetActive(b != null);
             if (b == null) return;
 
-            targetPanelRect.sizeDelta = b is Turret ? TurretPanelSize : TargetPanelSize;
+            bool defense = b is Turret || b is MissileLauncher || b is Laser || b is ShieldGenerator; // 줄이 하나 더 있는 방어시설 패널
+            targetPanelRect.sizeDelta = defense ? TurretPanelSize : TargetPanelSize;
             PowerGrid g = b.Grid;
             string grid = g != null ? "전력망  생산 " + F(g.Production) + " / 소비 " + F(g.Consumption) : "전력망 없음";
 
@@ -204,7 +205,93 @@ namespace ProjectMeteor
                     + "\n표적  " + (turret.Target != null ? "조준 중" : "없음");
                 return;
             }
+
+            var missile = b as MissileLauncher;
+            if (missile != null)
+            {
+                targetText.text = "<b>" + missile.DisplayName + "</b>"
+                    + "\n소비  " + F(missile.Consumption) + "   효율  " + (missile.Efficiency * 100f).ToString("0", Inv) + "%"
+                    + "\n" + grid
+                    + "\n" + MissileReloadText(missile.ReloadRemaining, missile.Efficiency)
+                    + "\n표적  " + (missile.Target != null ? "조준 중" : "없음");
+                return;
+            }
+
+            var laser = b as Laser;
+            if (laser != null)
+            {
+                targetText.text = "<b>" + laser.DisplayName + "</b>"
+                    + "\n소비  " + F(laser.Consumption) + "   효율  " + (laser.Efficiency * 100f).ToString("0", Inv) + "%"
+                    + "\n" + grid
+                    + "\n" + LaserBeamText(laser.IsEngaging, laser.BeamActive, gm.Config.laser.damagePerSecond, laser.Efficiency)
+                    + "\n표적  " + (laser.Target != null ? "조준 중" : "없음");
+                return;
+            }
+
+            var shield = b as ShieldGenerator;
+            if (shield != null)
+            {
+                ShieldConfig sc = gm.Config.shield;
+                targetText.text = "<b>" + shield.DisplayName + "</b>"
+                    + "\n소비  " + F(sc.energyConsumption) + "   효율  " + (shield.Efficiency * 100f).ToString("0", Inv) + "%"
+                    + "\n" + grid
+                    + "\n" + ShieldHealthText(shield.Health, shield.MaxHealth, shield.IsOffline, shield.RestartRemaining, shield.Efficiency)
+                    + "\n" + ShieldStateText(shield.State, Mathf.Max(0f, sc.regenDelaySeconds - shield.SecondsSinceLastHit), sc.regenPerSecond * shield.Efficiency);
+                return;
+            }
             targetText.text = b.DisplayName;
+        }
+
+        // ── 신규 방어시설 정보 패널 문구 (2차 4단계, 순수 함수) ──────────
+
+        /// <summary>미사일 발사대 재장전 줄. remaining = 효율 100% 기준 남은 재장전 시간(초), 실제 남은 시간 = remaining / 효율</summary>
+        public static string MissileReloadText(float remaining, float efficiency)
+        {
+            if (remaining <= 0f) return "재장전  장전 완료";
+            if (efficiency <= 0f) return "재장전  정지 (전력 없음)  " + F(remaining) + "초 남음";
+            return "재장전  " + (remaining / efficiency).ToString("0.0", Inv) + "초 남음";
+        }
+
+        /// <summary>레이저 빔 줄. 교전 중 = 사거리 안 표적이 있어 전력을 요구하는 중, 빔 = 실제로 나가는 중</summary>
+        public static string LaserBeamText(bool engaging, bool beamActive, float damagePerSecond, float efficiency)
+        {
+            if (!engaging) return "빔  대기 (표적 없음)";
+            if (!beamActive) return "빔  꺼짐 (전력 없음)";
+            return "빔  발사 중  초당 피해 " + F(damagePerSecond * efficiency);
+        }
+
+        /// <summary>보호막 체력 줄. 오프라인이면 재가동까지 남은 시간(분:초)을 보여 준다. restartRemaining = 효율 100% 기준 남은 초</summary>
+        public static string ShieldHealthText(float health, float maxHealth, bool offline, float restartRemaining, float efficiency)
+        {
+            if (offline)
+            {
+                string speed = efficiency > 0f && efficiency < 1f ? " (전력 " + (efficiency * 100f).ToString("0", Inv) + "% 라 느려짐)" : "";
+                return efficiency <= 0f
+                    ? "보호막  꺼짐  재가동 정지 (전력 없음)  남은 " + MinutesSeconds(restartRemaining)
+                    : "보호막  꺼짐  재가동까지 " + MinutesSeconds(restartRemaining / efficiency) + speed;
+            }
+            float ratio = maxHealth > 0f ? health / maxHealth : 0f;
+            return "보호막  " + health.ToString("0", Inv) + " / " + maxHealth.ToString("0", Inv) + "  (" + (ratio * 100f).ToString("0", Inv) + "%)";
+        }
+
+        /// <summary>보호막 상태 줄</summary>
+        public static string ShieldStateText(ShieldState state, float secondsUntilRegen, float regenPerSecond)
+        {
+            switch (state)
+            {
+                case ShieldState.Ready: return "상태  가동 중";
+                case ShieldState.Holding: return "상태  회복 대기  " + secondsUntilRegen.ToString("0.0", Inv) + "초 후 회복";
+                case ShieldState.Regenerating: return "상태  회복 중  +" + F(regenPerSecond) + "/초";
+                case ShieldState.NoPower: return "상태  전력 없음 - 돔 꺼짐";
+                default: return "상태  오프라인";
+            }
+        }
+
+        /// <summary>초를 분:초 로 (올림: 0.2초 남아도 0:01). 예: 600 -> "10:00"</summary>
+        public static string MinutesSeconds(float seconds)
+        {
+            int total = Mathf.Max(0, Mathf.CeilToInt(seconds - 1e-4f));
+            return (total / 60).ToString(Inv) + ":" + (total % 60).ToString("00", Inv);
         }
 
         /// <summary>조준 건물 정보 패널의 포탑 조준 기준 줄 (순수 함수). 예: "조준 기준  가장 가까운 운석  [T]"</summary>
@@ -235,32 +322,39 @@ namespace ProjectMeteor
             if (!open) return;
 
             BuildConfig b = gm.Config.build;
-            string c1 = gm.Wallet.CanAfford(b.extractorCost) ? "" : "<color=#" + UiKit.Hex(UiKit.Warn) + ">";
-            string c2 = gm.Wallet.CanAfford(b.turretCost) ? "" : "<color=#" + UiKit.Hex(UiKit.Warn) + ">";
-            string e1 = c1.Length > 0 ? "</color>" : "";
-            string e2 = c2.Length > 0 ? "</color>" : "";
 
             string hint;
-            switch (build.Tool)
+            if (BuildController.TryKindOf(build.Tool, out _))
             {
-                case BuildTool.Extractor:
-                case BuildTool.Turret:
-                    hint = build.LastPlacement.IsValid ? "좌클릭: 설치" : BuildController.Describe(build.LastPlacement.Result);
-                    break;
-                case BuildTool.Wire:
-                    hint = build.WireFirst == null ? "좌클릭: 첫 번째 건물 선택" : "좌클릭: 두 번째 건물 선택 (이미 연결돼 있으면 끊김)";
-                    break;
-                default:
-                    hint = "1 / 2 / 3 으로 도구 선택";
-                    break;
+                hint = build.LastPlacement.IsValid ? "좌클릭: 설치" : BuildController.Describe(build.LastPlacement.Result);
+            }
+            else if (build.Tool == BuildTool.Wire)
+            {
+                hint = build.WireFirst == null ? "좌클릭: 첫 번째 건물 선택" : "좌클릭: 두 번째 건물 선택 (이미 연결돼 있으면 끊김)";
+            }
+            else
+            {
+                hint = "1 ~ 6 으로 도구 선택";
             }
 
             menuText.text = "<b><color=#" + UiKit.Hex(UiKit.Accent) + ">건설 메뉴</color></b>   [B] 닫기"
-                + "\n" + Mark(build.Tool == BuildTool.Extractor) + " [1]  추출기      비용 " + c1 + b.extractorCost + e1
-                + "\n" + Mark(build.Tool == BuildTool.Turret) + " [2]  기관총 포탑  비용 " + c2 + b.turretCost + e2
+                + "\n" + MenuLine(build.Tool == BuildTool.Extractor, 1, "추출기      ", b.extractorCost)
+                + "\n" + MenuLine(build.Tool == BuildTool.Turret, 2, "기관총 포탑  ", b.turretCost)
                 + "\n" + Mark(build.Tool == BuildTool.Wire) + " [3]  전선 연결 / 끊기"
+                + "\n" + MenuLine(build.Tool == BuildTool.MissileLauncher, 4, "미사일 발사대", b.missileLauncherCost)
+                + "\n" + MenuLine(build.Tool == BuildTool.Laser, 5, "레이저      ", b.laserCost)
+                + "\n" + MenuLine(build.Tool == BuildTool.ShieldGenerator, 6, "보호막 발생기", b.shieldGeneratorCost)
                 + "\n\n" + hint
                 + "\n<color=#8aa4b3>우클릭: 취소</color>";
+        }
+
+        /// <summary>건설 메뉴 한 줄: 선택 표시 + 번호 + 이름 + 비용 (자원이 모자라면 비용을 경고색으로)</summary>
+        string MenuLine(bool selected, int key, string paddedName, int cost)
+        {
+            bool affordable = gm.Wallet.CanAfford(cost);
+            string open = affordable ? "" : "<color=#" + UiKit.Hex(UiKit.Warn) + ">";
+            string close = affordable ? "" : "</color>";
+            return Mark(selected) + " [" + key + "]  " + paddedName + "  비용 " + open + cost + close;
         }
 
         void RefreshGameOver()

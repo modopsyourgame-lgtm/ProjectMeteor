@@ -16,6 +16,12 @@ namespace ProjectMeteor
         [Tooltip("인덱스 0 = 레벨 1 ... 4 = 레벨 5. 레벨마다 프리팹을 분리해 둔다.")]
         public GameObject[] extractorLevelPrefabs = new GameObject[5];
         public GameObject turretPrefab;
+        [Tooltip("2차 4단계 신규 방어시설 3종. 건물마다 프리팹을 분리해 둔다 (임시 기본 도형 조합 + 발광 색: 미사일 주황 / 레이저 청록 / 보호막 파랑)")]
+        public GameObject missileLauncherPrefab;
+        public GameObject laserPrefab;
+        public GameObject shieldGeneratorPrefab;
+        [Tooltip("미사일 발사대가 쏘는 유도 미사일 (Missile 컴포넌트)")]
+        public GameObject missilePrefab;
 
         [Header("운석 / 파편")]
         [Tooltip("인덱스 = MeteorSize (0 소, 1 중, 2 대)")]
@@ -41,6 +47,20 @@ namespace ProjectMeteor
         {
             if (extractorLevelPrefabs == null || extractorLevelPrefabs.Length == 0) return null;
             return extractorLevelPrefabs[Mathf.Clamp(level, 1, extractorLevelPrefabs.Length) - 1];
+        }
+
+        /// <summary>건물 종류에 해당하는 프리팹. 추출기는 레벨 1.</summary>
+        public GameObject GetBuildingPrefab(BuildingKind kind, int extractorLevel = 1)
+        {
+            switch (kind)
+            {
+                case BuildingKind.Extractor: return GetExtractorPrefab(extractorLevel);
+                case BuildingKind.Turret: return turretPrefab;
+                case BuildingKind.MissileLauncher: return missileLauncherPrefab;
+                case BuildingKind.Laser: return laserPrefab;
+                case BuildingKind.ShieldGenerator: return shieldGeneratorPrefab;
+                default: return null;
+            }
         }
 
         public GameObject GetMeteorPrefab(MeteorSize size)

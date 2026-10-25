@@ -22,6 +22,11 @@ namespace ProjectMeteor.EditorTools
                 catalog.extractorLevelPrefabs[level - 1] = Save(BuildExtractor(level, m), "Extractor_L" + level);
             }
             catalog.turretPrefab = Save(BuildTurret(m), "Turret");
+            // 2차 4단계: 신규 방어시설 3종 + 미사일. 건물마다 프리팹을 분리해 둔다 (나중에 실제 모델로 교체).
+            catalog.missileLauncherPrefab = Save(BuildMissileLauncher(m), "MissileLauncher");
+            catalog.laserPrefab = Save(BuildLaser(m), "Laser");
+            catalog.shieldGeneratorPrefab = Save(BuildShieldGenerator(m), "ShieldGenerator");
+            catalog.missilePrefab = Save(BuildMissile(m), "Missile");
 
             string[] meteorNames = { "Meteor_Small", "Meteor_Medium", "Meteor_Large" };
             for (int i = 0; i < 3; i++)
@@ -120,6 +125,160 @@ namespace ProjectMeteor.EditorTools
             SetRef(turret, "head", head);
             SetRef(turret, "muzzle", muzzle);
             SetRef(turret, "wireAnchor", anchor);
+            return root;
+        }
+
+        // ── 미사일 발사대 (주황): 넓은 받침 + 돌아가는 발사대(상자 + 앞으로 기운 포구 4개) ────
+
+        static GameObject BuildMissileLauncher(MeteorMaterials m)
+        {
+            var root = new GameObject("MissileLauncher");
+            var launcher = root.AddComponent<MissileLauncher>();
+
+            Prims.Create("Base", Prims.Cylinder, m.LauncherBase, root.transform,
+                new Vector3(0f, 0.2f, 0f), new Vector3(2.6f, 0.2f, 2.6f));
+            Prims.Create("Pedestal", Prims.Cylinder, m.LauncherBase, root.transform,
+                new Vector3(0f, 0.65f, 0f), new Vector3(1.0f, 0.25f, 1.0f));
+
+            // 회전부(head): 표적 쪽으로 돌아간다. +Z가 발사 방향.
+            Transform head = NewChild(root.transform, "Head", new Vector3(0f, 1.25f, 0f));
+            Prims.Create("Rack", Prims.Cube, m.LauncherHead, head, new Vector3(0f, 0f, 0f), new Vector3(1.7f, 0.55f, 1.3f));
+            Prims.Create("Stripe", Prims.Cube, m.LauncherGlow, head, new Vector3(0f, 0.3f, -0.1f), new Vector3(1.0f, 0.06f, 0.8f));
+            float[] tubeX = { -0.42f, 0.42f, -0.42f, 0.42f };
+            float[] tubeY = { 0.14f, 0.14f, -0.2f, -0.2f };
+            for (int i = 0; i < 4; i++)
+            {
+                GameObject tube = Prims.Create("Tube" + i, Prims.Cylinder, m.LauncherBase, head,
+                    new Vector3(tubeX[i], tubeY[i], 0.75f), new Vector3(0.45f, 0.9f, 0.45f));
+                tube.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                GameObject cap = Prims.Create("Cap" + i, Prims.Cylinder, m.LauncherGlow, head,
+                    new Vector3(tubeX[i], tubeY[i], 1.66f), new Vector3(0.5f, 0.03f, 0.5f));
+                cap.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            }
+            Transform muzzle = NewChild(head, "Muzzle", new Vector3(0f, -0.03f, 1.75f));
+
+            Transform anchor = NewChild(root.transform, "WireAnchor", new Vector3(0f, 2.0f, 0f));
+
+            var col = root.AddComponent<CapsuleCollider>();
+            col.direction = 1;
+            col.radius = 1.1f;
+            col.height = 2.2f;
+            col.center = new Vector3(0f, 1.1f, 0f);
+
+            SetRef(launcher, "head", head);
+            SetRef(launcher, "muzzle", muzzle);
+            SetRef(launcher, "wireAnchor", anchor);
+            return root;
+        }
+
+        // ── 미사일 (주황 탄두 + 꼬리 불꽃 + 궤적) ───────────────
+
+        static GameObject BuildMissile(MeteorMaterials m)
+        {
+            var root = new GameObject("Missile");
+            root.AddComponent<Missile>();
+
+            // +Z가 비행 방향. 실린더 축(Y)을 Z로 눕힌다.
+            GameObject body = Prims.Create("Body", Prims.Cylinder, m.MissileBody, root.transform, Vector3.zero, new Vector3(0.28f, 0.6f, 0.28f));
+            body.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            Prims.Create("Nose", Prims.Sphere, m.LauncherGlow, root.transform, new Vector3(0f, 0f, 0.6f), Vector3.one * 0.3f);
+            Prims.Create("FinH", Prims.Cube, m.MissileBody, root.transform, new Vector3(0f, 0f, -0.45f), new Vector3(0.7f, 0.04f, 0.3f));
+            Prims.Create("FinV", Prims.Cube, m.MissileBody, root.transform, new Vector3(0f, 0f, -0.45f), new Vector3(0.04f, 0.7f, 0.3f));
+            Prims.Create("Exhaust", Prims.Sphere, m.LauncherGlow, root.transform, new Vector3(0f, 0f, -0.68f), Vector3.one * 0.34f);
+
+            var trail = root.AddComponent<TrailRenderer>();
+            trail.sharedMaterial = m.MissileTrail;
+            trail.time = 0.35f;
+            trail.minVertexDistance = 0.25f;
+            trail.widthCurve = new AnimationCurve(new Keyframe(0f, 0.4f), new Keyframe(1f, 0f));
+            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            trail.receiveShadows = false;
+            trail.alignment = LineAlignment.View;
+            return root;
+        }
+
+        // ── 레이저 (청록): 낮은 받침 + 방첨탑 + 청록 발광선 + 마름모 렌즈 ────
+
+        static GameObject BuildLaser(MeteorMaterials m)
+        {
+            var root = new GameObject("Laser");
+            var laser = root.AddComponent<Laser>();
+
+            Prims.Create("Base", Prims.Cylinder, m.LaserBase, root.transform,
+                new Vector3(0f, 0.15f, 0f), new Vector3(2.2f, 0.15f, 2.2f));
+            Prims.Create("Obelisk", Prims.Cube, m.LaserBase, root.transform,
+                new Vector3(0f, 1.45f, 0f), new Vector3(0.55f, 2.6f, 0.55f));
+            Prims.Create("LineE", Prims.Cube, m.LaserGlow, root.transform, new Vector3(0.29f, 1.45f, 0f), new Vector3(0.04f, 2.2f, 0.18f));
+            Prims.Create("LineW", Prims.Cube, m.LaserGlow, root.transform, new Vector3(-0.29f, 1.45f, 0f), new Vector3(0.04f, 2.2f, 0.18f));
+            Prims.Create("LineN", Prims.Cube, m.LaserGlow, root.transform, new Vector3(0f, 1.45f, 0.29f), new Vector3(0.18f, 2.2f, 0.04f));
+            Prims.Create("LineS", Prims.Cube, m.LaserGlow, root.transform, new Vector3(0f, 1.45f, -0.29f), new Vector3(0.18f, 2.2f, 0.04f));
+            GameObject lens = Prims.Create("Lens", Prims.Cube, m.LaserGlow, root.transform, new Vector3(0f, 3.15f, 0f), Vector3.one * 0.85f);
+            lens.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
+
+            Transform emitter = NewChild(root.transform, "Emitter", new Vector3(0f, 3.15f, 0f));
+            var beamGo = new GameObject("Beam");
+            beamGo.transform.SetParent(root.transform, false);
+            var beam = beamGo.AddComponent<LineRenderer>();
+            beam.positionCount = 2;
+            beam.useWorldSpace = true;
+            beam.sharedMaterial = m.LaserBeam;
+            beam.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            beam.receiveShadows = false;
+            beam.alignment = LineAlignment.View;
+            beam.widthMultiplier = new LaserConfig().beamWidth;
+            beam.enabled = false;
+
+            Transform anchor = NewChild(root.transform, "WireAnchor", new Vector3(0f, 3.8f, 0f));
+
+            var col = root.AddComponent<CapsuleCollider>();
+            col.direction = 1;
+            col.radius = 0.9f;
+            col.height = 3.7f;
+            col.center = new Vector3(0f, 1.85f, 0f);
+
+            SetRef(laser, "emitter", emitter);
+            SetRef(laser, "beam", beam);
+            SetRef(laser, "wireAnchor", anchor);
+            return root;
+        }
+
+        // ── 보호막 발생기 (파랑): 넓은 받침 + 큰 발광 구 + 기둥 3개 + 반투명 돔 ────
+
+        static GameObject BuildShieldGenerator(MeteorMaterials m)
+        {
+            var root = new GameObject("ShieldGenerator");
+            var shield = root.AddComponent<ShieldGenerator>();
+
+            Prims.Create("Base", Prims.Cylinder, m.ShieldBase, root.transform,
+                new Vector3(0f, 0.2f, 0f), new Vector3(3.0f, 0.2f, 3.0f));
+            Prims.Create("Pedestal", Prims.Cylinder, m.ShieldBase, root.transform,
+                new Vector3(0f, 0.75f, 0f), new Vector3(1.2f, 0.35f, 1.2f));
+            Prims.Create("Core", Prims.Sphere, m.ShieldGlow, root.transform, new Vector3(0f, 1.9f, 0f), Vector3.one * 1.7f);
+            Prims.Create("Halo", Prims.Cylinder, m.ShieldGlow, root.transform, new Vector3(0f, 1.9f, 0f), new Vector3(2.5f, 0.03f, 2.5f));
+            for (int i = 0; i < 3; i++)
+            {
+                float angle = i * 120f * Mathf.Deg2Rad;
+                var p = new Vector3(Mathf.Sin(angle) * 1.2f, 0f, Mathf.Cos(angle) * 1.2f);
+                Prims.Create("Pylon" + i, Prims.Cylinder, m.ShieldBase, root.transform, p + new Vector3(0f, 1.0f, 0f), new Vector3(0.35f, 0.8f, 0.35f));
+                Prims.Create("PylonTip" + i, Prims.Sphere, m.ShieldGlow, root.transform, p + new Vector3(0f, 1.95f, 0f), Vector3.one * 0.42f);
+            }
+
+            // 돔: 건물 위치(지표)가 중심인 반투명 구. 지름은 런타임에 설정 반지름으로 다시 맞춘다 (ShieldGenerator.Awake). 콜라이더 없음.
+            GameObject dome = Prims.Create("Dome", Prims.Sphere, m.ShieldDome, root.transform, Vector3.zero, Vector3.one * (new ShieldConfig().radius * 2f));
+            var domeRenderer = dome.GetComponent<MeshRenderer>();
+            domeRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            domeRenderer.receiveShadows = false;
+
+            Transform anchor = NewChild(root.transform, "WireAnchor", new Vector3(0f, 3.1f, 0f));
+
+            var col = root.AddComponent<CapsuleCollider>();
+            col.direction = 1;
+            col.radius = 1.6f;
+            col.height = 3.2f;
+            col.center = new Vector3(0f, 1.6f, 0f);
+
+            SetRef(shield, "dome", dome.transform);
+            SetRef(shield, "wireAnchor", anchor);
             return root;
         }
 

@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 3
+  schemaVersion: 4
   planet:
     radius: 6000
     gravity: 22
@@ -114,11 +114,41 @@ MonoBehaviour:
     turnSpeedDeg: 540
     aimToleranceDeg: 5
     defaultTargetMode: 0
+  missileLauncher:
+    energyConsumption: 14
+    range: 90
+    reloadSeconds: 3
+    damage: 100
+    missileSpeed: 80
+    turnSpeedDeg: 360
+    missileLifetime: 4
+    hitMargin: 0.5
+  laser:
+    energyConsumption: 18
+    range: 70
+    damagePerSecond: 40
+    beamWidth: 0.3
+    sparkIntervalSeconds: 0.1
+  shield:
+    energyConsumption: 15
+    radius: 30
+    maxHp: 400
+    regenDelaySeconds: 3
+    regenPerSecond: 20
+    restartSeconds: 600
+    hitFlashSeconds: 0.5
+    hitFlashEmissionBoost: 3
+    hitFlashAlphaBoost: 0.1
+    lowHealthAlphaScale: 0.5
+    lowHealthEmissionScale: 0.6
   build:
     buildRange: 30
     minSpacing: 8
     extractorCost: 60
     turretCost: 80
+    missileLauncherCost: 120
+    laserCost: 100
+    shieldGeneratorCost: 150
   economy:
     startingResources: 150
   fx:

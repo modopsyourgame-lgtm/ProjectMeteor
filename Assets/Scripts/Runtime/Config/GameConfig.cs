@@ -40,6 +40,9 @@ namespace ProjectMeteor
         public MeteorConfig[] meteors = MeteorConfig.CreateDefaults();
         public EnergyConfig energy = new EnergyConfig();
         public TurretConfig turret = new TurretConfig();
+        public MissileLauncherConfig missileLauncher = new MissileLauncherConfig();
+        public LaserConfig laser = new LaserConfig();
+        public ShieldConfig shield = new ShieldConfig();
         public BuildConfig build = new BuildConfig();
         public EconomyConfig economy = new EconomyConfig();
         public FxConfig fx = new FxConfig();
@@ -209,6 +212,58 @@ namespace ProjectMeteor
         public TurretTargetMode defaultTargetMode = TurretTargetMode.Nearest;
     }
 
+    /// <summary>
+    /// 미사일 발사대 (2차 4단계). 사거리 안 운석(표적 선정: 가장 가까운 운석 고정)에 유도 미사일을 쏜다. 재장전 시간이 있고, 전력 효율이 낮으면 재장전이 그만큼 느려진다.
+    /// 기본값은 기관총 포탑(소비 12 / 사거리 60 / 비용 80)과 비슷한 수준으로 정했다.
+    /// </summary>
+    [Serializable]
+    public class MissileLauncherConfig
+    {
+        [Tooltip("전력 소비량 (항상. 전력망 소비 합계에 반영)")] public float energyConsumption = 14f;
+        [Tooltip("사거리 (m)")] public float range = 90f;
+        [Tooltip("재장전 시간 (초, 전력 효율 100% 기준. 효율이 낮으면 재장전 타이머가 dt x 효율 로 줄어든다)")] [Min(0.05f)] public float reloadSeconds = 3f;
+        [Tooltip("명중 피해 (미사일 한 발. 효율과 무관)")] public float damage = 100f;
+        [Tooltip("미사일 속도 (m/s). 가장 빠른 소형 운석 낙하 속도(45)보다 충분히 빨라야 따라잡는다")] [Min(0.1f)] public float missileSpeed = 80f;
+        [Tooltip("유도 회전 속도 (도/초): 표적 방향으로 비행 방향을 돌릴 수 있는 최대 각속도. 표적 방향으로 곧장 향하는 단순 추격이라 가까운 거리에서 표적이 옆으로 빠르게 지나가면 이 값이 모자라 놓친다")] [Min(0f)] public float turnSpeedDeg = 360f;
+        [Tooltip("수명 (초). 표적을 잃어도 직진하다가 이 시간이 지나면 사라진다")] [Min(0.1f)] public float missileLifetime = 4f;
+        [Tooltip("명중 판정 여유 (m): 명중 구 = 운석 반지름 + 이 값. 이동 구간(선분)과 이 구의 최소 거리로 판정해서 저프레임에서도 뚫고 지나가지 않는다")] [Min(0f)] public float hitMargin = 0.5f;
+    }
+
+    /// <summary>
+    /// 레이저 (2차 4단계). 사거리 안 운석(가장 가까운 운석 고정)에 지속 빔으로 초당 피해를 준다. 소비전력은 표적을 향해 빔을 유지하는 동안에만 낸다.
+    /// 기본값은 기관총 포탑과 비슷한 수준(포탑 초당 피해 5 x 12 = 60 / 사거리 60 / 비용 80)으로 정했다.
+    /// </summary>
+    [Serializable]
+    public class LaserConfig
+    {
+        [Tooltip("빔을 유지하는 동안(사거리 안 표적이 있는 동안)의 전력 소비량. 표적이 없으면 0")] public float energyConsumption = 18f;
+        [Tooltip("사거리 (m)")] public float range = 70f;
+        [Tooltip("초당 피해 (전력 효율 100% 기준. 실제 초당 피해 = 이 값 x 효율)")] public float damagePerSecond = 40f;
+        [Tooltip("빔 굵기 (m, 시각 효과)")] [Min(0.01f)] public float beamWidth = 0.3f;
+        [Tooltip("빔이 닿은 지점에 스파크를 내는 간격 (초, 시각 효과)")] [Min(0.02f)] public float sparkIntervalSeconds = 0.1f;
+    }
+
+    /// <summary>
+    /// 보호막 발생기 (2차 4단계): 건물 위치 중심 반경 radius 의 돔. 운석이 돔에 닿으면 그 운석의 남은 체력만큼 보호막 체력이 줄고 운석은 사라진다.
+    /// 운석 체력이 보호막 체력보다 크면 보호막은 0 으로 꺼지고 운석은 (운석 체력 - 보호막 체력) 으로 계속 낙하한다.
+    /// 마지막 충돌 뒤 regenDelaySeconds 동안 충돌이 없으면 초당 regenPerSecond 만큼 회복한다. 체력 0 으로 꺼지면 restartSeconds 뒤에 최대 체력으로 다시 켜진다.
+    /// </summary>
+    [Serializable]
+    public class ShieldConfig
+    {
+        [Tooltip("전력 소비량 (항상)")] public float energyConsumption = 15f;
+        [Tooltip("돔 반지름 (m). 건물 위치가 중심")] [Min(1f)] public float radius = 30f;
+        [Tooltip("보호막 최대 체력. 중형 운석(체력 120) 3개를 막고 4번째는 뚫리는 정도 (400)")] [Min(1f)] public float maxHp = 400f;
+        [Tooltip("마지막 충돌 뒤 이 시간(초) 동안 충돌이 없으면 회복이 시작된다 (효율과 무관한 실시간)")] [Min(0f)] public float regenDelaySeconds = 3f;
+        [Tooltip("회복 속도 (보호막 체력/초, 전력 효율 100% 기준. 실제 = 이 값 x 효율)")] [Min(0f)] public float regenPerSecond = 20f;
+        [Tooltip("체력 0 으로 꺼진 뒤 다시 켜지기까지의 시간 (초, 전력 효율 100% 기준. 효율이 낮으면 카운트다운이 dt x 효율 로 줄어든다). 600 = 10분")] [Min(0f)] public float restartSeconds = 600f;
+        [Tooltip("돔 표시(시각 효과): 운석을 막은 순간 밝아진 돔이 원래대로 돌아오는 데 걸리는 시간 (초)")] [Min(0.01f)] public float hitFlashSeconds = 0.5f;
+        [Tooltip("돔 표시(시각 효과): 운석을 막은 순간 돔 발광이 평소의 (1 + 이 값)배까지 오른다. 재질 발광 피크 0.08 x (1 + 3) = 0.32 이고 톤맵이 없어 발광 피크 1.8 을 넘기면 흰색으로 잘린다")] [Min(0f)] public float hitFlashEmissionBoost = 3f;
+        [Tooltip("돔 표시(시각 효과): 운석을 막은 순간 돔 알파에 더해지는 값")] [Min(0f)] public float hitFlashAlphaBoost = 0.1f;
+        [Tooltip("돔 표시(시각 효과): 보호막 체력이 0 일 때 돔 알파가 가득 찼을 때의 몇 배까지 옅어지는가 (체력 비율에 따라 이 값 ~ 1 사이를 선형으로 오간다. 1 이면 옅어지지 않음)")] [Range(0f, 1f)] public float lowHealthAlphaScale = 0.5f;
+        [Tooltip("돔 표시(시각 효과): 보호막 체력이 0 일 때 돔 발광이 가득 찼을 때의 몇 배까지 옅어지는가 (체력 비율에 따라 이 값 ~ 1 사이를 선형으로 오간다. 1 이면 옅어지지 않음)")] [Range(0f, 1f)] public float lowHealthEmissionScale = 0.6f;
+    }
+
     [Serializable]
     public class BuildConfig
     {
@@ -216,6 +271,9 @@ namespace ProjectMeteor
         [Tooltip("건물 사이 최소 간격 (m). 미만이면 배치 불가")] public float minSpacing = 8f;
         public int extractorCost = 60;
         public int turretCost = 80;
+        [Tooltip("미사일 발사대 건설 비용 (2차 4단계)")] public int missileLauncherCost = 120;
+        [Tooltip("레이저 건설 비용 (2차 4단계)")] public int laserCost = 100;
+        [Tooltip("보호막 발생기 건설 비용 (2차 4단계)")] public int shieldGeneratorCost = 150;
     }
 
     [Serializable]

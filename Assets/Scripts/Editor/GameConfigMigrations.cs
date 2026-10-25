@@ -46,6 +46,16 @@ namespace ProjectMeteor.EditorTools
             {
                 c.turret.defaultTargetMode = TurretTargetMode.Nearest;
             }),
+            new Step(4, "2차 4단계: 새 그룹 missileLauncher / laser / shield (shield 의 돔 연출 필드 hitFlashSeconds / hitFlashEmissionBoost / hitFlashAlphaBoost / lowHealthAlphaScale / lowHealthEmissionScale 포함) 와 build 의 비용 필드 3개 (missileLauncherCost / laserCost / shieldGeneratorCost). 모두 새 필드라 기존 값 변경은 없고, 코드 기본값을 그대로 대입해 에셋 파일에 실제로 직렬화되게 한다", c =>
+            {
+                c.missileLauncher = new MissileLauncherConfig();
+                c.laser = new LaserConfig();
+                c.shield = new ShieldConfig();
+                var build = new BuildConfig();
+                c.build.missileLauncherCost = build.missileLauncherCost;
+                c.build.laserCost = build.laserCost;
+                c.build.shieldGeneratorCost = build.shieldGeneratorCost;
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

@@ -4,7 +4,8 @@ using UnityEngine;
 
 namespace ProjectMeteor
 {
-    public enum BuildingKind { Extractor, Turret }
+    /// <summary>건물 종류. 값은 뒤에 추가한다 (2차 4단계: 미사일 발사대 / 레이저 / 보호막 발생기).</summary>
+    public enum BuildingKind { Extractor, Turret, MissileLauncher, Laser, ShieldGenerator }
 
     /// <summary>지표에 세우는 시설의 공통 기반. 전력망의 노드이기도 하다.</summary>
     public abstract class Building : MonoBehaviour
@@ -67,6 +68,16 @@ namespace ProjectMeteor
         }
 
         public event Action<Building> Destroyed;
+
+        /// <summary>
+        /// 상태에 따라 소비/생산 전력이 바뀌는 건물(레이저: 빔을 유지하는 동안만 소비)이 값을 바꾼 직후에 부른다.
+        /// 전력망은 프레임당 한 번만 다시 계산하므로, 알리지 않으면 같은 프레임(또는 프레임이 없는 직접 틱 호출)에서 낡은 충족률이 쓰인다.
+        /// </summary>
+        protected void NotifyPowerChanged()
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm != null) gm.Power.MarkDirty();
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => All.Clear();

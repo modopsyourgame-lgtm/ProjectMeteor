@@ -38,13 +38,22 @@ namespace ProjectMeteor
 
         public int CostOf(BuildingKind kind)
         {
-            return kind == BuildingKind.Extractor ? gm.Config.build.extractorCost : gm.Config.build.turretCost;
+            BuildConfig cfg = gm.Config.build;
+            switch (kind)
+            {
+                case BuildingKind.Extractor: return cfg.extractorCost;
+                case BuildingKind.Turret: return cfg.turretCost;
+                case BuildingKind.MissileLauncher: return cfg.missileLauncherCost;
+                case BuildingKind.Laser: return cfg.laserCost;
+                case BuildingKind.ShieldGenerator: return cfg.shieldGeneratorCost;
+                default: return cfg.turretCost;
+            }
         }
 
         public GameObject PrefabOf(BuildingKind kind)
         {
             if (gm.Catalog == null) return null;
-            return kind == BuildingKind.Extractor ? gm.Catalog.GetExtractorPrefab(1) : gm.Catalog.turretPrefab;
+            return gm.Catalog.GetBuildingPrefab(kind, 1);
         }
 
         /// <summary>조준 광선이 모든 천체와 만나는 교점 중 가장 가까운 지점에 대한 배치 판정.</summary>

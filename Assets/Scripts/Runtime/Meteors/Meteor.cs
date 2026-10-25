@@ -19,6 +19,11 @@ namespace ProjectMeteor
         /// <summary>생성할 때 정해 둔 목표 충돌 방향(행성 로컬 단위 벡터)이 있었는가 (웨이브가 만든 운석만 있다)</summary>
         public bool HasPrediction;
         public Vector3 PredictedLocalDirection;
+        /// <summary>
+        /// true = 보호막 돔에 닿아 흡수돼 사라졌다 (2차 4단계). 격추(<see cref="Impacted"/> false)도 지표 충돌(true)도 아니다:
+        /// 이때 Impacted 는 false 이고 파편은 없다. <see cref="LocalPoint"/> 는 흡수된 자리 바로 아래 지표 점이다.
+        /// </summary>
+        public bool Absorbed;
     }
 
     /// <summary>
@@ -180,8 +185,20 @@ namespace ProjectMeteor
 
             double contact = planet.Radius + Settings.visualRadius; // 구체가 지표에 닿는 거리
             double step = (double)Settings.fallSpeed * dt;
+            bool reachesGround = fallDistance - step <= contact;
 
-            if (fallDistance - step <= contact)
+            // 보호막 돔 (2차 4단계): 이번 프레임에 움직일 선분(지표에 닿는 프레임이면 접촉 위치까지)이 켜진 돔에 닿으면 지표 충돌보다 먼저 막힌다.
+            // 선분 전체를 보므로 한 프레임에 돔 지름보다 멀리 움직여도 뚫고 지나가지 않는다. 돔은 행성과 함께 돌므로 행성이 이 프레임에 돈 만큼도 넘겨 준다.
+            if (ShieldGenerator.Generators.Count > 0)
+            {
+                double endDistance = reachesGround ? contact : fallDistance - step;
+                Vector3 segmentEnd = planet.Center + fallDirection * (float)endDistance;
+                double turned = planet.SpinDegrees - spinAtLastAdvance;
+                Quaternion undoSpin = turned == 0.0 ? Quaternion.identity : SphereMath.SpinRotation(planet.Axis, -turned);
+                if (ShieldGenerator.Intercept(this, transform.position, segmentEnd, undoSpin)) return;
+            }
+
+            if (reachesGround)
             {
                 MarkContact(contact, step);
                 Impact();
@@ -220,6 +237,30 @@ namespace ProjectMeteor
             if (Health <= 0f) ShootDown();
         }
 
+        /// <summary>
+        /// 보호막 돔에 닿아 흡수돼 사라진다 (2차 4단계, <see cref="ShieldGenerator.Intercept"/> 가 부른다). 격추도 지표 충돌도 아니다:
+        /// 파편 없음 · 격추 통계(MeteorsShotDown) 없음 · 충돌 통계(MeteorImpacts) 없음, 흡수 통계(MeteorsAbsorbed)만 +1. 돔의 충돌 이펙트는 돔이 낸다.
+        /// 끝났다는 이벤트(Ended)는 Absorbed = true 로 알린다.
+        /// </summary>
+        public void AbsorbedByShield(Vector3 contactPoint)
+        {
+            if (!IsAlive) return;
+            IsAlive = false;
+            Active.Remove(this);
+
+            GameManager gm = GameManager.Instance;
+            if (gm != null) gm.Stats.MeteorsAbsorbed++;
+            ReportEnd(false, true, contactPoint);
+            Destroy(gameObject);
+        }
+
+        /// <summary>보호막에 뚫린 뒤 남은 체력 (운석 체력 - 보호막 체력). 운석은 이 체력으로 계속 낙하한다.</summary>
+        public void SetHealthAfterShield(float remaining)
+        {
+            if (!IsAlive) return;
+            Health = remaining;
+        }
+
         /// <summary>격추: 그 자리 아래 지표로 파편을 떨어뜨린다.</summary>
         void ShootDown()
         {
@@ -256,18 +297,20 @@ namespace ProjectMeteor
             Destroy(gameObject);
         }
 
-        /// <summary>끝난 순간 바로 아래 지표 점을 행성 로컬 좌표로 바꿔 Ended 로 알린다.</summary>
-        void ReportEnd(bool impacted)
+        /// <summary>끝난 순간 바로 아래 지표 점을 행성 로컬 좌표로 바꿔 Ended 로 알린다. absorbed 면 흡수된 자리(contactPoint) 아래 지표 점.</summary>
+        void ReportEnd(bool impacted, bool absorbed = false, Vector3 contactPoint = default)
         {
             if (Ended == null || planet == null) return;
-            Vector3 local = impacted && hasContact
-                ? contactLocalDirection * planet.Radius
-                : planet.transform.InverseTransformPoint(planet.SurfacePointBelow(transform.position));
+            Vector3 local;
+            if (impacted && hasContact) local = contactLocalDirection * planet.Radius;
+            else if (absorbed) local = planet.transform.InverseTransformPoint(planet.SurfacePointBelow(contactPoint));
+            else local = planet.transform.InverseTransformPoint(planet.SurfacePointBelow(transform.position));
             Ended.Invoke(new MeteorEnd
             {
                 Meteor = this,
                 Size = Size,
                 Impacted = impacted,
+                Absorbed = absorbed,
                 LocalPoint = local,
                 HasPrediction = HasPredictedImpact,
                 PredictedLocalDirection = PredictedImpactLocal,
