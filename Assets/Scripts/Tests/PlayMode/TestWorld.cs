@@ -27,6 +27,16 @@ namespace ProjectMeteor.Tests
     }
 
     /// <summary>
+    /// 가짜 커서 (2차 8단계 수정 라운드 11): 배치 모드에서는 <c>Cursor.lockState = Locked</c> 가 먹지 않고 <c>None</c> 으로 남아서, GameManager 의 커서 잠금 경로를 검증하는 테스트가
+    /// <see cref="GameManager.CursorControl"/> 에 이것을 꽂는다. 요청받은 상태를 그대로 기억한다.
+    /// </summary>
+    public sealed class FakeCursor : ICursorControl
+    {
+        public CursorLockMode LockState { get; set; } = CursorLockMode.None;
+        public bool Visible { get; set; } = true;
+    }
+
+    /// <summary>
     /// PlayMode 테스트용 작은 세계. 실제 에셋(GameConfig, PrefabCatalog, 프리팹)을 그대로 쓰되
     /// 설정은 복사본이라 에셋을 건드리지 않는다. 플레이어/웨이브/커서 잠금은 필요할 때만 켠다.
     /// 행성 반지름은 에셋 값(6000m)을 그대로 쓴다. 행성 표면 청크(큐브스피어 LOD)는 느려지지 않도록 기본으로 끈다(충돌 구체는 그대로)
@@ -124,6 +134,18 @@ namespace ProjectMeteor.Tests
             UpdateAsteroids();
         }
 
+        /// <summary>
+        /// 게임의 한 프레임을 실행 순서대로 재현한다 (2차 8단계): GameManager.Update(게임 진행 시간 +dt, -200) -> 행성 자전(-100) -> 소행성 공전(-50) -> 로켓 비행(RocketSystem.Step, -40).
+        /// 로켓이 두 천체의 '이번 프레임' 위치로 움직이도록 하늘이 먼저 움직인다.
+        /// </summary>
+        public void StepFrame(float dt)
+        {
+            Gm.AdvancePlayTime(dt);
+            if (Planet.RotationSpeedDeg != 0f) Planet.Rotate(Planet.RotationSpeedDeg * dt);
+            UpdateAsteroids();
+            if (Gm.Rockets != null) Gm.Rockets.Step(dt);
+        }
+
         void UpdateAsteroids()
         {
             foreach (Asteroid a in Gm.Asteroids)
@@ -196,6 +218,20 @@ namespace ProjectMeteor.Tests
         public Radar SpawnRadar(Vector3 direction) => (Radar)SpawnBuilding(BuildingKind.Radar, direction);
 
         public Pylon SpawnPylon(Vector3 direction) => (Pylon)SpawnBuilding(BuildingKind.Pylon, direction);
+
+        /// <summary>행성 지표(행성 로컬 방향 = 월드 방향, 행성이 아직 돌지 않았을 때)에 로켓 발사대를 바로 세운다 (2차 8단계)</summary>
+        public LaunchPad SpawnLaunchPad(Vector3 direction) => (LaunchPad)SpawnBuilding(BuildingKind.LaunchPad, direction);
+
+        /// <summary>천체 body 의 지표(그 천체 로컬 방향 localDirection)에 로켓 발사대를 바로 세운다. 부모는 그 천체 (천체가 돌고 있어도 로컬 방향 그대로)</summary>
+        public LaunchPad SpawnLaunchPad(CelestialBody body, Vector3 localDirection)
+        {
+            GameObject prefab = Catalog.launchPadPrefab;
+            Assert.IsNotNull(prefab, "발사대 프리팹이 카탈로그에 없습니다. 먼저 build 모드를 실행하세요.");
+            Vector3 up = localDirection.normalized;
+            Vector3 worldUp = body.transform.rotation * up;
+            GameObject go = Object.Instantiate(prefab, body.Center + worldUp * body.Radius, SphereMath.SurfaceRotation(worldUp, Vector3.forward), body.transform);
+            return go.GetComponent<LaunchPad>();
+        }
 
         public Meteor SpawnMeteor(MeteorSize size, Vector3 worldPosition) => Gm.Waves.SpawnMeteorAt(size, worldPosition);
 

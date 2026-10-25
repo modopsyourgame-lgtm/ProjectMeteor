@@ -120,14 +120,14 @@ namespace ProjectMeteor.Tests
             Assert.IsNotNull(menuPanel, "건설 메뉴 패널");
             Assert.IsTrue(menuPanel.gameObject.activeInHierarchy, "메뉴가 열려 있다");
             var menuLabel = menuPanel.Find("MenuText").GetComponent<UnityEngine.UI.Text>();
-            foreach (string piece in new[] { "[1]", "[2]", "[3]", "[4]", "[5]", "[6]", "[7]", "[8]", "추출기", "기관총 포탑", "전선", "미사일 발사대", "레이저", "보호막 발생기", "레이더", "송전탑" })
+            foreach (string piece in new[] { "[1]", "[2]", "[3]", "[4]", "[5]", "[6]", "[7]", "[8]", "[9]", "추출기", "기관총 포탑", "전선", "미사일 발사대", "레이저", "보호막 발생기", "레이더", "송전탑", "로켓 발사대" })
             {
                 StringAssert.Contains(piece, menuLabel.text, "건설 메뉴 문구");
             }
             float menuWidth = ((RectTransform)menuPanel).rect.width, menuHeight = ((RectTransform)menuPanel).rect.height;
             Assert.LessOrEqual(18f + menuLabel.preferredWidth, menuWidth, "건설 메뉴: 가장 긴 줄이 패널 가로 안에 들어간다");
             Assert.LessOrEqual(14f + menuLabel.preferredHeight, menuHeight, "건설 메뉴: 모든 줄이 패널 세로 안에 들어간다");
-            Metric.Log($"건설 메뉴(도구 8개): 텍스트 '{menuLabel.text.Replace("\n", " | ")}' / 가로 {18f + menuLabel.preferredWidth:F1} <= 패널 {menuWidth:F1}, 세로 {14f + menuLabel.preferredHeight:F1} <= 패널 {menuHeight:F1} (참조 해상도 1920x1080 기준 픽셀)");
+            Metric.Log($"건설 메뉴(도구 9개): 텍스트 '{menuLabel.text.Replace("\n", " | ")}' / 가로 {18f + menuLabel.preferredWidth:F1} <= 패널 {menuWidth:F1}, 세로 {14f + menuLabel.preferredHeight:F1} <= 패널 {menuHeight:F1} (참조 해상도 1920x1080 기준 픽셀)");
 
             // ── 3) 미리보기 (빨강: 기존 건물과 너무 가까움) ────
             rig.SetPitch(-8f);
@@ -931,6 +931,174 @@ namespace ProjectMeteor.Tests
             Metric.Log($"소행성 컷 38 이펙트: 충돌 이펙트 구 {fxCount}개, 지름 {fxScale:F1}m, 카메라까지 {fxDistance:F1}m, 화면 안 {fxInView}");
             Metric.Log($"소행성 컷 38: 충돌 직후 - 소행성 충돌 카운터 {gm.Stats.AsteroidImpacts}, 행성 충돌 {gm.Stats.MeteorImpacts}, 행성 생명력 {planet.Life}/{planet.MaxLife}, 부서진 건물 {destroyed}/{doomed.Count}, 파편 {Debris.All.Count}개");
             yield return Shot(cam, "38_meteor_hit_the_asteroid");
+#else
+            yield break;
+#endif
+        }
+
+        /// <summary>
+        /// 로켓 (2차 8단계) 컷 (Game 씬을 따로 불러 쓴다). 39: 발사대 외형(가까이, 옆에 추출기 Lv2 청록 · 레이저를 놓아 색 비교) / 40: 목적지 선택 패널(소행성 H1 에 발사대를 지어 둔 상태) /
+        /// 41: 이륙 직후의 로켓(3인칭) / 42: 순항 중 로켓(3인칭, HUD 비행 중 한 줄) / 43: 소행성 H1 도착(발사대 옆, 행성이 하늘에 보인다) /
+        /// 44: 귀환 주의 줄이 뜬 목적지 패널(수정 라운드 11, 자원 300).
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Capture_Rocket_Screenshots()
+        {
+#if UNITY_EDITOR
+            yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
+                ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+
+            GameManager gm = GameManager.Instance;
+            Assert.IsNotNull(gm, "Game 씬에 GameManager가 있어야 한다");
+            Assert.IsNotNull(gm.Rockets, "로켓 시스템");
+            Assert.AreEqual(5, gm.Asteroids.Count);
+            Assert.IsNotNull(gm.Catalog.launchPadPrefab, "카탈로그에 발사대 프리팹");
+            Assert.IsNotNull(gm.Catalog.rocketPrefab, "카탈로그에 로켓 프리팹");
+
+            gm.CursorLockEnabled = false;
+            gm.Waves.Running = false;
+            Camera cam = gm.MainCamera;
+            Planet planet = gm.Planet;
+            planet.RotationSpeedDeg = 0f;
+            PlayerController player = gm.Player;
+            var rig = player.GetComponent<PlayerCameraRig>();
+            var hud = Object.FindFirstObjectByType<HudView>();
+            Assert.IsNotNull(hud, "HUD");
+            yield return null;
+            hud.AttachToCamera(cam);
+            gm.Wallet.Add(1000);
+
+            // ── 39) 발사대 외형 ──
+            Vector3 up = player.transform.up, forward = player.transform.forward, right = player.transform.right;
+            Vector3 padDir = Offset(planet, up, 14f, forward);
+            LaunchPad pad = GameSceneDecor.Spawn<LaunchPad>(gm, gm.Catalog.launchPadPrefab, padDir);
+            Extractor cyan = GameSceneDecor.Spawn<Extractor>(gm, gm.Catalog.GetExtractorPrefab(2), Offset(planet, padDir, 9f, right));
+            Laser laser = GameSceneDecor.Spawn<Laser>(gm, gm.Catalog.laserPrefab, Offset(planet, padDir, -9f, right));
+            Assert.AreSame(pad, LaunchPad.FirstOn(planet));
+            rig.enabled = false;
+            Vector3 padPos = pad.transform.position, padUp = pad.transform.up;
+            Vector3 camPos = padPos - forward * 11f + right * 3.5f + padUp * 3f;
+            cam.transform.position = camPos;
+            cam.transform.rotation = Quaternion.LookRotation((padPos + padUp * 2.0f + right * 0.5f) - camPos, padUp);
+            cam.fieldOfView = 55f;
+            yield return null;
+            Metric.Log($"로켓 컷 39: 발사대 {pad.DisplayName} (받침 지름 6m, 장식 로켓 높이 약 4m) 가까이 11m, 옆에 추출기 Lv2(청록) / 레이저(청록) 를 9m 간격으로 두어 하늘색과 비교, 발광색 {pad.transform.Find("Ring").GetComponent<Renderer>().sharedMaterial.GetColor("_EmissionColor")}");
+            yield return Shot(cam, "39_launch_pad_closeup");
+
+            // ── 40) 목적지 선택 패널 (소행성 H1 에 발사대를 지어 두어 '발사대 있음' 줄이 보이게) ──
+            Asteroid h1 = null;
+            foreach (Asteroid a in gm.Asteroids) if (a.DisplayName == "소행성 H1") h1 = a;
+            Assert.IsNotNull(h1);
+            LaunchPad padH1 = SpawnOn<LaunchPad>(h1, gm.Catalog.launchPadPrefab, Vector3.up);
+            Assert.AreSame(padH1, LaunchPad.FirstOn(h1));
+            rig.enabled = true;
+            rig.SetMode(CameraMode.FirstPerson);
+            rig.SetPitch(6f);
+            cam.fieldOfView = gm.Config.player.firstPersonFov;
+            yield return null;
+            yield return null;
+            Assert.IsTrue(gm.Rockets.OpenPanel(pad, player));
+            yield return null;
+            yield return null;
+            Assert.IsTrue(hud.RocketPanelShown, "목적지 선택 패널");
+            string content = hud.RocketPanelContent;
+            StringAssert.Contains("로켓 목적지 선택", content);
+            StringAssert.Contains("현재 천체  행성", content);
+            StringAssert.Contains("소행성 H1   발사대 있음", content, "H1 줄은 발사대 있음");
+            StringAssert.Contains("소행성 L1   발사대 없음", content);
+            Assert.IsFalse(gm.PlayerControlActive, "패널이 열려 있는 동안 조작이 막힌다");
+            var panelRect = (RectTransform)hud.Canvas.transform.Find("RocketPanel");
+            Assert.IsNotNull(panelRect);
+            Metric.Log($"로켓 컷 40: 목적지 선택 패널 - 내용 '{content.Replace("\n", " | ")}' / 패널 크기 {panelRect.rect.width:F0}x{panelRect.rect.height:F0} (참조 해상도 1920x1080 기준 픽셀)");
+            yield return Shot(cam, "40_rocket_destination_panel");
+
+            // ── 44) 귀환 주의 줄 (수정 라운드 11): 자원 300 이면 발사 뒤 150 이 남아 발사대 없는 소행성(귀환 250)은 위험, H1(발사대 있음, 귀환 150)은 안전 ──
+            int richWallet = gm.Wallet.Amount;
+            Assert.IsTrue(gm.Wallet.TrySpend(richWallet - 300));
+            yield return null;
+            yield return null;
+            string warnContent = hud.RocketPanelContent;
+            string expectedWarning = HudView.RocketStrandWarningText(new[] { 1, 2, 3, 5 }, 300 - gm.Config.rocket.launchCost, gm.Config.rocket.launchCost, gm.Config.build.launchPadCost);
+            StringAssert.Contains(expectedWarning, warnContent, "귀환 주의 줄 (H1 은 발사대가 있어 4번 제외)");
+            Metric.Log($"로켓 컷 44: 귀환 주의 줄 - 자원 300 일 때 패널 내용 '{warnContent.Replace("\n", " | ")}' / 패널 크기 {panelRect.rect.width:F0}x{panelRect.rect.height:F0}");
+            yield return Shot(cam, "44_rocket_strand_warning");
+            gm.Wallet.Add(richWallet - 300);
+            yield return null;
+            yield return null;
+            StringAssert.DoesNotContain("주의 [", hud.RocketPanelContent, "자원이 다시 넉넉하면 주의 줄이 사라진다");
+
+            // ── 41) 이륙 / 42) 순항 / 43) 도착 ──
+            int h1Index = -1;
+            for (int i = 0; i < gm.Rockets.Destinations.Count; i++) if (gm.Rockets.Destinations[i].Body == h1) h1Index = i;
+            Assert.GreaterOrEqual(h1Index, 0);
+            int wallet = gm.Wallet.Amount;
+            rig.enabled = false;   // 비행 컷은 카메라를 직접 놓는다 (3인칭 카메라는 5.5m 뒤라 로켓이 화면을 가득 채운다)
+            Time.captureDeltaTime = 0.25f;
+            yield return null;
+            Assert.IsTrue(gm.Rockets.SelectDestination(h1Index), "소행성 H1 로 발사");
+            Assert.AreEqual(wallet - gm.Config.rocket.launchCost, gm.Wallet.Amount);
+            Assert.IsTrue(player.IsRiding);
+            int guard = 0;
+            while (gm.Rockets.IsFlying && gm.Rockets.Progress < 0.04 && guard++ < 400) yield return null;
+            Assert.IsTrue(gm.Rockets.IsFlying);
+            Assert.AreEqual(RocketPhase.Takeoff, gm.Rockets.Phase);
+            float takeoffHeight = Vector3.Distance(gm.Rockets.Rocket.transform.position, pad.transform.position);
+            // 41: 행성이 멈춰 있으니 발사대는 제자리다 - 땅 가까이의 고정 카메라가 발사대 위로 올라가는 로켓을 올려다본다
+            Vector3 groundCam = padPos - forward * 36f + right * 8f + padUp * 2f;
+            cam.transform.position = groundCam;
+            cam.transform.rotation = Quaternion.LookRotation(padPos + padUp * 14f - groundCam, padUp);
+            cam.fieldOfView = 66f;
+            Metric.Log($"로켓 컷 41: 이륙 중 진행도 {gm.Rockets.Progress:F3}, 발사대 위 높이 {takeoffHeight:F1}m (이륙 높이 {gm.Config.rocket.takeoffAltitude}m), HUD '{hud.PromptContent}'");
+            yield return Shot(cam, "41_rocket_takeoff");
+
+            // 42: 순항 중 - 카메라를 로켓에 붙여 옆에서 본다
+            guard = 0;
+            while (gm.Rockets.IsFlying && gm.Rockets.Progress < 0.45 && guard++ < 400) yield return null;
+            Assert.AreEqual(RocketPhase.Cruise, gm.Rockets.Phase);
+            StringAssert.StartsWith("비행 중: 소행성 H1", hud.PromptContent, "HUD 비행 중 한 줄");
+            Transform rocketT = gm.Rockets.Rocket.transform;
+            cam.transform.SetParent(rocketT, false);
+            cam.transform.localPosition = new Vector3(13f, 3.5f, -10f);
+            cam.transform.localRotation = Quaternion.LookRotation(new Vector3(0f, 2.5f, 0f) - new Vector3(13f, 3.5f, -10f), Vector3.up);
+            cam.fieldOfView = 60f;
+            Metric.Log($"로켓 컷 42: 순항 중 진행도 {gm.Rockets.Progress:F3}, 행성 중심 거리 {gm.Rockets.LastPosition.Length:F0}m, HUD '{hud.PromptContent}'");
+            yield return Shot(cam, "42_rocket_cruise");
+            cam.transform.SetParent(null, true);   // 로켓이 사라질 때 카메라가 같이 없어지지 않게
+
+            guard = 0;
+            while (gm.Rockets.IsFlying && guard++ < 400) yield return null;
+            Time.captureDeltaTime = 0f;
+            Assert.IsFalse(gm.Rockets.IsFlying);
+            Assert.AreEqual(0, Rocket.Active.Count);
+            Assert.IsFalse(player.IsRiding);
+            Assert.AreSame(h1, player.CurrentBody, "소행성 H1 에 도착");
+            Assert.That(Mathf.Abs(player.Altitude), Is.LessThan(0.01f));
+            float toPad = Vector3.Distance(player.transform.position, padH1.transform.position);
+            Assert.That(toPad, Is.EqualTo(gm.Config.rocket.landingOffsetMeters).Within(0.1f), "발사대 옆 8m");
+
+            // 43: 도착 - 소행성에 붙인 카메라가 발사대와 플레이어 뒤쪽(행성 반대쪽)에서 행성 쪽을 본다
+            rig.enabled = true;   // 플레이어 모델이 3인칭에서 보이도록 카메라 장치를 잠깐 돌린다 (모델은 3인칭 전환 보간이 끝나야 켜진다)
+            rig.SetMode(CameraMode.ThirdPerson);
+            yield return new WaitForSeconds(0.5f);
+            rig.enabled = false;
+            Vector3 upA = player.transform.up;
+            Vector3 toPlanetTangent = Vector3.ProjectOnPlane(planet.Center - player.transform.position, upA).normalized;
+            Vector3 mid = 0.5f * (player.transform.position + padH1.transform.position);
+            Vector3 toPlanet3D = (planet.Center - mid).normalized;
+            float planetElevation = Mathf.Asin(Mathf.Clamp(Vector3.Dot(toPlanet3D, upA), -1f, 1f)) * Mathf.Rad2Deg;
+            float lookPitch = Mathf.Clamp(planetElevation * 0.6f, 5f, 25f);
+            Vector3 side = Vector3.Cross(upA, toPlanetTangent).normalized;
+            Vector3 camWorld = mid - toPlanetTangent * 15f + side * 7f + upA * 3.0f;   // 옆으로 비껴 서야 발사대 뒤에 가려지지 않고 플레이어가 보인다
+            Vector3 lookDirection = Vector3.RotateTowards((mid + toPlanetTangent * 8f - camWorld).normalized, upA, lookPitch * Mathf.Deg2Rad, 0f);
+            cam.transform.SetParent(h1.transform, true);
+            cam.transform.position = camWorld;
+            cam.transform.rotation = Quaternion.LookRotation(lookDirection, upA);
+            cam.fieldOfView = 66f;
+            Metric.Log($"로켓 컷 43: 소행성 H1 도착 - 고도 {player.Altitude:F5}m, 발사대까지 {toPad:F2}m, 행성 방향 고도각 {planetElevation:F1}도 (카메라 피치 {lookPitch:F1}도), 자원 {gm.Wallet.Amount}, HUD '{hud.PromptContent}'");
+            yield return Shot(cam, "43_arrived_on_the_asteroid");
+            cam.transform.SetParent(null, true);
 #else
             yield break;
 #endif

@@ -139,27 +139,34 @@ namespace ProjectMeteor.Tests
             var aim = new Ray(eye, (target - eye).normalized);
             int startingResources = world.Gm.Wallet.Amount;
 
-            Placement placement = world.Gm.Buildings.Evaluate(aim, p.transform.position, forward, BuildingKind.Turret);
+            // 8단계: 소행성 위에는 발사대만 지을 수 있다 (BuildingRules.AllowedOn). 7단계에는 포탑으로 이 흐름을 확인했고, 지금은 발사대로 같은 단정을 하며 포탑은 거부되는 것을 따로 본다.
+            Placement refused = world.Gm.Buildings.Evaluate(aim, p.transform.position, forward, BuildingKind.Turret);
+            Assert.AreEqual(PlaceResult.NotAllowedOnBody, refused.Result, "8단계: 소행성 위에 포탑은 지을 수 없다");
+            Assert.AreSame(a, refused.Body, "거부돼도 조준한 천체는 소행성");
+            Assert.IsNull(world.Gm.Buildings.Place(BuildingKind.Turret, refused), "거부된 판정으로는 지을 수 없다");
+            Assert.AreEqual(startingResources, world.Gm.Wallet.Amount, "거부되면 지출 없음");
+
+            Placement placement = world.Gm.Buildings.Evaluate(aim, p.transform.position, forward, BuildingKind.LaunchPad);
             Assert.AreEqual(PlaceResult.Ok, placement.Result);
             Assert.AreSame(a, placement.Body, "조준 광선과 가장 가까운 교점의 천체 = 소행성");
             Assert.That(Vector3.Distance(placement.Point, target), Is.LessThan(0.01f), "배치 지점 = 조준한 지표 점");
             Assert.That(Vector3.Angle(placement.Normal, targetDir), Is.LessThan(0.01f), "배치 법선 = 소행성 중심에서 바깥쪽");
 
-            Building turret = world.Gm.Buildings.Place(BuildingKind.Turret, placement);
+            Building turret = world.Gm.Buildings.Place(BuildingKind.LaunchPad, placement); // (변수 이름 turret 은 7단계 그대로: 이제 발사대다)
             Assert.IsNotNull(turret);
             Assert.AreSame(a.transform, turret.transform.parent, "소행성의 자식으로 세워진다");
             Assert.AreSame(a, turret.Body);
-            Assert.AreEqual(startingResources - world.Gm.Buildings.CostOf(BuildingKind.Turret), world.Gm.Wallet.Amount, "비용은 행성 위와 같다");
+            Assert.AreEqual(startingResources - world.Gm.Buildings.CostOf(BuildingKind.LaunchPad), world.Gm.Wallet.Amount, "비용은 행성 위와 같다");
 
             // 간격 / 건설 가능 거리 규칙이 소행성 위에서도 같다
-            Placement again = world.Gm.Buildings.Evaluate(aim, p.transform.position, forward, BuildingKind.Turret);
+            Placement again = world.Gm.Buildings.Evaluate(aim, p.transform.position, forward, BuildingKind.LaunchPad);
             Assert.AreEqual(PlaceResult.TooClose, again.Result, "같은 자리는 최소 간격(8m) 위반");
-            Placement far = world.Gm.Buildings.Evaluate(aim, p.transform.position + p.transform.right * 100f, forward, BuildingKind.Extractor);
+            Placement far = world.Gm.Buildings.Evaluate(aim, p.transform.position + p.transform.right * 100f, forward, BuildingKind.LaunchPad);
             Assert.AreEqual(PlaceResult.TooFar, far.Result, "플레이어에서 30m 보다 멀면 건설 불가");
 
             // 건물이 소행성과 함께 움직이는 것은 BuildingsOnTheAsteroid_... 가 본다. 여기서는 배치 직후 위치가 지표 위인지만
             Assert.That((V3d.From(turret.transform.position) - OrbitTestUtil.D(a.CenterD)).Length, Is.EqualTo(a.Radius).Within(0.003));
-            Metric.Log($"소행성 위 건설 배치(조준 광선): 판정 {placement.Result}, 천체 {placement.Body.DisplayName}, 배치 지점과 조준 지표 점 {Vector3.Distance(placement.Point, target):E2}m, 법선 오차 {Vector3.Angle(placement.Normal, targetDir):E2}도, 설치 후 부모 = 소행성, 같은 자리 재판정 {again.Result}, 100m 옆 {far.Result}, 지출 {startingResources - world.Gm.Wallet.Amount}");
+            Metric.Log($"소행성 위 건설 배치(조준 광선, 8단계부터 발사대만 허용: 포탑은 {refused.Result}): 판정 {placement.Result}, 천체 {placement.Body.DisplayName}, 배치 지점과 조준 지표 점 {Vector3.Distance(placement.Point, target):E2}m, 법선 오차 {Vector3.Angle(placement.Normal, targetDir):E2}도, 설치 후 부모 = 소행성, 같은 자리 재판정 {again.Result}, 100m 옆 {far.Result}, 지출 {startingResources - world.Gm.Wallet.Amount}");
         }
 
         // ── 웨이브 / 낙하 구역 ───────────────────────────────────

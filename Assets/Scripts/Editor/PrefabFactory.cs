@@ -37,6 +37,10 @@ namespace ProjectMeteor.EditorTools
             // 2차 7단계: 소행성 (프리팹 1종)
             catalog.asteroidPrefab = Save(BuildAsteroid(m, config.asteroid), "Asteroid");
 
+            // 2차 8단계: 로켓 발사대 (건물마다 프리팹 분리) + 비행 중인 로켓 (프리팹 1종, 건물이 아니다)
+            catalog.launchPadPrefab = Save(BuildLaunchPad(m), "LaunchPad");
+            catalog.rocketPrefab = Save(BuildRocket(m), "Rocket");
+
             string[] meteorNames = { "Meteor_Small", "Meteor_Medium", "Meteor_Large" };
             for (int i = 0; i < 3; i++)
             {
@@ -354,6 +358,67 @@ namespace ProjectMeteor.EditorTools
             col.center = new Vector3(0f, 3.5f, 0f);
 
             SetRef(root.GetComponent<Pylon>(), "wireAnchor", anchor);
+            return root;
+        }
+
+        // ── 로켓 발사대 (하늘색): 납작한 실린더 받침 + 작은 기둥 4개 + 위에 얹은 로켓 모양 장식(실린더 몸통 + 구 코) + 발광 띠 ────
+
+        static GameObject BuildLaunchPad(MeteorMaterials m)
+        {
+            var root = new GameObject("LaunchPad");
+            root.AddComponent<LaunchPad>();
+
+            Prims.Create("Base", Prims.Cylinder, m.LaunchPadBase, root.transform,
+                new Vector3(0f, 0.15f, 0f), new Vector3(6.0f, 0.15f, 6.0f));          // 지름 6m, 높이 0.3m 의 납작한 받침
+            for (int i = 0; i < 4; i++)
+            {
+                float angle = i * 90f * Mathf.Deg2Rad;
+                Prims.Create("Post" + i, Prims.Cylinder, m.LaunchPadBase, root.transform,
+                    new Vector3(Mathf.Sin(angle) * 2.3f, 1.5f, Mathf.Cos(angle) * 2.3f), new Vector3(0.28f, 1.2f, 0.28f)); // 받침 가장자리의 작은 기둥 (지름 0.28m, 높이 2.4m)
+            }
+            Prims.Create("Ring", Prims.Cylinder, m.LaunchPadGlow, root.transform,
+                new Vector3(0f, 0.33f, 0f), new Vector3(4.2f, 0.03f, 4.2f));          // 받침 위의 발광 띠
+            Prims.Create("RocketBody", Prims.Cylinder, m.LaunchPadBase, root.transform,
+                new Vector3(0f, 1.8f, 0f), new Vector3(1.2f, 1.5f, 1.2f));            // 장식 로켓 몸통: 지름 1.2m, 높이 3m (0.3 ~ 3.3m)
+            Prims.Create("RocketBand", Prims.Cylinder, m.LaunchPadGlow, root.transform,
+                new Vector3(0f, 1.2f, 0f), new Vector3(1.28f, 0.07f, 1.28f));         // 몸통을 두른 발광 띠
+            Prims.Create("RocketNose", Prims.Sphere, m.LaunchPadGlow, root.transform,
+                new Vector3(0f, 3.5f, 0f), Vector3.one * 1.2f);                       // 장식 로켓의 코 (구)
+
+            Transform anchor = NewChild(root.transform, "WireAnchor", new Vector3(0f, 4.4f, 0f));
+
+            var col = root.AddComponent<CapsuleCollider>();
+            col.direction = 1;
+            col.radius = 2.6f;
+            col.height = 4.2f;
+            col.center = new Vector3(0f, 2.1f, 0f);
+
+            SetRef(root.GetComponent<LaunchPad>(), "wireAnchor", anchor);
+            return root;
+        }
+
+        // ── 비행 중인 로켓 (하늘색): 실린더 몸통 + 구 코 + 큐브 날개 4개 + 구 배기 + 발광 띠. 원점 = 밑바닥, +Y = 위쪽. 콜라이더 없음 ────
+
+        static GameObject BuildRocket(MeteorMaterials m)
+        {
+            var root = new GameObject("Rocket");
+            root.AddComponent<Rocket>();
+
+            Prims.Create("Body", Prims.Cylinder, m.RocketBody, root.transform,
+                new Vector3(0f, 2.5f, 0f), new Vector3(1.6f, 2.0f, 1.6f));            // 몸통: 지름 1.6m, 높이 4m (0.5 ~ 4.5m)
+            Prims.Create("Band", Prims.Cylinder, m.RocketGlow, root.transform,
+                new Vector3(0f, 3.2f, 0f), new Vector3(1.7f, 0.08f, 1.7f));           // 발광 띠
+            Prims.Create("Nose", Prims.Sphere, m.RocketGlow, root.transform,
+                new Vector3(0f, 4.5f, 0f), Vector3.one * 1.6f);                       // 코 (구)
+            for (int i = 0; i < 4; i++)
+            {
+                float angle = i * 90f * Mathf.Deg2Rad;
+                GameObject fin = Prims.Create("Fin" + i, Prims.Cube, m.RocketBody, root.transform,
+                    new Vector3(Mathf.Sin(angle) * 1.0f, 1.0f, Mathf.Cos(angle) * 1.0f), new Vector3(0.08f, 1.2f, 0.7f));   // 날개: 얇은 큐브
+                fin.transform.localRotation = Quaternion.Euler(0f, i * 90f, 0f);
+            }
+            Prims.Create("Exhaust", Prims.Sphere, m.RocketGlow, root.transform,
+                new Vector3(0f, 0.25f, 0f), new Vector3(1.0f, 0.7f, 1.0f));           // 배기 (납작한 구)
             return root;
         }
 

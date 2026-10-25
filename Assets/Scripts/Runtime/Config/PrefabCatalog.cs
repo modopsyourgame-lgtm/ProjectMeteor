@@ -28,6 +28,10 @@ namespace ProjectMeteor
         public GameObject impactMarkerPrefab;
         [Tooltip("2차 6단계 송전탑. 건물마다 프리팹을 분리해 둔다 (임시 기본 도형 조합 + 마젠타 발광: 가는 기둥 + 위쪽 링/구)")]
         public GameObject pylonPrefab;
+        [Tooltip("2차 8단계 로켓 발사대. 건물마다 프리팹을 분리해 둔다 (임시 기본 도형 조합 + 하늘색 발광: 납작한 실린더 받침 + 작은 기둥 4개 + 위에 얹은 로켓 모양 장식)")]
+        public GameObject launchPadPrefab;
+        [Tooltip("2차 8단계 비행 중인 로켓 (Rocket 컴포넌트, 임시 기본 도형 조합 + 하늘색 발광). 발사하는 순간 만들고 착륙하면 없앤다. 건물이 아니다")]
+        public GameObject rocketPrefab;
 
         [Header("운석 / 파편")]
         [Tooltip("인덱스 = MeteorSize (0 소, 1 중, 2 대)")]
@@ -73,6 +77,7 @@ namespace ProjectMeteor
                 case BuildingKind.ShieldGenerator: return shieldGeneratorPrefab;
                 case BuildingKind.Radar: return radarPrefab;
                 case BuildingKind.Pylon: return pylonPrefab;
+                case BuildingKind.LaunchPad: return launchPadPrefab;
                 default: return null;
             }
         }

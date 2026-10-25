@@ -10,6 +10,8 @@ namespace ProjectMeteor
         TooFar,
         TooClose,
         NotEnoughResources,
+        /// <summary>이 천체에는 지을 수 없는 건물이다 (2차 8단계: 소행성에는 발사대만 - <see cref="BuildingRules.AllowedOn"/>)</summary>
+        NotAllowedOnBody,
         Ok,
     }
 
@@ -48,6 +50,7 @@ namespace ProjectMeteor
                 case BuildingKind.ShieldGenerator: return cfg.shieldGeneratorCost;
                 case BuildingKind.Radar: return cfg.radarCost;
                 case BuildingKind.Pylon: return cfg.pylonCost;
+                case BuildingKind.LaunchPad: return cfg.launchPadCost;
                 default: return cfg.turretCost;
             }
         }
@@ -93,6 +96,10 @@ namespace ProjectMeteor
             {
                 p.Result = PlaceResult.NoPrefab;
             }
+            else if (!BuildingRules.AllowedOn(kind, body))
+            {
+                p.Result = PlaceResult.NotAllowedOnBody; // 천체 종류별 허용 규칙은 BuildingRules 한 곳 (소행성에는 발사대만)
+            }
             else if (playerPosition.HasValue && Vector3.Distance(playerPosition.Value, p.Point) > cfg.buildRange)
             {
                 p.Result = PlaceResult.TooFar;
@@ -134,7 +141,7 @@ namespace ProjectMeteor
         /// <summary>판정이 Ok인 위치에 실제로 세운다. 자원을 지불하고 건물을 반환(실패 시 null).</summary>
         public Building Place(BuildingKind kind, Placement placement)
         {
-            if (!placement.IsValid || placement.Body == null || !HasClearance(placement.Body, placement.Point)) return null;
+            if (!placement.IsValid || placement.Body == null || !BuildingRules.AllowedOn(kind, placement.Body) || !HasClearance(placement.Body, placement.Point)) return null;
             GameObject prefab = PrefabOf(kind);
             if (prefab == null || !gm.Wallet.TrySpend(CostOf(kind))) return null;
 

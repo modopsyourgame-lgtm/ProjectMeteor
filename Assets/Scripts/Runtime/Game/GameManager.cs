@@ -8,6 +8,23 @@ namespace ProjectMeteor
 {
     public enum GameState { Playing, GameOver }
 
+    /// <summary>
+    /// 커서 잠금을 읽고 쓰는 통로 (2차 8단계 수정 라운드 11). 실제 게임은 <see cref="UnityEngine.Cursor"/> 를 그대로 쓴다(<see cref="GameManager.CursorControl"/> 기본값).
+    /// 배치 모드 PlayMode 에서는 <c>Cursor.lockState = Locked</c> 로 바꿔도 <c>None</c> 으로 남아(테스트로 확인) 커서 잠금 경로를 검증할 수 없어서,
+    /// 테스트가 가짜 구현을 꽂아 <c>GameManager.Update</c> 의 Esc 분기를 실제 Update 루프로 돌린다.
+    /// </summary>
+    public interface ICursorControl
+    {
+        CursorLockMode LockState { get; set; }
+        bool Visible { get; set; }
+    }
+
+    sealed class UnityCursorControl : ICursorControl
+    {
+        public CursorLockMode LockState { get => Cursor.lockState; set => Cursor.lockState = value; }
+        public bool Visible { get => Cursor.visible; set => Cursor.visible = value; }
+    }
+
     /// <summary>한 판 동안의 집계. HUD/테스트가 읽는다.</summary>
     public sealed class GameStats
     {
@@ -42,6 +59,8 @@ namespace ProjectMeteor
         [SerializeField] bool lockCursor = true;
 
         readonly List<Asteroid> asteroids = new List<Asteroid>();
+        static readonly ICursorControl DefaultCursorControl = new UnityCursorControl();
+        ICursorControl cursorControl = DefaultCursorControl;
         int cursorLockFrame = -1;
         float toastUntil;
 
@@ -62,6 +81,8 @@ namespace ProjectMeteor
         /// <summary>운석 낙하 허용 구역 (중심 = 플레이어 최초 스폰 지점, 반경은 PlayTime 에 따라 커진다)</summary>
         public DropZone DropZone { get; private set; }
         public WireView Wires { get; private set; }
+        /// <summary>로켓 시스템 (2차 8단계): 목적지 선택 패널 · 발사 · 비행 · 착륙</summary>
+        public RocketSystem Rockets { get; private set; }
         /// <summary>송전탑 근접 연결선 표시 (2차 6단계): 연결된 건물/송전탑 사이의 가는 발광 선. 간선 구성이 바뀔 때만 다시 놓는다</summary>
         public PylonLinkView PylonLinks { get; private set; }
         public PlayerController Player { get; private set; }
@@ -93,16 +114,28 @@ namespace ProjectMeteor
             get => lockCursor;
             set => lockCursor = value;
         }
+        /// <summary>커서 잠금을 읽고 쓰는 통로. 기본은 <see cref="UnityEngine.Cursor"/>, 테스트가 가짜를 꽂을 수 있다 (null 이면 기본으로 되돌린다)</summary>
+        public ICursorControl CursorControl
+        {
+            get => cursorControl;
+            set => cursorControl = value ?? DefaultCursorControl;
+        }
         public string ToastText { get; private set; } = string.Empty;
         public bool ToastVisible => Time.unscaledTime < toastUntil;
 
         public event Action<GameState> StateChanged;
 
-        /// <summary>플레이어 조작이 살아 있는가: 플레이 중이고 커서가 잠겨 있으며, 잠금을 건 클릭 프레임이 아닐 때.</summary>
-        public bool PlayerControlActive =>
+        /// <summary>입력 장치가 살아 있는가: 플레이 중이고 커서가 잠겨 있으며, 잠금을 건 클릭 프레임이 아닐 때. 모달 패널(로켓 목적지 선택)은 자기 입력을 이 조건으로 읽는다.</summary>
+        public bool InputLive =>
             State == GameState.Playing
-            && (!lockCursor || Cursor.lockState == CursorLockMode.Locked)
+            && (!lockCursor || cursorControl.LockState == CursorLockMode.Locked)
             && Time.frameCount != cursorLockFrame;
+
+        /// <summary>모달 패널(로켓 목적지 선택)이 열려 있는가 (2차 8단계). 열려 있는 동안 플레이어 이동 · 시점 · 사격 · 건설 · 상호작용 입력이 막힌다 (<see cref="PlayerControlActive"/>).</summary>
+        public bool ModalOpen { get; set; }
+
+        /// <summary>플레이어 조작이 살아 있는가: 입력 장치가 살아 있고(<see cref="InputLive"/>) 모달 패널이 열려 있지 않을 때.</summary>
+        public bool PlayerControlActive => InputLive && !ModalOpen;
 
         /// <summary>테스트용 생성: 설정/카탈로그를 주입하고, 플레이어·웨이브·커서 잠금은 끈 채로 시작한다. withPlayer 면 실제 게임처럼 Awake 에서 플레이어를 스폰한다.</summary>
         public static GameManager CreateForTests(GameConfig testConfig, PrefabCatalog testCatalog, bool withWaves = false, bool withPlayer = false, bool withAsteroids = false)
@@ -172,6 +205,8 @@ namespace ProjectMeteor
             Wires.Init(this);
             PylonLinks = gameObject.AddComponent<PylonLinkView>();
             PylonLinks.Init(this);
+            Rockets = gameObject.AddComponent<RocketSystem>();
+            Rockets.Init(this);
 
             Camera cam = MainCamera;
             if (cam != null)
@@ -261,6 +296,7 @@ namespace ProjectMeteor
             if (State == GameState.GameOver) return;
             State = GameState.GameOver;
             Waves.Running = false;
+            if (Rockets != null) Rockets.Cancel(); // 비행 중이었다면 정리한다 (로켓을 없애고 탑승자를 도착 지점에 내려놓는다), 목적지 패널도 닫는다
             UnlockCursor();
             StateChanged?.Invoke(State);
         }
@@ -276,9 +312,9 @@ namespace ProjectMeteor
             }
 
             if (!lockCursor) return;
-            if (Cursor.lockState == CursorLockMode.Locked)
+            if (cursorControl.LockState == CursorLockMode.Locked)
             {
-                if (GameInput.UnlockCursorPressed) UnlockCursor();
+                if (ShouldUnlockCursor(GameInput.UnlockCursorPressed, ModalOpen)) UnlockCursor(); // 목적지 선택 패널이 열려 있으면 Esc 는 패널 취소에 쓴다 (커서는 그대로)
             }
             else if (GameInput.FirePressed && Application.isFocused)
             {
@@ -286,17 +322,26 @@ namespace ProjectMeteor
             }
         }
 
+        /// <summary>
+        /// Esc 로 커서를 풀어야 하는가 (순수 판정, 2차 8단계 수정 라운드 11): Esc 가 눌렸고 모달 패널(로켓 목적지 선택)이 열려 있지 않을 때만.
+        /// 모달 중의 Esc 는 패널 취소에 쓰이므로 커서는 그대로 잠겨 있다. <see cref="Update"/> 가 이 판정을 쓴다.
+        /// </summary>
+        public static bool ShouldUnlockCursor(bool unlockPressed, bool modalOpen)
+        {
+            return unlockPressed && !modalOpen;
+        }
+
         public void LockCursor()
         {
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
+            cursorControl.LockState = CursorLockMode.Locked;
+            cursorControl.Visible = false;
             cursorLockFrame = Time.frameCount;
         }
 
         public void UnlockCursor()
         {
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
+            cursorControl.LockState = CursorLockMode.None;
+            cursorControl.Visible = true;
         }
 
         /// <summary>HUD 하단에 잠깐 보이는 안내 문구.</summary>
@@ -308,6 +353,7 @@ namespace ProjectMeteor
 
         public void Restart()
         {
+            if (Rockets != null) Rockets.Cancel(); // 장면을 다시 불러오기 전에 비행 · 패널 상태를 정리한다
             SceneManager.LoadScene(SceneManager.GetActiveScene().name);
         }
     }

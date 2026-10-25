@@ -2,12 +2,12 @@ using UnityEngine;
 
 namespace ProjectMeteor
 {
-    /// <summary>건설 도구. 값은 뒤에 추가한다 (2차 4단계: 미사일 발사대 / 레이저 / 보호막 발생기, 5단계: 레이더, 6단계: 송전탑). 휠 순환은 이 번호 순서다.</summary>
-    public enum BuildTool { None, Extractor, Turret, Wire, MissileLauncher, Laser, ShieldGenerator, Radar, Pylon }
+    /// <summary>건설 도구. 값은 뒤에 추가한다 (2차 4단계: 미사일 발사대 / 레이저 / 보호막 발생기, 5단계: 레이더, 6단계: 송전탑, 8단계: 로켓 발사대). 휠 순환은 이 번호 순서다.</summary>
+    public enum BuildTool { None, Extractor, Turret, Wire, MissileLauncher, Laser, ShieldGenerator, Radar, Pylon, LaunchPad }
 
     /// <summary>
     /// 건설 메뉴(B)와 도구 상태 머신.
-    ///  B: 메뉴 열기/닫기   1·2·3·4·5·6·7·8(또는 휠): 추출기 / 포탑 / 전선 / 미사일 발사대 / 레이저 / 보호막 발생기 / 레이더 / 송전탑   좌클릭: 설치·연결   우클릭: 취소   U: 바라본 추출기 업그레이드
+    ///  B: 메뉴 열기/닫기   1·2·3·4·5·6·7·8·9(또는 휠): 추출기 / 포탑 / 전선 / 미사일 발사대 / 레이저 / 보호막 발생기 / 레이더 / 송전탑 / 로켓 발사대   좌클릭: 설치·연결   우클릭: 취소   U: 바라본 추출기 업그레이드
     /// 규칙 자체(배치 판정, 지불, 교체)는 BuildingService가 맡고 여기서는 입력→호출만 한다.
     /// </summary>
     public sealed class BuildController : MonoBehaviour
@@ -48,7 +48,8 @@ namespace ProjectMeteor
         {
             if (gm == null || rig == null) return;
 
-            if (!gm.PlayerControlActive)
+            // 조작이 막혔거나(커서 해제 · 목적지 선택 패널이 열림 · 게임 오버) 로켓을 타고 날아가는 중에는 건설하지 않는다 (2차 8단계)
+            if (!gm.PlayerControlActive || (player != null && player.IsRiding))
             {
                 preview.Hide();
                 ClearHover();
@@ -73,6 +74,7 @@ namespace ProjectMeteor
                 case 6: SelectTool(BuildTool.ShieldGenerator); break;
                 case 7: SelectTool(BuildTool.Radar); break;
                 case 8: SelectTool(BuildTool.Pylon); break;
+                case 9: SelectTool(BuildTool.LaunchPad); break;
             }
             float wheel = GameInput.Scroll;
             if (wheel > 0f) CycleTool(-1);
@@ -111,6 +113,7 @@ namespace ProjectMeteor
                 case BuildTool.ShieldGenerator: kind = BuildingKind.ShieldGenerator; return true;
                 case BuildTool.Radar: kind = BuildingKind.Radar; return true;
                 case BuildTool.Pylon: kind = BuildingKind.Pylon; return true;
+                case BuildTool.LaunchPad: kind = BuildingKind.LaunchPad; return true;
                 default: kind = BuildingKind.Extractor; return false;
             }
         }
@@ -187,6 +190,7 @@ namespace ProjectMeteor
                 case PlaceResult.TooFar: return "너무 멀어서 지을 수 없습니다";
                 case PlaceResult.TooClose: return "다른 건물과 너무 가깝습니다";
                 case PlaceResult.NotEnoughResources: return "자원이 부족합니다";
+                case PlaceResult.NotAllowedOnBody: return BuildingRules.AsteroidOnlyPadMessage;
                 default: return string.Empty;
             }
         }

@@ -9,6 +9,7 @@ namespace ProjectMeteor
 
         PlayerCameraRig rig;
         BuildController build;
+        PlayerController player;
         float cooldown;
 
         public int ShotsFired { get; private set; }
@@ -17,6 +18,7 @@ namespace ProjectMeteor
         {
             rig = GetComponent<PlayerCameraRig>();
             build = GetComponent<BuildController>();
+            player = GetComponent<PlayerController>();
         }
 
         void Update()
@@ -26,6 +28,7 @@ namespace ProjectMeteor
 
             cooldown -= Time.deltaTime;
             if (!gm.PlayerControlActive) return;
+            if (player != null && player.IsRiding) return; // 로켓을 타고 날아가는 동안에는 사격하지 않는다 (2차 8단계)
             if (build != null && build.BlocksFire) return; // 건설 도구를 들고 있을 땐 클릭이 사격이 아니다.
 
             if (GameInput.FireHeld && cooldown <= 0f)

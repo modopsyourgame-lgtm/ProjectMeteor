@@ -47,6 +47,7 @@ namespace ProjectMeteor
         public RadarConfig radar = new RadarConfig();
         public PylonConfig pylon = new PylonConfig();
         public AsteroidConfig asteroid = new AsteroidConfig();
+        public RocketConfig rocket = new RocketConfig();
         public BuildConfig build = new BuildConfig();
         public EconomyConfig economy = new EconomyConfig();
         public FxConfig fx = new FxConfig();
@@ -365,6 +366,30 @@ namespace ProjectMeteor
         [Tooltip("소행성 구 메시의 위도 분할 수 (프리팹 빌드 때 쓴다). 경도 분할의 절반이 정사각 칸이 된다")] [Range(8, 256)] public int meshLatitudeSegments = 128;
     }
 
+    /// <summary>
+    /// 로켓 (2차 8단계). 발사대(<see cref="BuildConfig.launchPadCost"/>)를 바라보고 E 키로 탑승하면 목적지 선택 패널이 열리고, 목적지를 고르면 발사 비용이 즉시 차감되며 자동 비행한다.
+    /// 비행 시간은 목적지와 무관한 고정값이다. 경로는 세 구간: 이륙(처음 takeoffFraction: 출발 지점의 위쪽으로 상승) / 순항(행성 중심 기준 극좌표 보간) / 착륙(마지막 landingFraction: 도착 지점의 위쪽에서 하강).
+    /// 순수 경로 계산은 <see cref="RocketMath"/>.
+    /// </summary>
+    [Serializable]
+    public class RocketConfig
+    {
+        [Tooltip("발사 비용 (자원). 발사하는 순간 차감하고, 모자라면 발사하지 않는다(차감 없음). 발사대 건설 비용(100)보다 비싸고 시작 자원(150)과 같다")] [Min(0)] public int launchCost = 150;
+        [Tooltip("비행 시간 (초). 목적지와 무관한 고정값")] [Min(1f)] public float flightSeconds = 20f;
+        [Tooltip("이륙 구간 비율 (비행 시간 중 앞쪽 몫. 0.15 = 15%). 출발 지점의 위쪽으로 상승한다")] [Range(0.01f, 0.45f)] public float takeoffFraction = 0.15f;
+        [Tooltip("착륙 구간 비율 (비행 시간 중 마지막 몫. 0.15 = 15%). 도착 지점의 위쪽에서 하강한다")] [Range(0.01f, 0.45f)] public float landingFraction = 0.15f;
+        [Tooltip("이륙 구간이 끝나는 높이 (m, 출발 지점 위). 순항은 이 높이에서 시작한다")] [Min(0f)] public float takeoffAltitude = 60f;
+        [Tooltip("착륙 구간이 시작하는 높이 (m, 도착 지점 위). 순항은 이 높이에서 끝난다")] [Min(0f)] public float landingAltitude = 60f;
+        [Tooltip("착륙 뒤 플레이어를 내려놓는 위치: 착륙 지점(발사대)에서 지표를 따라 옆으로 떨어진 거리 (m). 발사대 반지름(약 3m)보다 커야 한다")] [Min(0f)] public float landingOffsetMeters = 8f;
+        [Tooltip("true 면 명세 그대로 '발사대가 있는 천체'만 목적지가 된다. false(기본) 면 현재 천체를 뺀 모든 천체가 목적지이고, 발사대가 없는 천체에는 아래 기본 착륙 지점에 내린다 (소행성에 처음 갈 때의 순환 - 소행성에 가려면 발사대가 필요한데 발사대를 지으려면 소행성에 있어야 한다 - 을 피한다)")]
+        public bool requireDestinationPad = false;
+        [Tooltip("행성의 기본 착륙 지점 (행성 로컬 방향). 행성에 살아 있는 발사대가 없을 때 쓴다. 기본값은 플레이어가 처음 서는 지점(항성광이 머리 위에서 비치는 곳)")]
+        public Vector3 planetLandingLocalDirection = new Vector3(0.329f, 0.8192f, -0.4699f);
+        [Tooltip("소행성의 기본 착륙 지점 (소행성 로컬 방향). 소행성에 살아 있는 발사대가 없을 때 쓴다. 기본은 +Y 방향 (소행성은 자전하지 않아 로컬 = 월드 방향)")]
+        public Vector3 asteroidLandingLocalDirection = new Vector3(0f, 1f, 0f);
+        [Tooltip("순항 경로 방향 보간에서 출발 방향과 도착 방향이 이 각도(도)를 넘게 벌어지면(거의 반대편) 경로를 행성 자전축 쪽으로 점점 휘게 해서, 반대편 부근에서 대원의 평면이 프레임마다 뒤집히는 것을 막는다. 180 이면 정확히 반대편일 때만 휜다")] [Range(90f, 180f)] public float antipodalDetourStartDeg = 160f;
+    }
+
     [Serializable]
     public class BuildConfig
     {
@@ -377,6 +402,7 @@ namespace ProjectMeteor
         [Tooltip("보호막 발생기 건설 비용 (2차 4단계)")] public int shieldGeneratorCost = 150;
         [Tooltip("레이더 건설 비용 (2차 5단계)")] public int radarCost = 90;
         [Tooltip("송전탑 건설 비용 (2차 6단계). 전선은 비용이 없으므로(0) 전선보다 비싸다. 추출기(60)보다 비싸고 포탑(80)보다 싸게 70")] public int pylonCost = 70;
+        [Tooltip("발사대 건설 비용 (2차 8단계). 레이저(100)와 같은 수준. 발사할 때마다 드는 비용은 rocket.launchCost")] public int launchPadCost = 100;
     }
 
     [Serializable]

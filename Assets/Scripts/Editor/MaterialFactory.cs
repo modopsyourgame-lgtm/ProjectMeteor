@@ -24,6 +24,8 @@ namespace ProjectMeteor.EditorTools
         public Material PylonBase, PylonGlow, PylonLink;
         // 2차 7단계: 소행성 (무광 회갈색, 발광 없음 - 암석 모양을 추측하지 않는다)
         public Material Asteroid;
+        // 2차 8단계: 로켓 발사대 + 비행 중인 로켓 (하늘색 발광)
+        public Material LaunchPadBase, LaunchPadGlow, RocketBody, RocketGlow;
         public readonly Material[] Meteor = new Material[3];
         public Material Debris;
     }
@@ -149,6 +151,13 @@ namespace ProjectMeteor.EditorTools
 
             // 소행성 (2차 7단계): 무광 회갈색 한 가지 색, 발광 없음. 건물의 발광 색과 겹치지 않고 푸른 회색 행성과도 구분된다. 모양은 평범한 구 (표면 요철을 추측해 만들지 않는다).
             m.Asteroid = Lit("Asteroid", new Color(0.30f, 0.265f, 0.235f), Color.black, 0f);
+
+            // 로켓 발사대 · 로켓 (2차 8단계, 하늘색 = 흰색 계열의 연한 하늘색): 회백색 받침/몸체(처음 값 (0.62, 0.66, 0.72)는 해가 머리 위인 장면에서 받침 윗면이 하얗게 날아가서 낮췄다) + 하늘색 발광 띠/코/배기. 기존 시설 색(주황 · 청록 · 파랑 · 연두 · 마젠타 · 추출기 레벨 초록/청록/파랑/보라/금색)과 구분되는 색이다 -
+            // 청록(빨강 성분이 거의 0)이나 파랑(파랑 우세)과 달리 빨강 성분이 높아(0.62) 흰빛이 도는 하늘색으로 읽힌다 (처음 고른 (0.45, 0.78, 1)은 추출기 Lv2 청록과 색 거리 0.55 라 너무 가까웠다). 발광 피크 1.45 (톤맵이 없어 1.8 을 넘기면 흰색으로 잘린다).
+            m.LaunchPadBase = Lit("LaunchPadBase", new Color(0.40f, 0.44f, 0.50f), Color.black, 0.2f);
+            m.LaunchPadGlow = Lit("LaunchPadGlow", new Color(0.05f, 0.09f, 0.14f), Glow(new Color(0.62f, 0.85f, 1f), 1.45f), 0.1f);
+            m.RocketBody = Lit("RocketBody", new Color(0.55f, 0.58f, 0.64f), Color.black, 0.2f);
+            m.RocketGlow = Lit("RocketGlow", new Color(0.05f, 0.09f, 0.14f), Glow(new Color(0.62f, 0.85f, 1f), 1.45f), 0.1f);
 
             m.Meteor[0] = Lit("MeteorSmall", new Color(0.09f, 0.06f, 0.05f), Glow(new Color(1f, 0.50f, 0.10f), 1.7f), 0.1f);
             m.Meteor[1] = Lit("MeteorMedium", new Color(0.09f, 0.05f, 0.05f), Glow(new Color(1f, 0.30f, 0.08f), 1.7f), 0.1f);

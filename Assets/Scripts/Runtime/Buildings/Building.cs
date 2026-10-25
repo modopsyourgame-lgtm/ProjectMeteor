@@ -4,8 +4,8 @@ using UnityEngine;
 
 namespace ProjectMeteor
 {
-    /// <summary>건물 종류. 값은 뒤에 추가한다 (2차 4단계: 미사일 발사대 / 레이저 / 보호막 발생기, 5단계: 레이더, 6단계: 송전탑).</summary>
-    public enum BuildingKind { Extractor, Turret, MissileLauncher, Laser, ShieldGenerator, Radar, Pylon }
+    /// <summary>건물 종류. 값은 뒤에 추가한다 (2차 4단계: 미사일 발사대 / 레이저 / 보호막 발생기, 5단계: 레이더, 6단계: 송전탑, 8단계: 로켓 발사대).</summary>
+    public enum BuildingKind { Extractor, Turret, MissileLauncher, Laser, ShieldGenerator, Radar, Pylon, LaunchPad }
 
     /// <summary>지표에 세우는 시설의 공통 기반. 전력망의 노드이기도 하다.</summary>
     public abstract class Building : MonoBehaviour

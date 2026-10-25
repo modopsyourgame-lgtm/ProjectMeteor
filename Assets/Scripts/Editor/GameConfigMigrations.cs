@@ -71,6 +71,11 @@ namespace ProjectMeteor.EditorTools
             {
                 c.asteroid = new AsteroidConfig();
             }),
+            new Step(8, "2차 8단계: 새 그룹 rocket (발사 비용 150 / 비행 시간 20초 / 이륙 · 착륙 구간 각 15% / 이륙 · 착륙 높이 60m / 착륙 뒤 내려놓는 거리 8m / requireDestinationPad false / 행성 · 소행성 기본 착륙 지점 / 반대편 경로 휨 시작 각도 160도) 와 build.launchPadCost (100). 모두 새 필드라 기존 값 변경은 없고, 코드 기본값을 그대로 대입해 에셋 파일에 실제로 직렬화되게 한다", c =>
+            {
+                c.rocket = new RocketConfig();
+                c.build.launchPadCost = new BuildConfig().launchPadCost;
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

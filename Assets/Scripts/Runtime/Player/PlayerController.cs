@@ -33,9 +33,17 @@ namespace ProjectMeteor
         float verticalSpeed;     // 반지름 방향 속도 (위가 +)
         float supportTimer;      // 건물 위에 서 있었던 시간 여유
         bool initialized;
+        bool riding;             // 로켓을 타고 날아가는 중 (2차 8단계)
+        Quaternion rideRot;      // 탑승 중 월드 자세 (위쪽은 로켓이 정해 주고 바라보는 방향은 시점 회전으로만 바뀐다)
         readonly Collider[] overlaps = new Collider[16];
 
         public bool IsGrounded { get; private set; }
+
+        /// <summary>
+        /// 로켓을 타고 날아가는 중인가 (2차 8단계). 타는 동안 걷기 · 점프 · 중력이 없고(<see cref="Step"/> 은 아무것도 안 한다) 위치는 로켓이 정한다(<see cref="RideTo"/>) -
+        /// 시점 회전만 가능하다(<see cref="RideLook"/>). 어느 천체에도 서 있지 않으므로 <see cref="CurrentBody"/> 는 null 이다. 내릴 때 <see cref="EndRide"/>.
+        /// </summary>
+        public bool IsRiding => riding;
         public Vector3 Up => transform.up;
         public Vector3 Velocity => (current != null ? current.transform.rotation * planar : planar) + transform.up * verticalSpeed;
 
@@ -206,10 +214,59 @@ namespace ProjectMeteor
             ApplyLocal();
         }
 
+        // ── 로켓 탑승 (2차 8단계) ────────────────────────────────
+
+        /// <summary>
+        /// 로켓에 탄다. 서 있던 천체와의 연결(이동 알림 구독 · 중력)을 끊고 속도를 0 으로 한다. 이후 위치는 <see cref="RideTo"/> 로 매 프레임 정해진다.
+        /// </summary>
+        public void BeginRide()
+        {
+            EnsureInit();
+            if (!initialized) return;
+            riding = true;
+            SetBody(null);
+            planar = Vector3.zero;
+            verticalSpeed = 0f;
+            supportTimer = 0f;
+            IsGrounded = false;
+            rideRot = transform.rotation;
+        }
+
+        /// <summary>
+        /// 탑승 중 월드 위치와 '위쪽'을 정한다 (로켓이 매 프레임 부른다). 자세는 바라보는 방향을 유지한 채 위쪽만 새 위쪽에 맞춘다(평행 이동) - 위쪽이 천천히 바뀌어도 시점이 갑자기 돌지 않는다.
+        /// </summary>
+        public void RideTo(Vector3 worldPosition, Vector3 up)
+        {
+            if (!riding) return;
+            if (up.sqrMagnitude > 1e-12f) rideRot = Quaternion.Normalize(SphereMath.AlignRotation(rideRot * Vector3.up, up.normalized) * rideRot);
+            transform.SetPositionAndRotation(worldPosition, rideRot);
+        }
+
+        /// <summary>탑승 중 시점 회전: 마우스 가로 이동량(도)만큼 지금 위쪽 둘레로 돈다. 상하 시점은 카메라가 따로 관리한다.</summary>
+        public void RideLook(float yawDeltaDeg)
+        {
+            if (!riding || Mathf.Approximately(yawDeltaDeg, 0f)) return;
+            rideRot = Quaternion.Normalize(Quaternion.AngleAxis(yawDeltaDeg, rideRot * Vector3.up) * rideRot);
+            transform.rotation = rideRot;
+        }
+
+        /// <summary>로켓에서 내려 target 천체의 지표 위(고도 0)에 선다. localDirection 은 그 천체 로컬의 중심 -> 내리는 지점 방향이다 (<see cref="EnterBody"/>).</summary>
+        public void EndRide(CelestialBody target, Vector3 localDirection)
+        {
+            riding = false;
+            EnterBody(target, localDirection);
+        }
+
         void Update()
         {
             EnsureInit();
             if (!initialized) return;
+
+            if (riding)
+            {
+                if (gm.PlayerControlActive) RideLook(GameInput.Look.x * s.mouseSensitivity);
+                return;
+            }
 
             Vector2 move = Vector2.zero;
             bool jump = false;
@@ -229,7 +286,7 @@ namespace ProjectMeteor
         public void Step(float dt, Vector2 move, bool jump, float yawDeltaDeg)
         {
             EnsureInit();
-            if (!initialized || dt <= 0f || current == null) return;
+            if (!initialized || dt <= 0f || current == null || riding) return;
             if (ExternallyMoved) CaptureLocal(); // 텔레포트 등 외부에서 옮긴 경우 새 위치를 로컬 상태로 받아들인다.
 
             // 계산은 전부 천체 로컬 좌표(천체 중심이 원점)에서 한다. 월드 좌표는 마지막에 천체 포즈로 다시 만든다.

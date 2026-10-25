@@ -387,7 +387,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(BuildingKind.Pylon, kind);
             Assert.AreEqual(5, (int)BuildingKind.Radar, "기존 번호는 그대로");
             Assert.AreEqual(7, (int)BuildTool.Radar);
-            Assert.AreEqual(9, System.Enum.GetValues(typeof(BuildTool)).Length, "도구 8개 + 없음 = 휠 순환 9칸 (10번 이상의 키는 만들지 않는다)");
+            Assert.AreEqual(10, System.Enum.GetValues(typeof(BuildTool)).Length, "도구 9개 + 없음 = 휠 순환 10칸 (8단계에서 로켓 발사대 추가: 6단계의 9칸 -> 10칸. 숫자 키는 9번까지만 쓴다)");
             Metric.Log($"송전탑 설정 기본값: 연결 반경 {pylon.radius}m (건설 가능 거리 {build.buildRange}m x 2 = 포탑 사거리 {turret.range}m), 건설 비용 {build.pylonCost} (추출기 {build.extractorCost} < 송전탑 < 포탑 {build.turretCost}, 전선 비용 0), 연결선 굵기 {pylon.linkWidth}m (전선 {fx.wireWidth}m), 건설 도구 {System.Enum.GetValues(typeof(BuildTool)).Length - 1}개 + 없음");
         }
 
