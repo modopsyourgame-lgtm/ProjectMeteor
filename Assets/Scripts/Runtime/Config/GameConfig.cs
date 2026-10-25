@@ -43,6 +43,8 @@ namespace ProjectMeteor
         public MissileLauncherConfig missileLauncher = new MissileLauncherConfig();
         public LaserConfig laser = new LaserConfig();
         public ShieldConfig shield = new ShieldConfig();
+        public DetectionConfig detection = new DetectionConfig();
+        public RadarConfig radar = new RadarConfig();
         public BuildConfig build = new BuildConfig();
         public EconomyConfig economy = new EconomyConfig();
         public FxConfig fx = new FxConfig();
@@ -264,6 +266,36 @@ namespace ProjectMeteor
         [Tooltip("돔 표시(시각 효과): 보호막 체력이 0 일 때 돔 발광이 가득 찼을 때의 몇 배까지 옅어지는가 (체력 비율에 따라 이 값 ~ 1 사이를 선형으로 오간다. 1 이면 옅어지지 않음)")] [Range(0f, 1f)] public float lowHealthEmissionScale = 0.6f;
     }
 
+    /// <summary>
+    /// 탐지 시스템 (2차 5단계). 운석은 지표 위 고도가 그 낙하 지점의 '탐지 고도' 이하일 때만 탐지되고, 탐지된 운석만 방어시설(포탑 · 미사일 · 레이저)이 조준한다
+    /// (권총은 플레이어가 직접 쏘므로 예외). 탐지 고도(낙하 지점) = min(기본 탐지 고도 + (그 지점이 담당 구역 안에 있는 레이더 수) x 레이더당 증가량 x 전력 효율, 최대 탐지 고도).
+    /// 레이더 담당 구역 반지름과 레이더당 증가량은 <see cref="RadarConfig"/>. 탐지된 운석은 HUD 마커와 예상 낙하 지점 표시(지표의 링 + 기둥)로 보여 준다.
+    /// </summary>
+    [Serializable]
+    public class DetectionConfig
+    {
+        [Tooltip("기본 탐지 고도 (m, 지표 위). 대기권 진입 고도: 레이더 구역 밖에서는 이 고도 이하로 내려온 운석만 탐지된다")] [Min(0f)] public float baseAltitude = 500f;
+        [Tooltip("최대 탐지 고도 (m, 지표 위). 레이더를 아무리 많이 세워도 이 고도를 넘지 않는다. 기본 탐지 고도 이상, 운석 생성 고도(wave.spawnAltitude)보다 낮게 둘 것")] [Min(0f)] public float maxAltitude = 7500f;
+        [Tooltip("HUD 에 마커를 그리는 탐지 운석의 최대 개수. 넘으면 지표에 닿을 시간이 짧은(낙하가 임박한) 순서로 그린다")] [Min(0)] public int hudMarkerMax = 32;
+        [Tooltip("예상 낙하 지점을 지표 위에 표시하는 최대 개수. 넘으면 낙하가 임박한 순서로 표시한다")] [Min(0)] public int impactMarkerMax = 24;
+        [Tooltip("예상 낙하 지점 표시: 기둥 높이 (m). 멀리서도 낙하 지점이 보이게 하는 얇은 발광 기둥")] [Min(0f)] public float impactMarkerPillarHeight = 60f;
+        [Tooltip("예상 낙하 지점 표시: 기둥 굵기 (m)")] [Min(0.01f)] public float impactMarkerPillarWidth = 0.6f;
+        [Tooltip("예상 낙하 지점 표시: 링 선 굵기 (m). 링 반지름은 그 운석의 피해 반경(meteors[].damageRadius)이다")] [Min(0.01f)] public float impactMarkerRingWidth = 0.8f;
+        [Tooltip("예상 낙하 지점 표시: 지표 위로 띄우는 높이 (m). 지표 청크 메시와 겹쳐 깜박이지 않게 한다")] [Min(0f)] public float impactMarkerLift = 0.3f;
+    }
+
+    /// <summary>
+    /// 레이더 (2차 5단계). 지표에 세우는 시설로, 담당 구역(레이더 위치 중심 지표 반경 zoneRadius)으로 떨어질 운석의 탐지 고도를 레이더 하나당 altitudeBonus 만큼 올린다.
+    /// 같은 구역에 여러 개면 누적되고 최대 탐지 고도(<see cref="DetectionConfig.maxAltitude"/>)에서 멈춘다. 기여는 전력 효율에 비례한다(소비전력이 0 이면 전력 연결 없이도 100%).
+    /// </summary>
+    [Serializable]
+    public class RadarConfig
+    {
+        [Tooltip("전력 소비량 (항상). 0 이면 전력 연결 없이도 효율 100% 로 동작한다")] [Min(0f)] public float energyConsumption = 10f;
+        [Tooltip("담당 구역 반지름 (m, 레이더 위치 중심 지표를 따라 잰 호 길이)")] [Min(0f)] public float zoneRadius = 1500f;
+        [Tooltip("레이더 하나가 담당 구역의 탐지 고도를 올리는 양 (m, 전력 효율 100% 기준. 실제 기여 = 이 값 x 효율)")] [Min(0f)] public float altitudeBonus = 1000f;
+    }
+
     [Serializable]
     public class BuildConfig
     {
@@ -274,6 +306,7 @@ namespace ProjectMeteor
         [Tooltip("미사일 발사대 건설 비용 (2차 4단계)")] public int missileLauncherCost = 120;
         [Tooltip("레이저 건설 비용 (2차 4단계)")] public int laserCost = 100;
         [Tooltip("보호막 발생기 건설 비용 (2차 4단계)")] public int shieldGeneratorCost = 150;
+        [Tooltip("레이더 건설 비용 (2차 5단계)")] public int radarCost = 90;
     }
 
     [Serializable]

@@ -5,7 +5,9 @@ namespace ProjectMeteor
     /// <summary>
     /// 자동 기관총 포탑. 에너지를 소비하고, 사거리 안 운석을 자동으로 조준·사격한다.
     /// 전력 부족 시: 전력망 충족률(생산÷소비)만큼 발사 간격이 길어지고, 0이면 완전히 멈춘다.
+    /// 실행 순서 10 (2차 5단계): 운석(<see cref="Meteor"/> 0)이 움직이고 탐지 시스템(<see cref="DetectionSystem"/> 5)이 이번 프레임의 탐지 여부를 계산한 뒤에 표적을 고른다.
     /// </summary>
+    [DefaultExecutionOrder(10)]
     public sealed class Turret : Building
     {
         [SerializeField] Transform head;

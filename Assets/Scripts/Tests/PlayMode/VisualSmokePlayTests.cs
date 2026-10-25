@@ -114,19 +114,19 @@ namespace ProjectMeteor.Tests
             yield return new WaitForSeconds(0.6f);
             yield return Shot(cam, "02_third_person_build_valid");
 
-            // 건설 메뉴 (2차 4단계: 도구 3개 -> 6개): 새 항목이 모두 보이고 패널 안에 들어간다
+            // 건설 메뉴 (2차 4단계: 도구 3개 -> 6개, 5단계: 레이더 추가로 7개): 새 항목이 모두 보이고 패널 안에 들어간다
             Transform menuPanel = hud.Canvas.transform.Find("BuildMenu");
             Assert.IsNotNull(menuPanel, "건설 메뉴 패널");
             Assert.IsTrue(menuPanel.gameObject.activeInHierarchy, "메뉴가 열려 있다");
             var menuLabel = menuPanel.Find("MenuText").GetComponent<UnityEngine.UI.Text>();
-            foreach (string piece in new[] { "[1]", "[2]", "[3]", "[4]", "[5]", "[6]", "추출기", "기관총 포탑", "전선", "미사일 발사대", "레이저", "보호막 발생기" })
+            foreach (string piece in new[] { "[1]", "[2]", "[3]", "[4]", "[5]", "[6]", "[7]", "추출기", "기관총 포탑", "전선", "미사일 발사대", "레이저", "보호막 발생기", "레이더" })
             {
                 StringAssert.Contains(piece, menuLabel.text, "건설 메뉴 문구");
             }
             float menuWidth = ((RectTransform)menuPanel).rect.width, menuHeight = ((RectTransform)menuPanel).rect.height;
             Assert.LessOrEqual(18f + menuLabel.preferredWidth, menuWidth, "건설 메뉴: 가장 긴 줄이 패널 가로 안에 들어간다");
             Assert.LessOrEqual(14f + menuLabel.preferredHeight, menuHeight, "건설 메뉴: 모든 줄이 패널 세로 안에 들어간다");
-            Metric.Log($"건설 메뉴(도구 6개): 텍스트 '{menuLabel.text.Replace("\n", " | ")}' / 가로 {18f + menuLabel.preferredWidth:F1} <= 패널 {menuWidth:F1}, 세로 {14f + menuLabel.preferredHeight:F1} <= 패널 {menuHeight:F1} (참조 해상도 1920x1080 기준 픽셀)");
+            Metric.Log($"건설 메뉴(도구 7개): 텍스트 '{menuLabel.text.Replace("\n", " | ")}' / 가로 {18f + menuLabel.preferredWidth:F1} <= 패널 {menuWidth:F1}, 세로 {14f + menuLabel.preferredHeight:F1} <= 패널 {menuHeight:F1} (참조 해상도 1920x1080 기준 픽셀)");
 
             // ── 3) 미리보기 (빨강: 기존 건물과 너무 가까움) ────
             rig.SetPitch(-8f);
@@ -437,6 +437,164 @@ namespace ProjectMeteor.Tests
             {
                 large.fallSpeed = savedSpeed;
                 large.health = savedHealth;
+            }
+#else
+            yield break;
+#endif
+        }
+
+        /// <summary>
+        /// 탐지 시스템 + 레이더 (2차 5단계)가 눈으로 알아볼 만한지 확인하는 컷 (Game 씬을 따로 불러 쓴다). 추출기 Lv5 로 전력을 댄 레이더 둘을 세우고, 지표 앞쪽 200~340m 에
+        /// 떨어질 운석 셋을 고도 150~310m 에 세운다 (웨이브와 같은 경로로 만들어 예상 낙하 지점이 있다). 운석을 허공에 세워 두려고 낙하 속도를 1m/s 로 바꿨다가 끝나면 되돌린다.
+        /// 24: 레이더 가까이 / 25: 지상에서 올려다본 HUD 마커(마름모 + 고도 · 남은 시간) / 26: 위에서 내려다본 낙하 지점 표시(링 + 기둥) /
+        /// 27: 레이더를 조준했을 때의 정보 패널 / 28: 레이더 둘이 올린 탐지 고도(2500m) 안의 고도 2000m 운석에는 마커가 있고 2800m 운석에는 없다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Capture_DetectionAndRadar_Screenshots()
+        {
+#if UNITY_EDITOR
+            yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
+                ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+
+            GameManager gm = GameManager.Instance;
+            Assert.IsNotNull(gm, "Game 씬에 GameManager가 있어야 한다");
+            Assert.IsNotNull(gm.Catalog.radarPrefab, "카탈로그에 레이더 프리팹");
+            Assert.IsNotNull(gm.Catalog.impactMarkerPrefab, "카탈로그에 낙하 지점 표시 프리팹");
+            Assert.IsNotNull(gm.Detection, "탐지 시스템");
+
+            gm.CursorLockEnabled = false;
+            gm.Waves.Running = false;
+            Camera cam = gm.MainCamera;
+            Planet planet = gm.Planet;
+            planet.RotationSpeedDeg = 0f;
+            PlayerController player = gm.Player;
+            var rig = player.GetComponent<PlayerCameraRig>();
+            var hud = Object.FindFirstObjectByType<HudView>();
+            Assert.IsNotNull(hud, "HUD");
+            yield return null;
+            hud.AttachToCamera(cam);
+
+            var saved = new float[3];
+            for (int i = 0; i < 3; i++) saved[i] = gm.Config.meteors[i].fallSpeed;
+            var meteors = new System.Collections.Generic.List<Meteor>();
+            try
+            {
+                Vector3 up = player.transform.up;
+                Vector3 forward = player.transform.forward;
+                Vector3 right = player.transform.right;
+                Vector3 At(Vector3 dir, float altitude) => planet.Center + dir.normalized * (planet.Radius + altitude);
+
+                // 레이더 둘 + 추출기 Lv5 (전력)
+                Vector3 radarADir = Offset(planet, Offset(planet, up, 24f, forward), -7f, right);
+                Vector3 radarBDir = Offset(planet, Offset(planet, up, 34f, forward), 9f, right);
+                var radarA = GameSceneDecor.Spawn<Radar>(gm, gm.Catalog.radarPrefab, radarADir);
+                var radarB = GameSceneDecor.Spawn<Radar>(gm, gm.Catalog.radarPrefab, radarBDir);
+                var extractor = GameSceneDecor.Spawn<Extractor>(gm, gm.Catalog.GetExtractorPrefab(5), Offset(planet, Offset(planet, up, 29f, forward), 22f, right));
+                gm.Power.Connect(extractor, radarA);
+                gm.Power.Connect(extractor, radarB);
+                Assert.AreEqual(1f, radarA.Efficiency, 1e-4f);
+                Assert.AreEqual(2500.0, gm.Detection.DetectionAltitudeAt(Offset(planet, up, 29f, forward)), 1e-3, "레이더 둘이 같은 구역: 500 + 2 x 1000");
+
+                // 운석 셋: 지표 앞쪽 200~340m 에 떨어질 운석 (고도 150 / 230 / 310m)
+                MeteorSize[] sizes = { MeteorSize.Small, MeteorSize.Medium, MeteorSize.Large };
+                float[] ahead = { 210f, 280f, 340f };
+                float[] side = { 40f, -50f, 10f };
+                float[] altitudes = { 150f, 230f, 310f };
+                for (int i = 0; i < 3; i++)
+                {
+                    Vector3 target = Offset(planet, Offset(planet, up, ahead[i], forward), side[i], right);
+                    Meteor falling = gm.Waves.SpawnMeteorToTarget(sizes[i], target);
+                    falling.Advance((gm.Config.wave.spawnAltitude - altitudes[i]) / falling.Settings.fallSpeed);
+                    Assert.IsTrue(falling.IsAlive);
+                    meteors.Add(falling);
+                }
+                for (int i = 0; i < 3; i++) gm.Config.meteors[i].fallSpeed = 1f; // 컷을 찍는 동안 허공에 세워 둔다 (끝나면 되돌린다)
+
+                // ── 24) 레이더 가까이 ────────────────────────────
+                // 접시가 향한 쪽(레이더의 앞)에서 조금 높이 서서 접시 윗면과 안테나가 보이게, 조준선이 레이더를 비켜 가게(정보 패널은 27번 컷에서 본다) 약간 비스듬히 본다
+                rig.enabled = false;
+                Vector3 closePos = radarA.transform.position + radarA.transform.forward * 12f + radarA.transform.up * 6f;
+                cam.transform.position = closePos;
+                cam.transform.rotation = Quaternion.LookRotation(radarA.transform.position + radarA.transform.up * 2.6f + radarA.transform.right * 2.4f - closePos, radarA.transform.up);
+                cam.fieldOfView = 60f;
+                yield return Shot(cam, "24_radar_closeup");
+
+                // ── 25) 지상에서 올려다본 HUD 마커 ───────────────
+                rig.enabled = true;
+                cam.fieldOfView = gm.Config.player.firstPersonFov;
+                rig.SetMode(CameraMode.FirstPerson);
+                rig.SetPitch(24f);
+                yield return new WaitForSeconds(0.5f);
+                Assert.AreEqual(3, hud.DetectionMarkerCount, "HUD 마커 수 = 탐지 운석 수");
+                var labels = new System.Collections.Generic.List<string>();
+                for (int k = 0; k < hud.DetectionMarkerCount; k++) labels.Add(hud.DetectionMarkerShown(k) ? hud.DetectionMarkerLabel(k) : "(화면 밖)");
+                Metric.Log($"HUD 탐지 마커 컷: 탐지 운석 {gm.Detection.DetectedCount}개, 마커 {hud.DetectionMarkerCount}개 중 화면에 보이는 것 {hud.VisibleDetectionMarkerCount}개, 라벨 {string.Join(" / ", labels)}");
+                yield return Shot(cam, "25_detection_hud_markers");
+
+                // ── 26) 위에서 내려다본 낙하 지점 표시 ───────────
+                rig.enabled = false;
+                Vector3 overviewPos = At(Offset(planet, up, -30f, forward), 80f);
+                cam.transform.position = overviewPos;
+                cam.transform.rotation = Quaternion.LookRotation(At(Offset(planet, up, 260f, forward), 30f) - overviewPos, up);
+                cam.fieldOfView = 70f;
+                yield return null;
+                Assert.AreEqual(3, gm.ImpactMarkers.ActiveCount, "낙하 지점 표시 3개");
+                var radii = new System.Collections.Generic.List<string>();
+                for (int k = 0; k < gm.ImpactMarkers.ActiveCount; k++) radii.Add(gm.ImpactMarkers.ActiveMarker(k).RingRadius.ToString("F0") + "m");
+                Metric.Log($"낙하 지점 표시 컷: 표시 {gm.ImpactMarkers.ActiveCount}개 (풀 {gm.ImpactMarkers.PoolSize}개), 링 반지름 {string.Join(" / ", radii)}");
+                yield return Shot(cam, "26_impact_markers_from_above");
+
+                // ── 27) 레이더를 조준했을 때의 정보 패널 ─────────
+                rig.enabled = true;
+                cam.fieldOfView = gm.Config.player.firstPersonFov;
+                rig.SetMode(CameraMode.FirstPerson);
+                rig.SetPitch(0f);
+                yield return new WaitForSeconds(0.4f);
+                Vector3 aimUp = player.transform.up;
+                Vector3 aimLook = Vector3.ProjectOnPlane(cam.transform.forward, aimUp).normalized;
+                var aimer = player.GetComponent<PlayerInteractor>();
+                Transform panel = hud.Canvas.transform.Find("Target");
+                Assert.IsNotNull(panel, "조준 건물 정보 패널");
+                var label = panel.Find("TargetText").GetComponent<UnityEngine.UI.Text>();
+                var aimed = GameSceneDecor.Spawn<Radar>(gm, gm.Catalog.radarPrefab, Offset(planet, aimUp, 7f, aimLook));
+                gm.Power.Connect(extractor, aimed);
+                yield return new WaitForSeconds(0.4f);
+                Assert.AreSame(aimed, aimer.AimedBuilding, "정면 7m 앞의 레이더를 바라보고 있다");
+                Assert.IsTrue(panel.gameObject.activeInHierarchy, "패널이 보인다");
+                foreach (string piece in new[] { "레이더", "소비", "효율", "담당 반경", "1500m", "기여", "탐지 고도", "최대 7500m" }) StringAssert.Contains(piece, label.text, "패널 문구");
+                float panelWidth = ((RectTransform)panel).rect.width, panelHeight = ((RectTransform)panel).rect.height;
+                Assert.LessOrEqual(16f + label.preferredWidth, panelWidth, "가장 긴 줄이 패널 가로 안에 들어간다");
+                Assert.LessOrEqual(10f + label.preferredHeight, panelHeight, "모든 줄이 패널 세로 안에 들어간다");
+                Metric.Log($"조준 건물 정보 패널(레이더): 텍스트 '{label.text.Replace("\n", " | ")}' / 가로 {16f + label.preferredWidth:F1} <= 패널 {panelWidth:F1}, 세로 {10f + label.preferredHeight:F1} <= 패널 {panelHeight:F1} (참조 해상도 1920x1080 기준 픽셀)");
+                yield return Shot(cam, "27_panel_radar");
+                aimed.Dismantle();
+                yield return null;
+
+                // ── 28) 레이더가 올린 탐지 고도: 고도 2000m 운석에는 마커, 2800m 운석에는 마커 없음 ──
+                foreach (Meteor m in meteors) Object.DestroyImmediate(m.gameObject);
+                meteors.Clear();
+                for (int i = 0; i < 3; i++) gm.Config.meteors[i].fallSpeed = saved[i]; // 이 컷은 실제 낙하 속도로 (2000m 운석이 컷을 찍는 동안 움직이는 거리는 20m 안팎)
+                Vector3 highDir = Offset(planet, up, 900f, forward);
+                Meteor detectedHigh = gm.Waves.SpawnMeteorToTarget(MeteorSize.Large, Offset(planet, highDir, 60f, right));
+                detectedHigh.Advance((gm.Config.wave.spawnAltitude - 2000f) / detectedHigh.Settings.fallSpeed);
+                Meteor hiddenHigh = gm.Waves.SpawnMeteorToTarget(MeteorSize.Large, Offset(planet, highDir, -60f, right));
+                hiddenHigh.Advance((gm.Config.wave.spawnAltitude - 2800f) / hiddenHigh.Settings.fallSpeed);
+                meteors.Add(detectedHigh);
+                meteors.Add(hiddenHigh);
+                rig.SetMode(CameraMode.FirstPerson);
+                rig.SetPitch(58f);
+                yield return new WaitForSeconds(0.5f);
+                Assert.IsTrue(detectedHigh.IsTargetable, "고도 2000m <= 탐지 고도 2500m");
+                Assert.IsFalse(hiddenHigh.IsTargetable, "고도 2800m > 탐지 고도 2500m");
+                Assert.AreEqual(1, hud.DetectionMarkerCount, "마커는 탐지된 운석 하나에만");
+                Metric.Log($"레이더 탐지 고도 컷: 레이더 2대(전력 100%) 구역의 탐지 고도 {gm.Detection.DetectionAltitudeFor(detectedHigh):F0}m, 고도 {detectedHigh.AltitudeMeters:F0}m 운석 탐지(마커 라벨 '{(hud.DetectionMarkerShown(0) ? hud.DetectionMarkerLabel(0) : "화면 밖")}'), 고도 {hiddenHigh.AltitudeMeters:F0}m 운석 미탐지(마커 없음)");
+                yield return Shot(cam, "28_radar_detection_altitude");
+            }
+            finally
+            {
+                for (int i = 0; i < 3; i++) gm.Config.meteors[i].fallSpeed = saved[i];
             }
 #else
             yield break;

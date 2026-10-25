@@ -56,6 +56,11 @@ namespace ProjectMeteor.Tests
             c.shield.hitFlashSeconds = 9f;    // 돔 연출 필드(수정 라운드 11)도 같은 항목이 코드 기본값으로 맞춘다
             c.shield.lowHealthEmissionScale = 0.9f;
             c.build.laserCost = 1;
+            c.detection.baseAltitude = 1f;    // 5단계 이전 에셋에는 신규 그룹(탐지 · 레이더)이 없었다: 항목이 코드 기본값으로 맞추는지 보려고 일부러 다른 값에서 시작
+            c.detection.maxAltitude = 2f;
+            c.radar.zoneRadius = 3f;
+            c.radar.altitudeBonus = 4f;
+            c.build.radarCost = 5;
 
             int applied = GameConfigMigrations.Apply(c);
             Assert.AreEqual(GameConfigMigrations.Steps.Count, applied);
@@ -70,6 +75,11 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(new ShieldConfig().hitFlashSeconds, c.shield.hitFlashSeconds);
             Assert.AreEqual(new ShieldConfig().lowHealthEmissionScale, c.shield.lowHealthEmissionScale);
             Assert.AreEqual(new BuildConfig().laserCost, c.build.laserCost);
+            Assert.AreEqual(new DetectionConfig().baseAltitude, c.detection.baseAltitude, "5단계 항목: 신규 그룹을 코드 기본값으로");
+            Assert.AreEqual(new DetectionConfig().maxAltitude, c.detection.maxAltitude);
+            Assert.AreEqual(new RadarConfig().zoneRadius, c.radar.zoneRadius);
+            Assert.AreEqual(new RadarConfig().altitudeBonus, c.radar.altitudeBonus);
+            Assert.AreEqual(new BuildConfig().radarCost, c.build.radarCost);
 
             // 사용자가 적용 뒤에 값을 고쳤다 -> 다시 적용해도 덮어쓰지 않는다
             c.planet.radius = 8000f;
@@ -78,6 +88,8 @@ namespace ProjectMeteor.Tests
             c.turret.defaultTargetMode = TurretTargetMode.EarliestImpact;
             c.shield.maxHp = 777f;
             c.build.shieldGeneratorCost = 5;
+            c.detection.baseAltitude = 123f;
+            c.radar.zoneRadius = 456f;
             Assert.AreEqual(0, GameConfigMigrations.Apply(c), "이미 적용된 마이그레이션은 건너뛴다");
             Assert.AreEqual(8000f, c.planet.radius);
             Assert.AreEqual(40000f, c.fx.starRadius);
@@ -85,40 +97,59 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(TurretTargetMode.EarliestImpact, c.turret.defaultTargetMode);
             Assert.AreEqual(777f, c.shield.maxHp);
             Assert.AreEqual(5, c.build.shieldGeneratorCost);
+            Assert.AreEqual(123f, c.detection.baseAltitude, "5단계 값도 다시 덮어쓰지 않는다");
+            Assert.AreEqual(456f, c.radar.zoneRadius);
             Object.DestroyImmediate(c);
 
-            // 1단계까지만 적용된 에셋(schemaVersion 1)에는 2·3·4단계 항목만 적용된다 (3·4단계 항목이 생기기 전에는 각각 2단계, 2·3단계였다)
+            // 1단계까지만 적용된 에셋(schemaVersion 1)에는 2~5단계 항목만 적용된다 (3·4·5단계 항목이 생기기 전에는 각각 2단계, 2·3단계, 2·3·4단계였다)
             GameConfig v1 = ScriptableObject.CreateInstance<GameConfig>();
             v1.schemaVersion = 1;
             v1.planet.radius = 7000f;
             v1.wave.spawnAltitude = 200f;
-            Assert.AreEqual(GameConfigMigrations.Steps.Count - 1, GameConfigMigrations.Apply(v1), "버전 1 -> 최신: 2·3·4단계 항목");
+            Assert.AreEqual(GameConfigMigrations.Steps.Count - 1, GameConfigMigrations.Apply(v1), "버전 1 -> 최신: 2~5단계 항목");
             Assert.AreEqual(7000f, v1.planet.radius, "1단계 값은 다시 건드리지 않는다");
             Assert.AreEqual(8000f, v1.wave.spawnAltitude);
             Object.DestroyImmediate(v1);
 
-            // 2단계까지 적용된 에셋(schemaVersion 2)에는 3·4단계 항목만 적용된다 (4단계 작업 전에는 3단계 항목 하나였다)
+            // 2단계까지 적용된 에셋(schemaVersion 2)에는 3~5단계 항목만 적용된다 (4단계 작업 전에는 3단계 항목 하나, 5단계 작업 전에는 3·4단계 항목이었다)
             GameConfig v2 = ScriptableObject.CreateInstance<GameConfig>();
             v2.schemaVersion = 2;
             v2.wave.spawnAltitude = 5000f;
-            Assert.AreEqual(GameConfigMigrations.Steps.Count - 2, GameConfigMigrations.Apply(v2), "버전 2 -> 최신: 3·4단계 항목");
+            Assert.AreEqual(GameConfigMigrations.Steps.Count - 2, GameConfigMigrations.Apply(v2), "버전 2 -> 최신: 3~5단계 항목");
             Assert.AreEqual(GameConfigMigrations.LatestVersion, v2.schemaVersion);
             Assert.AreEqual(5000f, v2.wave.spawnAltitude, "2단계 값은 다시 건드리지 않는다");
             Assert.AreEqual(TurretTargetMode.Nearest, v2.turret.defaultTargetMode);
             Object.DestroyImmediate(v2);
 
-            // 3단계까지 적용된 에셋(schemaVersion 3 = 이 단계 작업 전의 실제 에셋)에는 4단계 항목만 적용된다
+            // 3단계까지 적용된 에셋(schemaVersion 3)에는 4·5단계 항목만 적용된다 (5단계 작업 전의 실제 에셋은 버전 4 였고 3 은 4단계 작업 전 에셋이다: 4단계 항목 하나였다)
             GameConfig v3 = ScriptableObject.CreateInstance<GameConfig>();
             v3.schemaVersion = 3;
             v3.turret.range = 77f;
             v3.turret.defaultTargetMode = TurretTargetMode.EarliestImpact; // 사용자가 3단계 이후에 고른 값: 4단계 항목이 건드리지 않는다
-            Assert.AreEqual(1, GameConfigMigrations.Apply(v3), "버전 3 -> 4: 항목 1개");
-            Assert.AreEqual(4, v3.schemaVersion);
+            Assert.AreEqual(2, GameConfigMigrations.Apply(v3), "버전 3 -> 5: 항목 2개");
+            Assert.AreEqual(5, v3.schemaVersion);
             Assert.AreEqual(77f, v3.turret.range, "기존 값은 건드리지 않는다");
             Assert.AreEqual(TurretTargetMode.EarliestImpact, v3.turret.defaultTargetMode, "3단계 값은 다시 건드리지 않는다");
             Assert.AreEqual(new ShieldConfig().restartSeconds, v3.shield.restartSeconds);
+            Assert.AreEqual(new RadarConfig().altitudeBonus, v3.radar.altitudeBonus);
             Object.DestroyImmediate(v3);
-            Metric.Log($"GameConfig 마이그레이션: 최신 버전 {GameConfigMigrations.LatestVersion}, 구 에셋(반지름 150, 별 1500, 생성 고도 200) -> 반지름 6000 / 별 30000 / 생성 고도 8000 / 포탑 기본 조준 기준 Nearest / 신규 방어시설 3종 설정과 건설 비용 기본값 적용 1회, 이후 사용자 값(8000/40000/5000/EarliestImpact/보호막 777/비용 5) 보존, 버전 1 에셋에는 2·3·4단계 항목, 버전 2 에셋에는 3·4단계 항목, 버전 3 에셋에는 4단계 항목만 적용");
+
+            // 4단계까지 적용된 에셋(schemaVersion 4 = 5단계 작업 전의 실제 에셋)에는 5단계 항목만 적용된다
+            GameConfig v4 = ScriptableObject.CreateInstance<GameConfig>();
+            v4.schemaVersion = 4;
+            v4.shield.maxHp = 555f;       // 사용자가 4단계 이후에 고른 값: 5단계 항목이 건드리지 않는다
+            v4.build.laserCost = 7;
+            v4.detection.baseAltitude = 1f;
+            v4.radar.energyConsumption = 2f;
+            Assert.AreEqual(1, GameConfigMigrations.Apply(v4), "버전 4 -> 5: 항목 1개");
+            Assert.AreEqual(5, v4.schemaVersion);
+            Assert.AreEqual(555f, v4.shield.maxHp, "4단계 값은 다시 건드리지 않는다");
+            Assert.AreEqual(7, v4.build.laserCost);
+            Assert.AreEqual(new DetectionConfig().baseAltitude, v4.detection.baseAltitude, "5단계 항목이 신규 그룹을 코드 기본값으로 맞춘다");
+            Assert.AreEqual(new RadarConfig().energyConsumption, v4.radar.energyConsumption);
+            Assert.AreEqual(new BuildConfig().radarCost, v4.build.radarCost);
+            Object.DestroyImmediate(v4);
+            Metric.Log($"GameConfig 마이그레이션: 최신 버전 {GameConfigMigrations.LatestVersion}, 구 에셋(반지름 150, 별 1500, 생성 고도 200) -> 반지름 6000 / 별 30000 / 생성 고도 8000 / 포탑 기본 조준 기준 Nearest / 신규 방어시설 3종 설정과 건설 비용 · 탐지 · 레이더 설정 기본값 적용 1회, 이후 사용자 값(8000/40000/5000/EarliestImpact/보호막 777/비용 5/기본 탐지 고도 123/레이더 반경 456) 보존, 버전 1 에셋에는 2~5단계 항목, 버전 2 에셋에는 3~5단계 항목, 버전 3 에셋에는 4·5단계 항목, 버전 4 에셋에는 5단계 항목만 적용");
         }
 
         [Test]
@@ -156,6 +187,11 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(0.1f, fresh.shield.hitFlashAlphaBoost);
             Assert.AreEqual(0.5f, fresh.shield.lowHealthAlphaScale);
             Assert.AreEqual(0.6f, fresh.shield.lowHealthEmissionScale);
+            Assert.AreEqual(500f, fresh.detection.baseAltitude, "5단계: 기본 탐지 고도 = 대기권 진입 고도 500m");
+            Assert.AreEqual(7500f, fresh.detection.maxAltitude, "5단계: 최대 탐지 고도 7500m");
+            Assert.AreEqual(1500f, fresh.radar.zoneRadius, "5단계: 레이더 담당 구역 반지름 1500m");
+            Assert.AreEqual(1000f, fresh.radar.altitudeBonus, "5단계: 레이더당 +1000m");
+            Assert.AreEqual(90, fresh.build.radarCost, "5단계: 레이더 건설 비용");
             Object.DestroyImmediate(fresh);
             Object.DestroyImmediate(migrated);
         }
@@ -183,7 +219,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(22f, asset.planet.gravity, "중력은 22 유지");
             Assert.AreEqual(30000f, asset.fx.starRadius);
             Assert.AreEqual(8000f, asset.wave.spawnAltitude, "2단계: 운석 생성 고도 8000m");
-            Assert.AreEqual(4, GameConfigMigrations.LatestVersion, "4단계까지 마이그레이션 항목 4개");
+            Assert.AreEqual(5, GameConfigMigrations.LatestVersion, "5단계까지 마이그레이션 항목 5개");
             Assert.AreEqual(TurretTargetMode.Nearest, asset.turret.defaultTargetMode, "3단계: 에셋의 새 포탑 기본 조준 기준 = 가장 가까운 운석");
 
             // 4단계 신규 그룹: 에셋 값 = 코드 기본값 (그룹 전체와 비용 필드 3개)
@@ -194,6 +230,11 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(buildDefaults.missileLauncherCost, asset.build.missileLauncherCost);
             Assert.AreEqual(buildDefaults.laserCost, asset.build.laserCost);
             Assert.AreEqual(buildDefaults.shieldGeneratorCost, asset.build.shieldGeneratorCost);
+
+            // 5단계 신규 그룹: 에셋 값 = 코드 기본값 (탐지 · 레이더 그룹 전체와 레이더 비용)
+            Assert.AreEqual(JsonUtility.ToJson(new DetectionConfig()), JsonUtility.ToJson(asset.detection), "탐지 설정");
+            Assert.AreEqual(JsonUtility.ToJson(new RadarConfig()), JsonUtility.ToJson(asset.radar), "레이더 설정");
+            Assert.AreEqual(buildDefaults.radarCost, asset.build.radarCost);
 
             // 로드된 객체가 필드 초기값으로 채워진 것이 아니라 파일에 실제로 직렬화돼 있는지 YAML 텍스트로 확인한다.
             string yaml = ReadYaml(AssetPath);
@@ -209,7 +250,10 @@ namespace ProjectMeteor.Tests
             StringAssert.IsMatch(@"missileLauncher:\s*\n\s+energyConsumption: 14\n\s+range: 90\n\s+reloadSeconds: 3\n\s+damage: 100\n\s+missileSpeed: 80\n\s+turnSpeedDeg: 360\n\s+missileLifetime: 4\n\s+hitMargin: 0.5\n", yaml);
             StringAssert.IsMatch(@"laser:\s*\n\s+energyConsumption: 18\n\s+range: 70\n\s+damagePerSecond: 40\n\s+beamWidth: 0.3\n\s+sparkIntervalSeconds: 0.1\n", yaml);
             StringAssert.IsMatch(@"shield:\s*\n\s+energyConsumption: 15\n\s+radius: 30\n\s+maxHp: 400\n\s+regenDelaySeconds: 3\n\s+regenPerSecond: 20\n\s+restartSeconds: 600\n\s+hitFlashSeconds: 0.5\n\s+hitFlashEmissionBoost: 3\n\s+hitFlashAlphaBoost: 0.1\n\s+lowHealthAlphaScale: 0.5\n\s+lowHealthEmissionScale: 0.6\n", yaml);
-            StringAssert.IsMatch(@"build:\s*\n\s+buildRange: 30\n\s+minSpacing: 8\n\s+extractorCost: 60\n\s+turretCost: 80\n\s+missileLauncherCost: 120\n\s+laserCost: 100\n\s+shieldGeneratorCost: 150\n", yaml);
+            // 5단계: 신규 그룹 2개와 레이더 비용이 파일에 실제로 직렬화돼 있다 (값은 명세에 정한 기본값)
+            StringAssert.IsMatch(@"detection:\s*\n\s+baseAltitude: 500\n\s+maxAltitude: 7500\n\s+hudMarkerMax: 32\n\s+impactMarkerMax: 24\n\s+impactMarkerPillarHeight: 60\n\s+impactMarkerPillarWidth: 0.6\n\s+impactMarkerRingWidth: 0.8\n\s+impactMarkerLift: 0.3\n", yaml);
+            StringAssert.IsMatch(@"radar:\s*\n\s+energyConsumption: 10\n\s+zoneRadius: 1500\n\s+altitudeBonus: 1000\n", yaml);
+            StringAssert.IsMatch(@"build:\s*\n\s+buildRange: 30\n\s+minSpacing: 8\n\s+extractorCost: 60\n\s+turretCost: 80\n\s+missileLauncherCost: 120\n\s+laserCost: 100\n\s+shieldGeneratorCost: 150\n\s+radarCost: 90\n", yaml);
 
             // 새 그룹의 값이 코드 기본값과 같다
             var defaults = new PlanetSurfaceConfig();

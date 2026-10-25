@@ -31,6 +31,7 @@ namespace ProjectMeteor
         List<PowerGrid> grids = new List<PowerGrid>();
         bool dirty = true;
         int lastFrame = -1;
+        int version;
 
         /// <summary>전선 구조가 바뀔 때(연결/해제/건물 제거/교체)</summary>
         public event Action Changed;
@@ -49,7 +50,17 @@ namespace ProjectMeteor
         public float TotalProduction { get; private set; }
         public float TotalConsumption { get; private set; }
 
-        public void MarkDirty() => dirty = true;
+        /// <summary>
+        /// 전력 구조/상태가 바뀔 때마다(MarkDirty · 연결 · 해제 · 건물 제거 · 교체) 올라가는 번호. 전력망 결과에 의존하는 캐시(레이더 효율 -> 탐지 고도)가
+        /// 프레임을 기다리지 않고 같은 프레임 안의 변화를 알아채는 데 쓴다 (값 비교만 하므로 매우 싸다).
+        /// </summary>
+        public int Version => version;
+
+        public void MarkDirty()
+        {
+            dirty = true;
+            version++;
+        }
 
         public bool IsLinked(Building a, Building b) => FindLink(a, b) != null;
 
@@ -59,7 +70,7 @@ namespace ProjectMeteor
             if (a == null || b == null || a == b || a.IsDestroyed || b.IsDestroyed) return false;
             if (FindLink(a, b) != null) return false;
             links.Add(new Link(a, b));
-            dirty = true;
+            MarkDirty();
             Changed?.Invoke();
             return true;
         }
@@ -70,7 +81,7 @@ namespace ProjectMeteor
             Link link = FindLink(a, b);
             if (link == null) return false;
             links.Remove(link);
-            dirty = true;
+            MarkDirty();
             Changed?.Invoke();
             return true;
         }
@@ -79,7 +90,7 @@ namespace ProjectMeteor
         public int RemoveBuilding(Building b)
         {
             int removed = links.RemoveAll(l => l.Involves(b));
-            dirty = true;
+            MarkDirty();
             if (removed > 0) Changed?.Invoke();
             return removed;
         }
@@ -92,7 +103,7 @@ namespace ProjectMeteor
                 if (links[i].A == oldBuilding) links[i].A = newBuilding;
                 if (links[i].B == oldBuilding) links[i].B = newBuilding;
             }
-            dirty = true;
+            MarkDirty();
             Changed?.Invoke();
         }
 

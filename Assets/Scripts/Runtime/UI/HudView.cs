@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.UI;
@@ -7,7 +8,13 @@ namespace ProjectMeteor
     /// <summary>
     /// HUD. 자원량 / 전력망 생산·소비 / 행성 생명력 바 / 다음 웨이브까지 시간 / 카메라 모드 + 건설 메뉴, 조준 정보, 게임오버 화면.
     /// 캔버스를 코드로 만들어서 씬 파일이 단순하다.
+    /// 2차 5단계: 탐지된 운석에 화면 마커(운석 위치의 작은 마름모 + 고도 · 낙하까지 남은 시간 라벨)를 그린다.
+    /// 실행 순서 30: 탐지 시스템(5)이 이번 프레임에 만든 탐지 목록과 운석의 이동이 끝난 뒤에 읽는다.
+    /// 탐지 마커만 <c>LateUpdate</c> 에서 그린다: 카메라는 <see cref="PlayerCameraRig"/> 의 LateUpdate(순서 0)에서 놓이므로, 그 뒤(30)에 투영해야
+    /// 이번 프레임에 렌더되는 자세로 운석 위치를 화면 좌표로 바꾼다 (Update 에서 투영하면 지난 프레임의 카메라 자세라 시점을 돌리거나 행성이 자전하면 한 프레임 뒤처진다).
+    /// 나머지 갱신(Refresh*)은 카메라와 무관해서 Update 에 둔다.
     /// </summary>
+    [DefaultExecutionOrder(30)]
     public sealed class HudView : MonoBehaviour
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
@@ -15,6 +22,8 @@ namespace ProjectMeteor
         // 조준 건물 정보 패널 크기(참조 해상도 1920x1080 기준 픽셀). 포탑은 줄이 하나 더 있고(조준 기준) 문구가 길어서 더 크다.
         static readonly Vector2 TargetPanelSize = new Vector2(470f, 132f);
         static readonly Vector2 TurretPanelSize = new Vector2(540f, 160f);
+        // 건설 메뉴 패널: 도구 7개 (2차 4단계에서 480x346 = 6개, 5단계에서 한 줄 더)
+        static readonly Vector2 MenuPanelSize = new Vector2(480f, 378f);
 
         GameManager gm;
         BuildController build;
@@ -28,6 +37,40 @@ namespace ProjectMeteor
         Image lifeFillImage;
         GameObject gameOverPanel, menuPanel, targetPanel;
         RectTransform targetPanelRect;
+
+        // 탐지된 운석 마커 (2차 5단계): 운석 위치에 작은 마름모 + 짧은 라벨. 풀링한다.
+        sealed class MeteorMarker
+        {
+            public RectTransform Root;
+            public Text Label;
+            public Meteor Meteor;
+            public bool Shown;
+            public int LastAltitude = int.MinValue;
+            public int LastSeconds = int.MinValue;
+        }
+
+        static readonly Color MarkerColor = new Color(1f, 0.82f, 0.30f, 0.95f);
+        RectTransform markerRoot;
+        readonly List<MeteorMarker> meteorMarkers = new List<MeteorMarker>();
+        readonly List<Meteor> markerScratch = new List<Meteor>();
+
+        /// <summary>이번 프레임에 마커를 배정한 탐지 운석 수 (탐지 운석 수와 같다. 최대 개수 <c>detection.hudMarkerMax</c> 까지, 넘으면 낙하가 임박한 순)</summary>
+        public int DetectionMarkerCount { get; private set; }
+
+        /// <summary>그중 화면 안에 보이는 마커 수 (카메라 앞이고 화면 안. 화면 밖 운석은 마커를 생략한다 - 화면 가장자리 표시는 하지 않는다)</summary>
+        public int VisibleDetectionMarkerCount { get; private set; }
+
+        /// <summary>마커 i (0 ~ DetectionMarkerCount-1)가 가리키는 운석</summary>
+        public Meteor DetectionMarkerMeteor(int index) => meteorMarkers[index].Meteor;
+
+        /// <summary>마커 i 가 화면에 보이는가</summary>
+        public bool DetectionMarkerShown(int index) => meteorMarkers[index].Shown;
+
+        /// <summary>마커 i 의 라벨 문구</summary>
+        public string DetectionMarkerLabel(int index) => meteorMarkers[index].Label.text;
+
+        /// <summary>마커 i 가 놓인 뷰포트 좌표 (0~1, 카메라 화면 비율. 보이는 마커만 의미가 있다)</summary>
+        public Vector2 DetectionMarkerViewport(int index) => meteorMarkers[index].Root.anchorMin;
 
         public Canvas Canvas => canvas;
 
@@ -60,6 +103,13 @@ namespace ProjectMeteor
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
             Transform root = go.transform;
+
+            // 탐지 운석 마커 층: 화면 전체를 덮는 빈 사각형. 다른 패널보다 먼저 만들어 패널 뒤에 그려진다. 마커는 뷰포트 비율 앵커로 놓는다.
+            markerRoot = UiKit.Rect(root, "DetectionMarkers", Vector2.zero, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            markerRoot.anchorMin = Vector2.zero;
+            markerRoot.anchorMax = Vector2.one;
+            markerRoot.offsetMin = Vector2.zero;
+            markerRoot.offsetMax = Vector2.zero;
 
             // 좌상단: 자원 / 전력
             RectTransform tl = UiKit.Panel(root, "TopLeft", new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -24), new Vector2(460, 124), UiKit.PanelColor);
@@ -108,9 +158,9 @@ namespace ProjectMeteor
                 "ToastText", 28, TextAnchor.MiddleCenter, UiKit.Good, 0, 0, 900, 44);
 
             // 좌측 중앙: 건설 메뉴
-            RectTransform mp = UiKit.Panel(root, "BuildMenu", new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(24, 0), new Vector2(480, 346), UiKit.PanelColor); // 도구 6개 (2차 4단계에서 3개 -> 6개)
+            RectTransform mp = UiKit.Panel(root, "BuildMenu", new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(24, 0), MenuPanelSize, UiKit.PanelColor); // 도구 7개 (2차 4단계에서 3개 -> 6개, 5단계에서 7개)
             menuPanel = mp.gameObject;
-            menuText = UiKit.Label(mp, "MenuText", 22, TextAnchor.UpperLeft, UiKit.TextMain, 18, 14, 450, 322);
+            menuText = UiKit.Label(mp, "MenuText", 22, TextAnchor.UpperLeft, UiKit.TextMain, 18, 14, 450, MenuPanelSize.y - 24f);
 
             // 게임오버
             RectTransform gop = UiKit.Panel(root, "GameOver", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(4000, 4000), new Color(0.01f, 0.02f, 0.04f, 0.82f));
@@ -141,6 +191,15 @@ namespace ProjectMeteor
             RefreshPrompts();
             RefreshMenu();
             RefreshGameOver();
+        }
+
+        /// <summary>
+        /// 탐지 마커는 카메라가 이번 프레임 자세로 놓인 뒤에 투영한다 (<see cref="PlayerCameraRig"/> LateUpdate 순서 0 -> 이 컴포넌트 30).
+        /// </summary>
+        void LateUpdate()
+        {
+            if (gm == null || canvas == null) return;
+            RefreshDetectionMarkers();
         }
 
         void RefreshTopBars()
@@ -179,7 +238,7 @@ namespace ProjectMeteor
             targetPanel.SetActive(b != null);
             if (b == null) return;
 
-            bool defense = b is Turret || b is MissileLauncher || b is Laser || b is ShieldGenerator; // 줄이 하나 더 있는 방어시설 패널
+            bool defense = b is Turret || b is MissileLauncher || b is Laser || b is ShieldGenerator || b is Radar; // 줄이 하나 더 있는 방어시설 패널 (레이더 포함)
             targetPanelRect.sizeDelta = defense ? TurretPanelSize : TargetPanelSize;
             PowerGrid g = b.Grid;
             string grid = g != null ? "전력망  생산 " + F(g.Production) + " / 소비 " + F(g.Consumption) : "전력망 없음";
@@ -239,7 +298,128 @@ namespace ProjectMeteor
                     + "\n" + ShieldStateText(shield.State, Mathf.Max(0f, sc.regenDelaySeconds - shield.SecondsSinceLastHit), sc.regenPerSecond * shield.Efficiency);
                 return;
             }
+
+            var radar = b as Radar;
+            if (radar != null)
+            {
+                float here = (float)DetectionAltitudeAtRadar(radar);
+                targetText.text = "<b>" + radar.DisplayName + "</b>"
+                    + "\n소비  " + F(radar.Consumption) + "   효율  " + (radar.Efficiency * 100f).ToString("0", Inv) + "%"
+                    + "\n" + grid
+                    + "\n" + RadarZoneText(radar.ZoneRadius, radar.CurrentContribution)
+                    + "\n" + RadarAltitudeText(here, gm.Config.detection.maxAltitude);
+                return;
+            }
             targetText.text = b.DisplayName;
+        }
+
+        /// <summary>레이더 위치(담당 구역 중심)의 지금 탐지 고도 (m)</summary>
+        double DetectionAltitudeAtRadar(Radar radar)
+        {
+            if (gm.Detection != null && radar.TryGetPlanetDirection(gm.Planet, out Vector3 direction))
+            {
+                return gm.Detection.DetectionAltitudeAt(direction);
+            }
+            return gm.Config.detection.baseAltitude;
+        }
+
+        // ── 탐지 / 레이더 문구 (2차 5단계, 순수 함수) ───────────────────
+
+        /// <summary>레이더 정보 패널의 담당 반경 · 기여 줄. 예: "담당 반경  1500m   기여  +1000m"</summary>
+        public static string RadarZoneText(float zoneRadius, float contribution)
+        {
+            return "담당 반경  " + F(zoneRadius) + "m   기여  +" + F(contribution) + "m";
+        }
+
+        /// <summary>레이더 정보 패널의 탐지 고도 줄 (이 레이더 위치의 지금 탐지 고도와 최대). 예: "탐지 고도  1500m  (최대 7500m)"</summary>
+        public static string RadarAltitudeText(float detectionAltitudeHere, float maxAltitude)
+        {
+            return "탐지 고도  " + F(detectionAltitudeHere) + "m  (최대 " + F(maxAltitude) + "m)";
+        }
+
+        /// <summary>탐지된 운석 마커의 라벨: 지표 위 고도와 지표에 닿기까지 남은 시간. 예: "3200m · 71초" (낙하 속도 0 이라 닿지 않으면 "3200m · -")</summary>
+        public static string DetectedMeteorLabel(float altitudeMeters, float secondsToImpact)
+        {
+            string seconds = float.IsInfinity(secondsToImpact) || float.IsNaN(secondsToImpact)
+                ? "-"
+                : Mathf.Max(0, Mathf.RoundToInt(secondsToImpact)).ToString(Inv) + "초";
+            return Mathf.Max(0, Mathf.RoundToInt(altitudeMeters)).ToString(Inv) + "m · " + seconds;
+        }
+
+        // ── 탐지된 운석 마커 ────────────────────────────────────
+
+        MeteorMarker AcquireMarker(int index)
+        {
+            while (meteorMarkers.Count <= index)
+            {
+                int n = meteorMarkers.Count;
+                RectTransform r = UiKit.Rect(markerRoot, "MeteorMarker" + n, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(14f, 14f));
+                RectTransform diamond = UiKit.Panel(r, "Diamond", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(11f, 11f), MarkerColor);
+                diamond.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                Text label = UiKit.Label(r, "Label", 19, TextAnchor.MiddleLeft, MarkerColor, 16f, -5f, 240f, 24f);
+                var outline = label.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
+                outline.effectDistance = new Vector2(1.2f, -1.2f);
+                r.gameObject.SetActive(false);
+                meteorMarkers.Add(new MeteorMarker { Root = r, Label = label });
+            }
+            return meteorMarkers[index];
+        }
+
+        /// <summary>
+        /// 탐지된 운석마다 운석 위치에 마커를 놓는다 (카메라 앞이고 화면 안일 때만 보인다 - 화면 밖 운석은 생략한다).
+        /// 마커 수 = 탐지 운석 수(최대 hudMarkerMax). 라벨은 정수로 반올림한 값이 바뀔 때만 다시 만든다.
+        /// </summary>
+        void RefreshDetectionMarkers()
+        {
+            int tracked = 0, visible = 0;
+            DetectionSystem detection = gm.Detection;
+            Camera cam = gm.MainCamera;
+            if (detection != null && markerRoot != null)
+            {
+                detection.CopySoonest(markerScratch, gm.Config.detection.hudMarkerMax);
+                for (int i = 0; i < markerScratch.Count; i++)
+                {
+                    MeteorMarker marker = AcquireMarker(i);
+                    Meteor m = markerScratch[i];
+                    marker.Meteor = m;
+                    tracked++;
+
+                    bool shown = false;
+                    if (cam != null)
+                    {
+                        Vector3 vp = cam.WorldToViewportPoint(m.TargetPosition);
+                        shown = vp.z > 0f && vp.x >= 0f && vp.x <= 1f && vp.y >= 0f && vp.y <= 1f;
+                        if (shown)
+                        {
+                            marker.Root.anchorMin = marker.Root.anchorMax = new Vector2(vp.x, vp.y);
+                            marker.Root.anchoredPosition = Vector2.zero;
+                            float altitude = (float)m.AltitudeMeters;
+                            float seconds = m.SecondsToImpact;
+                            int a = Mathf.RoundToInt(altitude);
+                            int s = float.IsInfinity(seconds) || float.IsNaN(seconds) ? -1 : Mathf.RoundToInt(seconds);
+                            if (a != marker.LastAltitude || s != marker.LastSeconds)
+                            {
+                                marker.LastAltitude = a;
+                                marker.LastSeconds = s;
+                                marker.Label.text = DetectedMeteorLabel(altitude, seconds);
+                            }
+                        }
+                    }
+                    marker.Shown = shown;
+                    if (marker.Root.gameObject.activeSelf != shown) marker.Root.gameObject.SetActive(shown);
+                    if (shown) visible++;
+                }
+            }
+            for (int i = tracked; i < meteorMarkers.Count; i++)
+            {
+                MeteorMarker marker = meteorMarkers[i];
+                marker.Meteor = null;
+                marker.Shown = false;
+                if (marker.Root.gameObject.activeSelf) marker.Root.gameObject.SetActive(false);
+            }
+            DetectionMarkerCount = tracked;
+            VisibleDetectionMarkerCount = visible;
         }
 
         // ── 신규 방어시설 정보 패널 문구 (2차 4단계, 순수 함수) ──────────
@@ -334,7 +514,7 @@ namespace ProjectMeteor
             }
             else
             {
-                hint = "1 ~ 6 으로 도구 선택";
+                hint = "1 ~ 7 으로 도구 선택";
             }
 
             menuText.text = "<b><color=#" + UiKit.Hex(UiKit.Accent) + ">건설 메뉴</color></b>   [B] 닫기"
@@ -344,6 +524,7 @@ namespace ProjectMeteor
                 + "\n" + MenuLine(build.Tool == BuildTool.MissileLauncher, 4, "미사일 발사대", b.missileLauncherCost)
                 + "\n" + MenuLine(build.Tool == BuildTool.Laser, 5, "레이저      ", b.laserCost)
                 + "\n" + MenuLine(build.Tool == BuildTool.ShieldGenerator, 6, "보호막 발생기", b.shieldGeneratorCost)
+                + "\n" + MenuLine(build.Tool == BuildTool.Radar, 7, "레이더      ", b.radarCost)
                 + "\n\n" + hint
                 + "\n<color=#8aa4b3>우클릭: 취소</color>";
         }

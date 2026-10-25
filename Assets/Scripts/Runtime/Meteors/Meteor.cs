@@ -43,6 +43,7 @@ namespace ProjectMeteor
 
         Planet planet;
         GameConfig config;
+        DetectionSystem detection;
         Vector3 spinAxis = Vector3.up;
         // 낙하 상태: 행성 중심에서 본 방향(낙하 내내 일정) + 중심까지 거리(double). 월드 위치는 매 프레임 (중심 + 방향 x 거리)로 다시 만든다.
         // 2차 2단계에서 생성 고도가 200m -> 8000m 가 되어 한 번 떨어지는 동안 수만 프레임이 쌓인다: 위치에 매 프레임 이동량을 더해 가면
@@ -70,9 +71,86 @@ namespace ProjectMeteor
 
         /// <summary>
         /// 방어시설의 표적이 될 수 있는가 (<see cref="TargetSelector"/> 가 후보를 거를 때 쓰는 유일한 판정 지점).
-        /// 지금은 살아 있으면 된다. 5단계(탐지)는 탐지된 운석만 표적이 되도록 이 조건에 더하면 포탑·미사일·레이저 모두에 적용된다.
+        /// 살아 있고 탐지됐어야 한다 (2차 5단계: <see cref="IsDetected"/>). 포탑 · 미사일 발사대 · 레이저가 모두 이 한 곳을 거치므로 시설 코드에는 탐지 분기가 없다.
+        /// 플레이어 권총(히트스캔)은 이 값을 쓰지 않는다 - 콜라이더에 맞으면 탐지 여부와 무관하게 피해를 준다. 이미 날고 있는 미사일도 이 값이 아니라 IsAlive 로 추적을 이어 간다.
         /// </summary>
-        public bool IsTargetable => IsAlive;
+        public bool IsTargetable => IsAlive && IsDetected;
+
+        /// <summary>
+        /// 탐지됐는가 (2차 5단계): 지표 위 고도 &lt;= 예상 낙하 지점의 탐지 고도. 값은 <see cref="DetectionSystem"/> 이 캐시한다(운석 이동 · 레이더 · 전력 변화 때만 다시 계산).
+        /// 탐지 시스템이 없으면(게임 매니저 없는 환경) 항상 탐지된 것으로 본다.
+        /// </summary>
+        public bool IsDetected
+        {
+            get
+            {
+                DetectionSystem d = detection;
+                return d == null || d.IsDetected(this);
+            }
+        }
+
+        /// <summary>이 운석의 예상 낙하 지점에서의 탐지 고도 (m, 지표 위). 탐지 시스템이 없으면 +무한대.</summary>
+        public float DetectionAltitude
+        {
+            get
+            {
+                DetectionSystem d = detection;
+                return d == null ? float.PositiveInfinity : d.DetectionAltitudeFor(this);
+            }
+        }
+
+        // 탐지 캐시 (DetectionSystem 이 채운다): 계산한 에포크 / 결과 / 그때의 탐지 고도. 에포크가 -1 이면 아직 계산 안 함(또는 이 운석이 움직여 무효)
+        internal int DetectionEpoch = -1;
+        internal bool DetectedCache;
+        internal float DetectionAltitudeCache;
+
+        /// <summary>
+        /// 지표 위 고도 (m) = 행성 중심까지 거리 - 행성 반지름 (탐지 판정의 운석 고도). 낙하 상태(double)에서 읽고, 누가 transform 을 직접 옮겼으면 그 위치에서 잰다.
+        /// 행성이 없으면 0.
+        /// </summary>
+        public double AltitudeMeters
+        {
+            get
+            {
+                if (planet == null) return 0.0;
+                return CurrentDistanceToCenter() - planet.Radius;
+            }
+        }
+
+        /// <summary>
+        /// 예상 낙하 지점 (행성 로컬 단위 방향). 웨이브 운석은 생성 때 정한 목표(<see cref="PredictedImpactLocal"/>)이고,
+        /// 없는 운석(테스트가 직접 만든 것 등)은 지금 낙하 방향을 낙하 시간(<see cref="SecondsToImpact"/>) 동안의 행성 자전만큼 돌려 구한다
+        /// (<see cref="DetectionMath.ImpactLocalDirection"/>, 2단계 <see cref="DropZoneMath.SpawnDirection"/> 의 역). 죽은 행성은 더 돌지 않는다.
+        /// </summary>
+        public Vector3 ImpactLocalDirection
+        {
+            get
+            {
+                if (HasPredictedImpact) return PredictedImpactLocal;
+                if (planet == null) return Vector3.up;
+                float seconds = SecondsToImpact;
+                if (float.IsInfinity(seconds) || float.IsNaN(seconds)) seconds = 0f;
+                float rate = planet.IsDead ? 0f : planet.RotationSpeedDeg;
+                return DetectionMath.ImpactLocalDirection(CurrentFallDirection(), planet.Axis, planet.SpinDegrees, rate, seconds);
+            }
+        }
+
+        double CurrentDistanceToCenter()
+        {
+            Vector3 p = transform.position;
+            if (!IsFallStateStale(p)) return fallDistance;
+            Vector3 c = planet.Center;
+            double dx = (double)p.x - c.x, dy = (double)p.y - c.y, dz = (double)p.z - c.z;
+            return System.Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+
+        Vector3 CurrentFallDirection()
+        {
+            Vector3 p = transform.position;
+            if (!IsFallStateStale(p)) return fallDirection;
+            Vector3 offset = p - planet.Center;
+            return offset.sqrMagnitude > 1e-12f ? offset.normalized : Vector3.up;
+        }
 
         /// <summary>표적 선정이 쓰는 운석 중심 (월드 좌표)</summary>
         public Vector3 TargetPosition => transform.position;
@@ -111,6 +189,7 @@ namespace ProjectMeteor
         {
             PredictedImpactLocal = localDirection;
             HasPredictedImpact = true;
+            DetectionEpoch = -1; // 낙하 지점이 정해졌다 -> 탐지 고도를 다시 계산한다
         }
 
         public void Init(MeteorSize size, GameManager gm)
@@ -119,6 +198,7 @@ namespace ProjectMeteor
             config = gm.Config;
             Settings = config.GetMeteor(size);
             planet = gm.Planet;
+            detection = gm.Detection;
             Health = Settings.health;
             IsAlive = true;
             transform.localScale = Vector3.one * (Settings.visualRadius * 2f);
@@ -209,6 +289,7 @@ namespace ProjectMeteor
             transform.position = planet.Center + fallDirection * (float)fallDistance;
             lastWrittenPosition = transform.position;
             spinAtLastAdvance = planet.SpinDegrees;
+            DetectionEpoch = -1; // 움직였다 -> 탐지 여부(고도)를 다음에 물을 때 다시 계산한다
             transform.Rotate(spinAxis, config.fx.meteorSpinDeg * dt, Space.World);
         }
 

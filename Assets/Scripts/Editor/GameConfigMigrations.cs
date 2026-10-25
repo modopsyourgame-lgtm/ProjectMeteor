@@ -56,6 +56,12 @@ namespace ProjectMeteor.EditorTools
                 c.build.laserCost = build.laserCost;
                 c.build.shieldGeneratorCost = build.shieldGeneratorCost;
             }),
+            new Step(5, "2차 5단계: 새 그룹 detection (기본 탐지 고도 500 / 최대 7500 / 마커 설정) · radar (소비전력 10 / 담당 반경 1500 / 레이더당 +1000) 와 build.radarCost (90). 모두 새 필드라 기존 값 변경은 없고, 코드 기본값을 그대로 대입해 에셋 파일에 실제로 직렬화되게 한다", c =>
+            {
+                c.detection = new DetectionConfig();
+                c.radar = new RadarConfig();
+                c.build.radarCost = new BuildConfig().radarCost;
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

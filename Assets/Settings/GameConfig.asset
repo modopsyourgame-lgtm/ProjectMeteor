@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 4
+  schemaVersion: 5
   planet:
     radius: 6000
     gravity: 22
@@ -141,6 +141,19 @@ MonoBehaviour:
     hitFlashAlphaBoost: 0.1
     lowHealthAlphaScale: 0.5
     lowHealthEmissionScale: 0.6
+  detection:
+    baseAltitude: 500
+    maxAltitude: 7500
+    hudMarkerMax: 32
+    impactMarkerMax: 24
+    impactMarkerPillarHeight: 60
+    impactMarkerPillarWidth: 0.6
+    impactMarkerRingWidth: 0.8
+    impactMarkerLift: 0.3
+  radar:
+    energyConsumption: 10
+    zoneRadius: 1500
+    altitudeBonus: 1000
   build:
     buildRange: 30
     minSpacing: 8
@@ -149,6 +162,7 @@ MonoBehaviour:
     missileLauncherCost: 120
     laserCost: 100
     shieldGeneratorCost: 150
+    radarCost: 90
   economy:
     startingResources: 150
   fx:

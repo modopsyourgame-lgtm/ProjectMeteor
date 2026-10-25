@@ -153,6 +153,8 @@ namespace ProjectMeteor.Tests
 
         public ShieldGenerator SpawnShield(Vector3 direction) => (ShieldGenerator)SpawnBuilding(BuildingKind.ShieldGenerator, direction);
 
+        public Radar SpawnRadar(Vector3 direction) => (Radar)SpawnBuilding(BuildingKind.Radar, direction);
+
         public Meteor SpawnMeteor(MeteorSize size, Vector3 worldPosition) => Gm.Waves.SpawnMeteorAt(size, worldPosition);
 
         public PlayerController SpawnPlayer(Vector3 direction)

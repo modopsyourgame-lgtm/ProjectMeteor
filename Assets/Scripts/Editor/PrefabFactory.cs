@@ -27,6 +27,9 @@ namespace ProjectMeteor.EditorTools
             catalog.laserPrefab = Save(BuildLaser(m), "Laser");
             catalog.shieldGeneratorPrefab = Save(BuildShieldGenerator(m), "ShieldGenerator");
             catalog.missilePrefab = Save(BuildMissile(m), "Missile");
+            // 2차 5단계: 레이더 + 예상 낙하 지점 표시 (건물마다 프리팹 분리)
+            catalog.radarPrefab = Save(BuildRadar(m), "Radar");
+            catalog.impactMarkerPrefab = Save(BuildImpactMarker(m), "ImpactMarker");
 
             string[] meteorNames = { "Meteor_Small", "Meteor_Medium", "Meteor_Large" };
             for (int i = 0; i < 3; i++)
@@ -279,6 +282,79 @@ namespace ProjectMeteor.EditorTools
 
             SetRef(shield, "dome", dome.transform);
             SetRef(shield, "wireAnchor", anchor);
+            return root;
+        }
+
+        // ── 레이더 (연두/황록): 낮은 받침 + 기둥(발광 띠) + 기울어진 납작한 구 접시 + 접시 앞의 받침대(가는 실린더) 끝 안테나(작은 구) ────
+
+        static GameObject BuildRadar(MeteorMaterials m)
+        {
+            var root = new GameObject("Radar");
+            var radar = root.AddComponent<Radar>();
+
+            Prims.Create("Base", Prims.Cylinder, m.RadarBase, root.transform,
+                new Vector3(0f, 0.15f, 0f), new Vector3(2.6f, 0.15f, 2.6f));
+            Prims.Create("Pillar", Prims.Cylinder, m.RadarBase, root.transform,
+                new Vector3(0f, 1.6f, 0f), new Vector3(0.7f, 1.3f, 0.7f));
+            Prims.Create("Collar", Prims.Cylinder, m.RadarGlow, root.transform,
+                new Vector3(0f, 1.25f, 0f), new Vector3(0.95f, 0.07f, 0.95f)); // 기둥을 두른 발광 띠 (추출기의 Ring 과 같은 방식)
+
+            // 접시: 납작한 구를 앞(+Z)으로 35도 기울인다. 접시의 위쪽(법선)은 기울인 회전의 위쪽 축.
+            Quaternion tilt = Quaternion.Euler(35f, 0f, 0f);
+            Vector3 normal = tilt * Vector3.up;
+            Vector3 dishCenter = new Vector3(0f, 3.15f, 0f);
+            GameObject dish = Prims.Create("Dish", Prims.Sphere, m.RadarDish, root.transform, dishCenter, new Vector3(3.2f, 0.55f, 3.2f));
+            dish.transform.localRotation = tilt;
+            GameObject arm = Prims.Create("Arm", Prims.Cylinder, m.RadarBase, root.transform, dishCenter + normal * 0.75f, new Vector3(0.09f, 0.6f, 0.09f));
+            arm.transform.localRotation = tilt;
+            Prims.Create("Antenna", Prims.Sphere, m.RadarGlow, root.transform, dishCenter + normal * 1.4f, Vector3.one * 0.42f);
+
+            Transform anchor = NewChild(root.transform, "WireAnchor", new Vector3(0f, 4.0f, 0f));
+
+            var col = root.AddComponent<CapsuleCollider>();
+            col.direction = 1;
+            col.radius = 1.4f;
+            col.height = 4.4f;
+            col.center = new Vector3(0f, 2.2f, 0f);
+
+            SetRef(radar, "wireAnchor", anchor);
+            return root;
+        }
+
+        // ── 예상 낙하 지점 표시: 지표의 얇은 링(LineRenderer, 지표 위쪽 = 로컬 +Y 평면) + 발광 기둥. 링 반지름/기둥 크기는 런타임에 설정 값으로 맞춘다 ────
+
+        static GameObject BuildImpactMarker(MeteorMaterials m)
+        {
+            var root = new GameObject("ImpactMarker");
+            var marker = root.AddComponent<ImpactMarker>();
+
+            GameObject pillar = Prims.Create("Pillar", Prims.Cylinder, m.ImpactMarker, root.transform,
+                new Vector3(0f, 30f, 0f), new Vector3(0.6f, 30f, 0.6f));
+            var pillarRenderer = pillar.GetComponent<MeshRenderer>();
+            pillarRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            pillarRenderer.receiveShadows = false;
+
+            var ringGo = new GameObject("Ring");
+            ringGo.transform.SetParent(root.transform, false);
+            var ring = ringGo.AddComponent<LineRenderer>();
+            ring.loop = true;
+            ring.useWorldSpace = false;
+            ring.positionCount = ImpactMarker.RingSegments;
+            ring.sharedMaterial = m.ImpactMarker;
+            ring.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            ring.receiveShadows = false;
+            ring.alignment = LineAlignment.View;
+            ring.widthMultiplier = new DetectionConfig().impactMarkerRingWidth;
+            float defaultRadius = new MeteorConfig().damageRadius;
+            for (int i = 0; i < ImpactMarker.RingSegments; i++)
+            {
+                float angle = i * (2f * Mathf.PI / ImpactMarker.RingSegments);
+                ring.SetPosition(i, new Vector3(Mathf.Cos(angle) * defaultRadius, 0f, Mathf.Sin(angle) * defaultRadius));
+            }
+
+            SetRef(marker, "ring", ring);
+            SetRef(marker, "pillar", pillar.transform);
+            root.SetActive(true);
             return root;
         }
 

@@ -48,6 +48,10 @@ namespace ProjectMeteor
         public PowerNetwork Power { get; private set; }
         public BuildingService Buildings { get; private set; }
         public WaveManager Waves { get; private set; }
+        /// <summary>탐지 시스템 (2차 5단계): 레이더와 운석별 탐지 여부. <c>Meteor.IsTargetable</c> 이 이 결과를 쓴다.</summary>
+        public DetectionSystem Detection { get; private set; }
+        /// <summary>탐지된 운석의 예상 낙하 지점을 지표에 그리는 월드 표시 (2차 5단계)</summary>
+        public ImpactMarkerView ImpactMarkers { get; private set; }
         /// <summary>운석 낙하 허용 구역 (중심 = 플레이어 최초 스폰 지점, 반경은 PlayTime 에 따라 커진다)</summary>
         public DropZone DropZone { get; private set; }
         public WireView Wires { get; private set; }
@@ -145,6 +149,12 @@ namespace ProjectMeteor
             Waves = gameObject.AddComponent<WaveManager>();
             Waves.Init(this, Rng);
             Waves.Running = runWaves;
+
+            // 탐지 시스템은 운석(Meteor)보다 늦게, 방어시설보다 먼저 갱신된다 (DefaultExecutionOrder 5). 운석은 Init 에서 이 참조를 받는다.
+            Detection = gameObject.AddComponent<DetectionSystem>();
+            Detection.Init(this);
+            ImpactMarkers = gameObject.AddComponent<ImpactMarkerView>();
+            ImpactMarkers.Init(this);
 
             Wires = gameObject.AddComponent<WireView>();
             Wires.Init(this);

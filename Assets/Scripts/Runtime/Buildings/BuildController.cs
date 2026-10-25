@@ -2,12 +2,12 @@ using UnityEngine;
 
 namespace ProjectMeteor
 {
-    /// <summary>건설 도구. 값은 뒤에 추가한다 (2차 4단계: 미사일 발사대 / 레이저 / 보호막 발생기). 휠 순환은 이 번호 순서다.</summary>
-    public enum BuildTool { None, Extractor, Turret, Wire, MissileLauncher, Laser, ShieldGenerator }
+    /// <summary>건설 도구. 값은 뒤에 추가한다 (2차 4단계: 미사일 발사대 / 레이저 / 보호막 발생기, 5단계: 레이더). 휠 순환은 이 번호 순서다.</summary>
+    public enum BuildTool { None, Extractor, Turret, Wire, MissileLauncher, Laser, ShieldGenerator, Radar }
 
     /// <summary>
     /// 건설 메뉴(B)와 도구 상태 머신.
-    ///  B: 메뉴 열기/닫기   1·2·3·4·5·6(또는 휠): 추출기 / 포탑 / 전선 / 미사일 발사대 / 레이저 / 보호막 발생기   좌클릭: 설치·연결   우클릭: 취소   U: 바라본 추출기 업그레이드
+    ///  B: 메뉴 열기/닫기   1·2·3·4·5·6·7(또는 휠): 추출기 / 포탑 / 전선 / 미사일 발사대 / 레이저 / 보호막 발생기 / 레이더   좌클릭: 설치·연결   우클릭: 취소   U: 바라본 추출기 업그레이드
     /// 규칙 자체(배치 판정, 지불, 교체)는 BuildingService가 맡고 여기서는 입력→호출만 한다.
     /// </summary>
     public sealed class BuildController : MonoBehaviour
@@ -71,6 +71,7 @@ namespace ProjectMeteor
                 case 4: SelectTool(BuildTool.MissileLauncher); break;
                 case 5: SelectTool(BuildTool.Laser); break;
                 case 6: SelectTool(BuildTool.ShieldGenerator); break;
+                case 7: SelectTool(BuildTool.Radar); break;
             }
             float wheel = GameInput.Scroll;
             if (wheel > 0f) CycleTool(-1);
@@ -107,6 +108,7 @@ namespace ProjectMeteor
                 case BuildTool.MissileLauncher: kind = BuildingKind.MissileLauncher; return true;
                 case BuildTool.Laser: kind = BuildingKind.Laser; return true;
                 case BuildTool.ShieldGenerator: kind = BuildingKind.ShieldGenerator; return true;
+                case BuildTool.Radar: kind = BuildingKind.Radar; return true;
                 default: kind = BuildingKind.Extractor; return false;
             }
         }

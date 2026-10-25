@@ -17,6 +17,9 @@ namespace ProjectMeteor.EditorTools
         public Material LauncherBase, LauncherHead, LauncherGlow, MissileBody, MissileTrail;
         public Material LaserBase, LaserGlow, LaserBeam;
         public Material ShieldBase, ShieldGlow, ShieldDome;
+        // 2차 5단계: 레이더(연두/황록) + 예상 낙하 지점 표시(붉은 주황)
+        public Material RadarBase, RadarDish, RadarGlow;
+        public Material ImpactMarker;
         public readonly Material[] Meteor = new Material[3];
         public Material Debris;
     }
@@ -123,6 +126,16 @@ namespace ProjectMeteor.EditorTools
             m.ShieldGlow = Lit("ShieldGlow", new Color(0.03f, 0.05f, 0.12f), Glow(new Color(0.12f, 0.3f, 1f), 1.4f), 0.1f);
             m.ShieldDome = Transparent(Lit("ShieldDome", new Color(0.2f, 0.45f, 1f, 0.06f), Glow(new Color(0.15f, 0.35f, 1f), 0.08f), 0f));
             m.ShieldDome.SetFloat("_Cull", 0f);
+
+            // 레이더 (연두/황록): 어두운 받침 + 접시(빛을 받아 모양이 보이는 올리브색, 발광은 아주 약하게) + 기둥 띠와 안테나(밝은 발광). 연두(초록 성분이 크고 빨강이 중간, 파랑은 거의 0)라서
+            // 미사일 주황(빨강 우세) · 레이저 청록 · 보호막 파랑 · 추출기 Lv1 초록(파랑 성분이 빨강만큼 있는 순수 초록)과 구분된다. 발광 피크 1.45 (접시 0.3).
+            // (처음에는 접시 발광을 1.0 으로 두었더니 3m 짜리 접시가 통째로 납작한 연두 원판으로 보여 모양이 사라져서 낮췄다)
+            m.RadarBase = Lit("RadarBase", new Color(0.22f, 0.26f, 0.20f), Color.black, 0.2f);
+            m.RadarDish = Lit("RadarDish", new Color(0.30f, 0.36f, 0.22f), Glow(new Color(0.55f, 1f, 0.05f), 0.3f), 0.15f);
+            m.RadarGlow = Lit("RadarGlow", new Color(0.05f, 0.08f, 0.02f), Glow(new Color(0.55f, 1f, 0.05f), 1.45f), 0.1f);
+
+            // 예상 낙하 지점 표시 (링 + 기둥): 붉은 주황 발광, 피크 1.3. 운석 발광(주황~빨강 피크 1.7)보다 약간 낮춰 하늘의 운석과 섞여 번지지 않게 한다.
+            m.ImpactMarker = Lit("ImpactMarker", Color.black, Glow(new Color(1f, 0.22f, 0.10f), 1.3f), 0f);
 
             m.Meteor[0] = Lit("MeteorSmall", new Color(0.09f, 0.06f, 0.05f), Glow(new Color(1f, 0.50f, 0.10f), 1.7f), 0.1f);
             m.Meteor[1] = Lit("MeteorMedium", new Color(0.09f, 0.05f, 0.05f), Glow(new Color(1f, 0.30f, 0.08f), 1.7f), 0.1f);

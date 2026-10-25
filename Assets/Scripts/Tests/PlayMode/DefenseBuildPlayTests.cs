@@ -30,6 +30,7 @@ namespace ProjectMeteor.Tests
                 case BuildingKind.Laser: return typeof(Laser);
                 case BuildingKind.ShieldGenerator: return typeof(ShieldGenerator);
                 case BuildingKind.Turret: return typeof(Turret);
+                case BuildingKind.Radar: return typeof(Radar);
                 default: return typeof(Extractor);
             }
         }
@@ -97,7 +98,7 @@ namespace ProjectMeteor.Tests
         }
 
         [UnityTest]
-        public IEnumerator TheMouseWheel_CyclesThroughAllSevenTools_InMenuOrder()
+        public IEnumerator TheMouseWheel_CyclesThroughAllTools_InMenuOrder()
         {
             var input = new FakeInput();
             GameInput.Source = input;
@@ -108,7 +109,7 @@ namespace ProjectMeteor.Tests
             build.OpenMenu();
 
             var seen = new List<BuildTool> { build.Tool };
-            for (int i = 0; i < 7; i++)
+            for (int i = 0; i < 8; i++)
             {
                 input.Scroll = -1f; // 아래로 한 칸 = 다음 도구
                 yield return null;
@@ -118,21 +119,21 @@ namespace ProjectMeteor.Tests
             BuildTool[] expected =
             {
                 BuildTool.None, BuildTool.Extractor, BuildTool.Turret, BuildTool.Wire,
-                BuildTool.MissileLauncher, BuildTool.Laser, BuildTool.ShieldGenerator, BuildTool.None,
+                BuildTool.MissileLauncher, BuildTool.Laser, BuildTool.ShieldGenerator, BuildTool.Radar, BuildTool.None,
             };
-            CollectionAssert.AreEqual(expected, seen, "휠을 아래로 7번: 없음 -> 추출기 -> 포탑 -> 전선 -> 미사일 -> 레이저 -> 보호막 -> (한 바퀴) 없음");
+            CollectionAssert.AreEqual(expected, seen, "휠을 아래로 8번: 없음 -> 추출기 -> 포탑 -> 전선 -> 미사일 -> 레이저 -> 보호막 -> 레이더 -> (한 바퀴) 없음");
 
             input.Scroll = 1f; // 위로 한 칸 = 이전 도구
             yield return null;
             input.Scroll = 0f;
-            Assert.AreEqual(BuildTool.ShieldGenerator, build.Tool, "없음에서 위로 한 칸은 마지막 도구");
+            Assert.AreEqual(BuildTool.Radar, build.Tool, "없음에서 위로 한 칸은 마지막 도구 (5단계에서 보호막 -> 레이더)");
             Metric.Log("건설 도구 휠 순환: " + string.Join(" -> ", seen) + " / 위로 한 칸: " + build.Tool);
         }
 
         // ── 비용 / 간격 / 프리팹 ────────────────────────────────
 
         [Test]
-        public void CostsAndPrefabs_AreWiredForAllFiveKinds()
+        public void CostsAndPrefabs_AreWiredForAllKinds()
         {
             BuildingService svc = world.Gm.Buildings;
             BuildConfig cfg = world.Config.build;
@@ -141,7 +142,8 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(cfg.missileLauncherCost, svc.CostOf(BuildingKind.MissileLauncher));
             Assert.AreEqual(cfg.laserCost, svc.CostOf(BuildingKind.Laser));
             Assert.AreEqual(cfg.shieldGeneratorCost, svc.CostOf(BuildingKind.ShieldGenerator));
-            Assert.AreEqual(new[] { 60, 80, 120, 100, 150 }, new[] { cfg.extractorCost, cfg.turretCost, cfg.missileLauncherCost, cfg.laserCost, cfg.shieldGeneratorCost });
+            Assert.AreEqual(cfg.radarCost, svc.CostOf(BuildingKind.Radar), "5단계: 레이더");
+            Assert.AreEqual(new[] { 60, 80, 120, 100, 150, 90 }, new[] { cfg.extractorCost, cfg.turretCost, cfg.missileLauncherCost, cfg.laserCost, cfg.shieldGeneratorCost, cfg.radarCost });
 
             var prefabs = new List<GameObject>();
             foreach (BuildingKind kind in System.Enum.GetValues(typeof(BuildingKind)))
@@ -153,7 +155,7 @@ namespace ProjectMeteor.Tests
                 Assert.IsNotNull(prefab.GetComponent<CapsuleCollider>(), kind + ": 조준용 콜라이더는 루트에 하나");
                 prefabs.Add(prefab);
             }
-            Assert.AreEqual(prefabs.Count, prefabs.Distinct().Count(), "건물마다 프리팹이 분리돼 있다 (5개가 서로 다른 에셋)");
+            Assert.AreEqual(prefabs.Count, prefabs.Distinct().Count(), "건물마다 프리팹이 분리돼 있다 (6개가 서로 다른 에셋)");
             Assert.IsNotNull(world.Catalog.missilePrefab.GetComponent<Missile>(), "미사일 프리팹");
             Assert.AreNotSame(prefabs[1], world.Catalog.missilePrefab);
 

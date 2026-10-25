@@ -8,7 +8,13 @@ namespace ProjectMeteor
     /// 소비전력은 '교전 중'(사거리 안 표적이 있는 동안)에만 낸다 - 표적이 없으면 0. 교전 여부는 전력 효율과 무관하게 정한다:
     /// 효율로 정하면 전력이 없을 때 (소비 0 -> 충족률 1 -> 빔 켜짐 -> 소비 발생 -> 충족률 0 -> 빔 꺼짐 ...) 매 프레임 깜박이기 때문이다.
     /// 교전 중인데 효율이 0 이면 빔은 꺼진 채 전력만 요구한다. 교전 상태가 바뀔 때는 전력망을 다시 계산하도록 알린다(<see cref="Building.NotifyPowerChanged"/>).
+    /// 실행 순서 10 (2차 5단계): 운석(<see cref="Meteor"/> 0)이 움직이고 탐지 시스템(<see cref="DetectionSystem"/> 5)이 이번 프레임의 탐지 여부를 계산한 뒤에 표적을 고른다.
+    /// 알려진 한계 (2차 5단계, 막지 않았다): 전력이 연결된 <see cref="Radar"/> 와 같은 전력망이면 교전 중 소비가 충족률을 내려 레이더 기여(= 탐지 고도)가 줄고,
+    /// 표적 고도가 '교전 중 탐지 고도 &lt; 고도 &lt;= 유휴 탐지 고도' 이면 표적이 미탐지가 되어 다음 틱에 교전이 풀리고, 소비가 0 이 되어 충족률이 돌아오면 다시 탐지되는 되먹임이 생긴다(빔이 한 틱씩 번갈아 켜지고 꺼짐).
+    /// 시설 사거리가 탐지 고도보다 길어야 닿으므로 기본 설정(레이저 사거리 70m &lt; 기본 탐지 고도 500m)에서는 나타나지 않는다. 레이더를 다른 전력망에 두거나 교전 중 소비를 감당하는 생산을 두면 안정적이다
+    /// (<c>DetectionTargetingPlayTests.ALaserAndAPoweredRadarOnOneGrid_...</c> 이 현재 동작과 대조군을 고정한다).
     /// </summary>
+    [DefaultExecutionOrder(10)]
     public sealed class Laser : Building
     {
         [SerializeField] Transform emitter;

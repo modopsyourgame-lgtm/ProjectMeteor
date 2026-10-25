@@ -4,8 +4,8 @@ using UnityEngine;
 
 namespace ProjectMeteor
 {
-    /// <summary>건물 종류. 값은 뒤에 추가한다 (2차 4단계: 미사일 발사대 / 레이저 / 보호막 발생기).</summary>
-    public enum BuildingKind { Extractor, Turret, MissileLauncher, Laser, ShieldGenerator }
+    /// <summary>건물 종류. 값은 뒤에 추가한다 (2차 4단계: 미사일 발사대 / 레이저 / 보호막 발생기, 5단계: 레이더).</summary>
+    public enum BuildingKind { Extractor, Turret, MissileLauncher, Laser, ShieldGenerator, Radar }
 
     /// <summary>지표에 세우는 시설의 공통 기반. 전력망의 노드이기도 하다.</summary>
     public abstract class Building : MonoBehaviour
@@ -96,12 +96,22 @@ namespace ProjectMeteor
             if (gm != null) gm.Power.MarkDirty();
         }
 
+        /// <summary>
+        /// 파괴(<see cref="Break"/>)나 철거(<see cref="Dismantle"/>)로 건물이 사라지는 호출 안에서 한 번 불린다. 정적 목록을 가진 건물(레이더)이
+        /// Destroy 의 OnDisable 호출 시점에 기대지 않고 바로 그 자리에서 목록에서 빠지게 하는 통로다
+        /// (Destroy 는 프레임 끝에 반영된다는 것이 이 프로젝트의 규칙이고, 이 Unity 버전의 PlayMode 테스트에서는 Destroy 호출 직후에 OnDisable 이 이미 불렸지만 그 동작에 의존하지 않는다).
+        /// </summary>
+        protected virtual void OnRemoved()
+        {
+        }
+
         /// <summary>운석 충돌 등으로 파괴된다. 연결된 전선도 함께 사라진다.</summary>
         public void Break()
         {
             if (IsDestroyed) return;
             IsDestroyed = true;
             All.Remove(this);
+            OnRemoved();
 
             GameManager gm = GameManager.Instance;
             if (gm != null)
@@ -120,6 +130,7 @@ namespace ProjectMeteor
             if (IsDestroyed) return;
             IsDestroyed = true;
             All.Remove(this);
+            OnRemoved();
             Destroy(gameObject);
         }
 
