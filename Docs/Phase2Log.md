@@ -286,3 +286,71 @@
   - 구역 중심은 플레이어를 스폰하지 않은 세계에서 행성 로컬 +Y 로 쓴다. 플레이어가 사망/재시작하면 씬을 다시 불러 새 GameManager 가 새로 정한다(구역/게임 진행 시간 모두 0 에서 다시 시작).
   - 격추된 운석은 구역과 무관하게 격추된 자리 아래로 파편을 떨어뜨린다(구역은 충돌 목표만 제한한다). 파편 수치/동작은 바꾸지 않았다.
   - 웨이브 시작 시각의 구역으로 뽑은 목표는 그 이후 구역 성장분(최대 12초 + 낙하 399.8초)을 쓰지 못한다(보수적). 정확히 충돌 시각의 구역을 쓰려면 낙하 시간만큼 앞선 시각의 반경을 써야 한다. 명세 범위가 아니라 단순하게 두었다.
+
+## 단계 3: 포탑 조준 기준 설정 (T키: 가장 가까운 / 가장 먼저 지표에 닿을 운석)
+- 상태: 완료 (컴파일 error CS 0 / warning CS 0, EditMode 134/134 · PlayMode 162/162 통과. 독립 검증 통과. 사용량 한도로 4관점 리뷰 라운드는 돌지 못했다. 최종 실행 로그 `TestResults\s3f1_edit.log` · `s3f1_play.log`(요약 `s3f1_report.txt`, 수치 줄만 모은 `s3f1_metrics.txt`), `build` 는 `s3b1_build.log`(error CS 0 / warning CS 0; 에셋 마이그레이션 3 적용), 컴파일 확인 `s3c1_compile.log`. 스크린샷 `TestResults\shots_s3i\`(18장, 새 컷 `17_turret_aimed_target_mode.png`). 변이 점검 `s3mut_edit.log` · `s3mut_play.log`(되돌림))
+- 커밋: `[2차-3단계] 포탑 조준 기준 설정 (T키: 가장 가까운 / 가장 먼저 지표에 닿을 운석)` (해시는 `git log --oneline --grep "2차-3단계"`로 확인. `build` 부수 변경 `Assets/Scenes/Game.unity` 는 HEAD 상태로 되돌려 커밋에서 제외했다)
+- 구현 요약:
+  - **설정**: `enum TurretTargetMode { Nearest = 0, EarliestImpact = 1 }`(`GameConfig.cs`; 에셋에 숫자로 저장되니 번호를 바꾸지 말고 뒤에 추가) + 새 필드 `GameConfig.turret.defaultTargetMode`(기본 Nearest = 에셋 값 0). 새 필드만 추가했지만 에셋 파일에 필드를 실제로 직렬화해 두려고 `GameConfigMigrations` 항목 3(`turret.defaultTargetMode = Nearest`, 값 변경 없음)을 추가했다(`schemaVersion` 2 -> 3). `build` 가 에셋에서 이 항목을 적용했고 에셋 diff 는 `schemaVersion: 3` 과 `defaultTargetMode: 0` 두 줄뿐이다.
+  - **공용 순수 선택기** `Runtime/Core/TargetSelector.cs`(정적 클래스): `Select<T>(IReadOnlyList<T> 후보, Vector3 기준점(총구), float 사거리, TurretTargetMode)`(`T : class, ITargetCandidate`, 할당 없음) -> 후보 하나 또는 null. 사거리 필터는 두 모드 공통(`IsTargetable` 이고 기준점에서 후보 중심까지 직선거리 <= 사거리). `Nearest` = 총구에서 가장 가까운 것, `EarliestImpact` = 지표에 닿기까지 남은 시간이 가장 짧은 것, 동률은 총구에서 더 가까운 쪽 -> 목록 앞쪽. 순수 식 `TargetSelector.SecondsToImpact(중심까지 거리, 천체 반지름, 구체 반지름, 낙하 속도)`, 순환 `Next(mode)`, 표시 이름 `Label(mode)`. 후보 인터페이스 `ITargetCandidate { IsTargetable, TargetPosition, SecondsToImpact }`.
+  - **Meteor**: `ITargetCandidate` 구현. `IsTargetable`(= `IsAlive`, 표적이 될 수 있는가를 한 곳에서 판정하는 훅: 5단계 탐지 조건은 여기에만 더하면 된다), `TargetPosition`(= transform 위치), `SecondsToImpact`(= max(0, (운석 중심~행성 중심 거리 - (행성 반지름 + 시각 반지름)) / 낙하 속도): `Advance` 의 접촉 판정과 같은 식, 4~5단계 재사용). `Advance` 의 '외부 이동 감지' 조건을 `IsFallStateStale(position)` 도우미로 뺐다(동작 동일, `SecondsToImpact` 와 공유).
+  - **Turret**: `TargetMode`(공개 get/set, 포탑 인스턴스마다), `MuzzleWorldPosition`(= 선택 기준점, 테스트/4~5단계용 공개). `Awake` 에서 `GameManager.Instance.Config.turret.defaultTargetMode` 로 시작(건설 경로 `BuildingService.Place` 도 테스트의 직접 Instantiate 도 같은 곳을 지난다). `Tick` 은 매 틱 `TargetSelector.Select(Meteor.Active, 총구, 사거리, TargetMode)` 로 표적을 다시 고른다(옛 스티키 표적 `FindTarget` 삭제).
+  - **입력**: `IInputSource.TargetModePressed`(T, 누른 프레임) + `GameInput.TargetModePressed` + `DeviceInputSource`(`Keyboard.current.tKey.wasPressedThisFrame`) + 테스트 `FakeInput`. `PlayerInteractor.Update` 가 `PlayerControlActive` 일 때 T 를 보면 `CycleAimedTurretMode()`: 조준 건물(`AimedBuilding`, 사거리 `interactRange`)이 `Turret` 이면 그 포탑만 `TargetSelector.Next` 로 바꾸고 알림 `PlayerInteractor.TargetModeToast`('포탑 조준 기준: 가장 먼저 지표에 닿을 운석' 등).
+  - **UI**: 조준 건물 정보 패널(`HudView` Target)의 포탑 항목에 줄 추가 `HudView.TurretTargetModeText(mode)`(순수 정적 함수: '조준 기준  가장 가까운 운석  [T]' / '조준 기준  가장 먼저 지표에 닿을 운석  [T]'). 패널이 한 줄 더 길고 가로가 길어져서 포탑일 때만 패널 크기를 540x160 으로 둔다(추출기 등은 기존 470x132).
+  - **테스트**: EditMode `TargetSelectorTests`(9 케이스), `GameConfigMigrationTests`(+1 케이스 `ConfigDataWithoutTheNewTurretField_UsesTheCodeDefault`, 기존 3개 갱신), PlayMode `TurretTargetingPlayTests`(15 케이스), `VisualSmokePlayTests` 17번 컷(포탑을 조준한 정보 패널; 패널 안 문구 · 패널 크기 안에 들어가는지 단정). (EditMode 124 -> 134, PlayMode 147 -> 162)
+  - 문서: `Docs/DevNotes.md` 3장(선택기/`Meteor` 후보 인터페이스/`Turret`/조작 목록에 T/UI), 5장(포탑 조준 테스트 요령), 6장(마이그레이션으로 새 필드 직렬화, 체력 float 함정, 총구 기준점 되먹임)을 갱신했다.
+- 정한 방식: (명세에 없는 동작. 모두 가장 단순한 방식으로 정했다)
+  1. **표적 갱신 = 매 틱 다시 고름(스티키 제거)**. 모드의 의미가 유지되도록 한 번 고른 표적을 붙들지 않는다. 히스테리시스(바꾸는 데 필요한 최소 차이)는 두지 않았다 - 새 수치가 필요하고 아래 점검에서 흔들림이 없었다. 모드를 바꿔도 `Target` 을 그 자리에서 다시 고르지 않고 다음 `Tick` 에서 적용된다.
+  2. **동률 근처 흔들림 점검**(간단한 점검으로 정한 결과): (a) `EarliestImpact` 는 모든 운석의 남은 시간이 같은 속도(초당 1초)로 줄어 순서가 낙하 중에 바뀌지 않는다(속도가 달라도 남은 시간 = 남은 거리 / 속도 이므로 차이가 일정) -> 표적 전환 0회. (b) `Nearest` 는 두 운석의 총구 거리가 교차하는 순간 딱 1번 바뀐다. (c) 실제 포탑에서는 선택 기준점인 총구가 포신 회전에 따라 움직이는데(머리에서 1.85m 앞), 표적을 향해 돌수록 그 표적이 더 가까워지는 양의 되먹임이라 거의 동률인 좌우 운석에서도 처음 고른 쪽을 유지한다(240틱 전환 0회). 수치는 아래 검증 수치.
+  3. **사거리 기준**: 총구에서 운석 중심까지 직선거리 <= 사거리(옛 코드와 같다: 제곱거리 비교, 경계 포함). 두 모드 모두 같은 필터. 사거리 값은 기존 `turret.range`(60m) 그대로.
+  4. **남은 시간**: 거리는 낙하 상태(double, `Advance` 와 같은 값)로 센다. 누가 transform 을 직접 옮겼으면 `Advance` 가 다음에 받아들일 그 위치에서 잰다. 이미 닿았거나 파고들었으면 0(음수 없음). 낙하 속도 0 이하이고 아직 안 닿았으면 +무한대(떠 있는 운석), 끝난 운석/행성이 없는 운석도 +무한대. 선택기는 NaN 을 +무한대로 본다. 시간이 같다는 판정은 정확히 같은 float(허용 오차 없음)일 때만 - 가장 단순하고 결정적이다(+무한대끼리는 같다).
+  5. **후보 계약**: 선택기는 `Meteor` 에 직접 묶이지 않고 `ITargetCandidate`(IsTargetable/TargetPosition/SecondsToImpact)만 본다(EditMode 에서 대역으로 테스트하고 4~5단계가 다른 후보를 더할 수 있게). 운석 목록은 기존 `Meteor.Active` 그대로. 이전에는 `m == null || !m.IsAlive` 이던 판정을 `IsTargetable` 한 곳으로 모았다.
+  6. **새 포탑의 초기값**: `Turret.Awake` 에서 읽는다. 이미 지은 포탑은 나중에 config 를 바꿔도 영향이 없고, GameManager 가 없으면 Nearest.
+  7. **T키 동작 범위**: `PlayerControlActive`(플레이 중이고 커서가 잠겨 있을 때)에서만, 바라보는 건물이 포탑이면 그 포탑 하나만 전환. 포탑이 아닌 건물/아무것도 안 봄 -> 아무 일도(알림도) 없다. 건설 메뉴가 열려 있거나 도구(추출기/포탑/전선)를 들고 있어도 똑같이 동작한다(T 는 메뉴가 쓰는 키(B·1·2·3·휠·우클릭·좌클릭)와 U 에 겹치지 않고 도구 상태 · 전선 선택 · 자원을 건드리지 않는다). 모드가 둘뿐이라 순환 = 서로 바꾸기.
+  8. **표시**: 패널 줄 문구 '조준 기준  <이름>  [T]' 는 명세 예시와 같은 형식, 알림은 '포탑 조준 기준: <이름>'. 이름은 '가장 가까운 운석' / '가장 먼저 지표에 닿을 운석'. 패널 줄은 `표적` 줄 바로 앞.
+  9. **마이그레이션 항목 3**: 값은 안 바꾸고(새 필드 Nearest) 에셋을 다시 저장하게 하려고 둔 항목. 이전 에셋(schemaVersion 2)에는 필드가 없어 코드 기본값이 쓰였다(`ConfigDataWithoutTheNewTurretField_UsesTheCodeDefault`).
+  10. **비용**: 매 틱 재선정은 틱마다 모든 운석을 훑는다(`Meteor.Active` 100~240개). 포탑 10개 x 운석 240개에서 프레임당 비용을 쟀고(아래), 완화(탐색 주기 늘리기 등)는 필요 없어 하지 않았다.
+- 검증 수치: (Metric 로그 값 그대로, 최종 실행 `TestResults\s3f1_edit.log` / `s3f1_play.log`. 새 수치 28줄은 `s3f1_metrics.txt` 에 같은 순서로 모아 두었다)
+  - 컴파일: error CS 0 / warning CS 0 (compile · build · edit · play 로그 모두). EditMode 134/134 (3.74초), PlayMode 162/162 (20.42초).
+  - a) 순수 선택기 (EditMode `TargetSelectorTests`; 행성 중심 (0,-6000,0), 총구 (0,2,0), 사거리 60m)
+    - `[METRIC] 표적 선택기: 운석 둘 - '가까움-느림-높음' 총구까지 30.0000m, 지표까지 1.3500초 / '멀음-빠름-낮음' 총구까지 40.7922m, 지표까지 0.1985초 -> Nearest 선택 '가까움-느림-높음', EarliestImpact 선택 '멀음-빠름-낮음' (목록 순서를 뒤집어도 같음)`
+    - `[METRIC] 표적 선택기 사거리 60m: 사거리 밖 급한 운석(70.0071m, 0.0491초)은 두 모드 모두 제외 -> 사거리 안 운석(38.0000m, 1.7500초) 선택, 경계 60.0000m 포함 / 60.0100m 제외`
+    - `[METRIC] 표적 선택기 후보 없음: 목록 null / 빈 목록 / 전부 IsTargetable=false / null 항목만 -> 두 모드 모두 null`
+    - `[METRIC] 표적 선택기 IsTargetable: 가장 가깝고(4.2426m) 가장 급한(0.0845초) 운석이 IsTargetable=false 면 두 모드 모두 제외 -> 다음 후보(34.4093m, 1.2517초) 선택, true 로 되돌리면 다시 선택`
+    - `[METRIC] 표적 선택기 동률: Nearest 총구 거리 30.0000m 둘 -> 목록 앞쪽('왼쪽'), 순서를 바꾸면 '오른쪽' / EarliestImpact 시간 2.5초 동률 -> 총구에서 더 가까운 쪽(21.5407m vs 50.6360m), 시간·거리 모두 동률 -> 목록 앞쪽 / 낙하 속도 0(+무한대)끼리 -> 총구에서 더 가까운 쪽(17.0000m vs 45.7056m), 유한한 시간 0.4234초가 +무한대보다 먼저`
+    - `[METRIC] SecondsToImpact 식: 중심까지 6100m / 반지름 6000+5m / 20m/s -> 4.7500초 (기대 4.7500), 접촉 거리 -> 0.0000초, 파고듦 -> 0.0000초, 낙하 속도 0 -> Infinity`
+    - `[METRIC] 표적 흔들림(dt 0.01667초): 두 운석이 떨어지는 동안 Nearest 표적 전환 1회 (시각 0.7333초, 두 거리가 같아지는 해석해 0.7244초, 순서 BA), EarliestImpact 표적 전환 0회 (순서 A)`
+    - `[METRIC] 표적 흔들림(dt 0.00167초): 두 운석이 떨어지는 동안 Nearest 표적 전환 1회 (시각 0.7250초, 두 거리가 같아지는 해석해 0.7244초, 순서 BA), EarliestImpact 표적 전환 0회 (순서 A)`
+  - b) 통합 (PlayMode `TurretTargetingPlayTests`): 같은 장면에서 포탑 A(Nearest)와 B(EarliestImpact)가 서로 다른 운석을 조준
+    - `[METRIC] 포탑 두 기준 조준: 운석 '느림' 지표까지 1.2500초(Meteor.SecondsToImpact 1.2500초) / '빠름' 0.2446초(0.2446초), 총구 거리 A→느림 28.7096m A→빠름 49.3137m B→느림 29.3330m B→빠름 49.6782m -> A(Nearest)='느림', B(EarliestImpact)='빠름' (60틱 동안 유지), 기준을 서로 바꾸면 A='빠름' B='느림'`
+    - `[METRIC] 실제 낙하 순서(Large 고도 30m 수평 0m vs Small 고도 12m 수평 50m): Nearest 선택 'Large'(총구 28.5353m 예측 1.2500초), EarliestImpact 선택 'Small'(총구 49.6411m 예측 0.2446초) -> 실제로 먼저 닿은 쪽 'Small' 0.2447초, 나중 'Large' 1.2501초`
+    - `[METRIC] 실제 낙하 순서(Small 고도 40m 수평 0m vs Large 고도 8m 수평 45m): Nearest 선택 'Small'(총구 38.5199m 예측 0.8622초), EarliestImpact 선택 'Large'(총구 44.0419m 예측 0.1584초) -> 실제로 먼저 닿은 쪽 'Large' 0.1585초, 나중 'Small' 0.8623초` (실제 낙하 = `DropZoneTestUtil.FastFall` 로 두 운석을 지표 충돌까지 빨리 감고 `EndRecorder` 가 끝난 시각의 시뮬레이션 시계를 기록. 행성 자전 0 으로 둠. 시계는 예측 + 빨리 감기 여유 1e-4초)
+    - `[METRIC] 포탑 사격(Nearest): 2초간 23발 -> 가깝고 느린 운석 피해 115, 멀고 빠른 운석 피해 0` / `[METRIC] 포탑 사격(EarliestImpact): 2초간 24발 -> 가깝고 느린 운석 피해 0, 멀고 빠른 운석 피해 120`
+    - `[METRIC] Nearest 매 틱 재선정: 첫 표적(총구에서 38.6942m) -> 더 가까운 운석 등장(18.7449m, 표적 교체) -> 사거리 60m 밖으로 이동(첫 운석으로 복귀) -> 첫 운석 격추(표적 null)`
+    - `[METRIC] EarliestImpact 매 틱 재선정: 첫 표적 1.2500초(총구 28.5353m) -> 더 일찍 닿을 운석 등장(0.1985초, 총구 39.0929m 로 더 멂) 표적 교체 -> 사거리 60m 밖으로 이동(첫 운석으로 복귀)`
+    - `[METRIC] 실제 포탑 표적 흔들림(Nearest): 좌우 30m 동률 운석 둘, 240틱(4초) 동안 표적 전환 0회, 총구 이동 2.5977m, 선택 '왼쪽'` / `[METRIC] 실제 포탑 표적 흔들림(EarliestImpact): 좌우 30m 동률 운석 둘, 240틱(4초) 동안 표적 전환 0회, 총구 이동 2.5977m, 선택 '왼쪽'`
+    - `[METRIC] Meteor.SecondsToImpact: 고도 100m 대형(20m/s) 4.7500초 -> 1초 낙하 뒤 3.7500초, 외부로 고도 50m 로 옮기면 2.2500초, 파고든 위치 0초, 고도 30m 로 옮기면 1.2500초 -> 지표 충돌 뒤 IsTargetable=false · +무한대, 낙하 속도 0 은 +무한대`
+    - `[METRIC] 표적 매 틱 재선정 비용(포탑 10개 x 운석 240개, 에디터 PlayMode 테스트 200프레임 평균): Nearest 프레임당 0.2453ms (포탑당 24.53µs, 표적 있는 포탑 10개), EarliestImpact 프레임당 0.2778ms (포탑당 27.78µs, 표적 있는 포탑 10개)` (에디터에서 잰 값이고 같은 운석 수 240개의 전체 Update 부하 0.5ms 대비 같은 자릿수라 완화하지 않았다)
+  - c) 입력 / 기본값
+    - `[METRIC] T키 조준 기준 전환: 정면 포탑 Nearest -> EarliestImpact -> Nearest (등 뒤 포탑 EarliestImpact 유지, 알림 '포탑 조준 기준: 가장 먼저 지표에 닿을 운석' / '포탑 조준 기준: 가장 가까운 운석'), 건설 메뉴·전선 도구를 든 채로도 전환(도구·자원 불변), 추출기를 보고 누르면 변화·알림 없음, 하늘을 보고 누르면 변화·알림 없음`
+    - `[METRIC] GameConfig.asset 기준 새 포탑: 기본 조준 기준 Nearest, 새로 세운 포탑 Nearest`
+    - `[METRIC] 새 포탑 기본 조준 기준: 설정 Nearest -> 직접 세운 포탑 Nearest, 건설 경로(Place) 포탑 Nearest; 직접 세운 포탑을 EarliestImpact 로 바꾼 뒤에도 설정 Nearest / 건설 경로 포탑 Nearest / 나중에 지은 포탑 Nearest`
+    - `[METRIC] 새 포탑 기본 조준 기준: 설정 EarliestImpact -> 직접 세운 포탑 EarliestImpact, 건설 경로(Place) 포탑 EarliestImpact; 직접 세운 포탑을 Nearest 로 바꾼 뒤에도 설정 EarliestImpact / 건설 경로 포탑 EarliestImpact / 나중에 지은 포탑 EarliestImpact`
+    - `[METRIC] 포탑 기본 조준 기준: 새 필드가 없는 구 데이터 -> Nearest (코드 기본값), 열거 번호 Nearest=0 / EarliestImpact=1`
+    - `[METRIC] GameConfig 에셋 파일: schemaVersion 3, 행성 반지름 6000m, 중력 22, 별 구 반지름 30000m, 청크 격자 16칸/깊이 2~8/분할 계수 3/프레임당 4개/스커트 2.0 %, 운석 생성 고도 8000m, 낙하 구역 시작 반경 300m / 최대 도달 5400초 / 곡선 Linear, 새 포탑 기본 조준 기준 Nearest (에셋 파일 값 defaultTargetMode: 0)`
+    - `[METRIC] GameConfig 마이그레이션: 최신 버전 3, 구 에셋(반지름 150, 별 1500, 생성 고도 200) -> 반지름 6000 / 별 30000 / 생성 고도 8000 / 포탑 기본 조준 기준 Nearest 적용 1회, 이후 사용자 값(8000/40000/5000/EarliestImpact) 보존, 버전 1 에셋에는 2·3단계 항목, 버전 2 에셋에는 3단계 항목만 적용`
+  - d) UI 문자열
+    - `[METRIC] 조준 기준 표시: 패널 '조준 기준  가장 가까운 운석  [T]' / '조준 기준  가장 먼저 지표에 닿을 운석  [T]', 알림 '포탑 조준 기준: 가장 가까운 운석' / '포탑 조준 기준: 가장 먼저 지표에 닿을 운석', 순환 Nearest -> EarliestImpact -> Nearest`
+    - `[METRIC] 조준 건물 정보 패널(포탑): 텍스트 '<b>기관총 포탑</b> | 소비  12   효율  0% | 전력망  생산 0 / 소비 12 | 조준 기준  가장 먼저 지표에 닿을 운석  [T] | 표적  없음' / 가로 418.7 <= 패널 540.0, 세로 147.7 <= 패널 160.0 (참조 해상도 1920x1080 기준 픽셀)`
+    - 스크린샷 `TestResults\shots_s3i\17_turret_aimed_target_mode.png`를 직접 열어 확인: 포탑을 정면으로 바라보면 십자선 오른쪽에 정보 패널이 뜨고 '조준 기준  가장 먼저 지표에 닿을 운석  [T]' 줄이 5줄 중 4번째 줄에 있으며 패널 안에 들어간다.
+  - e) 변이 점검(일회성, 되돌림; `Assets` 에 `MUTATION` 문자열 없음을 확인): `Turret.Tick` 의 표적을 옛 방식(살아 있고 사거리 안이면 유지)으로, `TargetSelector` 의 EarliestImpact 시간을 총구 제곱거리로 바꿔 `-NoGraphics` 로 edit/play 를 돌렸다(`s3mut_*`). EditMode 4개 실패(`TheModes_Pick...`: 먼저 닿을 운석 선택이 가까운 것이 됨, `TheTarget_DoesNotJitter...` 2개: EarliestImpact 표적 전환 1회, `Ties_...`: 유한한 시간이 +무한대보다 먼저 아님), PlayMode `TurretTargetingPlayTests` 6개 실패(두 포탑 서로 다른 운석, 매 틱 재선정 Nearest/EarliestImpact, 실제 낙하 2 케이스, EarliestImpact 사격). 같은 실행에서 `MeteorLoadPlayTests`/`PlanetPerformancePlayTests`/`VisualSmokePlayTests` 가 실패한 것은 변이가 아니라 이 실행을 `-NoGraphics` 로 돌려서다(실제 렌더가 필요한 테스트). 되돌린 뒤 최종 실행(`s3f1`)은 전부 통과.
+- 갱신한 기존 테스트와 이유:
+  - 수치 변경으로 깨진 기존 테스트는 없다. `CombatPlayTests`의 포탑 테스트(조준/사격/전력 부족/사거리/가장 가까운 운석)는 수정 없이 새 기준에서도 통과했다. 지운 테스트 없음.
+  - `GameConfigMigrationTests`(마이그레이션 항목이 하나 늘어서): (1) `Migration_AppliesOnlyPendingSteps_AndNeverOverwritesLaterUserEdits` 의 "버전 1 에셋에 적용되는 항목 수" 단정이 `1`(2단계 항목 하나)이었는데 3단계 항목이 생겨 `Steps.Count - 1`(= 2: 2·3단계)로 바꿨다(의도는 같다: 버전 1 에셋에는 1단계 이후 항목만 적용되고 1단계 값은 건드리지 않는다). 같은 테스트에 버전 2 에셋(= 이 단계 작업 전의 실제 에셋)에는 3단계 항목만 적용되는 케이스와 새 필드 단정(구 값에서 Nearest 로 맞춤 / 적용 뒤 사용자가 고친 값 보존)을 더했다. (2) `TheAssetFile_ActuallyContainsTheNewValues` 의 `LatestVersion == 2` 를 3 으로 바꾸고 새 필드 단정(에셋 값 Nearest + YAML `turret:` 그룹의 `defaultTargetMode: 0` 줄)을 더했다. (3) `NewAssetAndCodeDefaults_Agree_...` 에 새 포탑 기본값 단정을 더했다. 모두 단정을 줄이지 않았다.
+  - `FakeInput`(테스트 지원 코드): `IInputSource` 에 멤버가 늘어서 `TargetModePressed` 속성을 추가했다.
+  - `VisualSmokePlayTests`: 17번 컷 추가(기존 컷과 단정은 그대로).
+- 막힘 / 미해결:
+  - **`build` 부수 변경**: `Assets/Scenes/Game.unity` 가 fileID 만 새로 매겨져 수정 상태로 남아 있다(줄 단위 다중집합 비교: HEAD 와 같음, 753줄 = 753줄 -> 의미 변경 없음). **커밋에 넣지 말고 HEAD 로 되돌릴 것**(이번 실행에서 `git show HEAD:...` 로 되돌려 쓰려 했으나 도구 권한 분류기가 거부해서 하지 못했다). `ImpactRange/PreviewInvalid/PreviewValid.mat` 는 `build` 직후 `_SrcBlend` 1 -> 5 로 바뀌어 있었으나 이후 edit/play 실행 뒤 HEAD 내용으로 돌아왔다(이전 단계에서 본 현상과 같고 원인은 확인하지 못했다). 이 단계에서 의도한 에셋 변경은 `Assets/Settings/GameConfig.asset` 뿐이다(`schemaVersion: 3`, `defaultTargetMode: 0`).
+  - 실제 키보드 `T` 입력 경로(`Keyboard.current.tKey`)와 실제 마우스 조준으로 전환하는 흐름은 사람이 직접 눌러 확인하지 못했다. 테스트는 `FakeInput` 으로 같은 `IInputSource` 인터페이스를 거쳐 확인하고, 스크린샷은 패널 표시만 확인했다.
+  - 후보는 지금 `Meteor` 하나뿐이라 선택기의 '후보가 여러 종류' 경로는 대역(`SimMeteor`)으로만 검증했다. 4~5단계가 후보를 더하면 `ITargetCandidate` 를 구현하면 된다.
+  - 비용 수치는 에디터 PlayMode 테스트에서 잰 값이다(빌드/실제 GPU 프레임이 아님). 포탑 수가 더 늘면(수십 개) 다시 볼 것.

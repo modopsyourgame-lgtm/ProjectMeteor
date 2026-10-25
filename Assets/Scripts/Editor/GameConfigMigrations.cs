@@ -10,7 +10,8 @@ namespace ProjectMeteor.EditorTools
     /// 코드의 기존 필드 기본값을 바꿀 때는 여기에 "이 버전으로 올릴 때 바꿀 필드들"을 한 항목으로 추가한다.
     ///  - 에셋의 schemaVersion 보다 큰 항목만 순서대로 적용하고 schemaVersion 을 올린다. 적용한 뒤 사용자가 값을 고쳐도 다시 덮어쓰지 않는다.
     ///  - 새로 만든 에셋(schemaVersion 0)도 같은 경로를 탄다. 항목이 쓰는 값은 코드 기본값과 같아야 하고, 테스트가 이를 확인한다.
-    ///  - 새 필드는 마이그레이션이 필요 없다(필드 초기값이 쓰인다). 이미 있는 필드의 값을 바꿀 때만 항목을 만든다.
+    ///  - 새 필드는 값 때문에는 마이그레이션이 필요 없다(필드 초기값이 쓰인다). 이미 있는 필드의 값을 바꿀 때 항목을 만든다.
+    ///    다만 새 필드를 에셋 파일에 실제로 직렬화해 두려면(3단계 turret.defaultTargetMode) 에셋이 다시 저장돼야 하므로, 새 필드를 값 그대로 대입하는 항목을 하나 둔다.
     /// 다음 단계들도 이 장치를 재사용한다: 항목을 맨 뒤에 추가(버전 +1)하고 코드 기본값도 같은 값으로 바꾼다.
     /// </summary>
     public static class GameConfigMigrations
@@ -40,6 +41,10 @@ namespace ProjectMeteor.EditorTools
             new Step(2, "2차 2단계: 운석 생성 고도 200 -> 8000m (낙하 구역 dropZone 그룹은 새 필드라 코드 기본값 startRadius 300 / maxReachSeconds 5400 / Linear 이 쓰인다)", c =>
             {
                 c.wave.spawnAltitude = 8000f;
+            }),
+            new Step(3, "2차 3단계: 새 필드 turret.defaultTargetMode (새 포탑의 기본 조준 기준) = Nearest. 새 필드라 값 변경은 없지만, 이 항목이 에셋을 다시 저장하게 해서 필드가 에셋 파일에 실제로 직렬화되게 한다", c =>
+            {
+                c.turret.defaultTargetMode = TurretTargetMode.Nearest;
             }),
         };
 

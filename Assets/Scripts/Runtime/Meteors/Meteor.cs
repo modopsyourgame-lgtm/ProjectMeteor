@@ -25,7 +25,7 @@ namespace ProjectMeteor
     /// 낙하하는 운석. 행성 중심을 향해 일직선으로 떨어지고, 체력이 0이 되면 격추되어 파편을 떨어뜨리며,
     /// 지표에 닿으면 크기별 피해 반경 안의 시설을 부수고 행성 생명력을 깎는다.
     /// </summary>
-    public sealed class Meteor : MonoBehaviour, IDamageable
+    public sealed class Meteor : MonoBehaviour, IDamageable, ITargetCandidate
     {
         /// <summary>떠 있는 모든 운석. 포탑의 표적 탐색이 이 목록을 쓴다.</summary>
         public static readonly List<Meteor> Active = new List<Meteor>();
@@ -62,6 +62,31 @@ namespace ProjectMeteor
         public MeteorConfig Settings { get; private set; }
         public float Health { get; private set; }
         public bool IsAlive { get; private set; }
+
+        /// <summary>
+        /// 방어시설의 표적이 될 수 있는가 (<see cref="TargetSelector"/> 가 후보를 거를 때 쓰는 유일한 판정 지점).
+        /// 지금은 살아 있으면 된다. 5단계(탐지)는 탐지된 운석만 표적이 되도록 이 조건에 더하면 포탑·미사일·레이저 모두에 적용된다.
+        /// </summary>
+        public bool IsTargetable => IsAlive;
+
+        /// <summary>표적 선정이 쓰는 운석 중심 (월드 좌표)</summary>
+        public Vector3 TargetPosition => transform.position;
+
+        /// <summary>
+        /// 지표에 닿기까지 남은 시간 (초) = max(0, (운석 중심에서 행성 중심까지 거리 - (행성 반지름 + 운석 시각 반지름)) / 낙하 속도).
+        /// <see cref="Advance"/> 의 접촉 판정과 같은 식이고 거리는 낙하 상태(double)를 쓴다. 누가 transform 을 직접 옮겼으면 Advance 가 받아들일 그 위치에서 잰다.
+        /// 낙하 속도가 0 이면(떠 있는 운석) 닿을 때까지 +무한대, 살아 있지 않거나 행성이 없으면 +무한대.
+        /// 4단계(미사일/레이저)와 5단계(탐지)도 이 값을 쓴다.
+        /// </summary>
+        public float SecondsToImpact
+        {
+            get
+            {
+                if (!IsAlive || planet == null) return float.PositiveInfinity;
+                double distance = IsFallStateStale(transform.position) ? (transform.position - planet.Center).magnitude : fallDistance;
+                return TargetSelector.SecondsToImpact(distance, planet.Radius, Settings.visualRadius, Settings.fallSpeed);
+            }
+        }
 
         /// <summary>웨이브가 이 운석에 정해 준 목표 충돌 방향(행성 로컬 단위 벡터)이 있는가</summary>
         public bool HasPredictedImpact { get; private set; }
@@ -121,6 +146,12 @@ namespace ProjectMeteor
             fallStateValid = true;
         }
 
+        /// <summary>낙하 상태가 아직 없거나, 마지막으로 쓴 위치와 transform 이 다른가(= 누가 직접 옮겼다)</summary>
+        bool IsFallStateStale(Vector3 position)
+        {
+            return !fallStateValid || position.x != lastWrittenPosition.x || position.y != lastWrittenPosition.y || position.z != lastWrittenPosition.z;
+        }
+
         void OnEnable()
         {
             if (IsAlive && !Active.Contains(this)) Active.Add(this);
@@ -142,8 +173,7 @@ namespace ProjectMeteor
             if (!IsAlive || planet == null) return;
 
             // 누군가 transform 을 직접 옮겼으면(텔레포트) 그 위치를 새 낙하 상태로 받아들인다 (PlayerController 와 같은 규칙)
-            Vector3 position = transform.position;
-            if (!fallStateValid || position.x != lastWrittenPosition.x || position.y != lastWrittenPosition.y || position.z != lastWrittenPosition.z)
+            if (IsFallStateStale(transform.position))
             {
                 CaptureFallState();
             }

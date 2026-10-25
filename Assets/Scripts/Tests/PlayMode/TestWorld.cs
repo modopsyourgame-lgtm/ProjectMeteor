@@ -19,6 +19,7 @@ namespace ProjectMeteor.Tests
         public bool CameraTogglePressed { get; set; }
         public bool BuildMenuPressed { get; set; }
         public bool UpgradePressed { get; set; }
+        public bool TargetModePressed { get; set; }
         public bool RestartPressed { get; set; }
         public bool UnlockCursorPressed { get; set; }
         public int NumberPressed { get; set; }

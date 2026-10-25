@@ -29,6 +29,28 @@ namespace ProjectMeteor
             CountNearbyDebris(gm.Config.player.pickupRadius);
 
             if (gm.PlayerControlActive && GameInput.InteractPressed) CollectNearby();
+            // T: 바라보는 포탑의 조준 기준 전환. 건설 메뉴/도구 상태와 U(업그레이드)가 쓰는 키와 겹치지 않으므로 메뉴가 열려 있어도 같은 방식으로 동작한다.
+            if (gm.PlayerControlActive && GameInput.TargetModePressed) CycleAimedTurretMode();
+        }
+
+        /// <summary>
+        /// 조준 중인 건물이 포탑이면 그 포탑의 조준 기준을 다음 기준으로 바꾸고 알린다 (다른 포탑은 건드리지 않는다).
+        /// 포탑이 아닌 건물이거나 아무것도 안 보고 있으면 아무 일도 없다. 바꿨으면 true.
+        /// </summary>
+        public bool CycleAimedTurretMode()
+        {
+            GameManager gm = GameManager.Instance;
+            var turret = AimedBuilding as Turret;
+            if (gm == null || turret == null || turret.IsDestroyed) return false;
+            turret.TargetMode = TargetSelector.Next(turret.TargetMode);
+            gm.Toast(TargetModeToast(turret.TargetMode));
+            return true;
+        }
+
+        /// <summary>조준 기준을 바꿨을 때 띄우는 알림 문구 (순수 함수)</summary>
+        public static string TargetModeToast(TurretTargetMode mode)
+        {
+            return "포탑 조준 기준: " + TargetSelector.Label(mode);
         }
 
         Building FindAimedBuilding(float range)

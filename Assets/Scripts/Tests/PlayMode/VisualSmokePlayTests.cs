@@ -229,6 +229,31 @@ namespace ProjectMeteor.Tests
             yield return null;
             yield return Shot(cam, "16_meteors_falling_from_8000m");
 
+            // ── 17) 포탑을 조준한 모습: 조준 건물 정보 패널의 '조준 기준' 줄 (2차 3단계) ──
+            // 바라보는 방향 7m 앞에 전력 없는 포탑을 세우고 정면으로 본다. 문구가 가장 긴 EarliestImpact 로 두어 패널 안에 들어가는지 함께 본다.
+            Vector3 aimUp = player.transform.up;
+            Vector3 aimLook = Vector3.ProjectOnPlane(cam.transform.forward, aimUp).normalized;
+            Turret aimedTurret = GameSceneDecor.Spawn<Turret>(gm, gm.Catalog.turretPrefab, Offset(planet, aimUp, 7f, aimLook));
+            aimedTurret.TargetMode = TurretTargetMode.EarliestImpact;
+            rig.SetMode(CameraMode.FirstPerson);
+            rig.SetPitch(0f);
+            yield return new WaitForSeconds(0.4f);
+            var aimer = player.GetComponent<PlayerInteractor>();
+            Assert.AreSame(aimedTurret, aimer.AimedBuilding, "정면 7m 앞의 포탑을 바라보고 있다");
+            Transform targetPanel = hud.Canvas.transform.Find("Target");
+            Assert.IsNotNull(targetPanel, "조준 건물 정보 패널");
+            Assert.IsTrue(targetPanel.gameObject.activeInHierarchy, "포탑을 바라보면 패널이 보인다");
+            var targetLabel = targetPanel.Find("TargetText").GetComponent<UnityEngine.UI.Text>();
+            StringAssert.Contains(HudView.TurretTargetModeText(TurretTargetMode.EarliestImpact), targetLabel.text, "패널에 현재 조준 기준이 표시된다");
+            float panelWidth = ((RectTransform)targetPanel).rect.width;
+            float textWidth = targetLabel.preferredWidth;
+            float textHeight = targetLabel.preferredHeight;
+            float panelHeight = ((RectTransform)targetPanel).rect.height;
+            Assert.LessOrEqual(16f + textWidth, panelWidth, "가장 긴 줄이 패널 가로 안에 들어간다");
+            Assert.LessOrEqual(10f + textHeight, panelHeight, "모든 줄이 패널 세로 안에 들어간다");
+            Metric.Log($"조준 건물 정보 패널(포탑): 텍스트 '{targetLabel.text.Replace("\n", " | ")}' / 가로 {16f + textWidth:F1} <= 패널 {panelWidth:F1}, 세로 {10f + textHeight:F1} <= 패널 {panelHeight:F1} (참조 해상도 1920x1080 기준 픽셀)");
+            yield return Shot(cam, "17_turret_aimed_target_mode");
+
             // ── 7) 야간(행성이 많이 돈 뒤) 1인칭 ───────────────
             rig.enabled = true;
             cam.fieldOfView = defaultFov;

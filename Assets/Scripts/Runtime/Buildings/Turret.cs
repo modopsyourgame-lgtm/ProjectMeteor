@@ -16,8 +16,29 @@ namespace ProjectMeteor
         float aimError = 180f;
         float yaw;    // 포신의 로컬 좌우 각도(도)
         float pitch;  // 포신의 로컬 상하 각도(도, 위가 +)
+        TurretTargetMode targetMode = TurretTargetMode.Nearest;
 
         public override BuildingKind Kind => BuildingKind.Turret;
+
+        /// <summary>
+        /// 이 포탑의 조준 기준 (포탑마다 따로). 새로 지은 포탑은 GameConfig.turret.defaultTargetMode 로 시작하고,
+        /// 플레이어가 바라보고 T키로 바꾼다 (PlayerInteractor). 표적은 매 틱 이 기준으로 다시 고르므로 바꾸면 다음 틱부터 적용된다.
+        /// </summary>
+        public TurretTargetMode TargetMode
+        {
+            get => targetMode;
+            set => targetMode = value;
+        }
+
+        /// <summary>표적 선정의 기준점이자 사격 위치인 총구 (월드 좌표). 포신이 돌면 따라 움직인다.</summary>
+        public Vector3 MuzzleWorldPosition => MuzzlePosition;
+
+        void Awake()
+        {
+            // 건설 경로(BuildingService.Place)도 테스트의 직접 Instantiate 도 같은 곳을 지난다. 게임이 없으면(에디터 도구 등) 코드 기본값 Nearest.
+            GameManager gm = GameManager.Instance;
+            if (gm != null) targetMode = gm.Config.turret.defaultTargetMode;
+        }
 
         public override string DisplayName => "기관총 포탑";
 
@@ -54,10 +75,9 @@ namespace ProjectMeteor
             TurretConfig cfg = gm.Config.turret;
             Vector3 origin = MuzzlePosition;
 
-            if (target == null || !target.IsAlive || (target.transform.position - origin).sqrMagnitude > cfg.range * cfg.range)
-            {
-                target = FindTarget(origin, cfg.range);
-            }
+            // 표적은 매 틱 고른 기준으로 다시 고른다. 이전에는 한 번 고른 표적을 살아 있고 사거리 안인 동안 붙들었지만,
+            // 그러면 더 가까운/더 급한 운석이 나타나도 기준이 지켜지지 않는다. (공용 선택기: TargetSelector)
+            target = TargetSelector.Select(Meteor.Active, origin, cfg.range, targetMode);
 
             if (target == null)
             {
@@ -103,24 +123,6 @@ namespace ProjectMeteor
             Fx.Tracer(origin, aimPoint);
             Fx.Spark(aimPoint);
             target.TakeDamage(cfg.damage);
-        }
-
-        static Meteor FindTarget(Vector3 origin, float range)
-        {
-            Meteor best = null;
-            float bestSqr = range * range;
-            for (int i = 0; i < Meteor.Active.Count; i++)
-            {
-                Meteor m = Meteor.Active[i];
-                if (m == null || !m.IsAlive) continue;
-                float sqr = (m.transform.position - origin).sqrMagnitude;
-                if (sqr <= bestSqr)
-                {
-                    bestSqr = sqr;
-                    best = m;
-                }
-            }
-            return best;
         }
     }
 }

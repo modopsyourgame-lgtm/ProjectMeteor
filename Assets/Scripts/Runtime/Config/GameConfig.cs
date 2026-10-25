@@ -9,6 +9,18 @@ namespace ProjectMeteor
     public enum DropZoneCurve { Linear = 0 }
 
     /// <summary>
+    /// 방어시설이 사거리 안 운석 중에서 표적을 고르는 기준 (2차 3단계). 포탑마다 하나씩 갖고 T키로 바꾼다. 선택은 <see cref="TargetSelector"/> 가 한다.
+    /// 값은 에셋에 숫자로 저장되므로 기존 번호를 바꾸지 말고 새 기준은 뒤에 추가한다.
+    /// </summary>
+    public enum TurretTargetMode
+    {
+        /// <summary>가장 가까운 운석 (총구에서 운석 중심까지 직선거리가 가장 짧은 것)</summary>
+        Nearest = 0,
+        /// <summary>가장 먼저 지표에 닿을 운석 (지표에 닿기까지 남은 시간이 가장 짧은 것)</summary>
+        EarliestImpact = 1,
+    }
+
+    /// <summary>
     /// 게임 수치를 전부 모아 둔 단일 설정 파일.
     /// 밸런스는 이 에셋의 인스펙터에서만 조정한다. (모델/머티리얼 참조는 PrefabCatalog)
     /// </summary>
@@ -193,6 +205,8 @@ namespace ProjectMeteor
         [Tooltip("초당 발사 수 (전력 효율 100% 기준)")] public float fireRate = 12f;
         [Tooltip("포신 회전 속도 (도/초)")] public float turnSpeedDeg = 540f;
         [Tooltip("조준 오차가 이 각도 이내일 때만 발사")] public float aimToleranceDeg = 5f;
+        [Tooltip("새로 지은 포탑의 조준 기준 (0 가장 가까운 운석 / 1 가장 먼저 지표에 닿을 운석). 지은 뒤에는 포탑마다 바라보고 T키로 바꾼다")]
+        public TurretTargetMode defaultTargetMode = TurretTargetMode.Nearest;
     }
 
     [Serializable]

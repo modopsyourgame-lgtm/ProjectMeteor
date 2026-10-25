@@ -12,6 +12,10 @@ namespace ProjectMeteor
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
+        // 조준 건물 정보 패널 크기(참조 해상도 1920x1080 기준 픽셀). 포탑은 줄이 하나 더 있고(조준 기준) 문구가 길어서 더 크다.
+        static readonly Vector2 TargetPanelSize = new Vector2(470f, 132f);
+        static readonly Vector2 TurretPanelSize = new Vector2(540f, 160f);
+
         GameManager gm;
         BuildController build;
         PlayerInteractor interactor;
@@ -23,6 +27,7 @@ namespace ProjectMeteor
         RectTransform lifeFill;
         Image lifeFillImage;
         GameObject gameOverPanel, menuPanel, targetPanel;
+        RectTransform targetPanelRect;
 
         public Canvas Canvas => canvas;
 
@@ -89,8 +94,9 @@ namespace ProjectMeteor
             UiKit.Panel(root, "CrossD", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 1f), new Vector2(0, -6), new Vector2(2, 10), cross);
 
             // 조준한 건물 정보 (십자선 오른쪽)
-            RectTransform tp = UiKit.Panel(root, "Target", new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f), new Vector2(46, 0), new Vector2(470, 132), UiKit.PanelColor);
+            RectTransform tp = UiKit.Panel(root, "Target", new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f), new Vector2(46, 0), TargetPanelSize, UiKit.PanelColor);
             targetPanel = tp.gameObject;
+            targetPanelRect = tp;
             targetText = UiKit.Label(tp, "TargetText", 21, TextAnchor.UpperLeft, UiKit.TextMain, 16, 10, 440, 118);
 
             // 하단 중앙: 상호작용 안내 / 알림
@@ -173,6 +179,7 @@ namespace ProjectMeteor
             targetPanel.SetActive(b != null);
             if (b == null) return;
 
+            targetPanelRect.sizeDelta = b is Turret ? TurretPanelSize : TargetPanelSize;
             PowerGrid g = b.Grid;
             string grid = g != null ? "전력망  생산 " + F(g.Production) + " / 소비 " + F(g.Consumption) : "전력망 없음";
 
@@ -193,10 +200,17 @@ namespace ProjectMeteor
                 targetText.text = "<b>" + turret.DisplayName + "</b>"
                     + "\n소비  " + F(turret.Consumption) + "   효율  " + (turret.Efficiency * 100f).ToString("0", Inv) + "%"
                     + "\n" + grid
+                    + "\n" + TurretTargetModeText(turret.TargetMode)
                     + "\n표적  " + (turret.Target != null ? "조준 중" : "없음");
                 return;
             }
             targetText.text = b.DisplayName;
+        }
+
+        /// <summary>조준 건물 정보 패널의 포탑 조준 기준 줄 (순수 함수). 예: "조준 기준  가장 가까운 운석  [T]"</summary>
+        public static string TurretTargetModeText(TurretTargetMode mode)
+        {
+            return "조준 기준  " + TargetSelector.Label(mode) + "  [T]";
         }
 
         void RefreshPrompts()

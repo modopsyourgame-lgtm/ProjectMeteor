@@ -16,6 +16,7 @@ namespace ProjectMeteor
         bool CameraTogglePressed { get; } // V
         bool BuildMenuPressed { get; }  // B
         bool UpgradePressed { get; }    // U
+        bool TargetModePressed { get; } // T (바라보는 포탑의 조준 기준 전환)
         bool RestartPressed { get; }    // R
         bool UnlockCursorPressed { get; } // Esc
         int NumberPressed { get; }      // 1~9를 누른 프레임에 그 숫자, 아니면 0
@@ -44,6 +45,7 @@ namespace ProjectMeteor
         public static bool CameraTogglePressed => Source.CameraTogglePressed;
         public static bool BuildMenuPressed => Source.BuildMenuPressed;
         public static bool UpgradePressed => Source.UpgradePressed;
+        public static bool TargetModePressed => Source.TargetModePressed;
         public static bool RestartPressed => Source.RestartPressed;
         public static bool UnlockCursorPressed => Source.UnlockCursorPressed;
         public static int NumberPressed => Source.NumberPressed;
@@ -76,6 +78,7 @@ namespace ProjectMeteor
         public bool CameraTogglePressed => Keyboard.current != null && Keyboard.current.vKey.wasPressedThisFrame;
         public bool BuildMenuPressed => Keyboard.current != null && Keyboard.current.bKey.wasPressedThisFrame;
         public bool UpgradePressed => Keyboard.current != null && Keyboard.current.uKey.wasPressedThisFrame;
+        public bool TargetModePressed => Keyboard.current != null && Keyboard.current.tKey.wasPressedThisFrame;
         public bool RestartPressed => Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame;
         public bool UnlockCursorPressed => Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
 
