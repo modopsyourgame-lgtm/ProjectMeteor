@@ -16,9 +16,10 @@ namespace ProjectMeteor
             if (FxRunner.Instance != null) FxRunner.Instance.Spark(point);
         }
 
-        public static void Impact(Vector3 center, float radius)
+        /// <param name="follow">이 천체/오브젝트를 따라 움직이게 할 부모 (2차 7단계: 움직이는 소행성에 부딪힌 충돌 이펙트는 소행성과 함께 간다). 비우면 월드에 고정</param>
+        public static void Impact(Vector3 center, float radius, Transform follow = null)
         {
-            if (FxRunner.Instance != null) FxRunner.Instance.Impact(center, radius);
+            if (FxRunner.Instance != null) FxRunner.Instance.Impact(center, radius, follow);
         }
     }
 
@@ -90,12 +91,13 @@ namespace ProjectMeteor
         }
 
         /// <summary>지표 충돌 지점에 피해 반경만큼 퍼지는 반투명 구체를 잠깐 보여 준다.</summary>
-        public void Impact(Vector3 center, float radius)
+        public void Impact(Vector3 center, float radius, Transform follow = null)
         {
             if (catalog == null || catalog.impactMaterial == null) return;
             Material m = catalog.impactMaterial;
             GameObject go = Prims.Create("ImpactFx", Prims.Sphere, m, transform, Vector3.zero, Vector3.zero);
             go.transform.position = center;
+            if (follow != null) go.transform.SetParent(follow, true);   // 월드 위치는 그대로 두고 부모만 바꾼다 (소행성은 스케일 1 이라 지름 스케일이 그대로 먹는다)
             active.Add(new Item
             {
                 Kind = Kind.Impact,
@@ -137,6 +139,12 @@ namespace ProjectMeteor
             for (int i = active.Count - 1; i >= 0; i--)
             {
                 Item it = active[i];
+                if (it.Go == null)
+                {
+                    // 따라가던 부모(소행성)가 먼저 사라져 이펙트도 함께 사라졌다
+                    active.RemoveAt(i);
+                    continue;
+                }
                 it.Life -= dt;
                 if (it.Life <= 0f)
                 {

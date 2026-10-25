@@ -50,7 +50,7 @@ namespace ProjectMeteor.EditorTools
             GameConfigMigrations.MigrateAsset(gameConfig);
             MeteorMaterials mats = MaterialFactory.CreateAll(gameConfig);
             PrefabCatalog catalog = LoadOrCreate<PrefabCatalog>(CatalogPath);
-            PrefabFactory.Populate(catalog, mats);
+            PrefabFactory.Populate(catalog, mats, gameConfig);
 
             AssetDatabase.SaveAssets(); // 씬을 만들기 전에 에셋을 디스크에 확정한다.
             BuildScene();

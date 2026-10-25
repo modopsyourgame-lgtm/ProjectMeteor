@@ -24,11 +24,20 @@ namespace ProjectMeteor
         /// 이때 Impacted 는 false 이고 파편은 없다. <see cref="LocalPoint"/> 는 흡수된 자리 바로 아래 지표 점이다.
         /// </summary>
         public bool Absorbed;
+        /// <summary>
+        /// true = 소행성에 부딪혀 사라졌다 (2차 7단계). 격추 · 지표 충돌 · 흡수 어느 것도 아니다: 이때 Impacted · Absorbed 는 false 이고 파편은 없으며 행성 생명력은 줄지 않는다
+        /// (소행성에는 생명력이 없다). <see cref="LocalPoint"/> 는 <b>그 소행성의 로컬 좌표</b>로 본 충돌 지점(지표 위)이고 <see cref="Asteroid"/> 가 그 소행성이다.
+        /// </summary>
+        public bool AsteroidImpact;
+        /// <summary>부딪힌 소행성 (<see cref="AsteroidImpact"/> 일 때만, 아니면 null)</summary>
+        public Asteroid Asteroid;
     }
 
     /// <summary>
     /// 낙하하는 운석. 행성 중심을 향해 일직선으로 떨어지고, 체력이 0이 되면 격추되어 파편을 떨어뜨리며,
     /// 지표에 닿으면 크기별 피해 반경 안의 시설을 부수고 행성 생명력을 깎는다.
+    /// 2차 7단계: 떨어지는 경로에서 소행성(움직이는 천체)과 부딪히면 거기서 사라지고 소행성 위 피해 반경 안의 시설만 부순다
+    /// (행성 생명력 변화 없음 · 파편 없음 · 소행성에는 생명력이 없다). 운석은 소행성 중력의 영향을 받지 않고 여전히 행성 중심으로 곧게 떨어진다.
     /// </summary>
     public sealed class Meteor : MonoBehaviour, IDamageable, ITargetCandidate
     {
@@ -266,16 +275,39 @@ namespace ProjectMeteor
             double contact = planet.Radius + Settings.visualRadius; // 구체가 지표에 닿는 거리
             double step = (double)Settings.fallSpeed * dt;
             bool reachesGround = fallDistance - step <= contact;
+            double endDistance = reachesGround ? contact : fallDistance - step;
+
+            // 소행성 (2차 7단계): 이번 프레임에 움직일 선분 전체가 소행성(같은 프레임에 움직인 구)에 닿는지 '소행성 기준 상대 선분'으로 본다 (AsteroidCollisionMath).
+            // 소행성이 없으면 계산하지 않는다. 가장 먼저 닿는 소행성 하나만 본다.
+            Asteroid asteroid = null;
+            double asteroidT = 0.0;
+            DVec3 asteroidDirection = default;
+            if (Asteroid.Active.Count > 0)
+            {
+                DVec3 center = DVec3.From(planet.Center);
+                DVec3 along = DVec3.From(fallDirection);
+                if (!Asteroid.TryIntercept(center + along * fallDistance, center + along * endDistance, Settings.visualRadius, out asteroid, out asteroidT, out asteroidDirection))
+                {
+                    asteroid = null;
+                }
+            }
 
             // 보호막 돔 (2차 4단계): 이번 프레임에 움직일 선분(지표에 닿는 프레임이면 접촉 위치까지)이 켜진 돔에 닿으면 지표 충돌보다 먼저 막힌다.
             // 선분 전체를 보므로 한 프레임에 돔 지름보다 멀리 움직여도 뚫고 지나가지 않는다. 돔은 행성과 함께 돌므로 행성이 이 프레임에 돈 만큼도 넘겨 준다.
+            // 소행성에 먼저 닿는 프레임이면 선분을 소행성 접촉 지점까지만 돔에 넘긴다 (선분 위 접촉 순서: 소행성보다 먼저 닿는 돔만 막을 수 있다).
             if (ShieldGenerator.Generators.Count > 0)
             {
-                double endDistance = reachesGround ? contact : fallDistance - step;
                 Vector3 segmentEnd = planet.Center + fallDirection * (float)endDistance;
+                if (asteroid != null) segmentEnd = Vector3.Lerp(transform.position, segmentEnd, (float)asteroidT);
                 double turned = planet.SpinDegrees - spinAtLastAdvance;
                 Quaternion undoSpin = turned == 0.0 ? Quaternion.identity : SphereMath.SpinRotation(planet.Axis, -turned);
-                if (ShieldGenerator.Intercept(this, transform.position, segmentEnd, undoSpin)) return;
+                if (ShieldGenerator.Intercept(this, transform.position, segmentEnd, undoSpin, asteroid != null ? (float)asteroidT : 1f)) return;
+            }
+
+            if (asteroid != null)
+            {
+                ImpactAsteroid(asteroid, asteroidDirection);
+                return;
             }
 
             if (reachesGround)
@@ -375,6 +407,44 @@ namespace ProjectMeteor
             GameManager gm = GameManager.Instance;
             if (gm != null) gm.Stats.MeteorImpacts++;
             ReportEnd(true);
+            Destroy(gameObject);
+        }
+
+        /// <summary>
+        /// 소행성 충돌 (2차 7단계): 접촉 지점(소행성 로컬 방향)을 중심으로 크기별 기존 피해 반경(행성 충돌과 같은 설정 <c>meteors[].damageRadius</c>) 안의
+        /// 그 소행성 위 시설을 모두 부순다 (<see cref="ImpactResolver"/> 를 소행성에 그대로 쓴다). 행성 생명력은 줄지 않고(소행성에는 생명력이 없다) 파편도 만들지 않는다.
+        /// 통계는 소행성 충돌(AsteroidImpacts)만 +1 이다 (행성 충돌 MeteorImpacts 와 따로 센다). 이펙트는 기존 Fx.Impact.
+        /// </summary>
+        void ImpactAsteroid(Asteroid asteroid, DVec3 worldDirection)
+        {
+            if (!IsAlive) return;
+            IsAlive = false;
+            Active.Remove(this);
+
+            // 소행성은 자전하지 않지만(회전 고정) 일반적으로 로컬 방향으로 바꿔 둔다: 건물은 소행성의 자식이라 로컬 좌표가 곧 위치다
+            Quaternion rotation = asteroid.transform.rotation;
+            Vector3 localDirection = (Quaternion.Inverse(rotation) * worldDirection.ToVector3()).normalized;
+            Vector3 point = asteroid.Center + rotation * (localDirection * asteroid.Radius);
+            Fx.Impact(point, Settings.damageRadius, asteroid.transform);   // 소행성은 움직이므로 충돌 이펙트도 소행성과 함께 간다
+            ImpactResolver.Resolve(asteroid, point, Settings.damageRadius, 0f);
+
+            GameManager gm = GameManager.Instance;
+            if (gm != null) gm.Stats.AsteroidImpacts++;
+            if (Ended != null)
+            {
+                Ended.Invoke(new MeteorEnd
+                {
+                    Meteor = this,
+                    Size = Size,
+                    Impacted = false,
+                    Absorbed = false,
+                    AsteroidImpact = true,
+                    Asteroid = asteroid,
+                    LocalPoint = localDirection * asteroid.Radius,
+                    HasPrediction = HasPredictedImpact,
+                    PredictedLocalDirection = PredictedImpactLocal,
+                });
+            }
             Destroy(gameObject);
         }
 

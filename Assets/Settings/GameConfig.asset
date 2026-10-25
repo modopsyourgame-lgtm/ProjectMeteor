@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 6
+  schemaVersion: 7
   planet:
     radius: 6000
     gravity: 22
@@ -157,6 +157,33 @@ MonoBehaviour:
   pylon:
     radius: 60
     linkWidth: 0.1
+  asteroid:
+    radius: 150
+    surfaceGravity: 22
+    orbits:
+    - label: L
+      altitude: 2500
+      periodSeconds: 1200
+      inclinationDeg: 25
+      ascendingNodeDeg: 0
+    - label: H
+      altitude: 6000
+      periodSeconds: 2400
+      inclinationDeg: 65
+      ascendingNodeDeg: 90
+    asteroids:
+    - orbit: 0
+      phaseDeg: 0
+    - orbit: 0
+      phaseDeg: 120
+    - orbit: 0
+      phaseDeg: 240
+    - orbit: 1
+      phaseDeg: 0
+    - orbit: 1
+      phaseDeg: 180
+    meshLongitudeSegments: 256
+    meshLatitudeSegments: 128
   build:
     buildRange: 30
     minSpacing: 8

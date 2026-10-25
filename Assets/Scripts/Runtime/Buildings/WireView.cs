@@ -6,14 +6,28 @@ namespace ProjectMeteor
     /// <summary>
     /// 전선을 눈에 보이게 그린다. 지표를 따라 휘는 호(대원)로 그리고, 양 끝 건물이 속한 천체의 자식으로 둬서 천체와 함께 움직인다.
     /// PowerNetwork.Changed 가 올 때마다 전부 다시 만든다. (전선이 수십 개 이하라 충분히 가볍다)
+    /// 서로 다른 천체의 건물을 잇는 전선은 어느 천체의 자식도 아닌 월드 좌표 직선이다. 두 천체가 상대적으로 움직이면(행성 - 공전하는 소행성, 2차 7단계: 31~45 m/s)
+    /// 만든 순간의 직선은 곧 건물에서 떨어져 나가므로, 이런 전선은 매 프레임(LateUpdate: 천체 Update 가 모두 끝난 뒤) 양 끝을 두 건물의 전선 고정점으로 다시 쓴다.
     /// </summary>
     public sealed class WireView : MonoBehaviour
     {
+        /// <summary>서로 다른 천체의 건물을 잇는 전선 하나 (월드 좌표 두 점, 매 프레임 두 건물의 고정점으로 갱신)</summary>
+        struct CrossBodyWire
+        {
+            public LineRenderer Line;
+            public Building A;
+            public Building B;
+        }
+
         GameManager gm;
         readonly List<LineRenderer> lines = new List<LineRenderer>();
+        readonly List<CrossBodyWire> crossBodyWires = new List<CrossBodyWire>();
         LineRenderer previewLine;
 
         public int LineCount => lines.Count;
+
+        /// <summary>천체가 서로 다른 건물 사이의 전선 수 (매 프레임 양 끝을 건물 고정점으로 다시 쓰는 전선). 관찰용.</summary>
+        public int CrossBodyLineCount => crossBodyWires.Count;
 
         /// <summary>index 번째 전선의 렌더러 (읽기 전용 관찰용, 연결 순서). 부모/좌표계/점을 확인하는 테스트가 쓴다.</summary>
         public LineRenderer LineAt(int index) => lines[index];
@@ -40,6 +54,7 @@ namespace ProjectMeteor
                 if (lines[i] != null) Destroy(lines[i].gameObject);
             }
             lines.Clear();
+            crossBodyWires.Clear();
 
             IReadOnlyList<PowerNetwork.Link> links = gm.Power.Links;
             for (int i = 0; i < links.Count; i++)
@@ -57,13 +72,36 @@ namespace ProjectMeteor
                 }
                 else
                 {
-                    // 서로 다른 천체 사이의 선은 이 단계에서는 월드 좌표의 직선으로만 그린다.
+                    // 서로 다른 천체 사이의 선은 월드 좌표의 직선으로 그린다. 천체가 움직이면 끝점이 건물에서 떨어지므로 매 프레임 다시 쓴다(LateUpdate).
                     lr = NewLine("Wire", transform, true);
                     lr.positionCount = 2;
                     lr.SetPosition(0, a.WireAnchorPosition);
                     lr.SetPosition(1, b.WireAnchorPosition);
+                    crossBodyWires.Add(new CrossBodyWire { Line = lr, A = a, B = b });
                 }
                 lines.Add(lr);
+            }
+        }
+
+        void LateUpdate()
+        {
+            RefreshCrossBodyLines();
+        }
+
+        /// <summary>
+        /// 서로 다른 천체 건물 사이의 전선 양 끝을 두 건물의 지금 전선 고정점(월드)으로 다시 쓴다. LateUpdate 가 매 프레임 부른다
+        /// (천체의 Update - 행성 -100, 소행성 -50 - 가 모두 끝난 뒤라 이번 프레임의 위치다). 천체 간 전선이 없으면 아무 일도 하지 않는다.
+        /// Update 가 안 도는 테스트는 천체를 움직인 뒤 직접 부른다.
+        /// </summary>
+        public void RefreshCrossBodyLines()
+        {
+            for (int i = 0; i < crossBodyWires.Count; i++)
+            {
+                CrossBodyWire wire = crossBodyWires[i];
+                // 건물이 파괴되면 전선 링크도 같이 사라져 Rebuild 가 오지만, 그 전에 한 번 불릴 수 있어 건너뛴다
+                if (wire.Line == null || wire.A == null || wire.B == null) continue;
+                wire.Line.SetPosition(0, wire.A.WireAnchorPosition);
+                wire.Line.SetPosition(1, wire.B.WireAnchorPosition);
             }
         }
 

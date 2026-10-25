@@ -216,8 +216,10 @@ namespace ProjectMeteor
         /// 돔은 행성의 자식이라 행성과 함께 돈다: 돔 중심을 이 프레임 시작 시점의 자세(undoSpin = 행성이 이 프레임에 돈 만큼의 역회전)와 지금 자세 사이에서 직선으로 움직인 것으로 보고,
         /// 운석 선분을 돔에 대한 상대 선분으로 바꿔 판정한다. 접촉 반경 = 돔 반지름 + 운석 시각 반지름 (운석 구가 돔 구에 닿는 순간).
         /// 시작점이 이미 돔 안이면(꺼져 있던 돔이 켜진 경우 등) 그 프레임 시작에 닿은 것으로 본다.
+        /// frameFraction (2차 7단계): 운석 선분이 프레임 전체가 아니라 앞쪽 일부(소행성에 먼저 닿는 프레임에서 소행성 접촉 지점까지)일 때 그 비율.
+        /// 돔 중심의 프레임 끝 위치를 같은 비율 지점으로 당겨 운석 선분의 끝 시각과 맞춘다. 기본 1 = 프레임 전체(기존 동작).
         /// </summary>
-        public static bool Intercept(Meteor meteor, Vector3 from, Vector3 to, Quaternion undoSpin)
+        public static bool Intercept(Meteor meteor, Vector3 from, Vector3 to, Quaternion undoSpin, float frameFraction = 1f)
         {
             if (Domes.Count == 0 || meteor == null || !meteor.IsAlive) return false;
             float meteorRadius = meteor.Settings.visualRadius;
@@ -240,6 +242,12 @@ namespace ProjectMeteor
                         Vector3 center = planet.transform.position;
                         start = center + undoSpin * (end - center);
                     }
+                    else if (d.Body is Asteroid asteroid)
+                    {
+                        // 소행성 위 돔 (2차 7단계): 소행성은 자전하지 않고 평행 이동만 하므로 돔 중심도 이 프레임에 소행성이 움직인 만큼 움직였다
+                        start = end - asteroid.FrameDelta;
+                    }
+                    if (frameFraction < 1f) end = start + (end - start) * frameFraction;
                     if (!ShieldMath.SegmentSphereEntry(from - start, to - end, d.radius + meteorRadius, out float t)) continue;
                     // 닿는 돔에 대해서만 켜져 있는지(전력 효율)를 본다: 운석 수백 개 x 돔 여러 개 중 대부분은 기하 판정에서 걸러진다
                     if (t < bestT && d.IsActive)

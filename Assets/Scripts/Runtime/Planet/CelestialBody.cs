@@ -18,8 +18,11 @@ namespace ProjectMeteor
         /// <summary>활성화된 모든 천체 (OnEnable 에 등록, OnDisable 에 제거)</summary>
         public static IReadOnlyList<CelestialBody> All => Bodies;
 
-        /// <summary>표시 이름 (HUD/로켓 목적지 선택 등)</summary>
+        /// <summary>표시 이름 (HUD/로켓 목적지 선택 등). 행성은 '행성', 소행성은 '소행성 L1' ~ 'L3' · 'H1' ~ 'H2'</summary>
         public abstract string BodyName { get; }
+
+        /// <summary>UI 에 보이는 이름 (2차 7단계, 10단계 UI 용). <see cref="BodyName"/> 과 같은 값이다 - UI 코드는 이쪽을 쓴다.</summary>
+        public string DisplayName => BodyName;
 
         /// <summary>반지름 (m)</summary>
         public abstract float Radius { get; }

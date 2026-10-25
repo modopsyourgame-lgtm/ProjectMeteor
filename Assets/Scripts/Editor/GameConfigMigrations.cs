@@ -67,6 +67,10 @@ namespace ProjectMeteor.EditorTools
                 c.pylon = new PylonConfig();
                 c.build.pylonCost = new BuildConfig().pylonCost;
             }),
+            new Step(7, "2차 7단계: 새 그룹 asteroid (소행성 반지름 150 / 표면 중력 22 / 궤도 2개[낮은 궤도 고도 2500m · 주기 1200초 · 기울기 25도 · 승교점 0도, 높은 궤도 고도 6000m · 주기 2400초 · 기울기 65도 · 승교점 90도] / 소행성 5개[낮은 궤도 위상 0·120·240, 높은 궤도 위상 0·180] / 메시 분할 256x128). 모두 새 필드라 기존 값 변경은 없고, 코드 기본값을 그대로 대입해 에셋 파일에 실제로 직렬화되게 한다", c =>
+            {
+                c.asteroid = new AsteroidConfig();
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

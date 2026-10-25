@@ -46,6 +46,7 @@ namespace ProjectMeteor
         public DetectionConfig detection = new DetectionConfig();
         public RadarConfig radar = new RadarConfig();
         public PylonConfig pylon = new PylonConfig();
+        public AsteroidConfig asteroid = new AsteroidConfig();
         public BuildConfig build = new BuildConfig();
         public EconomyConfig economy = new EconomyConfig();
         public FxConfig fx = new FxConfig();
@@ -309,6 +310,59 @@ namespace ProjectMeteor
         [Min(0f)] public float radius = 60f;
         [Tooltip("송전탑 연결선(시각 효과)의 굵기 (m). 전선(fx.wireWidth 0.12)보다 가늘다")]
         [Min(0.01f)] public float linkWidth = 0.1f;
+    }
+
+    /// <summary>
+    /// 소행성 한 궤도 (2차 7단계). 원 궤도이고 위치는 게임 진행 시간의 해석식이다(<see cref="OrbitMath"/>).
+    /// 궤도 반지름 = 행성 반지름 + altitude (소행성 중심이 지표 위 altitude 에 온다). 궤도면은 행성 자전축(적도면) 기준으로
+    /// 기울기(법선과 자전축 사이 각도)와 승교점 경도(적도면 안의 기준 방향에서 자전축 둘레로 잰 각도)로 정한다.
+    /// </summary>
+    [Serializable]
+    public class AsteroidOrbitConfig
+    {
+        [Tooltip("이 궤도 소행성 이름의 접두 문자. 이름 = '소행성 ' + 접두 + 이 궤도 안의 순번 (낮은 궤도 L1~L3, 높은 궤도 H1~H2)")]
+        public string label = "L";
+        [Tooltip("소행성 중심의 지표 위 고도 (m). 궤도 반지름 = 행성 반지름 + 이 값")] [Min(0f)] public float altitude = 2500f;
+        [Tooltip("공전 주기 (초, 게임 진행 시간 기준). 1200 = 20분")] [Min(1f)] public float periodSeconds = 1200f;
+        [Tooltip("궤도면 기울기 (도): 궤도 법선과 행성 자전축 사이 각도. 궤도마다 다르게 둔다")] [Range(0f, 90f)] public float inclinationDeg = 25f;
+        [Tooltip("승교점 경도 (도): 궤도가 적도면을 아래에서 위로 가로지르는 점의 방향. 적도면 안의 기준 방향에서 자전축 둘레로 잰다")] public float ascendingNodeDeg = 0f;
+    }
+
+    /// <summary>소행성 한 개의 배치: 어느 궤도(orbits 의 인덱스)에서 어느 위상(도)으로 시작해 도는가. 게임 진행 시간 0 일 때의 궤도 각도가 위상이다.</summary>
+    [Serializable]
+    public class AsteroidSlotConfig
+    {
+        [Tooltip("AsteroidConfig.orbits 의 인덱스")] [Min(0)] public int orbit = 0;
+        [Tooltip("게임 진행 시간 0 일 때의 궤도 각도 (도). 승교점에서 잰다")] public float phaseDeg = 0f;
+    }
+
+    /// <summary>
+    /// 소행성 (2차 7단계). 반지름 150m(기존 행성 크기), 각자 자기 중심 방향 중력(행성과 같은 22 m/s²), 생명력 없음.
+    /// 궤도 2개(낮은 궤도: 지표 위 2500m · 주기 20분 · 기울기 25도, 높은 궤도: 지표 위 6000m · 주기 40분 · 기울기 65도 · 승교점 90도)에 총 5개
+    /// (낮은 궤도 3개 = 위상 0/120/240, 높은 궤도 2개 = 위상 0/180). 게임 시작 때 GameManager 가 이 설정대로 만든다.
+    /// </summary>
+    [Serializable]
+    public class AsteroidConfig
+    {
+        [Tooltip("소행성 반지름 (m). 기존 행성(1차) 크기와 같다")] [Min(1f)] public float radius = 150f;
+        [Tooltip("소행성 표면 중력 가속도 (m/s²). 방향은 항상 그 소행성의 중심. 기존 행성(반지름 150) 설정을 그대로 쓴다")] public float surfaceGravity = 22f;
+        [Tooltip("궤도 목록")]
+        public AsteroidOrbitConfig[] orbits =
+        {
+            new AsteroidOrbitConfig { label = "L", altitude = 2500f, periodSeconds = 1200f, inclinationDeg = 25f, ascendingNodeDeg = 0f },
+            new AsteroidOrbitConfig { label = "H", altitude = 6000f, periodSeconds = 2400f, inclinationDeg = 65f, ascendingNodeDeg = 90f },
+        };
+        [Tooltip("소행성 배치 목록 (궤도 인덱스 + 위상). 목록의 개수가 소행성 개수다. 비우면 소행성이 없다")]
+        public AsteroidSlotConfig[] asteroids =
+        {
+            new AsteroidSlotConfig { orbit = 0, phaseDeg = 0f },
+            new AsteroidSlotConfig { orbit = 0, phaseDeg = 120f },
+            new AsteroidSlotConfig { orbit = 0, phaseDeg = 240f },
+            new AsteroidSlotConfig { orbit = 1, phaseDeg = 0f },
+            new AsteroidSlotConfig { orbit = 1, phaseDeg = 180f },
+        };
+        [Tooltip("소행성 구 메시의 경도 분할 수 (프리팹 빌드 때 쓴다). 걷는 높이(해석 구 반지름 R)와 보이는 메시의 차이 ≈ (2π R / 분할 수)² / (4R): 256 분할 = 반지름 150m 에서 약 2.3cm")] [Range(16, 512)] public int meshLongitudeSegments = 256;
+        [Tooltip("소행성 구 메시의 위도 분할 수 (프리팹 빌드 때 쓴다). 경도 분할의 절반이 정사각 칸이 된다")] [Range(8, 256)] public int meshLatitudeSegments = 128;
     }
 
     [Serializable]

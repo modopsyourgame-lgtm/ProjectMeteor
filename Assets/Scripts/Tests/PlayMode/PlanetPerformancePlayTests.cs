@@ -266,5 +266,99 @@ namespace ProjectMeteor.Tests
             yield break;
 #endif
         }
+
+        /// <summary>
+        /// 소행성 시점 성능 (2차 7단계): 같은 방법(그래픽 모드 배치 실행, 1280x720 RT, 워밍업 뒤 300프레임)으로 소행성 위 / 소행성 가까이 / 우주 전경을 잰다.
+        /// 시점마다 소행성의 시각 메시(65536 삼각형 x 5개)를 끈 대조군을 같이 재서 메시를 그리는 비용을 가른다 (기준값 비교는 위 테스트의 '지표 시점(눈높이)' 값).
+        /// </summary>
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator FrameTimes_OnAndAroundTheAsteroids()
+        {
+#if UNITY_EDITOR
+            Assert.AreNotEqual(GraphicsDeviceType.Null, SystemInfo.graphicsDeviceType, "성능 값은 실제 GPU 렌더에서만 의미가 있다 (-NoGraphics 금지)");
+            yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
+                ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+
+            GameManager gm = GameManager.Instance;
+            Assert.IsNotNull(gm);
+            Assert.AreEqual(5, gm.Asteroids.Count);
+            gm.CursorLockEnabled = false;
+            gm.Waves.Running = false;
+            cam = gm.MainCamera;
+            Planet planet = gm.Planet;
+            PlayerController player = gm.Player;
+            var rig = player.GetComponent<PlayerCameraRig>();
+            var hud = Object.FindFirstObjectByType<HudView>();
+            yield return null;
+            hud.AttachToCamera(cam);
+
+            savedVSync = QualitySettings.vSyncCount;
+            savedTargetFrameRate = Application.targetFrameRate;
+            settingsSaved = true;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+
+            rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            rt.Create();
+            cam.targetTexture = rt;
+            PlanetSurface surface = planet.Surface;
+
+            Asteroid rock = gm.Asteroids[0];
+            var asteroidRenderers = new List<MeshRenderer>();
+            foreach (Asteroid a in gm.Asteroids) asteroidRenderers.Add(a.GetComponentInChildren<MeshRenderer>());
+            long triangles = 0;
+            foreach (MeshRenderer r in asteroidRenderers) triangles += r.GetComponent<MeshFilter>().sharedMesh.triangles.Length / 3;
+
+            // 1) 소행성 위 1인칭: 행성 방향에 수직인 점에 서서 행성을 바라본다 + 건물 4개
+            Vector3 planetDir = (planet.Center - rock.Center).normalized;
+            Vector3 limb = Vector3.Cross(planetDir, planet.Axis).normalized;
+            player.EnterBody(rock, limb);
+            player.Step(0.001f, Vector2.zero, false, Vector3.SignedAngle(player.transform.forward, planetDir, player.transform.up));
+            Vector3 front = Quaternion.AngleAxis(9f / rock.Radius * Mathf.Rad2Deg, Vector3.Cross(limb, planetDir).normalized) * limb;
+            Object.Instantiate(gm.Catalog.turretPrefab, rock.Center + front * rock.Radius, SphereMath.SurfaceRotation(front, Vector3.forward), rock.transform);
+            Object.Instantiate(gm.Catalog.GetExtractorPrefab(3), rock.Center + (Quaternion.AngleAxis(7f / rock.Radius * Mathf.Rad2Deg, planetDir) * front) * rock.Radius, SphereMath.SurfaceRotation(front, Vector3.forward), rock.transform);
+            rig.SetMode(CameraMode.FirstPerson);
+            rig.SetPitch(14f);
+            yield return MeasureAsteroidView("소행성 위 1인칭(행성이 지평선 위)", surface, asteroidRenderers);
+
+            // 2) 소행성 가까이: 소행성의 햇빛 받는 쪽 지표 위 40m 에서 소행성을 내려다본다 (소행성이 화면을 채운다). 카메라는 소행성의 자식이라 소행성과 함께 움직인다.
+            rig.enabled = false;
+            Vector3 sunToward = -RenderSettings.sun.transform.forward;
+            Transform camTransform = cam.transform;
+            camTransform.SetParent(rock.transform, false);
+            camTransform.localPosition = sunToward * (rock.Radius + 40f);
+            camTransform.localRotation = Quaternion.LookRotation(-sunToward, Vector3.Cross(sunToward, Vector3.up).sqrMagnitude > 1e-4f ? Vector3.Cross(Vector3.Cross(sunToward, Vector3.up), sunToward) : Vector3.forward);
+            cam.fieldOfView = 70f;
+            yield return MeasureAsteroidView("소행성 가까이(지표 위 40m 에서 내려다봄, 소행성이 화면을 채움)", surface, asteroidRenderers);
+
+            // 3) 우주 전경: 행성 중심에서 30000m 떨어져 행성과 소행성 궤도 2개를 한 화면에 담는다 (FOV 60)
+            camTransform.SetParent(null, false);
+            camTransform.position = planet.Center + new Vector3(0f, 9000f, -28500f);
+            camTransform.rotation = Quaternion.LookRotation(planet.Center - camTransform.position, Vector3.up);
+            cam.fieldOfView = 60f;
+            yield return MeasureAsteroidView("우주 전경(행성 중심에서 약 30000m, 소행성 5개 + 행성, FOV 60)", surface, asteroidRenderers);
+
+            Metric.Log($"소행성 시점 성능 환경: 그래픽 장치 {SystemInfo.graphicsDeviceName}, 소행성 5개의 시각 메시 합계 삼각형 {triangles}개 (소행성 하나 {triangles / 5}), RT {Width}x{Height}, 워밍업 {Warmup}프레임 뒤 {Frames}프레임 x 1회, 그림자 {QualitySettings.shadows} 거리 {QualitySettings.shadowDistance:F0}m");
+#else
+            yield break;
+#endif
+        }
+
+        /// <summary>한 시점의 프레임 시간을 소행성 메시를 켠 채 / 끈 채 한 번씩 재서 차이를 기록한다</summary>
+        IEnumerator MeasureAsteroidView(string label, PlanetSurface surface, List<MeshRenderer> asteroidRenderers)
+        {
+            foreach (MeshRenderer r in asteroidRenderers) r.enabled = true;
+            yield return Measure(label + " [소행성 메시 켬]", surface, Warmup);
+            Sample on = results[results.Count - 1];
+            foreach (MeshRenderer r in asteroidRenderers) r.enabled = false;
+            yield return Measure(label + " [소행성 메시 끔]", surface, RepeatWarmup);
+            Sample off = results[results.Count - 1];
+            foreach (MeshRenderer r in asteroidRenderers) r.enabled = true;
+            Assert.Less(on.Mean, 50.0, label + ": 프레임 시간 평균 50ms 미만 (20fps 이상)");
+            Metric.Log($"성능(소행성 시점, {Width}x{Height} RT, 워밍업 뒤 {Frames}프레임) [{label}]: 소행성 메시 켠 평균 {on.Mean:F3}ms ({1000.0 / on.Mean:F1} fps, 최대 {on.Max:F3}ms, 95% {on.P95:F3}ms, 렌더 밝기 {on.RenderedMeanLuma:F3}) / 끈 평균 {off.Mean:F3}ms ({1000.0 / off.Mean:F1} fps, 최대 {off.Max:F3}ms, 95% {off.P95:F3}ms) -> 소행성 메시를 그리는 비용 {on.Mean - off.Mean:F3}ms/프레임, 활성 청크 {on.ActiveChunks}개");
+        }
     }
 }

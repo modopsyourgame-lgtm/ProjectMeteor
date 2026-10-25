@@ -32,6 +32,7 @@ MonoBehaviour:
   - {fileID: 5954937016850081, guid: aad77eaa74aba07448a1c868a55e9ea2, type: 3}
   - {fileID: 5830029754817829857, guid: 45cdced1fdebfb34080ef83307534118, type: 3}
   debrisPrefab: {fileID: 2658384343188629041, guid: 44b4a7a6a79daba4eac7c090f1012b28, type: 3}
+  asteroidPrefab: {fileID: 4245888129819732441, guid: fd37aab6c8e346c468478b053352dff5, type: 3}
   planetMesh: {fileID: 4300000, guid: aa8fa7b66bb465a4188dea83c97f9e8b, type: 2}
   planetMaterial: {fileID: 2100000, guid: 10fef3e99a036464197c917460da8cd9, type: 2}
   wireMaterial: {fileID: 2100000, guid: 5d915af59fd556142b14eee3de99f9d8, type: 2}

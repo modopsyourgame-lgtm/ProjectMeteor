@@ -34,8 +34,12 @@ namespace ProjectMeteor
         public GameObject[] meteorPrefabs = new GameObject[3];
         public GameObject debrisPrefab;
 
+        [Header("소행성")]
+        [Tooltip("2차 7단계 소행성 (Asteroid 컴포넌트): 루트(스케일 1) + 시각 구 메시(Surface, 지름 스케일) + 반지름 R 의 구 콜라이더(Collision). 소행성은 이 프리팹 1종이고 반지름 · 중력 · 궤도는 GameConfig.asteroid. 무광 회갈색 구 (암석 모양을 추측하지 않는다)")]
+        public GameObject asteroidPrefab;
+
         [Header("행성")]
-        [Tooltip("지름 1짜리 구체 메시(SphereMeshBuilder). 행성은 2차 1B단계부터 청크 지표(PlanetSurface)를 쓰므로 더는 쓰지 않는다. 7단계 소행성이 다시 쓴다.")]
+        [Tooltip("지름 1짜리 구체 메시(SphereMeshBuilder, 192x96). 행성은 2차 1B단계부터 청크 지표(PlanetSurface)를 쓰므로 더는 쓰지 않는다. 7단계 소행성도 쓰지 않는다 (소행성은 GameConfig.asteroid 의 분할 수로 만든 별도 메시 Assets/Meshes/AsteroidSphere.asset 을 프리팹에 직접 연결한다).")]
         public Mesh planetMesh;
 
         [Header("재질")]

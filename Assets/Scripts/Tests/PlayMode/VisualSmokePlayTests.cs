@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using UnityEngine;
@@ -731,6 +732,227 @@ namespace ProjectMeteor.Tests
             yield break;
 #endif
         }
+
+        /// <summary>
+        /// 소행성 (2차 7단계) 컷 (Game 씬을 따로 불러 쓴다). 게임이 시작 때 만든 소행성 5개 중 지표에서 잘 보이는 것을 골라 찍는다.
+        /// 34: 행성 지표에서 올려다본 소행성 / 35: 소행성 위 플레이어 1인칭 시점(소행성 가장자리라 행성이 지평선 위로 크게 보인다) / 36: 같은 자리의 3인칭 + 건물 /
+        /// 37: 소행성으로 다가오는 대형 운석(충돌 1.8초 전) / 38: 충돌 직후(피해 범위 이펙트, 부서진 건물).
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Capture_Asteroids_Screenshots()
+        {
+#if UNITY_EDITOR
+            yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
+                ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+
+            GameManager gm = GameManager.Instance;
+            Assert.IsNotNull(gm, "Game 씬에 GameManager가 있어야 한다");
+            Assert.AreEqual(5, gm.Asteroids.Count, "게임 시작 때 소행성 5개가 만들어진다 (낮은 궤도 3 + 높은 궤도 2)");
+            Assert.IsNotNull(gm.Catalog.asteroidPrefab, "카탈로그에 소행성 프리팹");
+            Assert.AreEqual(6, CelestialBody.All.Count, "행성 + 소행성 5개");
+
+            gm.CursorLockEnabled = false;
+            gm.Waves.Running = false;
+            Camera cam = gm.MainCamera;
+            Planet planet = gm.Planet;
+            planet.RotationSpeedDeg = 0f;
+            PlayerController player = gm.Player;
+            var rig = player.GetComponent<PlayerCameraRig>();
+            var hud = Object.FindFirstObjectByType<HudView>();
+            Assert.IsNotNull(hud, "HUD");
+            yield return null;
+            hud.AttachToCamera(cam);
+
+            Vector3 sunToward = -RenderSettings.sun.transform.forward;
+            // 플레이어의 시작점은 해가 머리 위에 있는 곳이라 하늘의 소행성은 어두운 면만 보인다 (해를 등지고 올려다봐야 밝은 면이 보인다).
+            // 그래서 이 컷의 카메라는 해가 지평선 위 12도에 있는 지표 점(저녁 무렵)에 따로 둔다 - 해를 등지고 반대편 하늘의 소행성을 올려다본다.
+            Vector3 sideways = Vector3.Cross(sunToward, planet.Axis);
+            if (sideways.sqrMagnitude < 1e-6f) sideways = Vector3.Cross(sunToward, Vector3.right);
+            Vector3 up = (sunToward * Mathf.Sin(12f * Mathf.Deg2Rad) + sideways.normalized * Mathf.Cos(12f * Mathf.Deg2Rad)).normalized;
+            Vector3 eye = planet.Center + up * (planet.Radius + gm.Config.player.eyeHeight);
+
+            // ── 34) 행성 지표에서 올려다본 소행성: 고도 20~70도, 7500m 안, 햇빛을 가장 많이 받는 (소행성, PlayTime) ──
+            Asteroid best = null;
+            double bestTime = 0.0, bestScore = -1.0;
+            float bestElevation = 0f, bestDistance = 0f;
+            foreach (Asteroid a in gm.Asteroids)
+            {
+                for (double t = 30.0; t < a.Orbit.periodSeconds; t += 5.0)
+                {
+                    Vector3 center = a.ExactCenterAt(t).ToVector3();
+                    Vector3 toAsteroid = center - eye;
+                    float distance = toAsteroid.magnitude;
+                    float elevation = Mathf.Asin(Vector3.Dot(toAsteroid / distance, up)) * Mathf.Rad2Deg;
+                    if (elevation < 20f || elevation > 70f || distance > 7500f) continue;
+                    float lit = 0.5f * (1f + Vector3.Dot((eye - center).normalized, sunToward));   // 보이는 면 중 햇빛 받는 비율
+                    if (lit > bestScore)
+                    {
+                        bestScore = lit;
+                        best = a;
+                        bestTime = t;
+                        bestElevation = elevation;
+                        bestDistance = distance;
+                    }
+                }
+            }
+            Assert.IsNotNull(best, "지표에서 올려다보이는 소행성이 있어야 한다");
+            Assert.Greater(bestScore, 0.6, "햇빛을 받은 면이 보인다");
+            gm.SetPlayTime(bestTime);
+            foreach (Asteroid a in gm.Asteroids) a.UpdateOrbit();
+            rig.enabled = false;
+            cam.transform.position = eye;
+            cam.transform.rotation = Quaternion.LookRotation(best.transform.position - eye, up);
+            cam.fieldOfView = 28f;
+            yield return null;
+            cam.transform.rotation = Quaternion.LookRotation(best.transform.position - eye, up);
+            var bodyRenderer = best.GetComponentInChildren<MeshRenderer>();
+            Assert.IsTrue(GeometryUtility.TestPlanesAABB(GeometryUtility.CalculateFrustumPlanes(cam), bodyRenderer.bounds), "소행성이 화면 안에 있다");
+            Metric.Log($"깊이 버퍼: 반전 Z {SystemInfo.usesReversedZBuffer}, 깊이/스텐실 포맷 {SystemInfo.GetGraphicsFormat(UnityEngine.Experimental.Rendering.DefaultFormat.DepthStencil)}, 카메라 near {cam.nearClipPlane} / far {cam.farClipPlane}");
+            Metric.Log($"소행성 컷 34: {best.DisplayName} (PlayTime {bestTime:F0}초), 지표에서 고도 {bestElevation:F1}도 · 거리 {bestDistance:F0}m, 햇빛 받는 면 {bestScore:P0}, 카메라 FOV 28도, 지름 300m 의 시각 크기 {2f * Mathf.Atan(150f / bestDistance) * Mathf.Rad2Deg:F1}도");
+            yield return Shot(cam, "34_asteroid_seen_from_the_planet_surface");
+
+            // ── 35) 소행성 위 플레이어 시점: 행성 방향에 수직인 가장자리 점에 서서 행성을 바라본다 ──
+            rig.enabled = true;
+            cam.fieldOfView = gm.Config.player.firstPersonFov;
+            Vector3 planetDir = (planet.Center - best.Center).normalized;
+            Vector3 limb = Vector3.Cross(planetDir, planet.Axis).normalized;
+            if (Vector3.Dot(limb, sunToward) < 0f) limb = -limb;
+            player.EnterBody(best, limb);
+            Assert.AreSame(best, player.CurrentBody);
+            player.Step(0.001f, Vector2.zero, false, Vector3.SignedAngle(player.transform.forward, planetDir, player.transform.up));   // 행성 쪽을 본다
+            Vector3 rowUp = limb;
+            Vector3 rowForward = planetDir;
+            Vector3 rowRight = Vector3.Cross(rowUp, rowForward).normalized;
+            Vector3 front = Around(rowUp, 9f, rowForward, best.Radius);
+            var limbSite = new List<Building>
+            {
+                SpawnOn<Turret>(best, gm.Catalog.turretPrefab, front),
+                SpawnOn<Extractor>(best, gm.Catalog.GetExtractorPrefab(3), Around(front, 7f, rowRight, best.Radius)),
+                SpawnOn<Pylon>(best, gm.Catalog.pylonPrefab, Around(front, -7f, rowRight, best.Radius)),
+                SpawnOn<Radar>(best, gm.Catalog.radarPrefab, Around(rowUp, 17f, rowForward, best.Radius)),
+            };
+            rig.SetMode(CameraMode.FirstPerson);
+            rig.SetPitch(14f);
+            yield return new WaitForSeconds(0.5f);
+            Assert.That(player.Altitude, Is.EqualTo(0f).Within(0.01f), "소행성 지표 위에 서 있다");
+            Assert.That(Vector3.Distance(player.transform.position, best.Center), Is.EqualTo(best.Radius).Within(0.02f));
+            Metric.Log($"소행성 컷 35: 플레이어가 {best.DisplayName} 의 행성 방향에 수직인 점에 서 있다 (CurrentBody {player.CurrentBody.DisplayName}, 고도 {player.Altitude:F4}m), 지평선까지 {Mathf.Sqrt(2f * best.Radius * gm.Config.player.eyeHeight):F1}m, 행성 시각 반지름 {Mathf.Asin(planet.Radius / (planet.Center - best.Center).magnitude) * Mathf.Rad2Deg:F1}도");
+            yield return Shot(cam, "35_player_on_asteroid_first_person");
+
+            // ── 36) 같은 자리의 3인칭 ──
+            rig.SetMode(CameraMode.ThirdPerson);
+            rig.SetPitch(-8f);
+            yield return new WaitForSeconds(0.6f);
+            yield return Shot(cam, "36_player_on_asteroid_third_person");
+            foreach (Building b in limbSite) b.Dismantle();   // 충돌 컷에는 이 자리의 건물이 보이지 않게 치운다 (송전탑 연결선이 소행성 반대편 건물까지 이어져 화면을 어지럽힌다)
+
+            // ── 37) 소행성으로 다가오는 대형 운석 (충돌 1.8초 전), 38) 충돌 직후 ──
+            // 소행성의 '위쪽'(행성 반대 방향) 꼭대기에 서서 진행 방향을 본다. 소행성은 44~31 m/s 로 움직이므로 소행성 기준으로는 운석이 진행 방향 앞에서 비스듬히(낙하 20 m/s 와 소행성 속도의 합성) 다가온다.
+            rig.SetMode(CameraMode.FirstPerson);
+            MeteorConfig big = gm.Config.GetMeteor(MeteorSize.Large);
+            // 충돌 시각: 소행성의 '위쪽' 꼭대기가 햇빛을 잘 받는 때 (소행성은 자전하지 않아 꼭대기의 밝기는 공전 위치로만 정해진다)
+            double tc = gm.PlayTime + 40.0;
+            float bestLight = -2f;
+            for (double t = gm.PlayTime + 40.0; t < gm.PlayTime + 40.0 + best.Orbit.periodSeconds; t += 2.0)
+            {
+                float light = Vector3.Dot((best.ExactCenterAt(t).ToVector3() - planet.Center).normalized, sunToward);
+                if (light > bestLight)
+                {
+                    bestLight = light;
+                    tc = t;
+                }
+            }
+            Assert.Greater(bestLight, 0.6f, "꼭대기에 햇빛이 비치는 시각이 있다");
+            const double lead = 8.0;
+            Vector3 radial = (best.ExactCenterAt(tc).ToVector3() - planet.Center).normalized;
+            Vector3 velocity = (best.ExactCenterAt(tc + 0.5).ToVector3() - best.ExactCenterAt(tc - 0.5).ToVector3()).normalized;
+            Vector3 ahead = Vector3.ProjectOnPlane(velocity, radial).normalized;
+            Vector3 aheadRight = Vector3.Cross(radial, ahead).normalized;
+            Vector3 impactDir = Around(radial, 14f, ahead, best.Radius);
+            player.EnterBody(best, radial);
+            player.Step(0.001f, Vector2.zero, false, Vector3.SignedAngle(player.transform.forward, ahead, player.transform.up));
+            var doomed = new List<Building>
+            {
+                SpawnOn<Turret>(best, gm.Catalog.turretPrefab, Around(radial, 7f, ahead, best.Radius)),
+                SpawnOn<Extractor>(best, gm.Catalog.GetExtractorPrefab(5), Around(impactDir, 4f, aheadRight, best.Radius)),
+                SpawnOn<Pylon>(best, gm.Catalog.pylonPrefab, Around(impactDir, -4f, aheadRight, best.Radius)),
+                SpawnOn<Radar>(best, gm.Catalog.radarPrefab, Around(impactDir, 10f, ahead, best.Radius)),
+            };
+            gm.Power.Connect(doomed[1], doomed[0]);
+            Vector3 spawn = AsteroidCourse.ContactSpawn(planet.Center, best, big.fallSpeed, big.visualRadius, impactDir, tc, lead);
+            CourseTruth truth = AsteroidCourse.Scan(best, planet.Center, V3d.From(spawn), big.fallSpeed, big.visualRadius, tc - lead, 2.0 * lead + 4.0);
+            Assert.IsTrue(truth.Hit, "대형 운석 코스는 소행성에 닿는다");
+            double contactError = OrbitTestUtil.AngleDeg(truth.ContactDirection, V3d.From(impactDir)) * System.Math.PI / 180.0 * best.Radius;
+            Assert.Less(contactError, 2.0, "정답 접촉 지점이 계획한 충돌 지점(플레이어 앞 14m)에서 2m 이내");
+
+            gm.SetPlayTime(tc - lead);
+            foreach (Asteroid a in gm.Asteroids) a.UpdateOrbit();   // 점프한 시각의 위치로 직전 위치도 맞춘다 (첫 프레임의 소행성 이동 구간이 시각 점프가 되지 않게)
+            Meteor meteor = gm.Waves.SpawnMeteorAt(MeteorSize.Large, spawn);
+            Assert.IsNotNull(meteor);
+            rig.SetPitch(12f);
+            int guard = 0;
+            while (gm.PlayTime < tc - 1.8 && meteor != null && meteor.IsAlive && guard++ < 200000) yield return null;
+            Assert.IsTrue(meteor != null && meteor.IsAlive, "충돌 1.8초 전까지 운석이 날아온다");
+            float untilContact = (float)(tc - gm.PlayTime);
+            Metric.Log($"소행성 컷 37: 대형 운석(반지름 {big.visualRadius}m, 낙하 {big.fallSpeed} m/s)이 {best.DisplayName} 의 플레이어 앞 14m 로 다가온다 (꼭대기 햇빛 {bestLight:F2}). 계획한 충돌 지점과 정답 접촉 지점 차이 {contactError:F3}m, 충돌까지 {untilContact:F2}초 (PlayTime {gm.PlayTime:F2} / 충돌 {tc:F2}), 운석-소행성 상대 거리 {Vector3.Distance(meteor.transform.position, best.transform.position):F1}m");
+            yield return Shot(cam, "37_meteor_approaching_the_asteroid");
+
+            guard = 0;
+            while (gm.Stats.AsteroidImpacts == 0 && guard++ < 200000) yield return null;
+            Assert.AreEqual(1, gm.Stats.AsteroidImpacts, "운석이 소행성에 부딪혔다");
+            double impactTime = gm.PlayTime;
+            guard = 0;
+            while (gm.PlayTime < impactTime + 0.15 && guard++ < 200000) yield return null;   // 충돌 이펙트(0.7초 동안 피해 반경까지 퍼진다)가 보일 만큼 흐른 뒤
+            Assert.AreEqual(0, gm.Stats.MeteorImpacts);
+            Assert.AreEqual(planet.MaxLife, planet.Life, "행성 생명력은 줄지 않는다");
+            int destroyed = 0;
+            foreach (Building b in doomed)
+            {
+                if (b == null || b.IsDestroyed) destroyed++;
+            }
+            Assert.AreEqual(doomed.Count, destroyed, "충돌 지점 30m 안의 건물이 모두 부서졌다");
+            // 충돌 이펙트(피해 반경까지 퍼지는 반투명 구)가 지금 살아 있고 카메라 앞에 있는가
+            int fxCount = 0;
+            float fxScale = 0f, fxDistance = 0f;
+            bool fxInView = false;
+            foreach (Transform child in best.transform)   // 소행성에 부딪힌 충돌 이펙트는 소행성의 자식이라 소행성과 함께 움직인다 (월드에 고정하면 0.15초 만에 7m 뒤처졌다: s7v2 스크린샷에서 발견)
+            {
+                if (child.name != "ImpactFx" || !child.gameObject.activeInHierarchy) continue;
+                fxCount++;
+                fxScale = child.localScale.x;
+                fxDistance = Vector3.Distance(cam.transform.position, child.position);
+                fxInView = GeometryUtility.TestPlanesAABB(GeometryUtility.CalculateFrustumPlanes(cam), child.GetComponent<MeshRenderer>().bounds);
+            }
+            Assert.AreEqual(1, fxCount, "충돌 이펙트 구가 소행성을 따라 살아 있다");
+            Assert.That(fxDistance, Is.EqualTo(14f).Within(1.5f), "이펙트 중심은 플레이어 앞 14m 의 충돌 지점");
+            Assert.IsTrue(fxInView, "이펙트가 카메라 시야 안에 있다");
+            Metric.Log($"소행성 컷 38 이펙트: 충돌 이펙트 구 {fxCount}개, 지름 {fxScale:F1}m, 카메라까지 {fxDistance:F1}m, 화면 안 {fxInView}");
+            Metric.Log($"소행성 컷 38: 충돌 직후 - 소행성 충돌 카운터 {gm.Stats.AsteroidImpacts}, 행성 충돌 {gm.Stats.MeteorImpacts}, 행성 생명력 {planet.Life}/{planet.MaxLife}, 부서진 건물 {destroyed}/{doomed.Count}, 파편 {Debris.All.Count}개");
+            yield return Shot(cam, "38_meteor_hit_the_asteroid");
+#else
+            yield break;
+#endif
+        }
+
+#if UNITY_EDITOR
+        /// <summary>from 방향에서 heading(from 에 수직으로 투영한 접선 방향) 쪽으로 구(반지름 radius) 표면을 따라 meters 만큼 간 방향</summary>
+        static Vector3 Around(Vector3 from, float meters, Vector3 heading, float radius)
+        {
+            Vector3 up = from.normalized;
+            Vector3 tangent = Vector3.ProjectOnPlane(heading, up).normalized;
+            Vector3 axis = Vector3.Cross(up, tangent).normalized;
+            return Quaternion.AngleAxis(meters / radius * Mathf.Rad2Deg, axis) * up;
+        }
+
+        static T SpawnOn<T>(Asteroid body, GameObject prefab, Vector3 localDirection) where T : Building
+        {
+            Vector3 up = localDirection.normalized;
+            GameObject go = Object.Instantiate(prefab, body.Center + up * body.Radius, SphereMath.SurfaceRotation(up, Vector3.forward), body.transform);
+            return go.GetComponent<T>();
+        }
+#endif
 
         const float PrototypeBuilderFar = 60000f;
 

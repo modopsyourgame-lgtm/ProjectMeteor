@@ -181,6 +181,31 @@ namespace ProjectMeteor
             IsGrounded = true;
         }
 
+        /// <summary>
+        /// 플레이어를 다른 천체의 지표 위로 옮긴다 (2차 7단계). 서 있는 천체(CurrentBody)가 바뀌고 이전 천체의 이동 알림 구독은 해제된다.
+        /// 8단계 로켓 도착이 이 함수를 쓴다. 지금 게임에는 소행성에 가는 수단이 없어서 테스트가 부른다.
+        /// localDirection 은 <b>그 천체 로컬</b> 좌표에서 천체 중심 -> 도착 지점 방향이다 (공전하는 천체는 월드 방향이 시간에 따라 달라지므로 로컬로 받는다).
+        /// 속도는 0 이고 발 아래 지표 위(고도 0)에 선다. 도착 직후 상태를 천체 로컬 좌표로 바로 정한다 - 월드 transform 에서 다시 읽으면
+        /// 원점에서 12000m 떨어진 소행성에서는 float 한 칸(1mm) 만큼 고도가 흔들려 시작하므로 쓰지 않았다.
+        /// </summary>
+        public void EnterBody(CelestialBody target, Vector3 localDirection)
+        {
+            EnsureInit();
+            if (!initialized || target == null) return;
+            SetBody(target);
+            Transform bt = target.transform;
+            Vector3 up = localDirection.sqrMagnitude > 1e-12f ? localDirection.normalized : Vector3.up;
+            SetLocalUp(up);
+            localAlt = 0f;
+            localRot = Quaternion.Inverse(bt.rotation) * SphereMath.SurfaceRotation(bt.rotation * up, Vector3.forward);
+            localValid = true;
+            planar = Vector3.zero;
+            verticalSpeed = 0f;
+            supportTimer = 0f;
+            IsGrounded = true;
+            ApplyLocal();
+        }
+
         void Update()
         {
             EnsureInit();

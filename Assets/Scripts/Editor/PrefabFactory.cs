@@ -12,7 +12,7 @@ namespace ProjectMeteor.EditorTools
     {
         public const string PrefabDir = "Assets/Prefabs";
 
-        public static void Populate(PrefabCatalog catalog, MeteorMaterials m)
+        public static void Populate(PrefabCatalog catalog, MeteorMaterials m, GameConfig config)
         {
             MaterialFactory.EnsureFolder(PrefabDir);
 
@@ -33,6 +33,9 @@ namespace ProjectMeteor.EditorTools
             // 2차 6단계: 송전탑 (건물마다 프리팹 분리) + 연결선 재질
             catalog.pylonPrefab = Save(BuildPylon(m), "Pylon");
             catalog.pylonLinkMaterial = m.PylonLink;
+
+            // 2차 7단계: 소행성 (프리팹 1종)
+            catalog.asteroidPrefab = Save(BuildAsteroid(m, config.asteroid), "Asteroid");
 
             string[] meteorNames = { "Meteor_Small", "Meteor_Medium", "Meteor_Large" };
             for (int i = 0; i < 3; i++)
@@ -388,6 +391,26 @@ namespace ProjectMeteor.EditorTools
             SetRef(marker, "ring", ring);
             SetRef(marker, "pillar", pillar.transform);
             root.SetActive(true);
+            return root;
+        }
+
+        // ── 소행성: 루트(스케일 1, 건물이 자식으로 세워지므로) + 시각 구 메시(지름 스케일) + 반지름 R 의 구 콜라이더. 무광 회갈색 평범한 구 ────
+
+        static GameObject BuildAsteroid(MeteorMaterials m, AsteroidConfig cfg)
+        {
+            var root = new GameObject("Asteroid");
+            var asteroid = root.AddComponent<Asteroid>();
+
+            Mesh mesh = MaterialFactory.EnsureAsteroidMesh(cfg);
+            GameObject surface = Prims.Create("Surface", mesh, m.Asteroid, root.transform, Vector3.zero, Vector3.one * (cfg.radius * 2f)); // 메시 지름 1 -> 스케일 = 지름 (런타임에 설정 반지름으로 다시 맞춘다)
+
+            var collisionGo = new GameObject("Collision");
+            collisionGo.transform.SetParent(root.transform, false);
+            var collider = collisionGo.AddComponent<SphereCollider>();
+            collider.radius = cfg.radius;
+
+            SetRef(asteroid, "surface", surface.transform);
+            SetRef(asteroid, "collision", collider);
             return root;
         }
 

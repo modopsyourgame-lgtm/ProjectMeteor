@@ -22,6 +22,8 @@ namespace ProjectMeteor.EditorTools
         public Material ImpactMarker;
         // 2차 6단계: 송전탑(마젠타) + 송전탑 연결선
         public Material PylonBase, PylonGlow, PylonLink;
+        // 2차 7단계: 소행성 (무광 회갈색, 발광 없음 - 암석 모양을 추측하지 않는다)
+        public Material Asteroid;
         public readonly Material[] Meteor = new Material[3];
         public Material Debris;
     }
@@ -145,6 +147,9 @@ namespace ProjectMeteor.EditorTools
             m.PylonGlow = Lit("PylonGlow", new Color(0.12f, 0.03f, 0.09f), Glow(new Color(1f, 0.08f, 0.55f), 1.45f), 0.1f);
             m.PylonLink = Lit("PylonLink", Color.black, Glow(new Color(1f, 0.08f, 0.55f), 1.4f), 0f);
 
+            // 소행성 (2차 7단계): 무광 회갈색 한 가지 색, 발광 없음. 건물의 발광 색과 겹치지 않고 푸른 회색 행성과도 구분된다. 모양은 평범한 구 (표면 요철을 추측해 만들지 않는다).
+            m.Asteroid = Lit("Asteroid", new Color(0.30f, 0.265f, 0.235f), Color.black, 0f);
+
             m.Meteor[0] = Lit("MeteorSmall", new Color(0.09f, 0.06f, 0.05f), Glow(new Color(1f, 0.50f, 0.10f), 1.7f), 0.1f);
             m.Meteor[1] = Lit("MeteorMedium", new Color(0.09f, 0.05f, 0.05f), Glow(new Color(1f, 0.30f, 0.08f), 1.7f), 0.1f);
             m.Meteor[2] = Lit("MeteorLarge", new Color(0.08f, 0.04f, 0.05f), Glow(new Color(1f, 0.15f, 0.10f), 1.7f), 0.1f);
@@ -239,6 +244,32 @@ namespace ProjectMeteor.EditorTools
             if (existing != null) return existing;
 
             Mesh mesh = SphereMeshBuilder.Create(SphereMeshBuilder.DefaultLongitudeSegments, SphereMeshBuilder.DefaultLatitudeSegments);
+            AssetDatabase.CreateAsset(mesh, path);
+            return mesh;
+        }
+
+        /// <summary>
+        /// 소행성 구 메시 (2차 7단계): 설정(asteroid.meshLongitudeSegments x meshLatitudeSegments)대로 만든 지름 1짜리 UV 구. 분할 수가 설정과 다르면 같은 에셋(GUID 유지)을 다시 채운다.
+        /// 행성의 청크 LOD(PlanetSurface)는 쓰지 않는다: 반지름 150m 구 하나는 메시 하나로 충분하고(분할 256x128 = 걷는 높이와 보이는 면의 차이 최대 2.3cm), 소행성 5개가 카메라에 대해 초당 31~45m 로 움직여
+        /// 청크 선택을 매 프레임 다시 해야 하며, 청크 재질의 격자선(행성 큐브 면 UV)은 암석에 맞지 않는다.
+        /// </summary>
+        public static Mesh EnsureAsteroidMesh(AsteroidConfig cfg)
+        {
+            EnsureFolder(MeshDir);
+            const string path = MeshDir + "/AsteroidSphere.asset";
+            int lon = cfg.meshLongitudeSegments, lat = cfg.meshLatitudeSegments;
+            var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (existing != null && existing.vertexCount == (lon + 1) * (lat + 1)) return existing;
+
+            Mesh mesh = SphereMeshBuilder.Create(lon, lat);
+            mesh.name = "AsteroidSphere_" + lon + "x" + lat;
+            if (existing != null)
+            {
+                EditorUtility.CopySerialized(mesh, existing);
+                Object.DestroyImmediate(mesh);
+                EditorUtility.SetDirty(existing);
+                return existing;
+            }
             AssetDatabase.CreateAsset(mesh, path);
             return mesh;
         }

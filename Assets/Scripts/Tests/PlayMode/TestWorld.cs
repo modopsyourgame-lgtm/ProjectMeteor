@@ -49,7 +49,9 @@ namespace ProjectMeteor.Tests
         public Camera Camera { get; private set; }
 
         /// <param name="withPlayer">true 면 실제 게임처럼 GameManager 가 Awake 에서 플레이어를 스폰한다 (낙하 구역 중심이 그 스폰 지점으로 정해진다). 기본은 플레이어 없음.</param>
-        public static TestWorld Create(Action<GameConfig> tweak = null, bool withWaves = false, bool terrain = false, bool withPlayer = false)
+        /// <param name="asteroids">true 면 실제 게임처럼 GameManager 가 Awake 에서 설정(asteroid 그룹)대로 소행성 5개를 만든다 (2차 7단계). 기본은 없음: 소행성은 운석 낙하 경로와 Nearest 천체 목록에 끼어들기 때문에 소행성 테스트만 켠다.
+        /// 테스트에는 Update 가 돌지 않으므로 소행성은 <see cref="StepSky"/> / <see cref="SetSky"/> 로 움직인다.</param>
+        public static TestWorld Create(Action<GameConfig> tweak = null, bool withWaves = false, bool terrain = false, bool withPlayer = false, bool asteroids = false)
         {
             ResetStatics();
             var world = new TestWorld();
@@ -58,7 +60,7 @@ namespace ProjectMeteor.Tests
             world.Config.planetSurface.enabled = terrain;
             tweak?.Invoke(world.Config);
             world.Catalog = LoadAsset<PrefabCatalog>(CatalogPath);
-            world.Gm = GameManager.CreateForTests(world.Config, world.Catalog, withWaves, withPlayer);
+            world.Gm = GameManager.CreateForTests(world.Config, world.Catalog, withWaves, withPlayer, asteroids);
             return world;
         }
 
@@ -90,6 +92,44 @@ namespace ProjectMeteor.Tests
                 if (missile != null) Object.DestroyImmediate(missile.gameObject);
             }
             Missile.Active.Clear();
+        }
+
+        // ── 소행성 (2차 7단계) ──────────────────────────────────
+
+        /// <summary>이름('소행성 L1' 등 또는 'L1')으로 찾은 소행성</summary>
+        public Asteroid AsteroidNamed(string name)
+        {
+            foreach (Asteroid a in Gm.Asteroids)
+            {
+                if (a.DisplayName == name || a.DisplayName == "소행성 " + name) return a;
+            }
+            Assert.Fail("소행성이 없습니다: " + name);
+            return null;
+        }
+
+        /// <summary>
+        /// 게임의 한 프레임 중 하늘이 움직이는 부분을 같은 순서로 재현한다: GameManager.Update(게임 진행 시간 +dt, 실행 순서 -200) -> 소행성 Update(실행 순서 -50, 해석식 위치로 MoveTo).
+        /// 이 뒤에 운석의 Advance(실행 순서 0)를 부르면 실제 프레임 순서와 같다. 게임 오버면 PlayTime 이 멈추므로 소행성도 멈춘다.
+        /// </summary>
+        public void StepSky(float dt)
+        {
+            Gm.AdvancePlayTime(dt);
+            UpdateAsteroids();
+        }
+
+        /// <summary>게임 진행 시간을 직접 지정하고 모든 소행성을 그 시각의 위치로 옮긴다 (한 번의 UpdateOrbit 이므로 직전 위치 -> 지금 위치가 한 '프레임'이 된다)</summary>
+        public void SetSky(double playTime)
+        {
+            Gm.SetPlayTime(playTime);
+            UpdateAsteroids();
+        }
+
+        void UpdateAsteroids()
+        {
+            foreach (Asteroid a in Gm.Asteroids)
+            {
+                if (a != null) a.UpdateOrbit();
+            }
         }
 
         // ── 방향 / 위치 도우미 ──────────────────────────────────

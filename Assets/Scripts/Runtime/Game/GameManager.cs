@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
@@ -16,6 +17,8 @@ namespace ProjectMeteor
         public int MeteorImpacts;
         /// <summary>보호막 돔에 닿아 흡수돼 사라진 운석 수 (2차 4단계). 격추도 지표 충돌도 아니다</summary>
         public int MeteorsAbsorbed;
+        /// <summary>소행성에 부딪혀 사라진 운석 수 (2차 7단계). 행성 충돌(MeteorImpacts)과 따로 센다 - 행성 생명력은 줄지 않는다</summary>
+        public int AsteroidImpacts;
         public int BuildingsDestroyed;
         public int ResourcesCollected;
     }
@@ -35,14 +38,18 @@ namespace ProjectMeteor
         [SerializeField] Camera mainCamera;
         [SerializeField] bool spawnPlayer = true;
         [SerializeField] bool runWaves = true;
+        [SerializeField, Tooltip("게임 시작 때 설정(asteroid 그룹)대로 소행성을 만든다 (2차 7단계)")] bool spawnAsteroids = true;
         [SerializeField] bool lockCursor = true;
 
+        readonly List<Asteroid> asteroids = new List<Asteroid>();
         int cursorLockFrame = -1;
         float toastUntil;
 
         public GameConfig Config => config;
         public PrefabCatalog Catalog => catalog;
         public Planet Planet => planet;
+        /// <summary>게임 시작 때 만든 소행성 (2차 7단계: 설정의 <c>asteroid.asteroids</c> 순서. 낮은 궤도 3개 + 높은 궤도 2개). 만들지 않았으면 빈 목록</summary>
+        public IReadOnlyList<Asteroid> Asteroids => asteroids;
         public Camera MainCamera => mainCamera != null ? mainCamera : Camera.main;
         public Wallet Wallet { get; private set; }
         public PowerNetwork Power { get; private set; }
@@ -98,7 +105,7 @@ namespace ProjectMeteor
             && Time.frameCount != cursorLockFrame;
 
         /// <summary>테스트용 생성: 설정/카탈로그를 주입하고, 플레이어·웨이브·커서 잠금은 끈 채로 시작한다. withPlayer 면 실제 게임처럼 Awake 에서 플레이어를 스폰한다.</summary>
-        public static GameManager CreateForTests(GameConfig testConfig, PrefabCatalog testCatalog, bool withWaves = false, bool withPlayer = false)
+        public static GameManager CreateForTests(GameConfig testConfig, PrefabCatalog testCatalog, bool withWaves = false, bool withPlayer = false, bool withAsteroids = false)
         {
             var go = new GameObject("GameManager (Test)");
             go.SetActive(false);
@@ -107,6 +114,7 @@ namespace ProjectMeteor
             gm.catalog = testCatalog;
             gm.spawnPlayer = withPlayer;
             gm.runWaves = withWaves;
+            gm.spawnAsteroids = withAsteroids; // 소행성은 운석 낙하 경로 · Nearest 천체 목록에 끼어들므로 기존 테스트는 기본으로 끈다 (소행성 테스트만 켠다)
             gm.lockCursor = false;
             go.SetActive(true);
             return gm;
@@ -138,6 +146,7 @@ namespace ProjectMeteor
             planet.LifeChanged += OnPlanetLifeChanged;
             planet.Died += OnPlanetDied;
             DropZone = new DropZone(this);
+            if (spawnAsteroids) SpawnConfiguredAsteroids();
 
             var fxGo = new GameObject("FX");
             fxGo.transform.SetParent(transform, false);
@@ -183,6 +192,41 @@ namespace ProjectMeteor
                 planet.Died -= OnPlanetDied;
             }
             if (Instance == this) Instance = null;
+        }
+
+        /// <summary>설정의 <c>asteroid.asteroids</c> 목록대로 소행성을 만든다. 이름은 '소행성 ' + 궤도 접두 + 그 궤도 안의 순번 (낮은 궤도 L1~L3, 높은 궤도 H1~H2).</summary>
+        void SpawnConfiguredAsteroids()
+        {
+            AsteroidConfig cfg = config.asteroid;
+            if (cfg == null || cfg.asteroids == null || cfg.asteroids.Length == 0) return;
+            if (catalog == null || catalog.asteroidPrefab == null)
+            {
+                Debug.LogWarning("PrefabCatalog.asteroidPrefab 이 비어 있어 소행성을 만들지 못했습니다.");
+                return;
+            }
+            var perOrbit = new int[cfg.orbits.Length];
+            for (int i = 0; i < cfg.asteroids.Length; i++)
+            {
+                AsteroidSlotConfig slot = cfg.asteroids[i];
+                if (slot.orbit < 0 || slot.orbit >= cfg.orbits.Length)
+                {
+                    Debug.LogWarning("asteroid.asteroids[" + i + "].orbit " + slot.orbit + " 이 궤도 목록(" + cfg.orbits.Length + "개) 밖이라 건너뜁니다.");
+                    continue;
+                }
+                perOrbit[slot.orbit]++;
+                SpawnAsteroid(slot.orbit, slot.phaseDeg, "소행성 " + cfg.orbits[slot.orbit].label + perOrbit[slot.orbit]);
+            }
+        }
+
+        /// <summary>소행성 하나를 만든다 (궤도 번호 + 위상 + 이름). 이 GameManager 의 자식이 된다. 게임 시작 때 설정대로 부르고, 테스트가 따로 더 만들 수도 있다.</summary>
+        public Asteroid SpawnAsteroid(int orbitIndex, float phaseDeg, string name)
+        {
+            if (catalog == null || catalog.asteroidPrefab == null) return null;
+            GameObject go = Instantiate(catalog.asteroidPrefab, transform);
+            var asteroid = go.GetComponent<Asteroid>();
+            asteroid.Configure(this, orbitIndex, phaseDeg, name);
+            asteroids.Add(asteroid);
+            return asteroid;
         }
 
         void SpawnPlayer()
