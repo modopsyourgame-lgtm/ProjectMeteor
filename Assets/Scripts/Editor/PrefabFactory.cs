@@ -30,6 +30,9 @@ namespace ProjectMeteor.EditorTools
             // 2차 5단계: 레이더 + 예상 낙하 지점 표시 (건물마다 프리팹 분리)
             catalog.radarPrefab = Save(BuildRadar(m), "Radar");
             catalog.impactMarkerPrefab = Save(BuildImpactMarker(m), "ImpactMarker");
+            // 2차 6단계: 송전탑 (건물마다 프리팹 분리) + 연결선 재질
+            catalog.pylonPrefab = Save(BuildPylon(m), "Pylon");
+            catalog.pylonLinkMaterial = m.PylonLink;
 
             string[] meteorNames = { "Meteor_Small", "Meteor_Medium", "Meteor_Large" };
             for (int i = 0; i < 3; i++)
@@ -318,6 +321,36 @@ namespace ProjectMeteor.EditorTools
             col.center = new Vector3(0f, 2.2f, 0f);
 
             SetRef(radar, "wireAnchor", anchor);
+            return root;
+        }
+
+        // ── 송전탑 (마젠타): 작은 받침 + 가는 기둥(실린더) + 기둥 아래쪽 발광 띠 + 위쪽 발광 링 + 꼭대기 작은 발광 구. 전선 고정점은 꼭대기 ────
+
+        static GameObject BuildPylon(MeteorMaterials m)
+        {
+            var root = new GameObject("Pylon");
+            root.AddComponent<Pylon>();
+
+            Prims.Create("Base", Prims.Cylinder, m.PylonBase, root.transform,
+                new Vector3(0f, 0.15f, 0f), new Vector3(1.6f, 0.15f, 1.6f));
+            Prims.Create("Pole", Prims.Cylinder, m.PylonBase, root.transform,
+                new Vector3(0f, 3.3f, 0f), new Vector3(0.3f, 3.0f, 0.3f));          // 지름 0.3m, 높이 6m (0.3 ~ 6.3m)
+            Prims.Create("Band", Prims.Cylinder, m.PylonGlow, root.transform,
+                new Vector3(0f, 1.2f, 0f), new Vector3(0.6f, 0.06f, 0.6f));         // 기둥 아래쪽 발광 띠
+            Prims.Create("Ring", Prims.Cylinder, m.PylonGlow, root.transform,
+                new Vector3(0f, 5.6f, 0f), new Vector3(1.8f, 0.04f, 1.8f));         // 위쪽 발광 링 (납작한 실린더)
+            Prims.Create("Top", Prims.Sphere, m.PylonGlow, root.transform,
+                new Vector3(0f, 6.65f, 0f), Vector3.one * 0.7f);                    // 꼭대기 작은 구
+
+            Transform anchor = NewChild(root.transform, "WireAnchor", new Vector3(0f, 7.0f, 0f));
+
+            var col = root.AddComponent<CapsuleCollider>();
+            col.direction = 1;
+            col.radius = 0.6f;
+            col.height = 7.0f;
+            col.center = new Vector3(0f, 3.5f, 0f);
+
+            SetRef(root.GetComponent<Pylon>(), "wireAnchor", anchor);
             return root;
         }
 

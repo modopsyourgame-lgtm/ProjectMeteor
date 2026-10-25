@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 5
+  schemaVersion: 6
   planet:
     radius: 6000
     gravity: 22
@@ -154,6 +154,9 @@ MonoBehaviour:
     energyConsumption: 10
     zoneRadius: 1500
     altitudeBonus: 1000
+  pylon:
+    radius: 60
+    linkWidth: 0.1
   build:
     buildRange: 30
     minSpacing: 8
@@ -163,6 +166,7 @@ MonoBehaviour:
     laserCost: 100
     shieldGeneratorCost: 150
     radarCost: 90
+    pylonCost: 70
   economy:
     startingResources: 150
   fx:

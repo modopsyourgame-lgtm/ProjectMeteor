@@ -22,8 +22,8 @@ namespace ProjectMeteor
         // 조준 건물 정보 패널 크기(참조 해상도 1920x1080 기준 픽셀). 포탑은 줄이 하나 더 있고(조준 기준) 문구가 길어서 더 크다.
         static readonly Vector2 TargetPanelSize = new Vector2(470f, 132f);
         static readonly Vector2 TurretPanelSize = new Vector2(540f, 160f);
-        // 건설 메뉴 패널: 도구 7개 (2차 4단계에서 480x346 = 6개, 5단계에서 한 줄 더)
-        static readonly Vector2 MenuPanelSize = new Vector2(480f, 378f);
+        // 건설 메뉴 패널: 도구 8개 (2차 4단계에서 480x346 = 6개, 5단계에서 한 줄 더 378, 6단계에서 한 줄 더 410)
+        static readonly Vector2 MenuPanelSize = new Vector2(480f, 410f);
 
         GameManager gm;
         BuildController build;
@@ -158,7 +158,7 @@ namespace ProjectMeteor
                 "ToastText", 28, TextAnchor.MiddleCenter, UiKit.Good, 0, 0, 900, 44);
 
             // 좌측 중앙: 건설 메뉴
-            RectTransform mp = UiKit.Panel(root, "BuildMenu", new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(24, 0), MenuPanelSize, UiKit.PanelColor); // 도구 7개 (2차 4단계에서 3개 -> 6개, 5단계에서 7개)
+            RectTransform mp = UiKit.Panel(root, "BuildMenu", new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(24, 0), MenuPanelSize, UiKit.PanelColor); // 도구 8개 (2차 4단계에서 3개 -> 6개, 5단계에서 7개, 6단계에서 8개)
             menuPanel = mp.gameObject;
             menuText = UiKit.Label(mp, "MenuText", 22, TextAnchor.UpperLeft, UiKit.TextMain, 18, 14, 450, MenuPanelSize.y - 24f);
 
@@ -238,7 +238,7 @@ namespace ProjectMeteor
             targetPanel.SetActive(b != null);
             if (b == null) return;
 
-            bool defense = b is Turret || b is MissileLauncher || b is Laser || b is ShieldGenerator || b is Radar; // 줄이 하나 더 있는 방어시설 패널 (레이더 포함)
+            bool defense = b is Turret || b is MissileLauncher || b is Laser || b is ShieldGenerator || b is Radar || b is Pylon; // 줄이 하나 더 있는 시설 패널 (레이더 · 송전탑 포함)
             targetPanelRect.sizeDelta = defense ? TurretPanelSize : TargetPanelSize;
             PowerGrid g = b.Grid;
             string grid = g != null ? "전력망  생산 " + F(g.Production) + " / 소비 " + F(g.Consumption) : "전력망 없음";
@@ -310,6 +310,17 @@ namespace ProjectMeteor
                     + "\n" + RadarAltitudeText(here, gm.Config.detection.maxAltitude);
                 return;
             }
+
+            var pylon = b as Pylon;
+            if (pylon != null)
+            {
+                pylon.CountLinks(out int linkedBuildings, out int linkedPylons);
+                targetText.text = "<b>" + pylon.DisplayName + "</b>  /  중계 전용 (발전 · 소비 없음)"
+                    + "\n" + PylonLinkText(pylon.Radius, linkedBuildings, linkedPylons)
+                    + "\n" + grid
+                    + "\n" + PylonGridText(g != null ? g.Satisfaction : 0f, g != null ? g.NodeIds.Count : 0);
+                return;
+            }
             targetText.text = b.DisplayName;
         }
 
@@ -335,6 +346,20 @@ namespace ProjectMeteor
         public static string RadarAltitudeText(float detectionAltitudeHere, float maxAltitude)
         {
             return "탐지 고도  " + F(detectionAltitudeHere) + "m  (최대 " + F(maxAltitude) + "m)";
+        }
+
+        // ── 송전탑 문구 (2차 6단계, 순수 함수) ───────────────────────
+
+        /// <summary>송전탑 정보 패널의 연결 줄: 연결 반경과 근접 연결로 이어진 건물 수 · 송전탑 수. 예: "반경 60m   연결 건물 5개 · 송전탑 1개"</summary>
+        public static string PylonLinkText(float radius, int linkedBuildings, int linkedPylons)
+        {
+            return "반경 " + F(radius) + "m   연결 건물 " + linkedBuildings.ToString(Inv) + "개 · 송전탑 " + linkedPylons.ToString(Inv) + "개";
+        }
+
+        /// <summary>송전탑 정보 패널의 전력망 줄: 속한 전력망의 충족률과 노드(시설) 수. 예: "충족률 100%   망 안의 시설 6개"</summary>
+        public static string PylonGridText(float satisfaction, int gridNodeCount)
+        {
+            return "충족률 " + (Mathf.Clamp01(satisfaction) * 100f).ToString("0", Inv) + "%   망 안의 시설 " + gridNodeCount.ToString(Inv) + "개";
         }
 
         /// <summary>탐지된 운석 마커의 라벨: 지표 위 고도와 지표에 닿기까지 남은 시간. 예: "3200m · 71초" (낙하 속도 0 이라 닿지 않으면 "3200m · -")</summary>
@@ -514,7 +539,7 @@ namespace ProjectMeteor
             }
             else
             {
-                hint = "1 ~ 7 으로 도구 선택";
+                hint = "1 ~ 8 으로 도구 선택";
             }
 
             menuText.text = "<b><color=#" + UiKit.Hex(UiKit.Accent) + ">건설 메뉴</color></b>   [B] 닫기"
@@ -525,6 +550,7 @@ namespace ProjectMeteor
                 + "\n" + MenuLine(build.Tool == BuildTool.Laser, 5, "레이저      ", b.laserCost)
                 + "\n" + MenuLine(build.Tool == BuildTool.ShieldGenerator, 6, "보호막 발생기", b.shieldGeneratorCost)
                 + "\n" + MenuLine(build.Tool == BuildTool.Radar, 7, "레이더      ", b.radarCost)
+                + "\n" + MenuLine(build.Tool == BuildTool.Pylon, 8, "송전탑      ", b.pylonCost)
                 + "\n\n" + hint
                 + "\n<color=#8aa4b3>우클릭: 취소</color>";
         }

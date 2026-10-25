@@ -26,6 +26,7 @@ MonoBehaviour:
   missilePrefab: {fileID: 9145394783278523724, guid: 8722aacdfdc5a144f93b1b50895fbe98, type: 3}
   radarPrefab: {fileID: 8511871117679454932, guid: a09fa1bbb7b47be42bfd1b8aec1ec772, type: 3}
   impactMarkerPrefab: {fileID: 3888625314277765662, guid: c14d0becbf280c54bbb69e64fd7c674e, type: 3}
+  pylonPrefab: {fileID: 126530520181345734, guid: c3d6415817d8df2438bc3937b61b4ebc, type: 3}
   meteorPrefabs:
   - {fileID: 821796366220483005, guid: 828879f86abbc2546bd96da89319ca7a, type: 3}
   - {fileID: 5954937016850081, guid: aad77eaa74aba07448a1c868a55e9ea2, type: 3}
@@ -34,6 +35,7 @@ MonoBehaviour:
   planetMesh: {fileID: 4300000, guid: aa8fa7b66bb465a4188dea83c97f9e8b, type: 2}
   planetMaterial: {fileID: 2100000, guid: 10fef3e99a036464197c917460da8cd9, type: 2}
   wireMaterial: {fileID: 2100000, guid: 5d915af59fd556142b14eee3de99f9d8, type: 2}
+  pylonLinkMaterial: {fileID: 2100000, guid: 01d40a481e761df42baab3b471919eb7, type: 2}
   tracerMaterial: {fileID: 2100000, guid: 3186b30a429e94648a251b7591e71444, type: 2}
   sparkMaterial: {fileID: 2100000, guid: 573c107348b3f074c8ef280bfea31e52, type: 2}
   impactMaterial: {fileID: 2100000, guid: 8fb2dfb26ed511f4c9603e8da56c33d2, type: 2}

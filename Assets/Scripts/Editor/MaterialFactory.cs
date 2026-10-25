@@ -20,6 +20,8 @@ namespace ProjectMeteor.EditorTools
         // 2차 5단계: 레이더(연두/황록) + 예상 낙하 지점 표시(붉은 주황)
         public Material RadarBase, RadarDish, RadarGlow;
         public Material ImpactMarker;
+        // 2차 6단계: 송전탑(마젠타) + 송전탑 연결선
+        public Material PylonBase, PylonGlow, PylonLink;
         public readonly Material[] Meteor = new Material[3];
         public Material Debris;
     }
@@ -136,6 +138,12 @@ namespace ProjectMeteor.EditorTools
 
             // 예상 낙하 지점 표시 (링 + 기둥): 붉은 주황 발광, 피크 1.3. 운석 발광(주황~빨강 피크 1.7)보다 약간 낮춰 하늘의 운석과 섞여 번지지 않게 한다.
             m.ImpactMarker = Lit("ImpactMarker", Color.black, Glow(new Color(1f, 0.22f, 0.10f), 1.3f), 0f);
+
+            // 송전탑 (마젠타): 어두운 보랏빛 회색 받침/기둥 + 마젠타 발광 띠/링/꼭대기 구, 연결선도 같은 마젠타. 빨강이 가장 크고 파랑이 중간, 초록은 거의 없어서
+            // 추출기 Lv4 보라(파랑 우세) · 미사일 주황(초록 중간) · 레이저 청록 · 보호막 파랑 · 레이더 연두 · 전선 청록과 구분된다. 발광 피크 1.45 (연결선 1.4).
+            m.PylonBase = Lit("PylonBase", new Color(0.20f, 0.18f, 0.25f), Color.black, 0.2f);
+            m.PylonGlow = Lit("PylonGlow", new Color(0.12f, 0.03f, 0.09f), Glow(new Color(1f, 0.08f, 0.55f), 1.45f), 0.1f);
+            m.PylonLink = Lit("PylonLink", Color.black, Glow(new Color(1f, 0.08f, 0.55f), 1.4f), 0f);
 
             m.Meteor[0] = Lit("MeteorSmall", new Color(0.09f, 0.06f, 0.05f), Glow(new Color(1f, 0.50f, 0.10f), 1.7f), 0.1f);
             m.Meteor[1] = Lit("MeteorMedium", new Color(0.09f, 0.05f, 0.05f), Glow(new Color(1f, 0.30f, 0.08f), 1.7f), 0.1f);

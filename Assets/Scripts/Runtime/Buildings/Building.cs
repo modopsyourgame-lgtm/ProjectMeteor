@@ -4,8 +4,8 @@ using UnityEngine;
 
 namespace ProjectMeteor
 {
-    /// <summary>건물 종류. 값은 뒤에 추가한다 (2차 4단계: 미사일 발사대 / 레이저 / 보호막 발생기, 5단계: 레이더).</summary>
-    public enum BuildingKind { Extractor, Turret, MissileLauncher, Laser, ShieldGenerator, Radar }
+    /// <summary>건물 종류. 값은 뒤에 추가한다 (2차 4단계: 미사일 발사대 / 레이저 / 보호막 발생기, 5단계: 레이더, 6단계: 송전탑).</summary>
+    public enum BuildingKind { Extractor, Turret, MissileLauncher, Laser, ShieldGenerator, Radar, Pylon }
 
     /// <summary>지표에 세우는 시설의 공통 기반. 전력망의 노드이기도 하다.</summary>
     public abstract class Building : MonoBehaviour
@@ -82,18 +82,24 @@ namespace ProjectMeteor
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => All.Clear();
 
+        // 건물이 생기거나 사라질 때는 송전탑 근접 간선도 다시 계산해야 한다 (2차 6단계): MarkLinksDirty = 간선 재계산 표시 + MarkDirty.
+        // 재계산 자체는 다음 질의 때 한 번만 한다 (생성 직후 위치가 정해진 뒤에 읽고, 한꺼번에 여럿이 생겨도 한 번).
         protected virtual void OnEnable()
         {
             if (!All.Contains(this)) All.Add(this);
             GameManager gm = GameManager.Instance;
-            if (gm != null) gm.Power.MarkDirty();
+            if (gm != null) gm.Power.MarkLinksDirty();
         }
 
         protected virtual void OnDisable()
         {
             All.Remove(this);
             GameManager gm = GameManager.Instance;
-            if (gm != null) gm.Power.MarkDirty();
+            if (gm == null) return;
+            // 파괴(Break)/철거(Dismantle)된 건물은 그 호출에서 이미 표시했다. 프레임 끝에 Destroy 가 반영되며 불리는 OnDisable 에서 또 표시하면
+            // 같은 파괴로 근접 간선을 두 번 계산하게 된다. 외부 Destroy(Break 를 거치지 않은 제거)만 여기서 표시한다.
+            if (IsDestroyed) gm.Power.MarkDirty();
+            else gm.Power.MarkLinksDirty();
         }
 
         /// <summary>
@@ -131,6 +137,9 @@ namespace ProjectMeteor
             IsDestroyed = true;
             All.Remove(this);
             OnRemoved();
+
+            GameManager gm = GameManager.Instance;
+            if (gm != null) gm.Power.MarkLinksDirty(); // 철거한 송전탑을 거치던 근접 연결이 즉시 사라지게 (Destroy 의 OnDisable 시점에 기대지 않는다)
             Destroy(gameObject);
         }
 

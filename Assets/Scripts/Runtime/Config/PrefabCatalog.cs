@@ -26,6 +26,8 @@ namespace ProjectMeteor
         public GameObject radarPrefab;
         [Tooltip("2차 5단계 예상 낙하 지점 표시 (ImpactMarker 컴포넌트: 지표의 링 + 기둥). 풀링해서 쓴다")]
         public GameObject impactMarkerPrefab;
+        [Tooltip("2차 6단계 송전탑. 건물마다 프리팹을 분리해 둔다 (임시 기본 도형 조합 + 마젠타 발광: 가는 기둥 + 위쪽 링/구)")]
+        public GameObject pylonPrefab;
 
         [Header("운석 / 파편")]
         [Tooltip("인덱스 = MeteorSize (0 소, 1 중, 2 대)")]
@@ -40,6 +42,8 @@ namespace ProjectMeteor
         [Tooltip("행성 청크 지표 재질 (큐브 면 UV 기준 타일링은 PlanetSurface 가 런타임에 정한다)")]
         public Material planetMaterial;
         public Material wireMaterial;
+        [Tooltip("2차 6단계 송전탑 연결선 재질 (전선의 청록과 구분되는 마젠타 발광)")]
+        public Material pylonLinkMaterial;
         public Material tracerMaterial;
         public Material sparkMaterial;
         public Material impactMaterial;
@@ -64,6 +68,7 @@ namespace ProjectMeteor
                 case BuildingKind.Laser: return laserPrefab;
                 case BuildingKind.ShieldGenerator: return shieldGeneratorPrefab;
                 case BuildingKind.Radar: return radarPrefab;
+                case BuildingKind.Pylon: return pylonPrefab;
                 default: return null;
             }
         }

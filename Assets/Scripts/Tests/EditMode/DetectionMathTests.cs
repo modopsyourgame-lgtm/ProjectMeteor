@@ -66,6 +66,8 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(BuildingKind.Radar, kind);
             Assert.AreEqual(4, (int)BuildingKind.ShieldGenerator, "기존 번호는 그대로");
             Assert.AreEqual(6, (int)BuildTool.ShieldGenerator);
+            Assert.AreEqual(6, (int)BuildingKind.Pylon, "6단계: 송전탑은 레이더 뒤에 추가 (BuildingKind 6)");
+            Assert.AreEqual(8, (int)BuildTool.Pylon, "6단계: 송전탑 도구는 레이더 뒤에 추가 (BuildTool 8, 키 8)");
         }
 
         // ── 전력 효율 ───────────────────────────────────────────

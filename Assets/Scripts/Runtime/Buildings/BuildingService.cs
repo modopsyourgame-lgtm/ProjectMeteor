@@ -47,6 +47,7 @@ namespace ProjectMeteor
                 case BuildingKind.Laser: return cfg.laserCost;
                 case BuildingKind.ShieldGenerator: return cfg.shieldGeneratorCost;
                 case BuildingKind.Radar: return cfg.radarCost;
+                case BuildingKind.Pylon: return cfg.pylonCost;
                 default: return cfg.turretCost;
             }
         }

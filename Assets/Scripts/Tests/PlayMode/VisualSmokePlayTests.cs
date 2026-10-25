@@ -114,19 +114,19 @@ namespace ProjectMeteor.Tests
             yield return new WaitForSeconds(0.6f);
             yield return Shot(cam, "02_third_person_build_valid");
 
-            // 건설 메뉴 (2차 4단계: 도구 3개 -> 6개, 5단계: 레이더 추가로 7개): 새 항목이 모두 보이고 패널 안에 들어간다
+            // 건설 메뉴 (2차 4단계: 도구 3개 -> 6개, 5단계: 레이더 추가로 7개, 6단계: 송전탑 추가로 8개): 새 항목이 모두 보이고 패널 안에 들어간다
             Transform menuPanel = hud.Canvas.transform.Find("BuildMenu");
             Assert.IsNotNull(menuPanel, "건설 메뉴 패널");
             Assert.IsTrue(menuPanel.gameObject.activeInHierarchy, "메뉴가 열려 있다");
             var menuLabel = menuPanel.Find("MenuText").GetComponent<UnityEngine.UI.Text>();
-            foreach (string piece in new[] { "[1]", "[2]", "[3]", "[4]", "[5]", "[6]", "[7]", "추출기", "기관총 포탑", "전선", "미사일 발사대", "레이저", "보호막 발생기", "레이더" })
+            foreach (string piece in new[] { "[1]", "[2]", "[3]", "[4]", "[5]", "[6]", "[7]", "[8]", "추출기", "기관총 포탑", "전선", "미사일 발사대", "레이저", "보호막 발생기", "레이더", "송전탑" })
             {
                 StringAssert.Contains(piece, menuLabel.text, "건설 메뉴 문구");
             }
             float menuWidth = ((RectTransform)menuPanel).rect.width, menuHeight = ((RectTransform)menuPanel).rect.height;
             Assert.LessOrEqual(18f + menuLabel.preferredWidth, menuWidth, "건설 메뉴: 가장 긴 줄이 패널 가로 안에 들어간다");
             Assert.LessOrEqual(14f + menuLabel.preferredHeight, menuHeight, "건설 메뉴: 모든 줄이 패널 세로 안에 들어간다");
-            Metric.Log($"건설 메뉴(도구 7개): 텍스트 '{menuLabel.text.Replace("\n", " | ")}' / 가로 {18f + menuLabel.preferredWidth:F1} <= 패널 {menuWidth:F1}, 세로 {14f + menuLabel.preferredHeight:F1} <= 패널 {menuHeight:F1} (참조 해상도 1920x1080 기준 픽셀)");
+            Metric.Log($"건설 메뉴(도구 8개): 텍스트 '{menuLabel.text.Replace("\n", " | ")}' / 가로 {18f + menuLabel.preferredWidth:F1} <= 패널 {menuWidth:F1}, 세로 {14f + menuLabel.preferredHeight:F1} <= 패널 {menuHeight:F1} (참조 해상도 1920x1080 기준 픽셀)");
 
             // ── 3) 미리보기 (빨강: 기존 건물과 너무 가까움) ────
             rig.SetPitch(-8f);
@@ -596,6 +596,137 @@ namespace ProjectMeteor.Tests
             {
                 for (int i = 0; i < 3; i++) gm.Config.meteors[i].fallSpeed = saved[i];
             }
+#else
+            yield break;
+#endif
+        }
+
+        /// <summary>
+        /// 송전탑 (2차 6단계)이 눈으로 알아볼 만한지 확인하는 컷 (Game 씬을 따로 불러 쓴다). 송전탑 한 기를 세우고 반경 60m 안에 추출기 Lv5(전력) · 포탑 · 레이더 · 미사일 발사대를 둔 뒤
+        /// 포탑과 추출기를 전선(청록)으로 이어 연결선(마젠타)과 구분이 되는지 본다.
+        /// 29: 송전탑 가까이 / 30: 위에서 내려다본 연결선 / 31: 송전탑을 조준했을 때의 정보 패널 / 32: 두 번째 송전탑이 이은 체인(먼 레이저가 같은 망) / 33: 두 번째 송전탑 파괴 뒤(레이저로 가던 연결선이 사라짐).
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Capture_PylonNetwork_Screenshots()
+        {
+#if UNITY_EDITOR
+            yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
+                ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+
+            GameManager gm = GameManager.Instance;
+            Assert.IsNotNull(gm, "Game 씬에 GameManager가 있어야 한다");
+            Assert.IsNotNull(gm.Catalog.pylonPrefab, "카탈로그에 송전탑 프리팹");
+            Assert.IsNotNull(gm.Catalog.pylonLinkMaterial, "카탈로그에 연결선 재질");
+            Assert.IsNotNull(gm.PylonLinks, "송전탑 연결선 표시");
+
+            gm.CursorLockEnabled = false;
+            gm.Waves.Running = false;
+            Camera cam = gm.MainCamera;
+            Planet planet = gm.Planet;
+            planet.RotationSpeedDeg = 0f;
+            PlayerController player = gm.Player;
+            var rig = player.GetComponent<PlayerCameraRig>();
+            var hud = Object.FindFirstObjectByType<HudView>();
+            Assert.IsNotNull(hud, "HUD");
+            yield return null;
+            hud.AttachToCamera(cam);
+
+            Vector3 up = player.transform.up;
+            Vector3 forward = player.transform.forward;
+            Vector3 right = player.transform.right;
+            Vector3 At(Vector3 dir, float altitude) => planet.Center + dir.normalized * (planet.Radius + altitude);
+
+            // 송전탑 한 기(플레이어 앞 14m)와 반경 60m 안의 시설들: 추출기 Lv5(앞 30m 왼쪽 20m) · 포탑(앞 22m 오른쪽 22m) · 레이더(앞 50m 오른쪽 4m) · 미사일 발사대(앞 12m 왼쪽 34m)
+            Vector3 pylonDir = Offset(planet, up, 14f, forward);
+            var pylon = GameSceneDecor.Spawn<Pylon>(gm, gm.Catalog.pylonPrefab, pylonDir);
+            var extractor = GameSceneDecor.Spawn<Extractor>(gm, gm.Catalog.GetExtractorPrefab(5), Offset(planet, Offset(planet, pylonDir, 16f, forward), -20f, right));
+            var turret = GameSceneDecor.Spawn<Turret>(gm, gm.Catalog.turretPrefab, Offset(planet, Offset(planet, pylonDir, 8f, forward), 22f, right));
+            var radar = GameSceneDecor.Spawn<Radar>(gm, gm.Catalog.radarPrefab, Offset(planet, Offset(planet, pylonDir, 36f, forward), 4f, right));
+            var launcher = GameSceneDecor.Spawn<MissileLauncher>(gm, gm.Catalog.missileLauncherPrefab, Offset(planet, Offset(planet, pylonDir, -2f, forward), -34f, right));
+            var lonely = GameSceneDecor.Spawn<Extractor>(gm, gm.Catalog.GetExtractorPrefab(2), Offset(planet, pylonDir, 70f, right)); // 반경 밖: 연결선이 없다
+            gm.Power.Connect(extractor, turret); // 청록 전선: 연결선(마젠타)과 구분이 되는지 보려고 하나 둔다
+            gm.Power.SyncPylonLinks();
+            Assert.AreEqual(4, gm.Power.PylonLinks.Count, "송전탑 - 추출기 · 포탑 · 레이더 · 미사일 발사대 (70m 추출기는 반경 밖)");
+            Assert.AreEqual(4, gm.PylonLinks.ActiveCount);
+            Assert.AreEqual(1, gm.Wires.LineCount);
+            Assert.IsFalse(gm.Power.IsPylonLinked(pylon, lonely));
+            PowerGrid grid = pylon.Grid;
+            Assert.AreEqual(90f, grid.Production);
+            Assert.AreEqual(12f + 10f + new MissileLauncherConfig().energyConsumption, grid.Consumption, 1e-4f, "포탑 12 + 레이더 10 + 미사일 발사대 14");
+            Assert.AreEqual(1f, grid.Satisfaction);
+
+            // ── 29) 송전탑 가까이 ────────────────────────────
+            rig.enabled = false;
+            Vector3 closePos = pylon.transform.position - forward * 9f + up * 3.4f + right * 3.2f;
+            cam.transform.position = closePos;
+            cam.transform.rotation = Quaternion.LookRotation(pylon.transform.position + up * 4.6f - closePos, up);
+            cam.fieldOfView = 62f;
+            yield return Shot(cam, "29_pylon_closeup");
+
+            // ── 30) 위에서 내려다본 연결선 ───────────────────
+            Vector3 overviewPos = At(Offset(planet, up, -28f, forward), 42f);
+            cam.transform.position = overviewPos;
+            cam.transform.rotation = Quaternion.LookRotation(At(Offset(planet, up, 24f, forward), 3f) - overviewPos, up);
+            cam.fieldOfView = 70f;
+            yield return Shot(cam, "30_pylon_links_overview");
+            Metric.Log($"송전탑 연결선 컷: 근접 간선 {gm.Power.PylonLinks.Count}개 = 마젠타 선 {gm.PylonLinks.ActiveCount}개, 청록 전선 {gm.Wires.LineCount}개, 반경 밖 추출기에는 선 없음, 송전탑 망 {grid.NodeIds.Count}개 시설 생산 {grid.Production} / 소비 {grid.Consumption} / 충족률 {grid.Satisfaction}");
+
+            // ── 31) 송전탑을 조준했을 때의 정보 패널 ─────────
+            rig.enabled = true;
+            cam.fieldOfView = gm.Config.player.firstPersonFov;
+            rig.SetMode(CameraMode.FirstPerson);
+            rig.SetPitch(0f);
+            yield return new WaitForSeconds(0.4f);
+            Vector3 aimUp = player.transform.up;
+            Vector3 aimLook = Vector3.ProjectOnPlane(cam.transform.forward, aimUp).normalized;
+            var aimer = player.GetComponent<PlayerInteractor>();
+            Transform panel = hud.Canvas.transform.Find("Target");
+            Assert.IsNotNull(panel, "조준 건물 정보 패널");
+            var label = panel.Find("TargetText").GetComponent<UnityEngine.UI.Text>();
+            var aimed = GameSceneDecor.Spawn<Pylon>(gm, gm.Catalog.pylonPrefab, Offset(planet, aimUp, 7f, aimLook));
+            yield return new WaitForSeconds(0.4f);
+            Assert.AreSame(aimed, aimer.AimedBuilding, "정면 7m 앞의 송전탑을 바라보고 있다");
+            Assert.IsTrue(panel.gameObject.activeInHierarchy, "패널이 보인다");
+            foreach (string piece in new[] { "송전탑", "중계 전용", "반경 60m", "연결 건물", "송전탑 1개", "전력망", "생산 90", "충족률 100%", "망 안의 시설" }) StringAssert.Contains(piece, label.text, "패널 문구");
+            Assert.Greater(aimed.LinkedBuildingCount, 0);
+            float panelWidth = ((RectTransform)panel).rect.width, panelHeight = ((RectTransform)panel).rect.height;
+            Assert.LessOrEqual(16f + label.preferredWidth, panelWidth, "가장 긴 줄이 패널 가로 안에 들어간다");
+            Assert.LessOrEqual(10f + label.preferredHeight, panelHeight, "모든 줄이 패널 세로 안에 들어간다");
+            Metric.Log($"조준 건물 정보 패널(송전탑): 텍스트 '{label.text.Replace("\n", " | ")}' / 가로 {16f + label.preferredWidth:F1} <= 패널 {panelWidth:F1}, 세로 {10f + label.preferredHeight:F1} <= 패널 {panelHeight:F1} (참조 해상도 1920x1080 기준 픽셀)");
+            yield return Shot(cam, "31_panel_pylon");
+            aimed.Dismantle();
+            yield return null;
+
+            // ── 32) 체인: 두 번째 송전탑(첫 송전탑에서 58m)이 먼 레이저(첫 송전탑에서 100m)를 같은 망으로 잇는다 ──
+            var second = GameSceneDecor.Spawn<Pylon>(gm, gm.Catalog.pylonPrefab, Offset(planet, pylonDir, 58f, forward));
+            var laser = GameSceneDecor.Spawn<Laser>(gm, gm.Catalog.laserPrefab, Offset(planet, Offset(planet, pylonDir, 100f, forward), 8f, right));
+            gm.Power.SyncPylonLinks();
+            Assert.IsTrue(gm.Power.IsPylonLinked(pylon, second));
+            Assert.IsTrue(gm.Power.IsPylonLinked(second, laser));
+            Assert.IsFalse(gm.Power.IsPylonLinked(pylon, laser), "첫 송전탑에서 레이저까지는 반경 밖");
+            Assert.AreSame(pylon.Grid, laser.Grid, "체인으로 한 망");
+            int linesWithChain = gm.PylonLinks.ActiveCount;
+            rig.enabled = false;
+            Vector3 chainPos = At(Offset(planet, up, -22f, forward), 58f);
+            cam.transform.position = chainPos;
+            cam.transform.rotation = Quaternion.LookRotation(At(Offset(planet, up, 62f, forward), 3f) - chainPos, up);
+            cam.fieldOfView = 70f;
+            yield return Shot(cam, "32_pylon_chain");
+
+            // ── 33) 두 번째 송전탑이 부서진 뒤 ───────────────
+            int chainGridNodes = laser.Grid.NodeIds.Count;
+            second.Break();
+            yield return null;
+            Assert.IsFalse(gm.Power.IsPylonLinked(pylon, laser));
+            Assert.AreNotSame(pylon.Grid, laser.Grid, "레이저는 송전탑의 망에서 떨어져 나갔다");
+            Assert.AreEqual(1, laser.Grid.NodeIds.Count, "레이저 혼자인 망 (교전하지 않는 레이저는 소비 0 이라 충족률은 1 로 보인다)");
+            Assert.Less(gm.PylonLinks.ActiveCount, linesWithChain, "레이저로 가던 연결선이 사라졌다");
+            Metric.Log($"송전탑 체인 컷: 체인 연결선 {linesWithChain}개 -> 두 번째 송전탑 파괴 뒤 {gm.PylonLinks.ActiveCount}개, 레이저가 속한 망 시설 수 {chainGridNodes}개(체인) -> {laser.Grid.NodeIds.Count}개(혼자)");
+            yield return Shot(cam, "33_pylon_destroyed_split");
+            Assert.IsNotNull(radar);
+            Assert.IsNotNull(launcher);
 #else
             yield break;
 #endif

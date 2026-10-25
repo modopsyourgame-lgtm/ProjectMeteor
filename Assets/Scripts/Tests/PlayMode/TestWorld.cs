@@ -155,6 +155,8 @@ namespace ProjectMeteor.Tests
 
         public Radar SpawnRadar(Vector3 direction) => (Radar)SpawnBuilding(BuildingKind.Radar, direction);
 
+        public Pylon SpawnPylon(Vector3 direction) => (Pylon)SpawnBuilding(BuildingKind.Pylon, direction);
+
         public Meteor SpawnMeteor(MeteorSize size, Vector3 worldPosition) => Gm.Waves.SpawnMeteorAt(size, worldPosition);
 
         public PlayerController SpawnPlayer(Vector3 direction)

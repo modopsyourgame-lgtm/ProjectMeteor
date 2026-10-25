@@ -8,6 +8,8 @@ namespace ProjectMeteor
     /// 전선(간선)과 시설(노드)을 관리하고 전력망별 생산/소비를 계산한다.
     /// 전선으로 이어진 시설 묶음 하나가 곧 전력망 하나이며, 전선을 끊으면 망이 분리된다.
     /// 계산 자체는 순수 클래스 PowerGraph가 맡는다.
+    /// 2차 6단계: 송전탑의 '무선 근접 간선'(같은 천체에서 거리 &lt;= 반경인 건물/송전탑, 순수 계산 <see cref="PylonLinkMath"/>)을 전선 간선에 더해 같은 그래프에서 푼다.
+    /// 근접 간선은 건물이 생기거나 사라질 때(<see cref="MarkLinksDirty"/>)만 다시 계산한다 - 프레임마다 다시 계산하지 않는다.
     /// </summary>
     public sealed class PowerNetwork
     {
@@ -33,10 +35,51 @@ namespace ProjectMeteor
         int lastFrame = -1;
         int version;
 
+        // 송전탑 근접 간선 (2차 6단계). pylonNodes 는 마지막 재계산 때의 건물 목록(위치 · 천체 · 종류), pylonBuildings 는 같은 순서의 건물, pylonEdges 는 그 인덱스 간선.
+        readonly Func<float> pylonRadius;
+        readonly List<PylonNode> pylonNodes = new List<PylonNode>();
+        readonly List<Building> pylonBuildings = new List<Building>();
+        readonly List<PylonEdge> pylonEdges = new List<PylonEdge>();
+        readonly List<Link> pylonLinks = new List<Link>();
+        bool pylonLinksDirty;   // 처음에는 건물이 없어 계산할 것이 없다. 건물이 생기거나 사라질 때 표시된다
+        int pylonRecomputeCount;
+        int pylonLinkVersion;
+
+        /// <param name="pylonRadiusSource">송전탑 연결 반경(m)을 돌려주는 함수 (게임에서는 설정의 pylon.radius). null 이면 코드 기본값</param>
+        public PowerNetwork(Func<float> pylonRadiusSource = null)
+        {
+            pylonRadius = pylonRadiusSource;
+        }
+
         /// <summary>전선 구조가 바뀔 때(연결/해제/건물 제거/교체)</summary>
         public event Action Changed;
 
+        /// <summary>송전탑 근접 간선의 구성이 실제로 바뀌었을 때(재계산 결과가 이전과 다를 때만) 한 번 불린다. 표시(<see cref="PylonLinkView"/>)가 이때만 선을 다시 놓는다.</summary>
+        public event Action PylonLinksChanged;
+
         public IReadOnlyList<Link> Links => links;
+
+        /// <summary>
+        /// 송전탑 근접 간선 (건물-송전탑, 송전탑-송전탑). 전선 <see cref="Links"/> 와 따로 들고, 전력망 계산은 둘을 합쳐서 푼다.
+        /// 읽을 때 재계산 표시가 있으면 먼저 한 번 다시 계산한다.
+        /// </summary>
+        public IReadOnlyList<Link> PylonLinks
+        {
+            get
+            {
+                SyncPylonLinks();
+                return pylonLinks;
+            }
+        }
+
+        /// <summary>관찰용(테스트): 근접 간선을 실제로 다시 계산한 횟수. 건물이 생기거나 사라진 이벤트 때만 올라가야 한다 (프레임이 지나도, 소비 전력이 바뀌어도 안 올라간다)</summary>
+        public int PylonRecomputeCount => pylonRecomputeCount;
+
+        /// <summary>근접 간선 구성이 바뀔 때마다 올라가는 번호 (재계산했어도 결과가 같으면 그대로)</summary>
+        public int PylonLinkVersion => pylonLinkVersion;
+
+        /// <summary>근접 간선 재계산이 예약돼 있는가 (다음 질의 때 한 번 계산한다)</summary>
+        public bool PylonLinksDirty => pylonLinksDirty;
 
         public IReadOnlyList<PowerGrid> Grids
         {
@@ -62,7 +105,46 @@ namespace ProjectMeteor
             version++;
         }
 
+        /// <summary>
+        /// 건물이 생기거나 사라졌다(또는 위치/반경 설정을 코드가 바꿨다): 송전탑 근접 간선을 다음 질의 때 다시 계산하도록 표시하고 전력망도 다시 풀게 한다.
+        /// 계산을 여기서 바로 하지 않는 이유: 방금 생성한 건물의 위치가 정해진 뒤에 읽고, 한 프레임에 건물 여럿이 생겨도 한 번만 계산하려는 것이다.
+        /// </summary>
+        public void MarkLinksDirty()
+        {
+            pylonLinksDirty = true;
+            MarkDirty();
+        }
+
         public bool IsLinked(Building a, Building b) => FindLink(a, b) != null;
+
+        /// <summary>두 건물이 송전탑 근접 간선으로 이어져 있는가 (전선은 <see cref="IsLinked"/>)</summary>
+        public bool IsPylonLinked(Building a, Building b)
+        {
+            IReadOnlyList<Link> list = PylonLinks;
+            for (int i = 0; i < list.Count; i++)
+            {
+                Link l = list[i];
+                if ((l.A == a && l.B == b) || (l.A == b && l.B == a)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>건물에 근접 간선으로 이어진 건물 수와 송전탑 수 (송전탑 정보 패널용). 간선이 없으면 0, 0.</summary>
+        public void CountPylonLinks(Building b, out int buildings, out int pylons)
+        {
+            buildings = 0;
+            pylons = 0;
+            if (b == null) return;
+            IReadOnlyList<Link> list = PylonLinks;
+            for (int i = 0; i < list.Count; i++)
+            {
+                Link l = list[i];
+                Building other = l.A == b ? l.B : (l.B == b ? l.A : null);
+                if (other == null) continue;
+                if (other.Kind == BuildingKind.Pylon) pylons++;
+                else buildings++;
+            }
+        }
 
         /// <summary>두 시설을 전선으로 잇는다. 이미 이어졌거나 잘못된 입력이면 false.</summary>
         public bool Connect(Building a, Building b)
@@ -86,11 +168,11 @@ namespace ProjectMeteor
             return true;
         }
 
-        /// <summary>시설이 사라질 때 그 시설에 붙은 전선을 모두 제거한다. 제거한 전선 수를 반환.</summary>
+        /// <summary>시설이 사라질 때 그 시설에 붙은 전선을 모두 제거한다 (송전탑 근접 간선도 다시 계산하게 표시한다). 제거한 전선 수를 반환.</summary>
         public int RemoveBuilding(Building b)
         {
             int removed = links.RemoveAll(l => l.Involves(b));
-            MarkDirty();
+            MarkLinksDirty();
             if (removed > 0) Changed?.Invoke();
             return removed;
         }
@@ -103,7 +185,7 @@ namespace ProjectMeteor
                 if (links[i].A == oldBuilding) links[i].A = newBuilding;
                 if (links[i].B == oldBuilding) links[i].B = newBuilding;
             }
-            MarkDirty();
+            MarkLinksDirty();
             Changed?.Invoke();
         }
 
@@ -121,6 +203,7 @@ namespace ProjectMeteor
             dirty = false;
             lastFrame = frame;
 
+            SyncPylonLinks(); // 건물이 생기거나 사라진 이벤트가 있었을 때만 실제로 계산한다 (그 밖에는 지난번 간선을 그대로 쓴다)
             links.RemoveAll(l => l.A == null || l.B == null || l.A.IsDestroyed || l.B.IsDestroyed);
 
             graph.Clear();
@@ -133,6 +216,7 @@ namespace ProjectMeteor
             {
                 graph.Connect(links[i].A.NodeId, links[i].B.NodeId);
             }
+            PylonLinkMath.ConnectInto(graph, pylonNodes, pylonEdges); // 전선 간선 + 송전탑 근접 간선이 한 그래프에서 연결 요소(전력망)가 된다
 
             grids = graph.Solve();
             gridOfNode.Clear();
@@ -145,6 +229,53 @@ namespace ProjectMeteor
                 TotalProduction += g.Production;
                 TotalConsumption += g.Consumption;
             }
+        }
+
+        /// <summary>
+        /// 근접 간선 재계산이 예약돼 있으면 지금 한 번 다시 계산한다 (예약이 없으면 아무것도 안 한다). 결과 구성이 이전과 다를 때만
+        /// <see cref="PylonLinkVersion"/> 을 올리고 <see cref="PylonLinksChanged"/> 를 부른다.
+        /// </summary>
+        public void SyncPylonLinks()
+        {
+            if (!pylonLinksDirty) return;
+            pylonLinksDirty = false;
+            pylonRecomputeCount++;
+
+            pylonNodes.Clear();
+            pylonBuildings.Clear();
+            List<Building> all = Building.All;
+            bool anyPylon = false;
+            for (int i = 0; i < all.Count; i++)
+            {
+                Building b = all[i];
+                if (b == null || b.IsDestroyed) continue;
+                CelestialBody body = b.Body;
+                bool isPylon = b.Kind == BuildingKind.Pylon;
+                anyPylon |= isPylon;
+                pylonNodes.Add(new PylonNode(b.NodeId, b.transform.position, body != null ? body.GetInstanceID() : 0, isPylon));
+                pylonBuildings.Add(b);
+            }
+
+            float radius = pylonRadius != null ? pylonRadius() : new PylonConfig().radius;
+            if (anyPylon) PylonLinkMath.Compute(pylonNodes, radius, pylonEdges);
+            else pylonEdges.Clear();
+
+            bool changed = pylonEdges.Count != pylonLinks.Count;
+            for (int i = 0; !changed && i < pylonEdges.Count; i++)
+            {
+                Building a = pylonBuildings[pylonEdges[i].A];
+                Building b = pylonBuildings[pylonEdges[i].B];
+                if (pylonLinks[i].A != a || pylonLinks[i].B != b) changed = true;
+            }
+            if (!changed) return;
+
+            pylonLinks.Clear();
+            for (int i = 0; i < pylonEdges.Count; i++)
+            {
+                pylonLinks.Add(new Link(pylonBuildings[pylonEdges[i].A], pylonBuildings[pylonEdges[i].B]));
+            }
+            pylonLinkVersion++;
+            PylonLinksChanged?.Invoke();
         }
 
         Link FindLink(Building a, Building b)

@@ -55,6 +55,8 @@ namespace ProjectMeteor
         /// <summary>운석 낙하 허용 구역 (중심 = 플레이어 최초 스폰 지점, 반경은 PlayTime 에 따라 커진다)</summary>
         public DropZone DropZone { get; private set; }
         public WireView Wires { get; private set; }
+        /// <summary>송전탑 근접 연결선 표시 (2차 6단계): 연결된 건물/송전탑 사이의 가는 발광 선. 간선 구성이 바뀔 때만 다시 놓는다</summary>
+        public PylonLinkView PylonLinks { get; private set; }
         public PlayerController Player { get; private set; }
         public GameStats Stats { get; private set; }
         public System.Random Rng { get; private set; }
@@ -126,7 +128,8 @@ namespace ProjectMeteor
             PlayTime = 0.0;
 
             Wallet = new Wallet(config.economy.startingResources);
-            Power = new PowerNetwork();
+            Power = new PowerNetwork(() => config.pylon.radius); // 송전탑 연결 반경은 설정 값을 재계산 때마다 읽는다 (2차 6단계)
+            if (Building.All.Count > 0) Power.MarkLinksDirty();  // 게임보다 먼저 활성화된 건물(씬에 둔 건물)이 있으면 첫 질의 때 한 번 계산한다
             Buildings = new BuildingService(this);
 
             Material surfaceMaterial = catalog != null ? catalog.planetMaterial : null;
@@ -158,6 +161,8 @@ namespace ProjectMeteor
 
             Wires = gameObject.AddComponent<WireView>();
             Wires.Init(this);
+            PylonLinks = gameObject.AddComponent<PylonLinkView>();
+            PylonLinks.Init(this);
 
             Camera cam = MainCamera;
             if (cam != null)

@@ -62,6 +62,11 @@ namespace ProjectMeteor.EditorTools
                 c.radar = new RadarConfig();
                 c.build.radarCost = new BuildConfig().radarCost;
             }),
+            new Step(6, "2차 6단계: 새 그룹 pylon (송전탑 연결 반경 60 / 연결선 굵기 0.1) 과 build.pylonCost (70). 모두 새 필드라 기존 값 변경은 없고, 코드 기본값을 그대로 대입해 에셋 파일에 실제로 직렬화되게 한다", c =>
+            {
+                c.pylon = new PylonConfig();
+                c.build.pylonCost = new BuildConfig().pylonCost;
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

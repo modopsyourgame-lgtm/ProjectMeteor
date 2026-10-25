@@ -45,6 +45,7 @@ namespace ProjectMeteor
         public ShieldConfig shield = new ShieldConfig();
         public DetectionConfig detection = new DetectionConfig();
         public RadarConfig radar = new RadarConfig();
+        public PylonConfig pylon = new PylonConfig();
         public BuildConfig build = new BuildConfig();
         public EconomyConfig economy = new EconomyConfig();
         public FxConfig fx = new FxConfig();
@@ -296,6 +297,20 @@ namespace ProjectMeteor
         [Tooltip("레이더 하나가 담당 구역의 탐지 고도를 올리는 양 (m, 전력 효율 100% 기준. 실제 기여 = 이 값 x 효율)")] [Min(0f)] public float altitudeBonus = 1000f;
     }
 
+    /// <summary>
+    /// 송전탑 (2차 6단계). 전력망의 순수 중계 노드(발전도 소비도 하지 않는다)로, 같은 천체 위에서 거리 <= radius 인 건물/다른 송전탑에 자동으로 연결된다
+    /// ('무선 근접 연결'). 연결은 건물이 지어지거나 사라질 때(와 송전탑이 지어질 때)만 다시 계산한다. 건설 비용은 <see cref="BuildConfig.pylonCost"/>.
+    /// 기존 전선은 비용도 길이 제한도 없으므로(전선 최대 길이 = 제한 없음, 비용 0) 송전탑 비용 > 전선 비용은 비용이 양수이면 성립한다.
+    /// </summary>
+    [Serializable]
+    public class PylonConfig
+    {
+        [Tooltip("연결 반경 (m, 두 건물의 월드 위치 직선거리). 같은 천체 위에서 이 거리 이하(경계 포함)인 건물과 다른 송전탑에 자동으로 연결된다. 60 = 플레이어 건설 가능 거리(build.buildRange 30m)의 2배 = 포탑 사거리와 같다")]
+        [Min(0f)] public float radius = 60f;
+        [Tooltip("송전탑 연결선(시각 효과)의 굵기 (m). 전선(fx.wireWidth 0.12)보다 가늘다")]
+        [Min(0.01f)] public float linkWidth = 0.1f;
+    }
+
     [Serializable]
     public class BuildConfig
     {
@@ -307,6 +322,7 @@ namespace ProjectMeteor
         [Tooltip("레이저 건설 비용 (2차 4단계)")] public int laserCost = 100;
         [Tooltip("보호막 발생기 건설 비용 (2차 4단계)")] public int shieldGeneratorCost = 150;
         [Tooltip("레이더 건설 비용 (2차 5단계)")] public int radarCost = 90;
+        [Tooltip("송전탑 건설 비용 (2차 6단계). 전선은 비용이 없으므로(0) 전선보다 비싸다. 추출기(60)보다 비싸고 포탑(80)보다 싸게 70")] public int pylonCost = 70;
     }
 
     [Serializable]
