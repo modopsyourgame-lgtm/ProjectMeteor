@@ -253,7 +253,7 @@ namespace ProjectMeteor
             }
             if (!gm.InputLive) return;
             int number = GameInput.NumberPressed;
-            if (number >= 1) SelectDestination(number - 1);
+            if (number >= 1 && number <= 9) SelectDestination(number - 1); // 10(0 키) · 11(- 키)은 건설 메뉴 전용이다 - 목적지는 숫자 키 1~9
         }
 
         /// <summary>패널의 index 번째 줄(0 부터)의 목적지로 발사한다. 줄이 없거나 자원이 모자라면 발사하지 않는다(패널은 그대로 열려 있다)</summary>

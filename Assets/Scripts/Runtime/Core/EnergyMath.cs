@@ -27,5 +27,14 @@ namespace ProjectMeteor
         {
             return baseOutput * LifeRatio(life, maxLife);
         }
+
+        /// <summary>
+        /// 소행성 위 추출기 출력 (2차 9단계) = 같은 레벨 행성 추출기의 기본 출력 × 배율(<c>asteroid.extractorOutputMultiplier</c>, 기본 0.5).
+        /// 행성 생명력의 영향을 받지 않는다 - 행성 생명력이 줄어 행성 추출기 출력이 내려가도 소행성 추출기는 그대로다.
+        /// </summary>
+        public static float AsteroidExtractorOutput(float baseOutput, float multiplier)
+        {
+            return baseOutput * Mathf.Max(0f, multiplier);
+        }
     }
 }

@@ -85,6 +85,10 @@ namespace ProjectMeteor
         public RocketSystem Rockets { get; private set; }
         /// <summary>송전탑 근접 연결선 표시 (2차 6단계): 연결된 건물/송전탑 사이의 가는 발광 선. 간선 구성이 바뀔 때만 다시 놓는다</summary>
         public PylonLinkView PylonLinks { get; private set; }
+        /// <summary>송신기-수신기 연결 평가와 짝짓기 (2차 9단계, 실행 순서 3): 짝지어진 쌍의 연결 상태를 매 프레임 두 안테나의 지금 월드 위치로 평가하고, 연결된 쌍이 바뀔 때만 전력망을 다시 푼다</summary>
+        public TransmissionSystem Transmission { get; private set; }
+        /// <summary>송신기-수신기 연결선 표시 (2차 9단계): 연결된 쌍 사이의 발광 선. 쌍이 바뀔 때 다시 배정하고 매 프레임 끝점을 다시 쓴다</summary>
+        public TransmissionLinkView TransmissionLinks { get; private set; }
         public PlayerController Player { get; private set; }
         public GameStats Stats { get; private set; }
         public System.Random Rng { get; private set; }
@@ -205,6 +209,10 @@ namespace ProjectMeteor
             Wires.Init(this);
             PylonLinks = gameObject.AddComponent<PylonLinkView>();
             PylonLinks.Init(this);
+            Transmission = gameObject.AddComponent<TransmissionSystem>();
+            Transmission.Init(this);
+            TransmissionLinks = gameObject.AddComponent<TransmissionLinkView>();
+            TransmissionLinks.Init(this);
             Rockets = gameObject.AddComponent<RocketSystem>();
             Rockets.Init(this);
 

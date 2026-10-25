@@ -48,6 +48,7 @@ namespace ProjectMeteor
         public PylonConfig pylon = new PylonConfig();
         public AsteroidConfig asteroid = new AsteroidConfig();
         public RocketConfig rocket = new RocketConfig();
+        public TransmissionConfig transmission = new TransmissionConfig();
         public BuildConfig build = new BuildConfig();
         public EconomyConfig economy = new EconomyConfig();
         public FxConfig fx = new FxConfig();
@@ -364,6 +365,20 @@ namespace ProjectMeteor
         };
         [Tooltip("소행성 구 메시의 경도 분할 수 (프리팹 빌드 때 쓴다). 걷는 높이(해석 구 반지름 R)와 보이는 메시의 차이 ≈ (2π R / 분할 수)² / (4R): 256 분할 = 반지름 150m 에서 약 2.3cm")] [Range(16, 512)] public int meshLongitudeSegments = 256;
         [Tooltip("소행성 구 메시의 위도 분할 수 (프리팹 빌드 때 쓴다). 경도 분할의 절반이 정사각 칸이 된다")] [Range(8, 256)] public int meshLatitudeSegments = 128;
+        [Tooltip("소행성 위 추출기 출력 배율 (2차 9단계): 출력 = 같은 레벨 행성 추출기의 기본 출력 x 이 값. 행성 생명력의 영향은 받지 않는다")] [Min(0f)] public float extractorOutputMultiplier = 0.5f;
+    }
+
+    /// <summary>
+    /// 송신기/수신기 (2차 9단계): 순수 중계 노드(소비전력도 생산도 없다). 둘을 전선 도구로 차례로 클릭해 짝지으면, 두 건물의 안테나 지점(건물 위치 + 위쪽 방향 x antennaHeight) 사이
+    /// 직선거리가 maxDistance 이하(경계 포함)이고 두 지점 사이 선분이 행성 구를 지나지 않을 때만 '연결됨'이 되어 두 건물이 속한 전력망이 하나로 합쳐진다. 아니면 자동으로 끊긴다.
+    /// 행성만 시야를 가리는 물체로 본다. 순수 계산은 <see cref="TransmissionMath"/>. 건설 비용은 <see cref="BuildConfig.transmitterCost"/> / <see cref="BuildConfig.receiverCost"/>.
+    /// </summary>
+    [Serializable]
+    public class TransmissionConfig
+    {
+        [Tooltip("연결 최대 거리 (m): 짝지어진 두 안테나 지점 사이 직선거리가 이 값 이하(경계 포함)여야 연결된다. 9000 = 행성 지표에서 낮은 궤도(고도 2500m) 소행성까지는 대부분 닿고 높은 궤도(6000m)는 가까울 때만 닿는 거리")] [Min(0f)] public float maxDistance = 9000f;
+        [Tooltip("안테나 높이 (m): 안테나 지점 = 건물 위치 + 건물의 위쪽 방향 x 이 값. 송신기/수신기 프리팹의 꼭대기 높이와 같게 둔다")] [Min(0f)] public float antennaHeight = 6f;
+        [Tooltip("연결선(시각 효과)의 굵기 (m). 명세의 '가는 발광 선'이라 전선(0.12)과 같은 굵기로 둔다 (송전탑 연결선은 0.1)")] [Min(0.01f)] public float linkWidth = 0.12f;
     }
 
     /// <summary>
@@ -403,6 +418,8 @@ namespace ProjectMeteor
         [Tooltip("레이더 건설 비용 (2차 5단계)")] public int radarCost = 90;
         [Tooltip("송전탑 건설 비용 (2차 6단계). 전선은 비용이 없으므로(0) 전선보다 비싸다. 추출기(60)보다 비싸고 포탑(80)보다 싸게 70")] public int pylonCost = 70;
         [Tooltip("발사대 건설 비용 (2차 8단계). 레이저(100)와 같은 수준. 발사할 때마다 드는 비용은 rocket.launchCost")] public int launchPadCost = 100;
+        [Tooltip("송신기 건설 비용 (2차 9단계). 송전탑(70)보다 비싸게 200")] public int transmitterCost = 200;
+        [Tooltip("수신기 건설 비용 (2차 9단계). 송전탑(70)보다 비싸게 200")] public int receiverCost = 200;
     }
 
     [Serializable]

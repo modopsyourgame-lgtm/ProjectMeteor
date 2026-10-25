@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -19,7 +20,7 @@ namespace ProjectMeteor
         bool TargetModePressed { get; } // T (바라보는 포탑의 조준 기준 전환)
         bool RestartPressed { get; }    // R
         bool UnlockCursorPressed { get; } // Esc
-        int NumberPressed { get; }      // 1~9를 누른 프레임에 그 숫자, 아니면 0
+        int NumberPressed { get; }      // 1~9를 누른 프레임에 그 숫자, 0 키는 10, 마이너스(-) 키는 11 (건설 메뉴의 10번째 · 11번째 도구, 2차 9단계), 아니면 0
         float Scroll { get; }           // 마우스 휠
     }
 
@@ -34,6 +35,21 @@ namespace ProjectMeteor
         }
 
         public static void ResetToDevice() => source = null;
+
+        /// <summary>
+        /// 건설 메뉴 숫자 키 매핑 (순수 함수, 2차 9단계): 이번 프레임에 눌린 키 판정 함수를 받아 1~9 키는 그 숫자, 0 키는 10(10번째 도구), 마이너스(-) 키는 11(11번째 도구), 아무 키도 없으면 0.
+        /// 여러 키가 동시에 눌렸으면 숫자가 작은 쪽이 먼저다 (1~9, 0, 마이너스 순서). 실제 장치 구현(<c>DeviceInputSource</c>)이 이 함수를 쓰므로 키보드 장치 없이 매핑을 시험할 수 있다.
+        /// </summary>
+        public static int NumberFromKeys(Func<Key, bool> pressedThisFrame)
+        {
+            for (int i = 0; i < 9; i++)
+            {
+                if (pressedThisFrame(Key.Digit1 + i)) return i + 1;
+            }
+            if (pressedThisFrame(Key.Digit0)) return 10;   // 건설 메뉴 10번째 도구 (송신기)
+            if (pressedThisFrame(Key.Minus)) return 11;    // 건설 메뉴 11번째 도구 (수신기)
+            return 0;
+        }
 
         public static Vector2 Move => Source.Move;
         public static Vector2 Look => Source.Look;
@@ -82,19 +98,15 @@ namespace ProjectMeteor
         public bool RestartPressed => Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame;
         public bool UnlockCursorPressed => Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
 
-        public int NumberPressed
+        static bool WasPressedThisFrame(Key key)
         {
-            get
-            {
-                Keyboard k = Keyboard.current;
-                if (k == null) return 0;
-                for (int i = 0; i < 9; i++)
-                {
-                    if (k[Key.Digit1 + i].wasPressedThisFrame) return i + 1;
-                }
-                return 0;
-            }
+            Keyboard k = Keyboard.current;
+            return k != null && k[key].wasPressedThisFrame;
         }
+
+        static readonly Func<Key, bool> WasPressedFunc = WasPressedThisFrame;   // 매 프레임 delegate 를 새로 만들지 않는다
+
+        public int NumberPressed => GameInput.NumberFromKeys(WasPressedFunc);
 
         public float Scroll => Mouse.current != null ? Mouse.current.scroll.ReadValue().y : 0f;
     }

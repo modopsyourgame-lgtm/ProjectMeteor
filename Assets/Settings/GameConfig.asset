@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 8
+  schemaVersion: 9
   planet:
     radius: 6000
     gravity: 22
@@ -184,6 +184,7 @@ MonoBehaviour:
       phaseDeg: 180
     meshLongitudeSegments: 256
     meshLatitudeSegments: 128
+    extractorOutputMultiplier: 0.5
   rocket:
     launchCost: 150
     flightSeconds: 20
@@ -196,6 +197,10 @@ MonoBehaviour:
     planetLandingLocalDirection: {x: 0.329, y: 0.8192, z: -0.4699}
     asteroidLandingLocalDirection: {x: 0, y: 1, z: 0}
     antipodalDetourStartDeg: 160
+  transmission:
+    maxDistance: 9000
+    antennaHeight: 6
+    linkWidth: 0.12
   build:
     buildRange: 30
     minSpacing: 8
@@ -207,6 +212,8 @@ MonoBehaviour:
     radarCost: 90
     pylonCost: 70
     launchPadCost: 100
+    transmitterCost: 200
+    receiverCost: 200
   economy:
     startingResources: 150
   fx:

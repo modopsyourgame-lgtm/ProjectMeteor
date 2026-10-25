@@ -7,6 +7,7 @@ namespace ProjectMeteor
     /// 레이더 (2차 5단계). 지표에 세우는 시설로, 담당 구역(레이더 위치 중심 지표 반경 <see cref="ZoneRadius"/>, 호 길이)으로 떨어질 운석의 탐지 고도를
     /// 레이더 하나당 <see cref="RadarConfig.altitudeBonus"/> x 전력 효율 만큼 올린다. 같은 구역에 여러 개면 누적되고 최대 탐지 고도에서 멈춘다.
     /// 탐지 고도를 계산하는 쪽은 <see cref="DetectionSystem"/> 이고, 레이더는 자기 위치(행성 로컬 방향)와 전력 효율만 내놓는다.
+    /// 2차 9단계: 소행성 위 레이더도 행성의 탐지 계산에 쓰인다 - 담당 구역 중심은 레이더 바로 아래 행성 지표 점이다(<see cref="TryGetPlanetDirection"/>).
     /// 전력: 다른 방어시설과 같은 규칙 - 소비전력이 있고, 기여는 전력망 충족률에 비례한다. 소비전력 설정이 0 이면 전력 연결 없이도 효율 100%.
     /// 정적 목록 <see cref="Radars"/> 는 파괴/철거 즉시 빠진다 (탐지 고도가 같은 프레임에 내려가게). 목록이 바뀔 때마다 <see cref="Version"/> 이 올라간다.
     /// </summary>
@@ -65,16 +66,31 @@ namespace ProjectMeteor
         }
 
         /// <summary>
-        /// 이 레이더의 위치를 행성 로컬 단위 방향으로 돌려준다 (행성의 자식일 때만 true). 레이더는 행성의 자식이라 로컬 좌표가 자전과 무관하게 일정하다.
-        /// 다른 천체 위의 레이더, 파괴된 레이더는 false (그 행성의 탐지 고도에 기여하지 않는다).
+        /// 이 레이더의 담당 구역 중심을 행성 로컬 단위 방향으로 돌려준다.
+        ///  - 행성 위 레이더: 레이더의 위치 방향. 행성의 자식이라 로컬 좌표가 자전과 무관하게 일정하다.
+        ///  - 소행성 위 레이더 (2차 9단계): 레이더의 월드 위치를 행성 중심 방향으로 투영한 행성 지표 점(= 레이더 바로 아래 지표)의 행성 로컬 방향.
+        ///    소행성이 공전하므로 이 방향은 호출할 때마다(탐지 시스템의 갱신마다) 달라진다. 담당 구역 반지름은 행성 위 레이더와 같다.
+        /// 그 밖의 천체(테스트용 천체)와 파괴된 레이더는 false (행성의 탐지 고도에 기여하지 않는다).
         /// </summary>
         public bool TryGetPlanetDirection(Planet planet, out Vector3 direction)
         {
             direction = Vector3.up;
-            if (planet == null || IsDestroyed || Body != planet) return false;
-            Vector3 local = transform.parent == planet.transform
-                ? transform.localPosition
-                : planet.transform.InverseTransformPoint(transform.position);
+            if (planet == null || IsDestroyed) return false;
+            Vector3 local;
+            if (Body == planet)
+            {
+                local = transform.parent == planet.transform
+                    ? transform.localPosition
+                    : planet.transform.InverseTransformPoint(transform.position);
+            }
+            else if (Body is Asteroid)
+            {
+                local = planet.transform.InverseTransformPoint(transform.position);
+            }
+            else
+            {
+                return false;
+            }
             if (local.sqrMagnitude < 1e-12f) return false;
             direction = local.normalized;
             return true;

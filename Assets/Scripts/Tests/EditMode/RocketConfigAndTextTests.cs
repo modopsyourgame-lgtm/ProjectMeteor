@@ -65,9 +65,10 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(BuildController.TryKindOf(BuildTool.LaunchPad, out BuildingKind kind));
             Assert.AreEqual(BuildingKind.LaunchPad, kind);
             Assert.IsFalse(BuildController.TryKindOf(BuildTool.Wire, out _));
-            Assert.AreEqual(10, System.Enum.GetValues(typeof(BuildTool)).Length, "도구 9개 + 없음 = 휠 순환 10칸 (숫자 키는 9번까지만 - 10번째 이후 항목은 9단계에서 다룬다)");
-            Assert.AreEqual(8, System.Enum.GetValues(typeof(BuildingKind)).Length);
-            Assert.AreEqual("소행성에는 발사대만 지을 수 있습니다", BuildController.Describe(PlaceResult.NotAllowedOnBody), "규칙으로 막히면 사유 문구");
+            // 9단계 갱신: 송신기 · 수신기가 더해져 도구 11개 + 없음 = 휠 순환 12칸, 건물 종류 10개 (기존 번호는 그대로, 새 번호는 뒤에: BuildingKind.Transmitter 8 / Receiver 9, BuildTool.Transmitter 10 / Receiver 11)
+            Assert.AreEqual(12, System.Enum.GetValues(typeof(BuildTool)).Length, "도구 11개 + 없음 = 휠 순환 12칸 (숫자 키 1~9, 0, 마이너스)");
+            Assert.AreEqual(10, System.Enum.GetValues(typeof(BuildingKind)).Length);
+            Assert.AreEqual(BuildingRules.NotAllowedMessage, BuildController.Describe(PlaceResult.NotAllowedOnBody), "규칙으로 막히면 사유 문구 (9단계부터 모든 천체에 모든 건물을 허용해 지금 규칙으로는 막히는 경우가 없다. 8단계 문구는 '소행성에는 발사대만 지을 수 있습니다')");
             Assert.AreEqual(string.Empty, BuildController.Describe(PlaceResult.Ok));
             Assert.AreEqual(string.Empty, BuildingRules.DenyReason(BuildingKind.Turret, null), "천체가 없으면(행성 아닌 일반 천체와 같다) 허용");
             Assert.IsTrue(BuildingRules.AllowedOn(BuildingKind.Turret, null));

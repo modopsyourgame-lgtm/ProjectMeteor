@@ -10,7 +10,7 @@ namespace ProjectMeteor
         TooFar,
         TooClose,
         NotEnoughResources,
-        /// <summary>이 천체에는 지을 수 없는 건물이다 (2차 8단계: 소행성에는 발사대만 - <see cref="BuildingRules.AllowedOn"/>)</summary>
+        /// <summary>이 천체에는 지을 수 없는 건물이다 (<see cref="BuildingRules.AllowedOn"/> 이 막을 때. 2차 8단계에는 소행성에 발사대만 허용했고 9단계부터 모든 천체에 모든 건물을 허용해 지금 규칙으로는 나오지 않는다)</summary>
         NotAllowedOnBody,
         Ok,
     }
@@ -51,6 +51,8 @@ namespace ProjectMeteor
                 case BuildingKind.Radar: return cfg.radarCost;
                 case BuildingKind.Pylon: return cfg.pylonCost;
                 case BuildingKind.LaunchPad: return cfg.launchPadCost;
+                case BuildingKind.Transmitter: return cfg.transmitterCost;
+                case BuildingKind.Receiver: return cfg.receiverCost;
                 default: return cfg.turretCost;
             }
         }
@@ -98,7 +100,7 @@ namespace ProjectMeteor
             }
             else if (!BuildingRules.AllowedOn(kind, body))
             {
-                p.Result = PlaceResult.NotAllowedOnBody; // 천체 종류별 허용 규칙은 BuildingRules 한 곳 (소행성에는 발사대만)
+                p.Result = PlaceResult.NotAllowedOnBody; // 천체 종류별 허용 규칙은 BuildingRules 한 곳 (9단계부터는 모든 천체에 모든 건물)
             }
             else if (playerPosition.HasValue && Vector3.Distance(playerPosition.Value, p.Point) > cfg.buildRange)
             {

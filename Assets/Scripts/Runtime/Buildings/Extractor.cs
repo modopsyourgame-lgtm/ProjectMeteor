@@ -5,6 +5,7 @@ namespace ProjectMeteor
     /// <summary>
     /// 에너지 추출기. 레벨 1~5, 레벨마다 프리팹이 따로 있다.
     /// 출력 = 레벨별 기본출력 × (현재 행성 생명력 / 최대 생명력)
+    /// 2차 9단계: 소행성 위 추출기의 출력 = 같은 레벨 행성 추출기의 기본 출력 × <c>asteroid.extractorOutputMultiplier</c> (기본 0.5) - 행성 생명력의 영향을 받지 않는다.
     /// </summary>
     public sealed class Extractor : Building
     {
@@ -26,12 +27,27 @@ namespace ProjectMeteor
             }
         }
 
+        /// <summary>소행성 위에 세워진 추출기인가 (출력이 행성 생명력이 아니라 소행성 배율을 따른다)</summary>
+        public bool OnAsteroid => Body is Asteroid;
+
+        /// <summary>소행성 위 출력 배율 (설정 <c>asteroid.extractorOutputMultiplier</c>). 게임이 없으면 코드 기본값</summary>
+        public float AsteroidMultiplier
+        {
+            get
+            {
+                GameManager gm = GameManager.Instance;
+                return gm != null ? gm.Config.asteroid.extractorOutputMultiplier : new AsteroidConfig().extractorOutputMultiplier;
+            }
+        }
+
         public override float Production
         {
             get
             {
                 GameManager gm = GameManager.Instance;
-                if (gm == null || gm.Planet == null) return 0f;
+                if (gm == null) return 0f;
+                if (OnAsteroid) return EnergyMath.AsteroidExtractorOutput(BaseOutput, AsteroidMultiplier); // 행성 생명력과 무관
+                if (gm.Planet == null) return 0f;
                 return EnergyMath.ExtractorOutput(BaseOutput, gm.Planet.Life, gm.Planet.MaxLife);
             }
         }

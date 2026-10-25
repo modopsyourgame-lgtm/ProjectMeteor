@@ -55,7 +55,7 @@ namespace ProjectMeteor
         /// <summary>관찰용: 레이더 스냅샷을 새로 만든 횟수</summary>
         public int SnapshotCount { get; private set; }
 
-        /// <summary>지금 탐지 계산에 쓰는 레이더 수 (행성 위의 살아 있는 레이더)</summary>
+        /// <summary>지금 탐지 계산에 쓰는 레이더 수 (행성 위의 살아 있는 레이더 + 2차 9단계부터 소행성 위의 살아 있는 레이더)</summary>
         public int RadarCount
         {
             get

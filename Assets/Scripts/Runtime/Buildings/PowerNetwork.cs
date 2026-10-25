@@ -10,6 +10,8 @@ namespace ProjectMeteor
     /// 계산 자체는 순수 클래스 PowerGraph가 맡는다.
     /// 2차 6단계: 송전탑의 '무선 근접 간선'(같은 천체에서 거리 &lt;= 반경인 건물/송전탑, 순수 계산 <see cref="PylonLinkMath"/>)을 전선 간선에 더해 같은 그래프에서 푼다.
     /// 근접 간선은 건물이 생기거나 사라질 때(<see cref="MarkLinksDirty"/>)만 다시 계산한다 - 프레임마다 다시 계산하지 않는다.
+    /// 2차 9단계: 전선은 같은 천체 위 건물끼리만 이을 수 있고(<see cref="Connect"/> 가 거부), 송신기-수신기가 '연결됨'인 쌍(<see cref="TransmissionSystem"/> 이 매 프레임 평가)도
+    /// 간선으로 더해 같은 그래프에서 푼다. 연결된 쌍의 집합이 바뀔 때만(<see cref="SetTransmissionPairs"/>) 전력망을 다시 풀게 표시한다.
     /// </summary>
     public sealed class PowerNetwork
     {
@@ -45,6 +47,10 @@ namespace ProjectMeteor
         int pylonRecomputeCount;
         int pylonLinkVersion;
 
+        // 송신기-수신기 '연결됨' 쌍 (2차 9단계). TransmissionSystem 이 평가한 결과의 집합이 바뀔 때만 갈아 끼운다.
+        readonly List<Link> transmissionLinks = new List<Link>();
+        int transmissionRecomputeCount;
+
         /// <param name="pylonRadiusSource">송전탑 연결 반경(m)을 돌려주는 함수 (게임에서는 설정의 pylon.radius). null 이면 코드 기본값</param>
         public PowerNetwork(Func<float> pylonRadiusSource = null)
         {
@@ -58,6 +64,18 @@ namespace ProjectMeteor
         public event Action PylonLinksChanged;
 
         public IReadOnlyList<Link> Links => links;
+
+        /// <summary>연결된 송신기-수신기 쌍이 바뀔 때(연결됨 &lt;-&gt; 끊김, 짝짓기 · 해제, 파괴)마다 한 번 불린다. 표시(<see cref="TransmissionLinkView"/>)가 선을 다시 배정한다.</summary>
+        public event Action TransmissionLinksChanged;
+
+        /// <summary>지금 '연결됨'인 송신기-수신기 쌍 (전선 <see cref="Links"/> · 송전탑 간선 <see cref="PylonLinks"/> 와 따로, 전력망 계산은 셋을 합쳐서 푼다)</summary>
+        public IReadOnlyList<Link> TransmissionLinks => transmissionLinks;
+
+        /// <summary>
+        /// 관찰용(테스트): 연결된 송수신기 쌍의 집합이 바뀌어 전력망을 다시 풀게 표시한 횟수. 연결 상태가 바뀔 때(와 짝짓기 · 파괴로 집합이 바뀔 때)만 올라가야 한다 -
+        /// 프레임이 지나도, 연결 상태가 그대로면 안 올라간다.
+        /// </summary>
+        public int TransmissionRecomputeCount => transmissionRecomputeCount;
 
         /// <summary>
         /// 송전탑 근접 간선 (건물-송전탑, 송전탑-송전탑). 전선 <see cref="Links"/> 와 따로 들고, 전력망 계산은 둘을 합쳐서 푼다.
@@ -117,6 +135,61 @@ namespace ProjectMeteor
 
         public bool IsLinked(Building a, Building b) => FindLink(a, b) != null;
 
+        /// <summary>두 건물이 '연결됨'인 송신기-수신기 쌍인가 (전선은 <see cref="IsLinked"/>)</summary>
+        public bool IsTransmissionLinked(Building a, Building b)
+        {
+            for (int i = 0; i < transmissionLinks.Count; i++)
+            {
+                Link l = transmissionLinks[i];
+                if ((l.A == a && l.B == b) || (l.A == b && l.B == a)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 연결된 송신기-수신기 쌍의 집합을 갱신한다 (<see cref="TransmissionSystem.Evaluate"/> 가 매 프레임 부른다). 이전 집합과 같으면 아무것도 하지 않고 false -
+        /// 프레임마다 전력망을 다시 풀게 표시하지 않는다. 달라졌을 때만 간선을 갈아 끼우고 전력망을 다시 풀게 표시한 뒤(<see cref="MarkDirty"/>)
+        /// <see cref="TransmissionLinksChanged"/> 를 부르고 true.
+        /// </summary>
+        public bool SetTransmissionPairs(IReadOnlyList<BuildingPair> pairs)
+        {
+            bool same = pairs.Count == transmissionLinks.Count;
+            for (int i = 0; same && i < pairs.Count; i++)
+            {
+                same = transmissionLinks[i].A == pairs[i].A && transmissionLinks[i].B == pairs[i].B;
+            }
+            if (same) return false;
+
+            transmissionLinks.Clear();
+            for (int i = 0; i < pairs.Count; i++) transmissionLinks.Add(new Link(pairs[i].A, pairs[i].B));
+            transmissionRecomputeCount++;
+            MarkDirty();
+            TransmissionLinksChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>
+        /// 두 건물을 전선으로 이을 수 있는가 (2차 9단계 규칙): 같은 천체 위의 건물끼리만, 송신기/수신기가 아닌 건물끼리만.
+        /// 천체가 다른 건물 사이에는 전선이 없다(송신기/수신기가 그 일을 한다). 송수신기는 짝짓기로만 이어진다.
+        /// </summary>
+        public static bool CanWire(Building a, Building b)
+        {
+            if (a == null || b == null) return false;
+            if (a is RelayNode || b is RelayNode) return false;
+            return a.Body == b.Body;
+        }
+
+        /// <summary>전선을 이을 수 없는 이유 문구 (<see cref="CanWire"/> 가 false 일 때). 이을 수 있으면 빈 문자열</summary>
+        public static string WireRefusal(Building a, Building b)
+        {
+            if (a == null || b == null) return string.Empty;
+            if (a is RelayNode || b is RelayNode) return RelayRules.RejectOrdinaryMessage;
+            return a.Body == b.Body ? string.Empty : DifferentBodyMessage;
+        }
+
+        /// <summary>천체가 다른 건물 사이에 전선을 이으려 할 때의 알림 문구</summary>
+        public const string DifferentBodyMessage = "다른 천체의 건물과는 전선으로 이을 수 없습니다 (송신기/수신기를 쓰세요)";
+
         /// <summary>두 건물이 송전탑 근접 간선으로 이어져 있는가 (전선은 <see cref="IsLinked"/>)</summary>
         public bool IsPylonLinked(Building a, Building b)
         {
@@ -146,10 +219,11 @@ namespace ProjectMeteor
             }
         }
 
-        /// <summary>두 시설을 전선으로 잇는다. 이미 이어졌거나 잘못된 입력이면 false.</summary>
+        /// <summary>두 시설을 전선으로 잇는다. 이미 이어졌거나 잘못된 입력이면 false. 천체가 다른 건물 사이와 송신기/수신기에는 전선을 이을 수 없다(<see cref="CanWire"/>, 2차 9단계).</summary>
         public bool Connect(Building a, Building b)
         {
             if (a == null || b == null || a == b || a.IsDestroyed || b.IsDestroyed) return false;
+            if (!CanWire(a, b)) return false;
             if (FindLink(a, b) != null) return false;
             links.Add(new Link(a, b));
             MarkDirty();
@@ -217,6 +291,13 @@ namespace ProjectMeteor
                 graph.Connect(links[i].A.NodeId, links[i].B.NodeId);
             }
             PylonLinkMath.ConnectInto(graph, pylonNodes, pylonEdges); // 전선 간선 + 송전탑 근접 간선이 한 그래프에서 연결 요소(전력망)가 된다
+            for (int i = 0; i < transmissionLinks.Count; i++)
+            {
+                // 연결된 송신기-수신기 쌍도 간선이다 (양방향: 이름은 표시용). 쌍 집합이 바뀌었을 때만 transmissionLinks 가 바뀐다 - 여기서는 그래프에 잇기만 한다
+                Link l = transmissionLinks[i];
+                if (l.A == null || l.B == null || l.A.IsDestroyed || l.B.IsDestroyed) continue;
+                graph.Connect(l.A.NodeId, l.B.NodeId);
+            }
 
             grids = graph.Solve();
             gridOfNode.Clear();

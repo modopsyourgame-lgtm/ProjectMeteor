@@ -772,20 +772,25 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void Wire_AcrossBodies_IsAStraightWorldLine_WhileSameBodyLinksStayChildrenOfTheirBody()
+        public void Wire_AcrossBodies_IsRefused_WhileSameBodyLinksStayChildrenOfTheirBody()
         {
+            // 9단계 갱신: 1A~7단계에는 서로 다른 천체 건물 사이에 월드 좌표 직선 전선이 만들어졌다. 이제 전선은 같은 천체 위 건물끼리만 이을 수 있어
+            // (송신기/수신기가 천체 사이를 잇는다) 천체가 다른 건물 사이는 거부된다. 같은 천체 위 전선이 그 천체의 자식으로 그려지는 단정은 그대로다.
             Planet planet = world.Planet;
             TestBody rock = MakeMovingBody();
             Building p1 = world.SpawnBuilding(BuildingKind.Turret, TestWorld.Dir(200f, 10f));
             Building p2 = world.SpawnBuilding(BuildingKind.Extractor, TestWorld.Dir(250f, 20f));
             Building r1 = world.SpawnBuilding(rock, BuildingKind.Turret, FarFromSpinAxis);
+            Building r2 = world.SpawnBuilding(rock, BuildingKind.Extractor, -FarFromSpinAxis);
             Assert.AreSame(planet, p1.Body);
             Assert.AreSame(rock, r1.Body);
             WireView wires = world.Gm.Wires;
 
             Assert.IsTrue(world.Gm.Power.Connect(p1, p2));
-            Assert.IsTrue(world.Gm.Power.Connect(p1, r1));
-            Assert.AreEqual(2, wires.LineCount);
+            Assert.IsFalse(world.Gm.Power.Connect(p1, r1), "행성 건물-바위 건물: 천체가 다르면 거부");
+            Assert.IsFalse(world.Gm.Power.Connect(r1, p1), "순서와 무관");
+            Assert.AreEqual(1, world.Gm.Power.Links.Count);
+            Assert.AreEqual(1, wires.LineCount, "거부된 전선은 그려지지 않는다");
 
             LineRenderer samePlanet = wires.LineAt(0);
             Assert.AreSame(planet.transform, samePlanet.transform.parent, "행성 건물끼리의 전선은 행성의 자식");
@@ -796,22 +801,22 @@ namespace ProjectMeteor.Tests
             Assert.Less(planetEndA, 1e-3f);
             Assert.Less(planetEndB, 1e-3f);
 
-            LineRenderer across = wires.LineAt(1);
-            Assert.AreSame(wires.transform, across.transform.parent, "서로 다른 천체 사이의 전선은 어느 천체의 자식도 아니다");
-            Assert.AreNotSame(planet.transform, across.transform.parent);
-            Assert.AreNotSame(rock.transform, across.transform.parent);
-            Assert.IsTrue(across.useWorldSpace, "월드 좌표");
-            Assert.AreEqual(2, across.positionCount, "두 점을 잇는 직선");
-            float acrossEndA = Vector3.Distance(across.GetPosition(0), p1.WireAnchorPosition);
-            float acrossEndB = Vector3.Distance(across.GetPosition(1), r1.WireAnchorPosition);
-            Assert.Less(acrossEndA, 1e-3f);
-            Assert.Less(acrossEndB, 1e-3f);
+            // 바위 위 건물끼리의 전선은 바위의 자식
+            Assert.IsTrue(world.Gm.Power.Connect(r1, r2));
+            Assert.AreEqual(2, wires.LineCount);
+            LineRenderer onRock = wires.LineAt(1);
+            Assert.AreSame(rock.transform, onRock.transform.parent, "바위 위 건물끼리의 전선은 그 바위의 자식");
+            Assert.IsFalse(onRock.useWorldSpace);
+            float rockEndA = Vector3.Distance(LineWorldPoint(onRock, 0), r1.WireAnchorPosition);
+            float rockEndB = Vector3.Distance(LineWorldPoint(onRock, onRock.positionCount - 1), r2.WireAnchorPosition);
+            Assert.Less(rockEndA, 1e-3f);
+            Assert.Less(rockEndB, 1e-3f);
 
             // 끊으면 다시 그린다 (남은 선은 행성 건물끼리의 것)
-            Assert.IsTrue(world.Gm.Power.Disconnect(p1, r1));
+            Assert.IsTrue(world.Gm.Power.Disconnect(r1, r2));
             Assert.AreEqual(1, wires.LineCount);
             Assert.AreSame(planet.transform, wires.LineAt(0).transform.parent);
-            Metric.Log($"천체 간 전선: 행성 건물끼리는 행성의 자식 로컬 선(점 {samePlanet.positionCount}개, 끝점 오차 {planetEndA:F6}m / {planetEndB:F6}m), 행성-바위 건물은 월드 좌표 2점 직선(끝점 오차 {acrossEndA:F6}m / {acrossEndB:F6}m, 부모 = WireView 쪽)");
+            Metric.Log($"천체 간 전선 거부(9단계): 행성 포탑-바위 포탑 Connect 거부(양쪽 순서) 전선 {world.Gm.Power.Links.Count}개 유지, 행성 건물끼리는 행성의 자식 로컬 선(점 {samePlanet.positionCount}개, 끝점 오차 {planetEndA:F6}m / {planetEndB:F6}m), 바위 건물끼리는 바위의 자식 선(끝점 오차 {rockEndA:F6}m / {rockEndB:F6}m)");
         }
 
         [Test]

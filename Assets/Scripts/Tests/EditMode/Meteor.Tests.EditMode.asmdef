@@ -6,7 +6,8 @@
         "UnityEditor.TestRunner",
         "Meteor.Runtime",
         "Meteor.Editor",
-        "Meteor.Tests.Common"
+        "Meteor.Tests.Common",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [
         "Editor"

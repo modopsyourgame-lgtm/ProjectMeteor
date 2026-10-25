@@ -22,8 +22,8 @@ namespace ProjectMeteor
         // 조준 건물 정보 패널 크기(참조 해상도 1920x1080 기준 픽셀). 포탑은 줄이 하나 더 있고(조준 기준) 문구가 길어서 더 크다.
         static readonly Vector2 TargetPanelSize = new Vector2(470f, 132f);
         static readonly Vector2 TurretPanelSize = new Vector2(540f, 160f);
-        // 건설 메뉴 패널: 도구 9개 (2차 4단계에서 480x346 = 6개, 5단계에서 한 줄 더 378, 6단계에서 한 줄 더 410, 8단계에서 한 줄 더 442: 한 줄에 32px)
-        static readonly Vector2 MenuPanelSize = new Vector2(480f, 442f);
+        // 건설 메뉴 패널: 도구 11개 (2차 4단계에서 480x346 = 6개, 5단계에서 한 줄 더 378, 6단계에서 한 줄 더 410, 8단계에서 한 줄 더 442, 9단계에서 두 줄 더 506: 한 줄에 32px)
+        static readonly Vector2 MenuPanelSize = new Vector2(480f, 506f);
 
         // 로켓 목적지 선택 패널 (2차 8단계): 화면 가운데. 가로 920, 세로는 목적지 줄 수에 따라 달라진다. 열(번호 + 천체 이름 / 발사대 / 비행 시간 / 비용)마다 글자 상자를 따로 두어 세로로 맞춘다.
         const float RocketPanelWidth = 920f;
@@ -183,7 +183,7 @@ namespace ProjectMeteor
                 "ToastText", 28, TextAnchor.MiddleCenter, UiKit.Good, 0, 0, 900, 44);
 
             // 좌측 중앙: 건설 메뉴
-            RectTransform mp = UiKit.Panel(root, "BuildMenu", new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(24, 0), MenuPanelSize, UiKit.PanelColor); // 도구 8개 (2차 4단계에서 3개 -> 6개, 5단계에서 7개, 6단계에서 8개)
+            RectTransform mp = UiKit.Panel(root, "BuildMenu", new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(24, 0), MenuPanelSize, UiKit.PanelColor); // 도구 11개 (2차 4단계에서 3개 -> 6개, 5단계에서 7개, 6단계에서 8개, 8단계에서 9개, 9단계에서 11개)
             menuPanel = mp.gameObject;
             menuText = UiKit.Label(mp, "MenuText", 22, TextAnchor.UpperLeft, UiKit.TextMain, 18, 14, 450, MenuPanelSize.y - 24f);
 
@@ -283,7 +283,7 @@ namespace ProjectMeteor
             targetPanel.SetActive(b != null && !rocketPanelOpen);
             if (b == null || rocketPanelOpen) return;
 
-            bool defense = b is Turret || b is MissileLauncher || b is Laser || b is ShieldGenerator || b is Radar || b is Pylon; // 줄이 하나 더 있는 시설 패널 (레이더 · 송전탑 포함)
+            bool defense = b is Turret || b is MissileLauncher || b is Laser || b is ShieldGenerator || b is Radar || b is Pylon || b is RelayNode; // 줄이 하나 더 있는 시설 패널 (레이더 · 송전탑 · 송수신기 포함)
             targetPanelRect.sizeDelta = defense ? TurretPanelSize : TargetPanelSize;
             PowerGrid g = b.Grid;
             string grid = g != null ? "전력망  생산 " + F(g.Production) + " / 소비 " + F(g.Consumption) : "전력망 없음";
@@ -293,7 +293,7 @@ namespace ProjectMeteor
             {
                 EnergyConfig e = gm.Config.energy;
                 targetText.text = "<b>" + extractor.DisplayName + "</b>  /  최대 Lv." + e.maxLevel
-                    + "\n출력  " + F(extractor.Production) + "  (기본 " + F(extractor.BaseOutput) + " × 생명력 " + (gm.Planet.LifeRatio * 100f).ToString("0", Inv) + "%)"
+                    + "\n" + ExtractorOutputText(extractor.OnAsteroid, extractor.Production, extractor.BaseOutput, gm.Planet.LifeRatio, extractor.AsteroidMultiplier)
                     + "\n" + grid
                     + "\n" + (extractor.IsMaxLevel ? "최대 레벨" : "[U] 업그레이드  비용 <b>" + extractor.NextUpgradeCost + "</b>");
                 return;
@@ -366,6 +366,18 @@ namespace ProjectMeteor
                     + "\n" + PylonGridText(g != null ? g.Satisfaction : 0f, g != null ? g.NodeIds.Count : 0);
                 return;
             }
+            var relay = b as RelayNode;
+            if (relay != null)
+            {
+                RelayNode partner = relay.Partner;
+                targetText.text = "<b>" + relay.DisplayName + "</b>  /  중계 전용 (발전 · 소비 없음)"
+                    + "\n" + RelayPartnerText(partner != null ? partner.DisplayName : null, partner != null && partner.Body != null ? partner.Body.DisplayName : null,
+                        relay.PartnerDistance, gm.Config.transmission.maxDistance)
+                    + "\n" + RelayStateText(relay.State)
+                    + "\n" + grid
+                    + "\n" + PylonGridText(g != null ? g.Satisfaction : 0f, g != null ? g.NodeIds.Count : 0);
+                return;
+            }
             var launchPad = b as LaunchPad;
             if (launchPad != null)
             {
@@ -400,6 +412,33 @@ namespace ProjectMeteor
         public static string RadarAltitudeText(float detectionAltitudeHere, float maxAltitude)
         {
             return "탐지 고도  " + F(detectionAltitudeHere) + "m  (최대 " + F(maxAltitude) + "m)";
+        }
+
+        // ── 소행성 추출기 / 송신기 · 수신기 문구 (2차 9단계, 순수 함수) ──────────
+
+        /// <summary>
+        /// 추출기 정보 패널의 출력 줄. 행성 위: "출력  8.5  (기본 10 × 생명력 85%)", 소행성 위: "출력  5  (기본 10 × 소행성 ×0.5)" (행성 생명력과 무관하다는 뜻).
+        /// </summary>
+        public static string ExtractorOutputText(bool onAsteroid, float production, float baseOutput, float lifeRatio, float asteroidMultiplier)
+        {
+            if (onAsteroid) return "출력  " + F(production) + "  (기본 " + F(baseOutput) + " × 소행성 ×" + F(asteroidMultiplier) + ")";
+            return "출력  " + F(production) + "  (기본 " + F(baseOutput) + " × 생명력 " + (lifeRatio * 100f).ToString("0", Inv) + "%)";
+        }
+
+        /// <summary>
+        /// 송신기/수신기 정보 패널의 짝 줄: 짝 이름 · 종류와 안테나 사이 거리(m). 예: "짝  수신기 · 소행성 L1   거리 8421m (최대 9000m)". 짝이 없으면 "짝  없음".
+        /// </summary>
+        public static string RelayPartnerText(string partnerName, string partnerBodyName, double distanceMeters, float maxDistance)
+        {
+            if (string.IsNullOrEmpty(partnerName)) return "짝  없음";
+            string where = string.IsNullOrEmpty(partnerBodyName) ? string.Empty : " · " + partnerBodyName;
+            return "짝  " + partnerName + where + "   거리 " + distanceMeters.ToString("0", Inv) + "m (최대 " + F(maxDistance) + "m)";
+        }
+
+        /// <summary>송신기/수신기 정보 패널의 상태 줄: 연결됨 / 끊김: 거리 초과 / 끊김: 행성에 가림 / 짝 없음. 예: "상태  연결됨"</summary>
+        public static string RelayStateText(TransmissionState state)
+        {
+            return "상태  " + TransmissionMath.Label(state);
         }
 
         // ── 송전탑 문구 (2차 6단계, 순수 함수) ───────────────────────
@@ -744,25 +783,30 @@ namespace ProjectMeteor
             }
             else
             {
-                hint = "1 ~ 9 로 도구 선택";
+                hint = MenuSelectHint;
             }
 
             menuText.text = "<b><color=#" + UiKit.Hex(UiKit.Accent) + ">건설 메뉴</color></b>   [B] 닫기"
-                + "\n" + MenuLine(build.Tool == BuildTool.Extractor, 1, "추출기      ", b.extractorCost)
-                + "\n" + MenuLine(build.Tool == BuildTool.Turret, 2, "기관총 포탑  ", b.turretCost)
+                + "\n" + MenuLine(build.Tool == BuildTool.Extractor, "1", "추출기      ", b.extractorCost)
+                + "\n" + MenuLine(build.Tool == BuildTool.Turret, "2", "기관총 포탑  ", b.turretCost)
                 + "\n" + Mark(build.Tool == BuildTool.Wire) + " [3]  전선 연결 / 끊기"
-                + "\n" + MenuLine(build.Tool == BuildTool.MissileLauncher, 4, "미사일 발사대", b.missileLauncherCost)
-                + "\n" + MenuLine(build.Tool == BuildTool.Laser, 5, "레이저      ", b.laserCost)
-                + "\n" + MenuLine(build.Tool == BuildTool.ShieldGenerator, 6, "보호막 발생기", b.shieldGeneratorCost)
-                + "\n" + MenuLine(build.Tool == BuildTool.Radar, 7, "레이더      ", b.radarCost)
-                + "\n" + MenuLine(build.Tool == BuildTool.Pylon, 8, "송전탑      ", b.pylonCost)
-                + "\n" + MenuLine(build.Tool == BuildTool.LaunchPad, 9, "로켓 발사대  ", b.launchPadCost)
+                + "\n" + MenuLine(build.Tool == BuildTool.MissileLauncher, "4", "미사일 발사대", b.missileLauncherCost)
+                + "\n" + MenuLine(build.Tool == BuildTool.Laser, "5", "레이저      ", b.laserCost)
+                + "\n" + MenuLine(build.Tool == BuildTool.ShieldGenerator, "6", "보호막 발생기", b.shieldGeneratorCost)
+                + "\n" + MenuLine(build.Tool == BuildTool.Radar, "7", "레이더      ", b.radarCost)
+                + "\n" + MenuLine(build.Tool == BuildTool.Pylon, "8", "송전탑      ", b.pylonCost)
+                + "\n" + MenuLine(build.Tool == BuildTool.LaunchPad, "9", "로켓 발사대  ", b.launchPadCost)
+                + "\n" + MenuLine(build.Tool == BuildTool.Transmitter, "0", "송신기      ", b.transmitterCost)
+                + "\n" + MenuLine(build.Tool == BuildTool.Receiver, "-", "수신기      ", b.receiverCost)
                 + "\n\n" + hint
                 + "\n<color=#8aa4b3>우클릭: 취소</color>";
         }
 
-        /// <summary>건설 메뉴 한 줄: 선택 표시 + 번호 + 이름 + 비용 (자원이 모자라면 비용을 경고색으로)</summary>
-        string MenuLine(bool selected, int key, string paddedName, int cost)
+        /// <summary>도구를 아무것도 들지 않았을 때의 건설 메뉴 안내 (숫자 키 1~9, 0, 마이너스)</summary>
+        public const string MenuSelectHint = "1 ~ 9, 0, - 키로 도구 선택";
+
+        /// <summary>건설 메뉴 한 줄: 선택 표시 + 번호 키 + 이름 + 비용 (자원이 모자라면 비용을 경고색으로). 10번째 도구의 키는 0, 11번째는 마이너스(-)</summary>
+        string MenuLine(bool selected, string key, string paddedName, int cost)
         {
             bool affordable = gm.Wallet.CanAfford(cost);
             string open = affordable ? "" : "<color=#" + UiKit.Hex(UiKit.Warn) + ">";

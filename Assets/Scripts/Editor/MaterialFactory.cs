@@ -26,6 +26,8 @@ namespace ProjectMeteor.EditorTools
         public Material Asteroid;
         // 2차 8단계: 로켓 발사대 + 비행 중인 로켓 (하늘색 발광)
         public Material LaunchPadBase, LaunchPadGlow, RocketBody, RocketGlow;
+        // 2차 9단계: 송신기(레몬) / 수신기(장밋빛) + 송신기-수신기 연결선(금빛)
+        public Material TransmitterBase, TransmitterGlow, ReceiverBase, ReceiverGlow, TransmissionLink;
         public readonly Material[] Meteor = new Material[3];
         public Material Debris;
     }
@@ -158,6 +160,17 @@ namespace ProjectMeteor.EditorTools
             m.LaunchPadGlow = Lit("LaunchPadGlow", new Color(0.05f, 0.09f, 0.14f), Glow(new Color(0.62f, 0.85f, 1f), 1.45f), 0.1f);
             m.RocketBody = Lit("RocketBody", new Color(0.55f, 0.58f, 0.64f), Color.black, 0.2f);
             m.RocketGlow = Lit("RocketGlow", new Color(0.05f, 0.09f, 0.14f), Glow(new Color(0.62f, 0.85f, 1f), 1.45f), 0.1f);
+
+            // 송신기 (레몬 = 연노랑 + 연두 기운): 어두운 올리브 회색 받침/상자 + 레몬색 발광 띠/날개/꼭대기 구. 추출기 Lv5 금색(주황 기운) · 레이더 연두(초록 우세)와 색 거리 0.6 이상이고, 발광 피크 1.45.
+            // 수신기 (장밋빛 = 연분홍 + 연보라 기운): 어두운 자줏빛 회색 받침/기둥 + 장밋빛 발광 원판/구. 송전탑 마젠타(초록 거의 0) · 추출기 Lv4 보라(파랑 우세)와 색 거리 0.6 이상이고, 발광 피크 1.45.
+            // 둘 사이 색 거리 0.85. 연결선은 금빛 호박색(전선 청록 · 송전탑 연결선 마젠타와 구분), 피크 1.3.
+            // (처음에는 상아색 (1.5, 1.43, 1.28) 이었는데 세 채널이 모두 1 을 넘어 블룸에서 하얗게 포화돼 굵은 흰 막대로 보였다 - 수정 라운드 11.
+            //  가장 큰 채널만 1 을 넘기고 나머지는 1 아래라 색조가 남는다)
+            m.TransmitterBase = Lit("TransmitterBase", new Color(0.22f, 0.24f, 0.19f), Color.black, 0.2f);
+            m.TransmitterGlow = Lit("TransmitterGlow", new Color(0.09f, 0.10f, 0.04f), Glow(new Color(0.9f, 1f, 0.45f), 1.45f), 0.1f);
+            m.ReceiverBase = Lit("ReceiverBase", new Color(0.24f, 0.19f, 0.24f), Color.black, 0.2f);
+            m.ReceiverGlow = Lit("ReceiverGlow", new Color(0.10f, 0.06f, 0.09f), Glow(new Color(0.95f, 0.55f, 0.8f), 1.45f), 0.1f);
+            m.TransmissionLink = Lit("TransmissionLink", Color.black, Glow(new Color(1f, 0.70f, 0.12f), 1.3f), 0f);
 
             m.Meteor[0] = Lit("MeteorSmall", new Color(0.09f, 0.06f, 0.05f), Glow(new Color(1f, 0.50f, 0.10f), 1.7f), 0.1f);
             m.Meteor[1] = Lit("MeteorMedium", new Color(0.09f, 0.05f, 0.05f), Glow(new Color(1f, 0.30f, 0.08f), 1.7f), 0.1f);

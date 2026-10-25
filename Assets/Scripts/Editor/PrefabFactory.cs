@@ -41,6 +41,11 @@ namespace ProjectMeteor.EditorTools
             catalog.launchPadPrefab = Save(BuildLaunchPad(m), "LaunchPad");
             catalog.rocketPrefab = Save(BuildRocket(m), "Rocket");
 
+            // 2차 9단계: 송신기 · 수신기 (건물마다 프리팹 분리) + 연결선 재질
+            catalog.transmitterPrefab = Save(BuildTransmitter(m), "Transmitter");
+            catalog.receiverPrefab = Save(BuildReceiver(m), "Receiver");
+            catalog.transmissionLinkMaterial = m.TransmissionLink;
+
             string[] meteorNames = { "Meteor_Small", "Meteor_Medium", "Meteor_Large" };
             for (int i = 0; i < 3; i++)
             {
@@ -394,6 +399,72 @@ namespace ProjectMeteor.EditorTools
             col.center = new Vector3(0f, 2.1f, 0f);
 
             SetRef(root.GetComponent<LaunchPad>(), "wireAnchor", anchor);
+            return root;
+        }
+
+        // ── 송신기 (레몬): 납작한 받침 + 어두운 상자 + 상자를 두른 발광 띠 + 가는 기둥(실린더) + 기둥 위의 가로 날개 + 꼭대기 작은 구 (안테나 지점 = 구의 중심, 높이 6m) ────
+
+        static GameObject BuildTransmitter(MeteorMaterials m)
+        {
+            var root = new GameObject("Transmitter");
+            root.AddComponent<Transmitter>();
+
+            Prims.Create("Base", Prims.Cylinder, m.TransmitterBase, root.transform,
+                new Vector3(0f, 0.15f, 0f), new Vector3(2.4f, 0.15f, 2.4f));             // 받침: 지름 2.4m, 높이 0.3m
+            Prims.Create("Box", Prims.Cube, m.TransmitterBase, root.transform,
+                new Vector3(0f, 1.1f, 0f), new Vector3(1.3f, 1.6f, 1.3f));                // 상자: 0.3 ~ 1.9m
+            Prims.Create("Band", Prims.Cube, m.TransmitterGlow, root.transform,
+                new Vector3(0f, 1.0f, 0f), new Vector3(1.36f, 0.14f, 1.36f));             // 상자를 두른 발광 띠
+            Prims.Create("Mast", Prims.Cylinder, m.TransmitterBase, root.transform,
+                new Vector3(0f, 3.85f, 0f), new Vector3(0.22f, 1.95f, 0.22f));            // 기둥: 지름 0.22m, 높이 3.9m (1.9 ~ 5.8m)
+            Prims.Create("Vane", Prims.Cube, m.TransmitterGlow, root.transform,
+                new Vector3(0f, 5.0f, 0f), new Vector3(1.9f, 0.07f, 0.4f));               // 기둥 위쪽의 가로 날개 (발광)
+            Prims.Create("Tip", Prims.Sphere, m.TransmitterGlow, root.transform,
+                new Vector3(0f, 6.0f, 0f), Vector3.one * 0.7f);                           // 꼭대기 작은 구: 중심이 안테나 지점 (높이 6m = transmission.antennaHeight)
+
+            Transform anchor = NewChild(root.transform, "WireAnchor", new Vector3(0f, 6.4f, 0f));
+
+            var col = root.AddComponent<CapsuleCollider>();
+            col.direction = 1;
+            col.radius = 0.9f;
+            col.height = 6.4f;
+            col.center = new Vector3(0f, 3.2f, 0f);
+
+            SetRef(root.GetComponent<Transmitter>(), "wireAnchor", anchor);
+            return root;
+        }
+
+        // ── 수신기 (장밋빛): 납작한 받침 + 기둥(실린더) + 옆의 작은 상자 + 위를 향한 납작한 원판(실린더) + 원판 위 중심 구 + 가장자리의 작은 구 2개 (꼭대기 높이 6m) ────
+
+        static GameObject BuildReceiver(MeteorMaterials m)
+        {
+            var root = new GameObject("Receiver");
+            root.AddComponent<Receiver>();
+
+            Prims.Create("Base", Prims.Cylinder, m.ReceiverBase, root.transform,
+                new Vector3(0f, 0.15f, 0f), new Vector3(2.4f, 0.15f, 2.4f));             // 받침: 지름 2.4m, 높이 0.3m
+            Prims.Create("Post", Prims.Cylinder, m.ReceiverBase, root.transform,
+                new Vector3(0f, 2.6f, 0f), new Vector3(0.35f, 2.3f, 0.35f));              // 기둥: 지름 0.35m, 높이 4.6m (0.3 ~ 4.9m)
+            Prims.Create("Box", Prims.Cube, m.ReceiverBase, root.transform,
+                new Vector3(0.95f, 0.8f, 0f), new Vector3(0.9f, 1.0f, 0.7f));             // 기둥 옆의 작은 제어 상자
+            Prims.Create("Dish", Prims.Cylinder, m.ReceiverGlow, root.transform,
+                new Vector3(0f, 5.0f, 0f), new Vector3(2.8f, 0.11f, 2.8f));               // 위를 향한 납작한 원판 (발광): 지름 2.8m, 높이 0.22m
+            Prims.Create("Core", Prims.Sphere, m.ReceiverGlow, root.transform,
+                new Vector3(0f, 5.55f, 0f), Vector3.one * 0.9f);                          // 원판 위 중심 구: 꼭대기 6.0m (= transmission.antennaHeight)
+            Prims.Create("OrbA", Prims.Sphere, m.ReceiverGlow, root.transform,
+                new Vector3(1.25f, 5.2f, 0f), Vector3.one * 0.42f);                       // 원판 가장자리의 작은 구
+            Prims.Create("OrbB", Prims.Sphere, m.ReceiverGlow, root.transform,
+                new Vector3(-1.25f, 5.2f, 0f), Vector3.one * 0.42f);
+
+            Transform anchor = NewChild(root.transform, "WireAnchor", new Vector3(0f, 6.4f, 0f));
+
+            var col = root.AddComponent<CapsuleCollider>();
+            col.direction = 1;
+            col.radius = 1.2f;
+            col.height = 6.2f;
+            col.center = new Vector3(0f, 3.1f, 0f);
+
+            SetRef(root.GetComponent<Receiver>(), "wireAnchor", anchor);
             return root;
         }
 

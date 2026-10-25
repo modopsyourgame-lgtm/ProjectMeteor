@@ -29,6 +29,8 @@ MonoBehaviour:
   pylonPrefab: {fileID: 126530520181345734, guid: c3d6415817d8df2438bc3937b61b4ebc, type: 3}
   launchPadPrefab: {fileID: 3574998967506224209, guid: 4aefed98739c9d64cac070f265fc6cd1, type: 3}
   rocketPrefab: {fileID: 2313538822938330310, guid: 0d72b74e400ed30489ceec2a4977f30f, type: 3}
+  transmitterPrefab: {fileID: 4756160759615140728, guid: f64fe8b4e4d76cc42938227fc93d7627, type: 3}
+  receiverPrefab: {fileID: 5512387899034672283, guid: 920798422c4b195498f1cded8861041e, type: 3}
   meteorPrefabs:
   - {fileID: 821796366220483005, guid: 828879f86abbc2546bd96da89319ca7a, type: 3}
   - {fileID: 5954937016850081, guid: aad77eaa74aba07448a1c868a55e9ea2, type: 3}
@@ -39,6 +41,7 @@ MonoBehaviour:
   planetMaterial: {fileID: 2100000, guid: 10fef3e99a036464197c917460da8cd9, type: 2}
   wireMaterial: {fileID: 2100000, guid: 5d915af59fd556142b14eee3de99f9d8, type: 2}
   pylonLinkMaterial: {fileID: 2100000, guid: 01d40a481e761df42baab3b471919eb7, type: 2}
+  transmissionLinkMaterial: {fileID: 2100000, guid: a1a93f66eba5d1342ad9fbebce8f6925, type: 2}
   tracerMaterial: {fileID: 2100000, guid: 3186b30a429e94648a251b7591e71444, type: 2}
   sparkMaterial: {fileID: 2100000, guid: 573c107348b3f074c8ef280bfea31e52, type: 2}
   impactMaterial: {fileID: 2100000, guid: 8fb2dfb26ed511f4c9603e8da56c33d2, type: 2}

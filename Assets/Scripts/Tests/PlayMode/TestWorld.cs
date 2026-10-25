@@ -233,6 +233,25 @@ namespace ProjectMeteor.Tests
             return go.GetComponent<LaunchPad>();
         }
 
+        /// <summary>송신기를 행성 지표(방향 = 행성이 아직 돌지 않았을 때 로컬 = 월드)에 바로 세운다 (2차 9단계)</summary>
+        public Transmitter SpawnTransmitter(Vector3 direction) => (Transmitter)SpawnBuilding(BuildingKind.Transmitter, direction);
+
+        /// <summary>수신기를 행성 지표에 바로 세운다 (2차 9단계)</summary>
+        public Receiver SpawnReceiver(Vector3 direction) => (Receiver)SpawnBuilding(BuildingKind.Receiver, direction);
+
+        /// <summary>
+        /// 천체 body 의 지표(그 천체 로컬 방향 localDirection)에 건물을 바로 세운다 (2차 9단계). 부모는 그 천체이고, 천체가 이미 돌고 있어도 로컬 방향 그대로다
+        /// (<see cref="SpawnBuilding(CelestialBody, BuildingKind, Vector3, int)"/> 는 월드 방향을 쓴다).
+        /// </summary>
+        public Building SpawnBuildingLocal(CelestialBody body, BuildingKind kind, Vector3 localDirection, int extractorLevel = 1)
+        {
+            GameObject prefab = Catalog.GetBuildingPrefab(kind, extractorLevel);
+            Assert.IsNotNull(prefab, kind + " 프리팹이 카탈로그에 없습니다. 먼저 build 모드를 실행하세요.");
+            Vector3 worldUp = body.transform.rotation * localDirection.normalized;
+            GameObject go = Object.Instantiate(prefab, body.Center + worldUp * body.Radius, SphereMath.SurfaceRotation(worldUp, Vector3.forward), body.transform);
+            return go.GetComponent<Building>();
+        }
+
         public Meteor SpawnMeteor(MeteorSize size, Vector3 worldPosition) => Gm.Waves.SpawnMeteorAt(size, worldPosition);
 
         public PlayerController SpawnPlayer(Vector3 direction)

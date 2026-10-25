@@ -8,8 +8,9 @@ using UnityEngine.TestTools;
 namespace ProjectMeteor.Tests
 {
     /// <summary>
-    /// 소행성 위 건설 규칙 (2차 8단계): 건설 배치(조준 광선 · 최소 간격 · 건설 가능 거리 · 유령)는 천체 일반으로 동작하고, 어떤 건물을 어느 천체에 지을 수 있는가는
-    /// <see cref="BuildingRules.AllowedOn"/> 한 곳이 정한다 - 이번 단계에서 소행성 위에는 발사대만. 막히면 유령이 무효 색이고 사유 알림이 뜬다.
+    /// 소행성 위 건설 규칙 (2차 8단계에서 도입, 9단계에서 갱신): 건설 배치(조준 광선 · 최소 간격 · 건설 가능 거리 · 유령)는 천체 일반으로 동작하고,
+    /// 어떤 건물을 어느 천체에 지을 수 있는가는 <see cref="BuildingRules.AllowedOn"/> 한 곳이 정한다.
+    /// 8단계에는 소행성 위에 발사대만 허용했고(그 단정은 아래에서 새 기준으로 갱신했다), 9단계부터는 모든 천체에 모든 건물을 허용한다.
     /// 행성 위 기존 건설 동작은 그대로다 (기존 BuildPlayTests / DefenseBuildPlayTests / Pylon* 이 수정 없이 통과한다).
     /// </summary>
     public class AsteroidBuildRulesPlayTests
@@ -35,8 +36,9 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void OnAnAsteroid_OnlyTheLaunchPadCanBeBuilt_AndEveryOtherKindIsRefusedWithoutCost()
+        public void OnAnAsteroid_EveryKindCanBeBuilt_AtTheSameCostAsOnThePlanet()
         {
+            // 9단계 갱신: 8단계에는 발사대 외 모든 건물이 NotAllowedOnBody 로 거부됐다. 이제 건물 종류 10개 전부 Ok 이고 소행성의 자식으로 지어지며 비용은 행성 위와 같다.
             Asteroid a = world.AsteroidNamed("H1");
             world.SetSky(500.0);
             world.Gm.Wallet.Add(5000);
@@ -51,40 +53,39 @@ namespace ProjectMeteor.Tests
             {
                 Placement placement = svc.Evaluate(aim, p.transform.position, p.transform.forward, kind);
                 Assert.AreSame(a, placement.Body, kind + ": 조준한 천체는 소행성");
-                if (kind == BuildingKind.LaunchPad)
-                {
-                    Assert.AreEqual(PlaceResult.Ok, placement.Result, "발사대는 소행성에 지을 수 있다");
-                    Assert.IsTrue(BuildingRules.AllowedOn(kind, a));
-                    Assert.AreEqual(string.Empty, BuildingRules.DenyReason(kind, a));
-                }
-                else
-                {
-                    Assert.AreEqual(PlaceResult.NotAllowedOnBody, placement.Result, kind + ": 소행성에는 지을 수 없다");
-                    Assert.IsFalse(placement.IsValid);
-                    Assert.IsFalse(BuildingRules.AllowedOn(kind, a));
-                    Assert.AreEqual(BuildingRules.AsteroidOnlyPadMessage, BuildingRules.DenyReason(kind, a));
-                    Assert.AreEqual("소행성에는 발사대만 지을 수 있습니다", BuildController.Describe(placement.Result), "사유 알림 문구");
-                    Assert.IsNull(svc.Place(kind, placement), kind + ": 판정이 거부면 지을 수 없다");
-                    Assert.AreEqual(wallet, world.Gm.Wallet.Amount, kind + ": 거부되면 지출 없음");
-                }
+                Assert.AreEqual(PlaceResult.Ok, placement.Result, kind + ": 소행성 위에도 지을 수 있다 (9단계)");
+                Assert.IsTrue(placement.IsValid);
+                Assert.IsTrue(BuildingRules.AllowedOn(kind, a), kind.ToString());
+                Assert.AreEqual(string.Empty, BuildingRules.DenyReason(kind, a), kind.ToString());
                 results.Add(kind + "=" + placement.Result);
             }
-            Assert.AreEqual(0, Building.All.Count, "거부된 건물은 하나도 생기지 않았다");
+            Assert.AreEqual(0, Building.All.Count, "판정만 했으므로 건물은 아직 없다");
+            Assert.AreEqual(wallet, world.Gm.Wallet.Amount, "판정은 지출이 없다");
 
-            // 거부된 판정을 다른 종류에 써서 우회할 수 없다: 발사대 판정(Ok)으로 포탑을 지으려 하면 Place 가 다시 규칙을 본다
-            Placement padPlacement = svc.Evaluate(aim, p.transform.position, p.transform.forward, BuildingKind.LaunchPad);
-            Assert.IsNull(svc.Place(BuildingKind.Turret, padPlacement), "Place 도 규칙(AllowedOn)을 다시 확인한다");
-            Assert.AreEqual(wallet, world.Gm.Wallet.Amount);
-
-            Building pad = svc.Place(BuildingKind.LaunchPad, padPlacement);
-            Assert.IsNotNull(pad);
-            Assert.IsInstanceOf<LaunchPad>(pad);
-            Assert.AreSame(a.transform, pad.transform.parent, "소행성의 자식으로 세워진다");
-            Assert.AreSame(a, pad.Body);
-            Assert.AreEqual(wallet - world.Config.build.launchPadCost, world.Gm.Wallet.Amount, "발사대 비용 100");
-            Assert.That(Vector3.Distance(pad.transform.position, target), Is.LessThan(0.01f), "조준한 지표 점에 선다");
-            Assert.AreSame(pad, LaunchPad.FirstOn(a));
-            Metric.Log("소행성 위 건설 규칙(H1): " + string.Join(", ", results) + $", 거부된 건물 0개 · 지출 0, 발사대는 소행성의 자식으로 세워지고 비용 {wallet - world.Gm.Wallet.Amount} 지출");
+            // 종류마다 다른 자리(앞쪽으로 12m 간격)에 실제로 짓는다: 소행성의 자식, 비용 = 행성 위와 같은 설정 값
+            int spent = 0;
+            int i = 0;
+            foreach (BuildingKind kind in System.Enum.GetValues(typeof(BuildingKind)))
+            {
+                PlayerController walker = p;
+                walker.EnterBody(a, Quaternion.AngleAxis(i * 12f / a.Radius * Mathf.Rad2Deg, Vector3.right) * StartDirection);
+                Ray ray = AimAhead(walker, a, 6f, out Vector3 spot);
+                Placement placement = svc.Evaluate(ray, walker.transform.position, walker.transform.forward, kind);
+                Assert.AreEqual(PlaceResult.Ok, placement.Result, kind + " 자리 " + i);
+                int before = world.Gm.Wallet.Amount;
+                Building built = svc.Place(kind, placement);
+                Assert.IsNotNull(built, kind.ToString());
+                Assert.AreEqual(kind, built.Kind);
+                Assert.AreSame(a.transform, built.transform.parent, kind + ": 소행성의 자식");
+                Assert.AreSame(a, built.Body);
+                Assert.AreEqual(svc.CostOf(kind), before - world.Gm.Wallet.Amount, kind + ": 비용은 행성 위와 같은 설정 값");
+                Assert.That(Vector3.Distance(built.transform.position, placement.Point), Is.LessThan(0.01f));
+                spent += before - world.Gm.Wallet.Amount;
+                i++;
+            }
+            Assert.AreEqual(System.Enum.GetValues(typeof(BuildingKind)).Length, Building.All.Count);
+            Assert.AreEqual(wallet - spent, world.Gm.Wallet.Amount);
+            Metric.Log("소행성 위 건설 규칙(H1, 9단계): " + string.Join(", ", results) + $", 건물 종류 {Building.All.Count}개 전부 소행성의 자식으로 지어졌고 지출 합계 {spent} (비용은 행성 위와 같은 설정 값), 8단계에는 발사대만 허용이었다");
         }
 
         [Test]
@@ -126,7 +127,7 @@ namespace ProjectMeteor.Tests
             var lines = new List<string>();
             foreach (BuildingKind kind in System.Enum.GetValues(typeof(BuildingKind)))
             {
-                Vector3 dir = TestWorld.Dir(20f + 40f * i++, 15f);
+                Vector3 dir = TestWorld.Dir(20f + 30f * i++, 15f);
                 Placement placement = svc.EvaluateAt(world.SurfacePoint(dir), Vector3.forward, null, kind);
                 Assert.AreEqual(PlaceResult.Ok, placement.Result, kind + ": 행성 위는 전부 허용 (기존 동작 불변)");
                 Assert.AreSame(world.Planet, placement.Body);
@@ -134,20 +135,22 @@ namespace ProjectMeteor.Tests
                 lines.Add(kind + "=Ok");
             }
 
-            // 행성도 소행성도 아닌 일반 천체(테스트용 바위)도 규칙에 걸리지 않는다: 규칙은 소행성만 본다 (9단계는 이 함수만 고치면 된다)
+            // 행성도 소행성도 아닌 일반 천체(테스트용 바위)와 천체 없음(null)도 전부 허용 (9단계: 규칙은 모든 천체에 모든 건물)
             var rockGo = new GameObject("rock");
             world.Track(rockGo);
             var rock = rockGo.AddComponent<TestBody>();
             rock.transform.position = new Vector3(0f, 7000f, 0f);
             foreach (BuildingKind kind in System.Enum.GetValues(typeof(BuildingKind)))
             {
-                Assert.IsTrue(BuildingRules.AllowedOn(kind, rock), kind + ": 소행성이 아닌 천체는 전부 허용");
+                Assert.IsTrue(BuildingRules.AllowedOn(kind, rock), kind + ": 일반 천체도 전부 허용");
+                Assert.IsTrue(BuildingRules.AllowedOn(kind, world.AsteroidNamed("L3")), kind + ": 소행성도 전부 허용");
+                Assert.IsTrue(BuildingRules.AllowedOn(kind, null), kind + ": 천체 없음도 허용");
             }
-            Metric.Log("행성 위 건설 허용(변화 없음): " + string.Join(", ", lines) + " / 소행성이 아닌 일반 천체도 전부 허용 / 소행성은 발사대만");
+            Metric.Log("행성 위 건설 허용(변화 없음): " + string.Join(", ", lines) + " / 소행성 · 일반 천체 · 천체 없음도 전부 허용 (9단계: 모든 천체에 모든 건물)");
         }
 
         [Test]
-        public void TheLaunchPadOnAnAsteroid_FollowsTheSameSpacingAndRangeRulesAsOnThePlanet()
+        public void TheBuildingsOnAnAsteroid_FollowTheSameSpacingAndRangeRulesAsOnThePlanet()
         {
             Asteroid a = world.AsteroidNamed("H2");
             world.SetSky(900.0);
@@ -171,22 +174,24 @@ namespace ProjectMeteor.Tests
             Vector3 playerFar = point0 + Vector3.right * 100f;
             Assert.AreEqual(PlaceResult.TooFar, svc.EvaluateAt(a, center + far * a.Radius, Vector3.forward, playerFar, BuildingKind.LaunchPad).Result);
 
-            // 규칙(NotAllowedOnBody)이 거리/간격 판정보다 먼저다: 멀리서도 이유는 '소행성에는 발사대만'
-            Assert.AreEqual(PlaceResult.NotAllowedOnBody, svc.EvaluateAt(a, center + far * a.Radius, Vector3.forward, playerFar, BuildingKind.Turret).Result);
+            // 9단계 갱신: 8단계에는 같은 자리의 포탑이 규칙(NotAllowedOnBody)에 먼저 걸렸다. 이제 포탑도 다른 건물과 같은 거리/간격 규칙을 받는다.
+            Assert.AreEqual(PlaceResult.TooFar, svc.EvaluateAt(a, center + far * a.Radius, Vector3.forward, playerFar, BuildingKind.Turret).Result, "포탑도 건설 가능 거리 규칙");
+            Assert.AreEqual(PlaceResult.TooClose, svc.EvaluateAt(a, center + near * a.Radius, Vector3.forward, null, BuildingKind.Turret).Result, "포탑도 최소 간격 규칙");
+            Assert.AreEqual(PlaceResult.Ok, svc.EvaluateAt(a, center + far * a.Radius, Vector3.forward, null, BuildingKind.Turret).Result);
 
-            // 자원 부족은 발사대 비용(100) 기준
+            // 자원 부족은 그 종류의 비용 기준
             world.Gm.Wallet.TrySpend(world.Gm.Wallet.Amount - (world.Config.build.launchPadCost - 1));
             Assert.AreEqual(PlaceResult.NotEnoughResources, svc.EvaluateAt(a, center + far * a.Radius, Vector3.forward, null, BuildingKind.LaunchPad).Result);
-            Metric.Log($"소행성 위 발사대 판정: 첫 발사대 Ok, {min - 1f}m 옆 TooClose, {min + 1f}m 옆 Ok, 플레이어 100m 밖 TooFar, 같은 자리 포탑은 NotAllowedOnBody(거리보다 먼저), 자원 {world.Config.build.launchPadCost - 1} 이면 NotEnoughResources");
+            Metric.Log($"소행성 위 건물 판정(9단계): 첫 발사대 Ok, {min - 1f}m 옆 TooClose, {min + 1f}m 옆 Ok, 플레이어 100m 밖 TooFar, 같은 자리 포탑도 같은 규칙(TooFar / TooClose / Ok; 8단계에는 NotAllowedOnBody), 자원 {world.Config.build.launchPadCost - 1} 이면 NotEnoughResources");
         }
 
         [UnityTest]
-        public IEnumerator TheBuildGhost_OnAnAsteroid_IsInvalidWithAReason_ForOtherKinds_AndValidForTheLaunchPad_ThroughTheRealMenu()
+        public IEnumerator TheBuildGhost_OnAnAsteroid_IsValidForEveryKind_AndAClickBuildsIt_ThroughTheRealMenu()
         {
             var input = new FakeInput();
             GameInput.Source = input;
             world.CreateCamera();
-            world.Gm.Wallet.Add(1000);
+            world.Gm.Wallet.Add(5000);
             world.Planet.RotationSpeedDeg = 0f;
             Asteroid a = world.AsteroidNamed("L1");
             world.SetSky(300.0);
@@ -200,57 +205,125 @@ namespace ProjectMeteor.Tests
             build.OpenMenu();
             yield return null;
 
-            // 포탑(키 2): 소행성에서는 거부 -> 유령은 무효(빨강) + 클릭하면 사유 알림, 아무것도 안 생기고 자원도 그대로
-            input.NumberPressed = 2;
-            yield return null;
-            input.NumberPressed = 0;
-            Assert.AreEqual(BuildTool.Turret, build.Tool);
-            yield return null;
-            Assert.AreEqual(PlaceResult.NotAllowedOnBody, build.LastPlacement.Result, "포탑은 소행성 위에서 거부");
-            Assert.AreSame(a, build.LastPlacement.Body);
-            Assert.IsTrue(build.Preview.IsVisible, "유령은 보이되");
-            Assert.AreSame(world.Catalog.previewInvalidMaterial, build.Preview.CurrentMaterial, "무효 색(빨강)");
-            Assert.IsFalse(build.Preview.IsShowingValid);
-            int wallet = world.Gm.Wallet.Amount;
-            input.FirePressed = true;
-            yield return null;
-            input.FirePressed = false;
-            string refusal = world.Gm.ToastText;
-            Assert.AreEqual(BuildingRules.AsteroidOnlyPadMessage, refusal, "클릭하면 사유 알림");
-            Assert.IsTrue(world.Gm.ToastVisible);
-            Assert.AreEqual(0, Building.All.Count);
-            Assert.AreEqual(wallet, world.Gm.Wallet.Amount);
-
-            // 같은 도구 상태에서 다른 종류(전부)도 거부
-            int[] keys = { 1, 4, 5, 6, 7, 8 };
-            foreach (int key in keys)
+            // 숫자 키 1 2 4 5 6 7 8 9 0(10) -(11): 건물 10종. 9단계 갱신 - 8단계에는 발사대(9)만 초록이고 나머지는 빨강 + 사유 알림이었다.
+            int[] keys = { 1, 2, 4, 5, 6, 7, 8, 9, 10, 11 };
+            BuildingKind[] kinds =
             {
-                input.NumberPressed = key;
+                BuildingKind.Extractor, BuildingKind.Turret, BuildingKind.MissileLauncher, BuildingKind.Laser, BuildingKind.ShieldGenerator,
+                BuildingKind.Radar, BuildingKind.Pylon, BuildingKind.LaunchPad, BuildingKind.Transmitter, BuildingKind.Receiver,
+            };
+            var log = new List<string>();
+            int wallet = world.Gm.Wallet.Amount;
+            for (int i = 0; i < keys.Length; i++)
+            {
+                player.EnterBody(a, Quaternion.AngleAxis(i * 14f / a.Radius * Mathf.Rad2Deg, Vector3.right) * StartDirection); // 종류마다 다른 자리 (14m 간격 > 최소 간격 8m)
+                yield return null;
+                input.NumberPressed = keys[i];
                 yield return null;
                 input.NumberPressed = 0;
                 yield return null;
-                Assert.AreEqual(PlaceResult.NotAllowedOnBody, build.LastPlacement.Result, "키 " + key);
-                Assert.AreSame(world.Catalog.previewInvalidMaterial, build.Preview.CurrentMaterial, "키 " + key + ": 무효 색");
-            }
+                Assert.AreEqual(kinds[i], KindOfTool(build.Tool), "키 " + keys[i]);
+                Assert.AreEqual(PlaceResult.Ok, build.LastPlacement.Result, "키 " + keys[i] + " " + kinds[i]);
+                Assert.AreSame(a, build.LastPlacement.Body);
+                Assert.IsTrue(build.Preview.IsVisible, "유령이 보인다");
+                Assert.AreSame(world.Catalog.previewValidMaterial, build.Preview.CurrentMaterial, "키 " + keys[i] + ": 소행성 위에서도 초록");
+                Assert.IsTrue(build.Preview.IsShowingValid);
 
-            // 발사대(키 9): 같은 자리에서 유효(초록) -> 설치
-            input.NumberPressed = 9;
-            yield return null;
-            input.NumberPressed = 0;
-            yield return null;
-            Assert.AreEqual(BuildTool.LaunchPad, build.Tool);
-            Assert.AreEqual(PlaceResult.Ok, build.LastPlacement.Result);
-            Assert.AreSame(world.Catalog.previewValidMaterial, build.Preview.CurrentMaterial, "발사대는 초록");
-            Assert.IsTrue(build.Preview.IsShowingValid);
-            input.FirePressed = true;
-            yield return null;
-            input.FirePressed = false;
-            Assert.AreEqual(1, Building.All.Count, "발사대가 생겼다");
-            Building pad = Building.All[0];
-            Assert.IsInstanceOf<LaunchPad>(pad);
-            Assert.AreSame(a, pad.Body);
-            Assert.AreEqual(wallet - world.Config.build.launchPadCost, world.Gm.Wallet.Amount);
-            Metric.Log($"소행성 위 건설 메뉴(L1): 키 2 포탑 -> {PlaceResult.NotAllowedOnBody} 유령 빨강 + 클릭 알림 '{refusal}' (건물 0개, 지출 0), 키 {string.Join("/", keys)} 도 거부, 키 9 발사대 -> 유령 초록 + 설치 (지출 {wallet - world.Gm.Wallet.Amount})");
+                int count = Building.All.Count;
+                int before = world.Gm.Wallet.Amount;
+                input.FirePressed = true;
+                yield return null;
+                input.FirePressed = false;
+                Assert.AreEqual(count + 1, Building.All.Count, "키 " + keys[i] + ": 설치");
+                Building built = Building.All[Building.All.Count - 1];
+                Assert.AreEqual(kinds[i], built.Kind);
+                Assert.AreSame(a, built.Body, "소행성의 자식");
+                Assert.AreEqual(world.Gm.Buildings.CostOf(kinds[i]), before - world.Gm.Wallet.Amount, "비용");
+                log.Add(keys[i] + "=" + kinds[i]);
+            }
+            Assert.AreEqual(keys.Length, Building.All.Count);
+            Assert.IsFalse(world.Gm.ToastVisible && world.Gm.ToastText == BuildingRules.NotAllowedMessage, "거부 알림은 없다");
+            Metric.Log($"소행성 위 건설 메뉴(L1, 9단계): 키 {string.Join(" ", keys)} 건물 {keys.Length}종 모두 유령 초록 + 좌클릭 설치 ({string.Join(", ", log)}), 총 지출 {wallet - world.Gm.Wallet.Amount}");
+        }
+
+        [Test]
+        public void TheBuildTargetBody_IsWhateverTheAimRayHitsFirst_NotTheBodyThePlayerStandsOn_AndTheAsteroidHorizonIsCloserThanTheBuildRange()
+        {
+            // 8단계 EnterBody 로 플레이어가 행성 <-> 소행성을 오가도 건설 대상 천체는 현재 천체가 아니라 조준 광선이 처음 닿는 천체다 (BuildingService.Evaluate 가 CelestialBody.RaycastNearest 로 정한다)
+            Asteroid a = world.AsteroidNamed("L1");
+            world.SetSky(250.0);
+            world.Gm.Wallet.Add(5000);
+            BuildingService svc = world.Gm.Buildings;
+            PlayerController p = world.SpawnPlayer(Vector3.up);
+            Assert.AreSame(world.Planet, p.CurrentBody, "처음에는 행성 위");
+
+            // 1) 행성 위에서 발밑 앞 지표를 겨냥하면 행성
+            Ray planetRay = AimOnPlanet(p, 10f);
+            Placement onPlanet = svc.Evaluate(planetRay, p.transform.position, p.transform.forward, BuildingKind.Turret);
+            Assert.AreEqual(PlaceResult.Ok, onPlanet.Result);
+            Assert.AreSame(world.Planet, onPlanet.Body, "행성 위 플레이어가 행성 지표를 겨냥: 행성");
+
+            // 2) 소행성으로 건너가(EnterBody) 같은 식으로 겨냥하면 소행성
+            p.EnterBody(a, StartDirection);
+            Assert.AreSame(a, p.CurrentBody);
+            Ray asteroidRay = AimAhead(p, a, 10f, out _);
+            Placement onAsteroid = svc.Evaluate(asteroidRay, p.transform.position, p.transform.forward, BuildingKind.Turret);
+            Assert.AreEqual(PlaceResult.Ok, onAsteroid.Result);
+            Assert.AreSame(a, onAsteroid.Body, "소행성 위 플레이어가 소행성 지표를 겨냥: 소행성");
+
+            // 3) 소행성 위에서 행성을 겨냥하면(행성 방향 수평) 대상 천체는 행성이고, 너무 멀어 지을 수 없다
+            Vector3 toPlanet = (world.Planet.Center - a.Center).normalized;
+            p.EnterBody(a, Vector3.Cross(toPlanet, world.Planet.Axis).normalized);    // 행성 방향에 수직인 가장자리 점: 행성이 지평선 위에 보인다
+            Vector3 eye = p.transform.position + p.transform.up * world.Config.player.eyeHeight;
+            Vector3 toPlanetFromEye = (world.Planet.Center - eye).normalized;
+            Placement planetFromAsteroid = svc.Evaluate(new Ray(eye, toPlanetFromEye), p.transform.position, p.transform.forward, BuildingKind.Turret);
+            Assert.AreSame(world.Planet, planetFromAsteroid.Body, "소행성 위에서 행성을 겨냥: 대상 천체는 행성");
+            Assert.AreEqual(PlaceResult.TooFar, planetFromAsteroid.Result, "너무 멀다 (건설 가능 거리 " + world.Config.build.buildRange + "m)");
+            float planetDistance = Vector3.Distance(p.transform.position, planetFromAsteroid.Point);
+
+            // 4) 다시 행성으로 돌아와(EnterBody) 하늘의 소행성을 겨냥하면 대상 천체는 소행성(너무 멀다), 발밑은 행성
+            p.EnterBody(world.Planet, (a.Center - world.Planet.Center).normalized);   // 소행성 바로 아래 지표 (행성이 시야를 가리지 않는다)
+            Assert.AreSame(world.Planet, p.CurrentBody);
+            Vector3 eyeP = p.transform.position + p.transform.up * world.Config.player.eyeHeight;
+            Placement asteroidFromPlanet = svc.Evaluate(new Ray(eyeP, (a.Center - eyeP).normalized), p.transform.position, p.transform.forward, BuildingKind.Turret);
+            Assert.AreSame(a, asteroidFromPlanet.Body, "행성 위에서 소행성을 겨냥: 대상 천체는 소행성");
+            Assert.AreEqual(PlaceResult.TooFar, asteroidFromPlanet.Result);
+            Placement backOnPlanet = svc.Evaluate(AimOnPlanet(p, 10f), p.transform.position, p.transform.forward, BuildingKind.Turret);
+            Assert.AreSame(world.Planet, backOnPlanet.Body);
+            Assert.AreEqual(PlaceResult.Ok, backOnPlanet.Result);
+
+            // 5) 소행성의 지평선: 눈높이 1.65m 에서 지평선까지 약 22m < 건설 가능 거리 30m. 지평선 바로 아래를 겨냥해 닿는 가장 먼 지표 점도 30m 안이라 소행성 지표에서는 거리 규칙이 걸리지 않는다
+            p.EnterBody(a, StartDirection);
+            Vector3 eyeA = p.transform.position + p.transform.up * world.Config.player.eyeHeight;
+            float horizon = Mathf.Sqrt(2f * a.Radius * world.Config.player.eyeHeight + world.Config.player.eyeHeight * world.Config.player.eyeHeight);
+            float dip = Mathf.Acos(a.Radius / (a.Radius + world.Config.player.eyeHeight)) * Mathf.Rad2Deg;   // 지평선 접선이 수평선 아래로 내려가는 각도
+            Vector3 right = Vector3.Cross(p.transform.up, p.transform.forward);
+            Vector3 nearHorizon = Quaternion.AngleAxis(dip + 0.05f, right) * p.transform.forward;   // 접선보다 0.05도 아래 = 지평선 근처 지표
+            Placement far = svc.Evaluate(new Ray(eyeA, nearHorizon), p.transform.position, p.transform.forward, BuildingKind.Turret);
+            Assert.AreSame(a, far.Body);
+            float farDistance = Vector3.Distance(p.transform.position, far.Point);
+            Assert.Less(farDistance, world.Config.build.buildRange, "지평선 근처 지표도 건설 가능 거리 안");
+            Assert.AreEqual(PlaceResult.Ok, far.Result);
+            Assert.Greater(farDistance, horizon * 0.5f, "지평선에 가까운 먼 지표 점");
+            Vector3 aboveTangent = Quaternion.AngleAxis(dip - 0.05f, right) * p.transform.forward;   // 접선보다 0.05도 위 = 소행성 지표를 못 본다
+            Assert.IsFalse(CelestialBody.RaycastNearest(new Ray(eyeA, aboveTangent), out CelestialBody missBody, out _) && missBody == a, "지평선 위를 겨냥하면 이 소행성 지표를 못 본다");
+            Metric.Log($"건설 대상 천체(9단계 확인): 조준 광선이 처음 닿는 천체로 정해진다 - 행성 위에서 지표 조준 = 행성 / EnterBody 로 소행성에 서서 지표 조준 = 소행성 / 소행성 위에서 행성 조준 = 행성({planetDistance:F0}m 밖 TooFar) / 행성 위에서 소행성 조준 = 소행성(TooFar) / 다시 행성 위 지표 = 행성. 소행성 지평선 {horizon:F1}m 대 건설 가능 거리 {world.Config.build.buildRange}m: 지평선 0.05도 아래를 겨냥해 닿은 가장 먼 지표 점 {farDistance:F1}m 도 건설 가능({far.Result}), 접선 위 0.05도는 이 소행성 지표를 못 봄");
+        }
+
+        /// <summary>행성 위 플레이어 앞 distance m 의 지표를 겨냥한 조준 광선</summary>
+        Ray AimOnPlanet(PlayerController p, float distance)
+        {
+            Vector3 up = p.transform.up, forward = p.transform.forward;
+            Vector3 eye = p.transform.position + up * world.Config.player.eyeHeight;
+            Vector3 targetDir = Quaternion.AngleAxis(distance / world.Planet.Radius * Mathf.Rad2Deg, Vector3.Cross(up, forward).normalized) * up;
+            Vector3 target = world.Planet.Center + targetDir * world.Planet.Radius;
+            return new Ray(eye, (target - eye).normalized);
+        }
+
+        static BuildingKind KindOfTool(BuildTool tool)
+        {
+            Assert.IsTrue(BuildController.TryKindOf(tool, out BuildingKind kind), tool + " 은 설치 도구");
+            return kind;
         }
     }
 }

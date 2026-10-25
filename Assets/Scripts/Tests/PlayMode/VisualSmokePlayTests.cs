@@ -115,19 +115,19 @@ namespace ProjectMeteor.Tests
             yield return new WaitForSeconds(0.6f);
             yield return Shot(cam, "02_third_person_build_valid");
 
-            // 건설 메뉴 (2차 4단계: 도구 3개 -> 6개, 5단계: 레이더 추가로 7개, 6단계: 송전탑 추가로 8개): 새 항목이 모두 보이고 패널 안에 들어간다
+            // 건설 메뉴 (2차 4단계: 도구 3개 -> 6개, 5단계: 레이더 추가로 7개, 6단계: 송전탑 추가로 8개, 8단계: 발사대 9개, 9단계: 송신기 · 수신기로 11개): 새 항목이 모두 보이고 패널 안에 들어간다
             Transform menuPanel = hud.Canvas.transform.Find("BuildMenu");
             Assert.IsNotNull(menuPanel, "건설 메뉴 패널");
             Assert.IsTrue(menuPanel.gameObject.activeInHierarchy, "메뉴가 열려 있다");
             var menuLabel = menuPanel.Find("MenuText").GetComponent<UnityEngine.UI.Text>();
-            foreach (string piece in new[] { "[1]", "[2]", "[3]", "[4]", "[5]", "[6]", "[7]", "[8]", "[9]", "추출기", "기관총 포탑", "전선", "미사일 발사대", "레이저", "보호막 발생기", "레이더", "송전탑", "로켓 발사대" })
+            foreach (string piece in new[] { "[1]", "[2]", "[3]", "[4]", "[5]", "[6]", "[7]", "[8]", "[9]", "[0]", "[-]", "추출기", "기관총 포탑", "전선", "미사일 발사대", "레이저", "보호막 발생기", "레이더", "송전탑", "로켓 발사대", "송신기", "수신기" })
             {
                 StringAssert.Contains(piece, menuLabel.text, "건설 메뉴 문구");
             }
             float menuWidth = ((RectTransform)menuPanel).rect.width, menuHeight = ((RectTransform)menuPanel).rect.height;
             Assert.LessOrEqual(18f + menuLabel.preferredWidth, menuWidth, "건설 메뉴: 가장 긴 줄이 패널 가로 안에 들어간다");
             Assert.LessOrEqual(14f + menuLabel.preferredHeight, menuHeight, "건설 메뉴: 모든 줄이 패널 세로 안에 들어간다");
-            Metric.Log($"건설 메뉴(도구 9개): 텍스트 '{menuLabel.text.Replace("\n", " | ")}' / 가로 {18f + menuLabel.preferredWidth:F1} <= 패널 {menuWidth:F1}, 세로 {14f + menuLabel.preferredHeight:F1} <= 패널 {menuHeight:F1} (참조 해상도 1920x1080 기준 픽셀)");
+            Metric.Log($"건설 메뉴(도구 11개): 텍스트 '{menuLabel.text.Replace("\n", " | ")}' / 가로 {18f + menuLabel.preferredWidth:F1} <= 패널 {menuWidth:F1}, 세로 {14f + menuLabel.preferredHeight:F1} <= 패널 {menuHeight:F1} (참조 해상도 1920x1080 기준 픽셀)");
 
             // ── 3) 미리보기 (빨강: 기존 건물과 너무 가까움) ────
             rig.SetPitch(-8f);
@@ -1099,6 +1099,205 @@ namespace ProjectMeteor.Tests
             Metric.Log($"로켓 컷 43: 소행성 H1 도착 - 고도 {player.Altitude:F5}m, 발사대까지 {toPad:F2}m, 행성 방향 고도각 {planetElevation:F1}도 (카메라 피치 {lookPitch:F1}도), 자원 {gm.Wallet.Amount}, HUD '{hud.PromptContent}'");
             yield return Shot(cam, "43_arrived_on_the_asteroid");
             cam.transform.SetParent(null, true);
+#else
+            yield break;
+#endif
+        }
+
+        /// <summary>
+        /// 소행성 위 건설 + 송전 3단계 (2차 9단계) 컷 (Game 씬을 따로 불러 쓴다). 45: 소행성 위 시설(포탑 · 추출기 · 송전탑 · 레이더 · 미사일 발사대 · 레이저, 전선) 3인칭 /
+        /// 46: 소행성 추출기 조준 패널('소행성 ×0.5') / 47: 행성 위 송신기 · 수신기와 연결선(옆에 추출기 Lv5 금색 · 레이더 연두 · 송전탑 마젠타를 두어 색 비교) /
+        /// 48: 행성 지표의 송신기에서 하늘의 소행성 L1 수신기로 뻗는 연결선 / 49: 송신기를 조준했을 때의 패널(연결됨) / 50: 같은 송신기를 소행성이 지평선 너머로 넘어간 시각에 조준했을 때의 패널(끊김, 선 없음).
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Capture_AsteroidFacilitiesAndRelays_Screenshots()
+        {
+#if UNITY_EDITOR
+            yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
+                ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+
+            GameManager gm = GameManager.Instance;
+            Assert.IsNotNull(gm, "Game 씬에 GameManager가 있어야 한다");
+            Assert.IsNotNull(gm.Transmission, "송신기-수신기 평가");
+            Assert.IsNotNull(gm.TransmissionLinks, "연결선 표시");
+            Assert.IsNotNull(gm.Catalog.transmitterPrefab);
+            Assert.IsNotNull(gm.Catalog.receiverPrefab);
+            Assert.AreEqual(5, gm.Asteroids.Count);
+
+            gm.CursorLockEnabled = false;
+            gm.Waves.Running = false;
+            Camera cam = gm.MainCamera;
+            Planet planet = gm.Planet;
+            planet.RotationSpeedDeg = 0f;
+            PlayerController player = gm.Player;
+            var rig = player.GetComponent<PlayerCameraRig>();
+            var aimer = player.GetComponent<PlayerInteractor>();
+            var hud = Object.FindFirstObjectByType<HudView>();
+            Assert.IsNotNull(hud, "HUD");
+            yield return null;
+            hud.AttachToCamera(cam);
+            gm.Wallet.Add(5000);
+            Vector3 sunToward = -RenderSettings.sun.transform.forward;
+            Transform panel = hud.Canvas.transform.Find("Target");
+            Assert.IsNotNull(panel, "조준 건물 정보 패널");
+            var label = panel.Find("TargetText").GetComponent<UnityEngine.UI.Text>();
+
+            // ── 45) 소행성 위 시설 (3인칭) ──
+            Asteroid l1 = null;
+            foreach (Asteroid a in gm.Asteroids) if (a.DisplayName == "소행성 L1") l1 = a;
+            Assert.IsNotNull(l1);
+            gm.SetPlayTime(0.0);
+            foreach (Asteroid a in gm.Asteroids) a.UpdateOrbit();
+            Vector3 planetDir = (planet.Center - l1.Center).normalized;
+            Vector3 limb = Vector3.Cross(planetDir, planet.Axis).normalized;
+            if (Vector3.Dot(limb, sunToward) < 0f) limb = -limb;
+            player.EnterBody(l1, limb);
+            player.Step(0.001f, Vector2.zero, false, Vector3.SignedAngle(player.transform.forward, planetDir, player.transform.up));   // 행성 쪽을 본다
+            Vector3 rowUp = limb, rowForward = planetDir, rowRight = Vector3.Cross(rowUp, rowForward).normalized;
+            Vector3 front = Around(rowUp, 10f, rowForward, l1.Radius);
+            var onAsteroid = new List<Building>
+            {
+                SpawnOn<Turret>(l1, gm.Catalog.turretPrefab, front),
+                SpawnOn<Extractor>(l1, gm.Catalog.GetExtractorPrefab(3), Around(front, 9f, rowRight, l1.Radius)),
+                SpawnOn<Pylon>(l1, gm.Catalog.pylonPrefab, Around(front, -9f, rowRight, l1.Radius)),
+                SpawnOn<Radar>(l1, gm.Catalog.radarPrefab, Around(Around(front, 8f, rowForward, l1.Radius), -3f, rowRight, l1.Radius)),
+                SpawnOn<MissileLauncher>(l1, gm.Catalog.missileLauncherPrefab, Around(Around(front, 2f, rowForward, l1.Radius), 20f, rowRight, l1.Radius)),
+                SpawnOn<Laser>(l1, gm.Catalog.laserPrefab, Around(Around(front, 2f, rowForward, l1.Radius), -20f, rowRight, l1.Radius)),
+            };
+            gm.Power.Connect(onAsteroid[1], onAsteroid[0]);   // 소행성 추출기 Lv3 -> 포탑: 소행성의 자식 전선 (청록)
+            Assert.AreEqual(1, gm.Wires.LineCount);
+            foreach (Building b in onAsteroid) Assert.AreSame(l1, b.Body, b.DisplayName + " 는 소행성 위");
+            PowerGrid asteroidGrid = onAsteroid[1].Grid;
+            Assert.AreEqual(19f, asteroidGrid.Production, 1e-4f, "소행성 추출기 Lv3 = 38 x 0.5");
+            rig.SetMode(CameraMode.ThirdPerson);
+            rig.SetPitch(-10f);
+            yield return new WaitForSeconds(0.6f);
+            Metric.Log($"소행성 컷 45: {l1.DisplayName} 위 시설 {onAsteroid.Count}개({string.Join(", ", onAsteroid.ConvertAll(b => b.DisplayName))}) + 전선 1개, 추출기 Lv3 출력 {onAsteroid[1].Production} (행성이라면 38), 망 [생산 {asteroidGrid.Production} / 소비 {asteroidGrid.Consumption} / 충족률 {asteroidGrid.Satisfaction}]");
+            yield return Shot(cam, "45_asteroid_facilities");
+
+            // ── 46) 소행성 추출기를 조준한 패널 ──
+            rig.SetMode(CameraMode.FirstPerson);
+            rig.SetPitch(0f);
+            yield return new WaitForSeconds(0.4f);
+            Vector3 aimUp = player.transform.up;
+            Vector3 aimLook = Vector3.ProjectOnPlane(cam.transform.forward, aimUp).normalized;
+            Extractor aimedExtractor = SpawnOn<Extractor>(l1, gm.Catalog.GetExtractorPrefab(5), Around(aimUp, 6f, aimLook, l1.Radius));
+            yield return new WaitForSeconds(0.4f);
+            Assert.AreSame(aimedExtractor, aimer.AimedBuilding, "정면 6m 앞의 소행성 추출기를 바라보고 있다");
+            Assert.IsTrue(panel.gameObject.activeInHierarchy);
+            foreach (string piece in new[] { "추출기 Lv.5", "출력  45", "기본 90", "소행성 ×0.5" }) StringAssert.Contains(piece, label.text, "패널 문구");
+            StringAssert.DoesNotContain("생명력", label.text);
+            float panelWidth = ((RectTransform)panel).rect.width, panelHeight = ((RectTransform)panel).rect.height;
+            Assert.LessOrEqual(16f + label.preferredWidth, panelWidth, "가장 긴 줄이 패널 가로 안에 들어간다");
+            Assert.LessOrEqual(10f + label.preferredHeight, panelHeight, "모든 줄이 패널 세로 안에 들어간다");
+            Metric.Log($"조준 건물 정보 패널(소행성 추출기): 텍스트 '{label.text.Replace("\n", " | ")}' / 가로 {16f + label.preferredWidth:F1} <= 패널 {panelWidth:F1}, 세로 {10f + label.preferredHeight:F1} <= 패널 {panelHeight:F1} (참조 해상도 1920x1080 기준 픽셀)");
+            yield return Shot(cam, "46_panel_asteroid_extractor");
+            foreach (Building b in onAsteroid) b.Dismantle();
+            aimedExtractor.Dismantle();
+
+            // ── 47) 행성 위 송신기/수신기와 연결선 (옆에 추출기 Lv5 금색 · 레이더 연두 · 송전탑 마젠타) ──
+            player.EnterBody(planet, planet.transform.InverseTransformDirection(aimUp));
+            rig.enabled = true;
+            rig.SetMode(CameraMode.FirstPerson);
+            rig.SetPitch(0f);
+            yield return new WaitForSeconds(0.4f);
+            Vector3 up = player.transform.up, forward = player.transform.forward, right = player.transform.right;
+            Vector3 siteCenter = Offset(planet, up, 22f, forward);
+            Transmitter tx = GameSceneDecor.Spawn<Transmitter>(gm, gm.Catalog.transmitterPrefab, Offset(planet, siteCenter, -9f, right));
+            Receiver rx = GameSceneDecor.Spawn<Receiver>(gm, gm.Catalog.receiverPrefab, Offset(planet, siteCenter, 9f, right));
+            GameSceneDecor.Spawn<Extractor>(gm, gm.Catalog.GetExtractorPrefab(5), Offset(planet, Offset(planet, siteCenter, -5f, forward), -22f, right));
+            GameSceneDecor.Spawn<Radar>(gm, gm.Catalog.radarPrefab, Offset(planet, Offset(planet, siteCenter, -5f, forward), 22f, right));
+            Pylon sitePylon = GameSceneDecor.Spawn<Pylon>(gm, gm.Catalog.pylonPrefab, Offset(planet, Offset(planet, siteCenter, 12f, forward), 0f, right));
+            Assert.AreEqual(PairResult.Paired, gm.Transmission.ClickPair(tx, rx, out string pairedText));
+            Assert.AreEqual(TransmissionState.Connected, tx.State, "같은 행성 위 18m: 연결됨");
+            Assert.AreEqual(1, gm.TransmissionLinks.ActiveCount, "연결선 1개");
+            gm.TransmissionLinks.RefreshEndpoints();
+            rig.enabled = false;
+            Vector3 mid = 0.5f * (tx.transform.position + rx.transform.position);
+            Vector3 relayCam = mid - forward * 16f + up * 3.2f + right * 5f;
+            cam.transform.position = relayCam;
+            cam.transform.rotation = Quaternion.LookRotation(mid + up * 3.4f - relayCam, up);
+            cam.fieldOfView = 58f;
+            Metric.Log($"송수신기 컷 47: 송신기-수신기 {Vector3.Distance(tx.transform.position, rx.transform.position):F1}m 간격, 상태 '{TransmissionMath.Label(tx.State)}', 알림 '{pairedText}', 연결선 {gm.TransmissionLinks.ActiveCount}개 굵기 {gm.TransmissionLinks.LineAt(0).widthMultiplier}m, 곁의 추출기 Lv5(금색) · 레이더(연두) · 송전탑(마젠타)과 색 비교, 송신기 [레몬] 수신기 [장밋빛]");
+            yield return Shot(cam, "47_relays_closeup_with_link");
+            sitePylon.Dismantle();   // 48 컷에는 송전탑 연결선(마젠타)이 섞이지 않게 치운다 (49 컷에서 다시 세운다)
+
+            // ── 48) 지표의 송신기에서 하늘의 소행성 L1 수신기로 뻗는 연결선 ──
+            gm.Transmission.Unpair(tx);
+            Receiver sky = SpawnOn<Receiver>(l1, gm.Catalog.receiverPrefab, Vector3.up);   // 소행성의 위쪽 극 (PlayTime 0 의 로컬 방향 +Y)
+            Assert.AreEqual(PairResult.Paired, gm.Transmission.ClickPair(tx, sky, out _));
+            // 소행성이 송신기에 가장 가까운(= 연결된) 시각을 찾는다 (행성은 멈춰 있다)
+            double bestTime = 0.0, bestDistance = double.MaxValue;
+            double blockedTime = -1.0, outOfRangeTime = -1.0;
+            for (double t = 0.0; t < l1.Orbit.periodSeconds; t += 2.0)
+            {
+                gm.SetPlayTime(t);
+                foreach (Asteroid a in gm.Asteroids) a.UpdateOrbit();
+                gm.Transmission.Evaluate();
+                if (tx.State == TransmissionState.Connected && tx.PartnerDistance < bestDistance) { bestDistance = tx.PartnerDistance; bestTime = t; }
+                if (tx.State == TransmissionState.Blocked && blockedTime < 0.0 && t > 100.0) blockedTime = t;
+                if (tx.State == TransmissionState.OutOfRange && outOfRangeTime < 0.0 && t > 100.0) outOfRangeTime = t;
+            }
+            Assert.Less(bestDistance, 9000.0, "한 궤도 안에 연결되는 때가 있다");
+            Assert.GreaterOrEqual(blockedTime, 0.0, "소행성이 지평선 너머로 넘어가 행성에 가려지는 때가 있다");
+            gm.SetPlayTime(bestTime);
+            foreach (Asteroid a in gm.Asteroids) a.UpdateOrbit();
+            gm.Transmission.Evaluate();
+            Assert.AreEqual(TransmissionState.Connected, tx.State);
+            Assert.AreEqual(1, gm.TransmissionLinks.ActiveCount);
+            gm.TransmissionLinks.RefreshEndpoints();
+            Vector3 toSky = (sky.AntennaPosition - tx.AntennaPosition).normalized;
+            Vector3 groundCam = tx.transform.position - Vector3.ProjectOnPlane(toSky, up).normalized * 11f + up * 1.7f + right * 1.5f;
+            cam.transform.position = groundCam;
+            cam.transform.rotation = Quaternion.LookRotation((tx.AntennaPosition + toSky * 420f) - groundCam, up);
+            cam.fieldOfView = 64f;
+            Metric.Log($"송수신기 컷 48: 행성 송신기 - {l1.DisplayName} 수신기 (PlayTime {bestTime:F0}초, 안테나 거리 {bestDistance:F0}m, 상태 '{TransmissionMath.Label(tx.State)}'), 연결선 굵기 {gm.TransmissionLinks.LineAt(0).widthMultiplier}m (먼 거리에서는 가늘게 보인다)");
+            yield return Shot(cam, "48_relay_link_to_the_asteroid");
+
+            // ── 49) 송신기를 조준한 패널 (연결됨) ──
+            Vector3 stand = Offset(planet, siteCenter, -40f, forward);
+            player.EnterBody(planet, planet.transform.InverseTransformDirection(stand));
+            rig.enabled = true;
+            rig.SetMode(CameraMode.FirstPerson);
+            rig.SetPitch(0f);
+            yield return new WaitForSeconds(0.4f);
+            Vector3 lookDir = Vector3.ProjectOnPlane(cam.transform.forward, player.transform.up).normalized;
+            tx.Dismantle();
+            rx.Dismantle();
+            Transmitter aimedTx = GameSceneDecor.Spawn<Transmitter>(gm, gm.Catalog.transmitterPrefab, Offset(planet, player.transform.up, 8f, lookDir));
+            Vector3 lookRight = Vector3.Cross(player.transform.up, lookDir).normalized;
+            GameSceneDecor.Spawn<Pylon>(gm, gm.Catalog.pylonPrefab, Offset(planet, Offset(planet, player.transform.up, 8f, lookDir), 9f, lookRight));   // 송신기 곁의 송전탑이 곁의 추출기 Lv5 · 레이더와 한 망으로 잇는다
+            Assert.AreEqual(PairResult.Paired, gm.Transmission.ClickPair(aimedTx, sky, out _));
+            gm.SetPlayTime(bestTime);
+            foreach (Asteroid a in gm.Asteroids) a.UpdateOrbit();
+            gm.Transmission.Evaluate();
+            Assert.AreEqual(TransmissionState.Connected, aimedTx.State);
+            yield return new WaitForSeconds(0.4f);
+            Assert.AreSame(aimedTx, aimer.AimedBuilding, "정면 8m 앞의 송신기를 바라보고 있다");
+            Assert.IsTrue(panel.gameObject.activeInHierarchy);
+            foreach (string piece in new[] { "송신기", "중계 전용", "짝  수신기 · 소행성 L1", "거리", "최대 9000m", "상태  연결됨", "전력망", "충족률", "망 안의 시설" }) StringAssert.Contains(piece, label.text, "패널 문구");
+            panelWidth = ((RectTransform)panel).rect.width;
+            panelHeight = ((RectTransform)panel).rect.height;
+            Assert.LessOrEqual(16f + label.preferredWidth, panelWidth, "가장 긴 줄이 패널 가로 안에 들어간다");
+            Assert.LessOrEqual(10f + label.preferredHeight, panelHeight, "모든 줄이 패널 세로 안에 들어간다");
+            Metric.Log($"조준 건물 정보 패널(송신기, 연결됨): 텍스트 '{label.text.Replace("\n", " | ")}' / 가로 {16f + label.preferredWidth:F1} <= 패널 {panelWidth:F1}, 세로 {10f + label.preferredHeight:F1} <= 패널 {panelHeight:F1} (참조 해상도 1920x1080 기준 픽셀)");
+            yield return Shot(cam, "49_panel_transmitter_connected");
+
+            // ── 50) 같은 송신기, 소행성이 지평선 너머로 넘어간 시각 (끊김: 행성에 가림), 연결선 없음 ──
+            gm.SetPlayTime(blockedTime);
+            foreach (Asteroid a in gm.Asteroids) a.UpdateOrbit();
+            gm.Transmission.Evaluate();
+            Assert.AreEqual(TransmissionState.Blocked, aimedTx.State);
+            Assert.AreEqual(0, gm.TransmissionLinks.ActiveCount, "끊기면 선이 없다");
+            yield return new WaitForSeconds(0.4f);
+            Assert.AreSame(aimedTx, aimer.AimedBuilding);
+            foreach (string piece in new[] { "송신기", "짝  수신기 · 소행성 L1", "상태  끊김: 행성에 가림" }) StringAssert.Contains(piece, label.text, "패널 문구");
+            Assert.LessOrEqual(16f + label.preferredWidth, ((RectTransform)panel).rect.width);
+            Assert.LessOrEqual(10f + label.preferredHeight, ((RectTransform)panel).rect.height);
+            Metric.Log($"조준 건물 정보 패널(송신기, 끊김): 텍스트 '{label.text.Replace("\n", " | ")}' (PlayTime {blockedTime:F0}초), 연결선 {gm.TransmissionLinks.ActiveCount}개; 거리 초과로 끊기는 시각 예: {outOfRangeTime:F0}초");
+            yield return Shot(cam, "50_panel_transmitter_blocked");
 #else
             yield break;
 #endif

@@ -76,6 +76,14 @@ namespace ProjectMeteor.EditorTools
                 c.rocket = new RocketConfig();
                 c.build.launchPadCost = new BuildConfig().launchPadCost;
             }),
+            new Step(9, "2차 9단계: 새 그룹 transmission (송신기-수신기 연결 최대 거리 9000m / 안테나 높이 6m / 연결선 굵기 0.12m), asteroid.extractorOutputMultiplier (소행성 위 추출기 출력 배율 0.5), build.transmitterCost / receiverCost (각 200). 모두 새 필드라 기존 값 변경은 없고(소행성 그룹의 사용자 값은 보존하고 새 필드만 대입), 코드 기본값을 그대로 대입해 에셋 파일에 실제로 직렬화되게 한다", c =>
+            {
+                c.transmission = new TransmissionConfig();
+                c.asteroid.extractorOutputMultiplier = new AsteroidConfig().extractorOutputMultiplier;
+                var build = new BuildConfig();
+                c.build.transmitterCost = build.transmitterCost;
+                c.build.receiverCost = build.receiverCost;
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;
