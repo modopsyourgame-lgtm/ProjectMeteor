@@ -362,7 +362,7 @@ namespace ProjectMeteor
                 targetText.text = "<b>" + extractor.DisplayName + "</b>  /  최대 Lv." + e.maxLevel
                     + "\n" + ExtractorOutputText(extractor.OnAsteroid, extractor.Production, extractor.BaseOutput, gm.Planet.LifeRatio, extractor.AsteroidMultiplier)
                     + "\n" + grid
-                    + "\n" + (extractor.IsMaxLevel ? "최대 레벨" : "[U] 업그레이드  비용 <b>" + extractor.NextUpgradeCost + "</b>");
+                    + "\n" + ExtractorUpgradeLine(extractor.IsMaxLevel, extractor.NextUpgradeCost, gm.Buildings.UpgradeBlocker(extractor) != null);
                 return;
             }
 
@@ -720,6 +720,16 @@ namespace ProjectMeteor
                 return (requireDestinationPad ? "발사대가 있는 다른 천체가 없습니다" : "갈 수 있는 천체가 없습니다") + "   Esc / 우클릭: 취소";
             }
             return "숫자 키 1~" + destinationCount.ToString(Inv) + ": 목적지 선택   Esc / 우클릭: 취소";
+        }
+
+        /// <summary>
+        /// 추출기 조준 패널의 업그레이드 줄 (순수 함수). 다음 레벨 모델은 바닥이 더 넓어서 점유가 이웃 건물과 겹치면(에셋 연결 3단계) 누르기 전에 '공간 부족' 을 보여 준다
+        /// (<see cref="BuildingService.TryUpgrade"/> 도 같은 이유로 거절한다).
+        /// </summary>
+        public static string ExtractorUpgradeLine(bool isMaxLevel, int nextCost, bool noRoom)
+        {
+            if (isMaxLevel) return "최대 레벨";
+            return "[U] 업그레이드  비용 <b>" + nextCost + "</b>" + (noRoom ? "  (공간 부족)" : "");
         }
 
         /// <summary>

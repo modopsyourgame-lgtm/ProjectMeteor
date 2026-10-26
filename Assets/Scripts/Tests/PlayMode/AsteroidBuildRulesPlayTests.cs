@@ -62,13 +62,13 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(0, Building.All.Count, "판정만 했으므로 건물은 아직 없다");
             Assert.AreEqual(wallet, world.Gm.Wallet.Amount, "판정은 지출이 없다");
 
-            // 종류마다 다른 자리(앞쪽으로 12m 간격)에 실제로 짓는다: 소행성의 자식, 비용 = 행성 위와 같은 설정 값
+            // 종류마다 다른 자리(앞쪽으로 24m 간격: 에셋 연결 3단계에서 12m -> 24m, 가장 큰 발사대 점유 반경 10.7 둘 + 여백 1.0 = 22.4m 이상)에 실제로 짓는다: 소행성의 자식, 비용 = 행성 위와 같은 설정 값
             int spent = 0;
             int i = 0;
             foreach (BuildingKind kind in System.Enum.GetValues(typeof(BuildingKind)))
             {
                 PlayerController walker = p;
-                walker.EnterBody(a, Quaternion.AngleAxis(i * 12f / a.Radius * Mathf.Rad2Deg, Vector3.right) * StartDirection);
+                walker.EnterBody(a, Quaternion.AngleAxis(i * 24f / a.Radius * Mathf.Rad2Deg, Vector3.right) * StartDirection);
                 Ray ray = AimAhead(walker, a, 6f, out Vector3 spot);
                 Placement placement = svc.Evaluate(ray, walker.transform.position, walker.transform.forward, kind);
                 Assert.AreEqual(PlaceResult.Ok, placement.Result, kind + " 자리 " + i);
@@ -164,11 +164,16 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(PlaceResult.Ok, first.Result);
             Assert.IsNotNull(svc.Place(BuildingKind.LaunchPad, first));
 
-            float min = world.Config.build.minSpacing;
+            // 에셋 연결 3단계: 전역 최소 간격 8m -> 점유 반경 합 + 여백 (발사대 둘 10.7 + 10.7 + 1.0 = 22.4m, 발사대 옆 포탑 10.7 + 2.5 + 1.0 = 14.2m)
+            BuildConfig build = world.Config.build;
+            float min = build.footprint.RadiusOf(BuildingKind.LaunchPad) * 2f + build.footprint.gap;
+            float minTurret = build.footprint.RadiusOf(BuildingKind.LaunchPad) + build.footprint.RadiusOf(BuildingKind.Turret) + build.footprint.gap;
             Vector3 near = Quaternion.AngleAxis((min - 1f) / a.Radius * Mathf.Rad2Deg, Vector3.right) * d0;
             Vector3 far = Quaternion.AngleAxis((min + 1f) / a.Radius * Mathf.Rad2Deg, Vector3.right) * d0;
-            Assert.AreEqual(PlaceResult.TooClose, svc.EvaluateAt(a, center + near * a.Radius, Vector3.forward, null, BuildingKind.LaunchPad).Result, "최소 간격 8m 미만");
-            Assert.AreEqual(PlaceResult.Ok, svc.EvaluateAt(a, center + far * a.Radius, Vector3.forward, null, BuildingKind.LaunchPad).Result, "8m 이상");
+            Vector3 nearTurret = Quaternion.AngleAxis((minTurret - 1f) / a.Radius * Mathf.Rad2Deg, Vector3.right) * d0;
+            Vector3 farTurret = Quaternion.AngleAxis((minTurret + 1f) / a.Radius * Mathf.Rad2Deg, Vector3.right) * d0;
+            Assert.AreEqual(PlaceResult.TooClose, svc.EvaluateAt(a, center + near * a.Radius, Vector3.forward, null, BuildingKind.LaunchPad).Result, "점유 반경 합 + 여백 " + min + "m 미만");
+            Assert.AreEqual(PlaceResult.Ok, svc.EvaluateAt(a, center + far * a.Radius, Vector3.forward, null, BuildingKind.LaunchPad).Result, min + "m 이상");
 
             // 건설 가능 거리(30m): 플레이어가 멀면 TooFar
             Vector3 playerFar = point0 + Vector3.right * 100f;
@@ -176,13 +181,13 @@ namespace ProjectMeteor.Tests
 
             // 9단계 갱신: 8단계에는 같은 자리의 포탑이 규칙(NotAllowedOnBody)에 먼저 걸렸다. 이제 포탑도 다른 건물과 같은 거리/간격 규칙을 받는다.
             Assert.AreEqual(PlaceResult.TooFar, svc.EvaluateAt(a, center + far * a.Radius, Vector3.forward, playerFar, BuildingKind.Turret).Result, "포탑도 건설 가능 거리 규칙");
-            Assert.AreEqual(PlaceResult.TooClose, svc.EvaluateAt(a, center + near * a.Radius, Vector3.forward, null, BuildingKind.Turret).Result, "포탑도 최소 간격 규칙");
-            Assert.AreEqual(PlaceResult.Ok, svc.EvaluateAt(a, center + far * a.Radius, Vector3.forward, null, BuildingKind.Turret).Result);
+            Assert.AreEqual(PlaceResult.TooClose, svc.EvaluateAt(a, center + nearTurret * a.Radius, Vector3.forward, null, BuildingKind.Turret).Result, "포탑도 점유 반경 규칙 (발사대 옆 " + minTurret + "m 미만)");
+            Assert.AreEqual(PlaceResult.Ok, svc.EvaluateAt(a, center + farTurret * a.Radius, Vector3.forward, null, BuildingKind.Turret).Result);
 
             // 자원 부족은 그 종류의 비용 기준
             world.Gm.Wallet.TrySpend(world.Gm.Wallet.Amount - (world.Config.build.launchPadCost - 1));
             Assert.AreEqual(PlaceResult.NotEnoughResources, svc.EvaluateAt(a, center + far * a.Radius, Vector3.forward, null, BuildingKind.LaunchPad).Result);
-            Metric.Log($"소행성 위 건물 판정(9단계): 첫 발사대 Ok, {min - 1f}m 옆 TooClose, {min + 1f}m 옆 Ok, 플레이어 100m 밖 TooFar, 같은 자리 포탑도 같은 규칙(TooFar / TooClose / Ok; 8단계에는 NotAllowedOnBody), 자원 {world.Config.build.launchPadCost - 1} 이면 NotEnoughResources");
+            Metric.Log($"소행성 위 건물 판정(9단계, 3단계에서 점유 반경으로): 첫 발사대 Ok, {min - 1f}m 옆 TooClose, {min + 1f}m 옆 Ok, 플레이어 100m 밖 TooFar, 같은 자리 포탑도 같은 규칙(TooFar / TooClose / Ok; 8단계에는 NotAllowedOnBody), 자원 {world.Config.build.launchPadCost - 1} 이면 NotEnoughResources");
         }
 
         [UnityTest]
@@ -216,7 +221,7 @@ namespace ProjectMeteor.Tests
             int wallet = world.Gm.Wallet.Amount;
             for (int i = 0; i < keys.Length; i++)
             {
-                player.EnterBody(a, Quaternion.AngleAxis(i * 14f / a.Radius * Mathf.Rad2Deg, Vector3.right) * StartDirection); // 종류마다 다른 자리 (14m 간격 > 최소 간격 8m)
+                player.EnterBody(a, Quaternion.AngleAxis(i * 24f / a.Radius * Mathf.Rad2Deg, Vector3.right) * StartDirection); // 종류마다 다른 자리 (24m 간격 > 가장 큰 쌍의 필요 거리 22.4m, 에셋 연결 3단계에서 14m -> 24m)
                 yield return null;
                 input.NumberPressed = keys[i];
                 yield return null;

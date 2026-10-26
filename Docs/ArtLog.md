@@ -87,3 +87,36 @@
   - 송수신기 모델 높이 8m 대 `transmission.antennaHeight` 6m: 4단계에서 접시 높이를 보고 정한다.
   - 도구: 다른 Unity 프로젝트가 같이 돌면 `Tools/unity-run.ps1` 의 `Start-Process -Wait` 가 고아가 된 `Unity.Licensing.Client.exe` 를 기다리며 끝나지 않을 수 있다 (결과 xml 은 이미 있음). 이때는 스크립트(powershell) 프로세스를 끝내고 다음 모드를 따로 실행한다.
 - 모델 문제 (코덱스에 넘길 것): 이 단계에서 새로 발견한 것 없음 (1단계의 모델 루트 X 270.02° 0.02° 어긋남 그대로).
+
+## 단계 3: 건물별 점유 반경 (전역 최소 간격 8m 대체)
+
+- 상태: 완료 (컴파일 error CS 0 / warning CS 0, EditMode 310/310, PlayMode 492/492 통과 - 마지막 전체 실행 `a3f`)
+- 커밋: `[에셋연결-3단계] 건물별 점유 반경 (전역 최소 간격 8m 대체)` (해시는 `git log --oneline --grep "에셋연결-3단계"` 로 확인)
+- 구현 요약:
+  - `build.minSpacing`(8m) 필드를 없애고 `build.footprint`(`FootprintConfig`)를 새로 만들었다: 건물 14종(추출기는 레벨마다)의 점유 반경과 여백(gap) 1.0m. 값은 전부 GameConfig 에 있다.
+  - 새 건물은 같은 천체의 모든 기존 건물에 대해 중심 거리가 (새 반경 + 그 건물 반경 + 여백) 이상이어야 지을 수 있다 (`BuildingService.HasClearance(body, point, radius, ignore)` / `Blocker`, `Building.FootprintRadius`, 순수 규칙 `BuildRules.RequiredDistance`). 다른 천체의 건물은 보지 않는다.
+  - 추출기 업그레이드: 다음 레벨 반경으로 같은 검사를 한다(자기 자신은 뺀다, `BuildingService.UpgradeBlocker`). 겹치면 "공간 부족 (Lv.N 점유 반경 R m 가 <건물 이름> 와 겹칩니다)" 로 거절하고 자원은 쓰지 않는다. 조준 패널의 업그레이드 줄에도 미리 "(공간 부족)" 이 붙는다 (`HudView.ExtractorUpgradeLine`).
+  - 로켓이 플레이어를 내려놓는 거리 `rocket.landingOffsetMeters` 8m -> 13m (발사대 모델 15m x 15m, 점유 반경 10.7m 밖).
+  - 마이그레이션 11단계: `build.footprint` 새 그룹을 코드 기본값으로, 착륙 거리는 옛 기본값 8 그대로인 에셋만 13 으로 (사용자가 고친 값은 보존). `minSpacing` 은 필드가 없어져서 에셋 파일에서는 다시 저장될 때 사라진다.
+- 정한 방식:
+  - 반경 정의: 건물 원점에서 건물이 땅에 차지하는 가장 먼 곳까지의 거리 = 모델 바닥 네 모서리까지의 거리와 건물 옆 전선 기둥 끝(모델 오른쪽 가장자리 + 1m + 기둥 반폭 0.35m) 중 큰 값을 0.1m 단위로 올린 값. 그래서 어느 방향으로 돌려 놓아도 모델과 전선 기둥이 원 안에 든다 (콜라이더 100,352가지 자세 검사로 확인).
+  - 반경: 추출기 Lv1~5 5.4 / 6.9 / 8.8 / 11.2 / 15.0, 포탑 2.5, 미사일 발사대 2.5, 레이저 2.7, 보호막 발생기 2.8, 레이더 5.7, 송전탑 3.2 (전선 기둥 없음), 발사대 10.7, 송신기 3.0, 수신기 3.2. 여백 1.0m (플레이어가 지나다닐 틈).
+  - 업그레이드는 공간을 먼저 보고 자원은 그 뒤에 쓴다 (거절하면 자원이 그대로).
+  - 건설 판정은 두 건물 위치 사이의 직선 거리로 본다 (행성 반지름 6000m, 소행성 150m 에서 호와 현의 차이는 필요 거리 규모에서 6cm 이하).
+- 검증 수치 (로그 [METRIC] 값 그대로):
+  - `[METRIC] 건물 사이 필요 거리: 포탑-포탑 6.0m (가장 가까운 쌍), 추출기 Lv5-Lv5 31.0m (가장 먼 쌍), 발사대-발사대 22.4m, 추출기 Lv1-포탑 8.9m (전역 최소 간격은 8m 였다)`
+  - `[METRIC] 점유 반경 쌍 검사: 기존 건물 14종 x 새 건물 10종 x 거리 4곳 = 560번, 필요한 중심 거리 6.0m ~ 26.7m (모두 반경 합 + 여백 1m 미만 TooClose / 이상 Ok)`
+  - `[METRIC] 콜라이더 겹침 검사: 건물 14종의 모든 쌍 196개 x 방위 8 x 방향 8 x 8 = 100352가지 자세에서 필요한 거리(최소 6.0m)에 두면 겹침 0`
+  - `[METRIC] 같은 자리 판정: 포탑 옆 7m 에서 작은 건물 7종 Ok / 추출기 Lv1 · 레이더 · 발사대 TooClose, 9.5m 에서는 발사대만 TooClose`
+  - `[METRIC] 업그레이드 공간: 추출기 Lv1 - 포탑 9.7m (Lv1 필요 8.9m < 9.7m < Lv2 필요 10.4m)` -> 공간 부족 거절, 거절 때 자원 변화 0, 문구에 공간 부족 · Lv.2 · 이웃 이름, 이웃을 치우면 Lv2 로 올라가고 새 추출기는 Lv2 반경을 읽는다.
+  - 점유 반경 표는 `FootprintTests` 가 모델 바닥 크기와 전선 기둥 위치에서 다시 계산해 설정값과 0.1m 안에서 같음을 단정한다.
+- 갱신한 기존 테스트와 이유 (삭제 · 약화 없음, 전역 8m 를 건물별 반경으로 바꾼 데 따른 기대 값 변경):
+  - 간격 단정: `BuildPlayTests`(이름 `Placement_IsRefusedBelowTheFootprintDistance_AndAllowedFromIt`) · `LaunchPadBuildPlayTests` · `PylonBuildPlayTests` · `RadarBuildPlayTests` · `TransmissionBuildPlayTests` · `DefenseBuildPlayTests` (같은 종류 둘의 반경 합 + 여백), `AsteroidBuildRulesPlayTests`(발사대 둘 22.4m, 발사대 옆 포탑 14.2m), `CelestialBodyPlayTests`(`HasClearance` 에 반경을 넘긴다).
+  - 자리 간격: `AsteroidBuildRulesPlayTests` 두 곳과 `AsteroidFacilitiesPlayTests` 는 종류마다 다른 자리를 12~14m 간격으로 잡았는데 가장 큰 발사대 쌍이 22.4m 라 24m 로 넓혔다. `PylonPowerPlayTests` 는 포탑 A 를 10m -> 12m (추출기 Lv2 필요 10.4m 보다 멀게, 그래야 업그레이드 단계가 거절되지 않는다).
+  - 착륙 거리: `RocketConfigAndTextTests` · `RocketMathTests` (8 -> 13, 발사대 받침 3m -> 점유 반경 10.7m), `RocketFlightPlayTests` (하드코딩 8m -> 설정의 착륙 거리).
+  - `PylonLinkMathTests` (송전탑 반경 > 최소 간격 8m -> 가장 큰 건물 쌍(추출기 Lv5 둘 + 여백)), `GameConfigMigrationTests` (11단계 항목 수 · YAML 정규식 · 착륙 거리 13 · 점유 반경 그룹 · 11단계 보존 검사).
+  - 새 테스트: EditMode `FootprintTests` 6개, PlayMode `FootprintPlayTests` 7개.
+- 막힘 / 미해결:
+  - 성능 부하 세계(`PerfCluster`)는 9m 격자로 건물을 직접 세워서(건설 규칙을 거치지 않는다) 큰 모델끼리 겹쳐 있다. 6단계에서 P단계와 같은 조건의 비교용과 현실적인 배치 중 무엇으로 잴지 정한다.
+  - 송수신기 모델 높이 8m 대 `transmission.antennaHeight` 6m: 접시 높이 6.2~6.4m (4단계에서 접시 조준과 함께 본다).
+- 모델 문제 (코덱스에 넘길 것): 새로 발견한 것 없음. 참고로 레이더 모델은 앞뒤로 치우쳐 있어(y -3.93 ~ +3.43) 원점에서 모서리까지가 5.65m 다.

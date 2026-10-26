@@ -105,9 +105,11 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(0, world.Gm.Wallet.Amount, "정확히 비용만큼 지불");
 
             world.Gm.Wallet.Add(10000);
-            Placement tooClose = svc.EvaluateAt(world.SurfacePoint(world.Offset(dir, world.Config.build.minSpacing - 1f, Vector3.forward)), Vector3.forward, null, BuildingKind.Radar);
-            Assert.AreEqual(PlaceResult.TooClose, tooClose.Result, "최소 간격 8m 미만");
-            Placement far = svc.EvaluateAt(world.SurfacePoint(world.Offset(dir, world.Config.build.minSpacing + 1f, Vector3.forward)), Vector3.forward, null, BuildingKind.Radar);
+            // 에셋 연결 3단계: 전역 최소 간격 8m -> 같은 종류 둘의 점유 반경 합 + 여백
+            float min = svc.FootprintOf(BuildingKind.Radar) * 2f + world.Config.build.footprint.gap;
+            Placement tooClose = svc.EvaluateAt(world.SurfacePoint(world.Offset(dir, min - 1f, Vector3.forward)), Vector3.forward, null, BuildingKind.Radar);
+            Assert.AreEqual(PlaceResult.TooClose, tooClose.Result, "점유 반경의 합 + 여백 " + min + "m 미만");
+            Placement far = svc.EvaluateAt(world.SurfacePoint(world.Offset(dir, min + 1f, Vector3.forward)), Vector3.forward, null, BuildingKind.Radar);
             Assert.AreEqual(PlaceResult.Ok, far.Result);
         }
 

@@ -13,6 +13,8 @@ namespace ProjectMeteor
 
         public int Level => level;
 
+        protected override int FootprintLevel => level;
+
         public override BuildingKind Kind => BuildingKind.Extractor;
 
         public override string DisplayName => "추출기 Lv." + level;

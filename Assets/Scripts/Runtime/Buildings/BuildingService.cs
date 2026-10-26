@@ -106,7 +106,7 @@ namespace ProjectMeteor
             {
                 p.Result = PlaceResult.TooFar;
             }
-            else if (!HasClearance(body, p.Point))
+            else if (!HasClearance(body, p.Point, cfg.footprint.RadiusOf(kind, 1)))
             {
                 p.Result = PlaceResult.TooClose;
             }
@@ -121,29 +121,58 @@ namespace ProjectMeteor
             return p;
         }
 
-        /// <summary>점에서 가장 가까운 천체 위의 기존 시설과 최소 간격 이상 떨어져 있는가.</summary>
-        public bool HasClearance(Vector3 point)
+        /// <summary>건물 종류(와 추출기 레벨)의 점유 반경 (m, 설정 build.footprint)</summary>
+        public float FootprintOf(BuildingKind kind, int extractorLevel = 1)
         {
-            return HasClearance(CelestialBody.Nearest(point), point);
+            return gm.Config.build.footprint.RadiusOf(kind, extractorLevel);
         }
 
-        /// <summary>같은 천체 위의 모든 기존 시설과 최소 간격 이상 떨어져 있는가. (다른 천체의 시설은 보지 않는다)</summary>
-        public bool HasClearance(CelestialBody body, Vector3 point)
+        /// <summary>
+        /// 같은 천체 위의 모든 기존 건물과 점유가 겹치지 않는가: 중심 거리가 (내 반경 + 그 건물의 반경 + 여백) 이상이어야 한다. 다른 천체의 건물은 보지 않는다.
+        /// <paramref name="ignore"/> 는 검사에서 뺄 건물이다 (업그레이드할 자기 자신).
+        /// </summary>
+        public bool HasClearance(CelestialBody body, Vector3 point, float radius, Building ignore = null)
         {
-            float min = gm.Config.build.minSpacing;
+            return Blocker(body, point, radius, ignore) == null;
+        }
+
+        /// <summary>점유가 겹치는 기존 건물 중 가장 가까운 것 (없으면 null). 같은 천체 위의 건물만 본다.</summary>
+        public Building Blocker(CelestialBody body, Vector3 point, float radius, Building ignore = null)
+        {
+            float gap = gm.Config.build.footprint.gap;
+            Building nearest = null;
+            float nearestSqr = float.MaxValue;
             for (int i = 0; i < Building.All.Count; i++)
             {
                 Building other = Building.All[i];
-                if (other.Body != body) continue;
-                if (!BuildRules.IsFarEnough(point, other.transform.position, min)) return false;
+                if (other == ignore || other.Body != body) continue;
+                float required = BuildRules.RequiredDistance(radius, other.FootprintRadius, gap);
+                if (BuildRules.IsFarEnough(point, other.transform.position, required)) continue;
+                float sqr = (point - other.transform.position).sqrMagnitude;
+                if (sqr < nearestSqr)
+                {
+                    nearestSqr = sqr;
+                    nearest = other;
+                }
             }
-            return true;
+            return nearest;
+        }
+
+        /// <summary>
+        /// 추출기를 다음 레벨로 올리면 (다음 레벨 모델은 바닥이 더 넓다) 점유가 겹치는 이웃 건물. 없으면 null (올릴 공간이 있다).
+        /// 이미 최대 레벨이면 null.
+        /// </summary>
+        public Building UpgradeBlocker(Extractor extractor)
+        {
+            if (extractor == null || extractor.IsDestroyed || extractor.IsMaxLevel) return null;
+            float next = FootprintOf(BuildingKind.Extractor, extractor.Level + 1);
+            return Blocker(extractor.Body, extractor.transform.position, next, extractor);
         }
 
         /// <summary>판정이 Ok인 위치에 실제로 세운다. 자원을 지불하고 건물을 반환(실패 시 null).</summary>
         public Building Place(BuildingKind kind, Placement placement)
         {
-            if (!placement.IsValid || placement.Body == null || !BuildingRules.AllowedOn(kind, placement.Body) || !HasClearance(placement.Body, placement.Point)) return null;
+            if (!placement.IsValid || placement.Body == null || !BuildingRules.AllowedOn(kind, placement.Body) || !HasClearance(placement.Body, placement.Point, FootprintOf(kind, 1))) return null;
             GameObject prefab = PrefabOf(kind);
             if (prefab == null || !gm.Wallet.TrySpend(CostOf(kind))) return null;
 
@@ -175,6 +204,14 @@ namespace ProjectMeteor
                 || catalog.GetExtractorPrefab(extractor.Level + 1) == null)
             {
                 message = "다음 레벨 프리팹이 없습니다";
+                return false;
+            }
+
+            // 다음 레벨 모델은 바닥이 더 넓다: 점유가 이웃 건물과 겹치면 올리지 않는다 (자원도 쓰지 않는다)
+            Building blocker = UpgradeBlocker(extractor);
+            if (blocker != null)
+            {
+                message = "공간 부족 (Lv." + (extractor.Level + 1) + " 점유 반경 " + FootprintOf(BuildingKind.Extractor, extractor.Level + 1).ToString("F1") + "m 가 " + blocker.DisplayName + " 와 겹칩니다)";
                 return false;
             }
 

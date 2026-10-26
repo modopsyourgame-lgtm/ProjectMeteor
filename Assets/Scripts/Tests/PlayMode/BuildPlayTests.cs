@@ -29,10 +29,12 @@ namespace ProjectMeteor.Tests
 
         [TestCase(BuildingKind.Extractor)]
         [TestCase(BuildingKind.Turret)]
-        public void Placement_IsRefusedBelowTheMinimumSpacing_AndAllowedFromIt(BuildingKind kind)
+        public void Placement_IsRefusedBelowTheFootprintDistance_AndAllowedFromIt(BuildingKind kind)
         {
             world.Gm.Wallet.Add(10000);
-            float min = world.Config.build.minSpacing;
+            // 에셋 연결 3단계: 전역 최소 간격 8m -> 기존 포탑과 새 건물의 점유 반경 합 + 여백 (추출기 Lv1 5.4 + 포탑 2.5 + 1.0 = 8.9m, 포탑 둘 = 6.0m)
+            BuildConfig build = world.Config.build;
+            float min = build.footprint.RadiusOf(BuildingKind.Turret) + build.footprint.RadiusOf(kind) + build.footprint.gap;
             Vector3 baseDir = TestWorld.Dir(20f, 30f);
             world.SpawnBuilding(BuildingKind.Turret, baseDir);
 
@@ -41,10 +43,10 @@ namespace ProjectMeteor.Tests
             {
                 Vector3 dir = PointAtChord(baseDir, distance, Vector3.up);
                 Placement p = world.Gm.Buildings.EvaluateAt(world.SurfacePoint(dir), Vector3.forward, null, kind);
-                Assert.AreEqual(valid ? PlaceResult.Ok : PlaceResult.TooClose, p.Result, $"기존 건물과 {distance:F1}m (최소 {min}m)");
+                Assert.AreEqual(valid ? PlaceResult.Ok : PlaceResult.TooClose, p.Result, $"기존 건물과 {distance:F1}m (점유 반경 합 + 여백 {min:F1}m)");
                 line.Append($"  {distance:F1}m:{(valid ? "가능" : "불가")}");
             }
-            Metric.Log($"최소 간격 {min}m ({kind}){line}");
+            Metric.Log($"점유 반경 합 + 여백 {min:F1}m (기존 포탑 {build.footprint.RadiusOf(BuildingKind.Turret)} + 새 {kind} {build.footprint.RadiusOf(kind)} + 여백 {build.footprint.gap}){line}");
         }
 
         [Test]

@@ -338,8 +338,8 @@ namespace ProjectMeteor.Tests
             Assert.That(Mathf.Abs(altitude), Is.LessThan(0.01f), "행성 지표 높이 오차 내에 서 있다");
             Assert.That(Vector3.Angle(player.transform.up, (player.transform.position - planet.Center).normalized), Is.LessThan(0.01f), "머리는 지표 바깥쪽");
             float fromPad = Vector3.Distance(player.transform.position, planetPad.transform.position);
-            Assert.That(fromPad, Is.EqualTo(world.Config.rocket.landingOffsetMeters).Within(0.1f), "행성 발사대(가장 먼저 지은 발사대) 옆 8m 에 내린다");
-            Assert.Greater(fromPad, 3f + world.Config.player.radius, "발사대 받침(3m) 밖");
+            Assert.That(fromPad, Is.EqualTo(world.Config.rocket.landingOffsetMeters).Within(0.1f), "행성 발사대(가장 먼저 지은 발사대) 옆 " + world.Config.rocket.landingOffsetMeters + "m 에 내린다");
+            Assert.Greater(fromPad, world.Config.build.footprint.launchPad + world.Config.player.radius, "발사대 점유 반경(모델 15m x 15m 의 모서리까지) 밖");
             Assert.That(Vector3.Distance(back.FinalRocketPosition, planetPad.transform.position), Is.LessThan(0.01f), "로켓은 행성 발사대 위에 내렸다");
             Assert.AreEqual(0, Rocket.Active.Count);
             Metric.Log($"로켓 왕복: 자원 {start} -> 발사 -150 -> 발사대 건설 -100 -> 발사 -150 = {world.Gm.Wallet.Amount} (발사 2번 합계 {Rockets.TotalSpent}), 행성 도착 뒤 지표 높이 {altitude:F5}m, 행성 발사대까지 {fromPad:F3}m, 프레임 수 {out1.Steps} + {back.Steps} (1/30초)");
@@ -753,7 +753,7 @@ namespace ProjectMeteor.Tests
             Assert.That(Vector3.Distance(rest.FinalRocketPosition, landingWorld), Is.LessThan(0.01f), "로켓은 파괴된 발사대가 있던 자리에 내렸다 (m)");
             Assert.That(Vector3.Angle(Rockets.LastLandingLocalDirection, padLocal), Is.LessThan(0.001f));
             float fromSpot = Vector3.Distance(player.transform.position, landingWorld);
-            Assert.That(fromSpot, Is.EqualTo(world.Config.rocket.landingOffsetMeters).Within(0.1f), "플레이어는 그 자리 옆 8m 에 내린다");
+            Assert.That(fromSpot, Is.EqualTo(world.Config.rocket.landingOffsetMeters).Within(0.1f), "플레이어는 그 자리 옆 설정의 착륙 거리(" + world.Config.rocket.landingOffsetMeters + "m)에 내린다");
             Assert.AreSame(planet, player.CurrentBody);
             Assert.That(Mathf.Abs(player.Altitude), Is.LessThan(0.01f));
             Metric.Log($"착륙 지점 기록: 비행 5초에 도착 발사대 파괴 -> 기록한 방향과 각도 차이 {Vector3.Angle(Rockets.LastLandingLocalDirection, padLocal):E2}도, 로켓은 그 자리에서 {Vector3.Distance(rest.FinalRocketPosition, landingWorld):F5}m 에 내림, 플레이어는 {fromSpot:F3}m 옆 · 지표 높이 {player.Altitude:F5}m, (대조군: 지금 새로 고르는 착륙 지점은 {Vector3.Angle(defaultDirection, padLocal):F1}도 다른 곳)");
@@ -793,7 +793,7 @@ namespace ProjectMeteor.Tests
             FlightLog log = Fly(0.25f);
             Vector3 spot = l3.transform.TransformPoint(Vector3.up * l3.Radius);
             Assert.That(Vector3.Distance(log.FinalRocketPosition, spot), Is.LessThan(0.01f), "로켓은 소행성의 +Y 지점에 내렸다");
-            Assert.That(Vector3.Distance(player.transform.position, spot), Is.EqualTo(8f).Within(0.1f), "플레이어는 그 옆 8m");
+            Assert.That(Vector3.Distance(player.transform.position, spot), Is.EqualTo(world.Config.rocket.landingOffsetMeters).Within(0.1f), "플레이어는 그 옆 설정의 착륙 거리(" + world.Config.rocket.landingOffsetMeters + "m)");
             Assert.That(Mathf.Abs(player.Altitude), Is.LessThan(0.01f));
 
             // 행성에 내릴 때(행성의 발사대가 모두 없어졌을 때): 설정의 기본 착륙 지점
@@ -803,7 +803,7 @@ namespace ProjectMeteor.Tests
             Assert.That(Vector3.Angle(Rockets.LandingLocalDirection, world.Config.rocket.planetLandingLocalDirection), Is.LessThan(1e-4f));
             Fly(0.25f);
             Vector3 planetSpot = planet.transform.TransformPoint(world.Config.rocket.planetLandingLocalDirection.normalized * planet.Radius);
-            Assert.That(Vector3.Distance(player.transform.position, planetSpot), Is.EqualTo(8f).Within(0.1f));
+            Assert.That(Vector3.Distance(player.transform.position, planetSpot), Is.EqualTo(world.Config.rocket.landingOffsetMeters).Within(0.1f));
             Assert.That(Mathf.Abs(player.Altitude), Is.LessThan(0.01f));
             Metric.Log($"도착 지점 선택: 발사대가 없으면 기본 착륙 지점(소행성 +Y / 행성 설정), 발사대가 있으면 가장 먼저 지은 것(파괴되면 다음 것), 발사대 없는 L3 에 +Y 지점에서 로켓 {Vector3.Distance(log.FinalRocketPosition, spot):F5}m · 플레이어 {Vector3.Distance(player.transform.position, planetSpot):F2}m(행성)");
         }

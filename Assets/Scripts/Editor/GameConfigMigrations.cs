@@ -88,6 +88,11 @@ namespace ProjectMeteor.EditorTools
             {
                 c.hud = new HudConfig();
             }),
+            new Step(11, "에셋 연결 3단계: 새 그룹 build.footprint (건물별 점유 반경 = 모델 바닥의 절반 대각선과 전선 기둥 끝 중 큰 값, 여백 1.0m) - 전역 최소 간격 build.minSpacing(8m)은 필드가 없어졌다(에셋 파일에서는 다시 저장될 때 사라진다). rocket.landingOffsetMeters 는 옛 기본값 8 그대로인 에셋만 13 으로 바꾼다 (발사대 모델이 15m x 15m 라 8m 에 내려놓으면 발사대 위에 선다. 사용자가 고친 값은 보존)", c =>
+            {
+                c.build.footprint = new FootprintConfig();
+                if (Mathf.Approximately(c.rocket.landingOffsetMeters, 8f)) c.rocket.landingOffsetMeters = new RocketConfig().landingOffsetMeters;
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

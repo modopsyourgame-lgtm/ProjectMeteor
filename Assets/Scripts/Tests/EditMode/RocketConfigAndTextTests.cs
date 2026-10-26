@@ -24,7 +24,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(0.70f, 1f - rocket.takeoffFraction - rocket.landingFraction, 1e-6f, "순항 70%");
             Assert.AreEqual(60f, rocket.takeoffAltitude);
             Assert.AreEqual(60f, rocket.landingAltitude);
-            Assert.AreEqual(8f, rocket.landingOffsetMeters, "착륙 뒤 발사대 반경(받침 3m) 밖 8m 옆에 내려놓는다");
+            Assert.AreEqual(13f, rocket.landingOffsetMeters, "착륙 뒤 발사대 점유 반경(모델 15m x 15m, 10.7m) 밖 13m 옆에 내려놓는다 (에셋 연결 3단계: 8 -> 13)");
             Assert.IsFalse(rocket.requireDestinationPad, "기본은 현재 천체를 뺀 모든 천체가 목적지 (명세 그대로로 바꾸는 스위치)");
             Assert.AreEqual(new Vector3(0f, 1f, 0f), rocket.asteroidLandingLocalDirection, "소행성 기본 착륙 지점은 +Y");
             Assert.AreEqual(160f, rocket.antipodalDetourStartDeg);
@@ -36,7 +36,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(build.laserCost, build.launchPadCost, "레이저(100)와 같은 수준");
             Assert.Greater(rocket.launchCost, build.launchPadCost, "한 번 쏘는 비용(150)이 짓는 비용(100)보다 비싸다");
             Assert.AreEqual(economy.startingResources, rocket.launchCost, "시작 자원(150)으로 딱 한 번 쏠 수 있다");
-            Assert.Greater(rocket.landingOffsetMeters, 3f, "내려놓는 위치는 발사대 받침 반지름(3m) 밖");
+            Assert.Greater(rocket.landingOffsetMeters, new FootprintConfig().launchPad, "내려놓는 위치는 발사대 점유 반경(10.7m) 밖 (에셋 연결 3단계: 임시 도형 시절 받침 반지름 3m 기준에서)");
             Metric.Log($"로켓 설정 기본값: 발사 비용 {rocket.launchCost} (발사대 건설 {build.launchPadCost}, 시작 자원 {economy.startingResources}), 비행 {rocket.flightSeconds}초, 이륙 {rocket.takeoffFraction:P0} / 순항 {1f - rocket.takeoffFraction - rocket.landingFraction:P0} / 착륙 {rocket.landingFraction:P0}, 이륙/착륙 높이 {rocket.takeoffAltitude}/{rocket.landingAltitude}m, 내려놓는 거리 {rocket.landingOffsetMeters}m, 발사대 필수 {rocket.requireDestinationPad}, 반대편 휨 시작 {rocket.antipodalDetourStartDeg}도");
         }
 

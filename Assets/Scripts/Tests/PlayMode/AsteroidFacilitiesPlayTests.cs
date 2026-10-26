@@ -132,7 +132,7 @@ namespace ProjectMeteor.Tests
             var built = new List<Building>();
             for (int i = 0; i < kinds.Length; i++)
             {
-                p.EnterBody(a, Along(a, i * 14f));
+                p.EnterBody(a, Along(a, i * 24f));   // 에셋 연결 3단계: 14m -> 24m (발사대 점유 반경 10.7 둘 + 여백 1.0 = 22.4m 이상)
                 Vector3 up = p.transform.up, forward = p.transform.forward;
                 Vector3 eye = p.transform.position + up * world.Config.player.eyeHeight;
                 Vector3 targetDir = Quaternion.AngleAxis(6f / a.Radius * Mathf.Rad2Deg, Vector3.Cross(up, forward).normalized) * up;

@@ -47,6 +47,20 @@ namespace ProjectMeteor
         public Vector3 WireAnchorPosition =>
             wireAnchor != null ? wireAnchor.position : transform.position + transform.up * 1.5f;
 
+        /// <summary>점유 반경에 쓰는 추출기 레벨 (추출기 말고는 1)</summary>
+        protected virtual int FootprintLevel => 1;
+
+        /// <summary>이 건물의 점유 반경 (m): 설정 build.footprint (모델 바닥 크기에서 정한 값). 새 건물을 지을 때 중심 거리가 두 반경의 합 + 여백 이상이어야 한다.</summary>
+        public float FootprintRadius
+        {
+            get
+            {
+                GameManager gm = GameManager.Instance;
+                FootprintConfig footprint = gm != null ? gm.Config.build.footprint : new FootprintConfig();
+                return footprint.RadiusOf(Kind, FootprintLevel);
+            }
+        }
+
         /// <summary>이 시설이 속한 전력망. 게임이 없으면 null.</summary>
         public PowerGrid Grid
         {

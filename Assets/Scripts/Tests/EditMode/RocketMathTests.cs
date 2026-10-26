@@ -484,14 +484,14 @@ namespace ProjectMeteor.Tests
                     Assert.AreEqual(1f, stand.magnitude, 1e-5f, "단위 벡터");
                     double arc = Math.Atan2(Vector3.Cross(d.normalized, stand).magnitude, Vector3.Dot(d.normalized, stand)) * radius;
                     worst = Math.Max(worst, Math.Abs(arc - Cfg.landingOffsetMeters));
-                    Assert.Greater(Cfg.landingOffsetMeters, 3.0, "발사대 반지름(받침 3m) 밖");
+                    Assert.Greater(Cfg.landingOffsetMeters, new FootprintConfig().launchPad, "발사대 점유 반경(10.7m) 밖");
                     count++;
                 }
             }
-            Assert.Less(worst, 5e-3, "지표를 따라 잰 거리가 설정(8m)과 같다 (float 방향 벡터의 각도 오차 범위 5mm)");
+            Assert.Less(worst, 5e-3, "지표를 따라 잰 거리가 설정(13m)과 같다 (float 방향 벡터의 각도 오차 범위 5mm)");
             // 로컬 +Z 쪽으로 옮긴다 (옆 방향 규칙)
             Vector3 s = RocketMath.OffsetDirection(Vector3.up, 8f, 150f);
-            Assert.Greater(s.z, 0.04f, "소행성 기본 착륙 지점(+Y)에서는 로컬 +Z 쪽으로 8m");
+            Assert.Greater(s.z, 0.04f, "소행성 기본 착륙 지점(+Y)에서는 로컬 +Z 쪽으로 (이 단정은 옆 방향 규칙을 보려고 거리 8m 를 직접 넣는다)");
             Assert.AreEqual(0f, s.x, 1e-6f);
             Metric.Log($"착륙 지점 옆 위치(설정 {Cfg.landingOffsetMeters}m, 반지름 150m / 6000m x 방향 7개 = {count}개): 지표를 따라 잰 거리 오차 최대 {worst:E2}m, +Y 에서의 결과 {s}");
         }

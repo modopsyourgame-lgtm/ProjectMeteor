@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 10
+  schemaVersion: 11
   planet:
     radius: 6000
     gravity: 22
@@ -192,7 +192,7 @@ MonoBehaviour:
     landingFraction: 0.15
     takeoffAltitude: 60
     landingAltitude: 60
-    landingOffsetMeters: 8
+    landingOffsetMeters: 13
     requireDestinationPad: 0
     planetLandingLocalDirection: {x: 0.329, y: 0.8192, z: -0.4699}
     asteroidLandingLocalDirection: {x: 0, y: 1, z: 0}
@@ -203,7 +203,23 @@ MonoBehaviour:
     linkWidth: 0.12
   build:
     buildRange: 30
-    minSpacing: 8
+    footprint:
+      gap: 1
+      extractorByLevel:
+      - 5.4
+      - 6.9
+      - 8.8
+      - 11.2
+      - 15
+      turret: 2.5
+      missileLauncher: 2.5
+      laser: 2.7
+      shieldGenerator: 2.8
+      radar: 5.7
+      pylon: 3.2
+      launchPad: 10.7
+      transmitter: 3
+      receiver: 3.2
     extractorCost: 60
     turretCost: 80
     missileLauncherCost: 120

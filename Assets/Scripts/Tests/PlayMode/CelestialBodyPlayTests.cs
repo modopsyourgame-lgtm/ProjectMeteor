@@ -575,7 +575,8 @@ namespace ProjectMeteor.Tests
             Planet planet = world.Planet;
             TestBody rock = MakeTouchingRock();
             BuildingService svc = world.Gm.Buildings;
-            float min = world.Config.build.minSpacing;
+            // 에셋 연결 3단계: 전역 최소 간격 8m -> 점유 반경 합 + 여백 (포탑 2.5 + 추출기 Lv1 5.4 + 1.0 = 8.9m)
+            float min = svc.FootprintOf(BuildingKind.Turret) + svc.FootprintOf(BuildingKind.Extractor) + world.Config.build.footprint.gap;
 
             Building onPlanet = world.SpawnBuilding(BuildingKind.Turret, Vector3.up);
             Assert.AreSame(planet, onPlanet.Body);
@@ -586,16 +587,17 @@ namespace ProjectMeteor.Tests
             Vector3 rockDir = new Vector3(Mathf.Sin(angle), -Mathf.Cos(angle), 0f);
             Vector3 rockPoint = rock.Center + rockDir * rock.Radius;
             float worldGap = Vector3.Distance(rockPoint, onPlanet.transform.position);
-            Assert.Less(worldGap, min, "월드 좌표로는 행성 건물과 최소 간격 안쪽");
+            Assert.Less(worldGap, min, "월드 좌표로는 행성 건물과 점유 반경 안쪽");
 
-            Assert.IsTrue(svc.HasClearance(rock, rockPoint), "다른 천체의 건물은 간격 검사에 섞이지 않는다");
+            float extractorRadius = svc.FootprintOf(BuildingKind.Extractor);
+            Assert.IsTrue(svc.HasClearance(rock, rockPoint, extractorRadius), "다른 천체의 건물은 간격 검사에 섞이지 않는다");
             Placement onRock = svc.EvaluateAt(rock, rockPoint, Vector3.forward, null, BuildingKind.Extractor);
             Assert.AreEqual(PlaceResult.Ok, onRock.Result);
             Assert.AreSame(rock, onRock.Body);
 
             float planetAngle = 3f / planet.Radius; // 행성 건물에서 지표를 따라 약 3m
             Vector3 planetPoint = planet.Center + new Vector3(Mathf.Sin(planetAngle), Mathf.Cos(planetAngle), 0f) * planet.Radius;
-            Assert.IsFalse(svc.HasClearance(planet, planetPoint), "같은 천체의 건물과는 간격 검사에 걸린다");
+            Assert.IsFalse(svc.HasClearance(planet, planetPoint, extractorRadius), "같은 천체의 건물과는 간격 검사에 걸린다");
             Placement onPlanetTooClose = svc.EvaluateAt(planet, planetPoint, Vector3.forward, null, BuildingKind.Extractor);
             Assert.AreEqual(PlaceResult.TooClose, onPlanetTooClose.Result);
 
@@ -606,9 +608,9 @@ namespace ProjectMeteor.Tests
             Assert.AreSame(planet, onPlanet.Body, "행성 건물은 그대로 행성 소속");
 
             Vector3 rockPoint2 = rock.Center + new Vector3(Mathf.Sin(angle * 1.5f), -Mathf.Cos(angle * 1.5f), 0f) * rock.Radius;
-            Assert.IsFalse(svc.HasClearance(rock, rockPoint2), "같은 바위 위에 새로 세운 건물과는 간격 검사에 걸린다");
+            Assert.IsFalse(svc.HasClearance(rock, rockPoint2, extractorRadius), "같은 바위 위에 새로 세운 건물과는 간격 검사에 걸린다");
             Assert.AreEqual(2, Building.All.Count);
-            Metric.Log($"건물 소속 천체: 행성 건물과 바위 표면 점의 월드 거리 {worldGap:F2}m (최소 간격 {min}m) -> 바위 위 건설 가능(Body=바위), 같은 점 근처 행성 위는 TooClose, 바위 위 두 번째 건물은 간격 검사에 걸림");
+            Metric.Log($"건물 소속 천체: 행성 건물과 바위 표면 점의 월드 거리 {worldGap:F2}m (점유 반경 합 + 여백 {min:F1}m) -> 바위 위 건설 가능(Body=바위), 같은 점 근처 행성 위는 TooClose, 바위 위 두 번째 건물은 간격 검사에 걸림");
         }
 
         [Test]

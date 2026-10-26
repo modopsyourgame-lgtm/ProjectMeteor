@@ -50,7 +50,7 @@ namespace ProjectMeteor.Tests
             return new Chain
             {
                 E = world.SpawnExtractor(At(0f), 1),
-                A = world.SpawnTurret(At(10f)),
+                A = world.SpawnTurret(At(12f)),      // 에셋 연결 3단계: 10m -> 12m (추출기 Lv2 로 올릴 점유 반경 6.9 + 포탑 2.5 + 여백 1.0 = 10.4m 보다 멀어야 업그레이드 단계가 거절되지 않는다)
                 P1 = world.SpawnPylon(At(50f)),
                 P2 = world.SpawnPylon(At(100f)),
                 B = world.SpawnRadar(At(150f)),

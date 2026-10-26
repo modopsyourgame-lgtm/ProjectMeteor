@@ -396,7 +396,7 @@ namespace ProjectMeteor
         [Tooltip("착륙 구간 비율 (비행 시간 중 마지막 몫. 0.15 = 15%). 도착 지점의 위쪽에서 하강한다")] [Range(0.01f, 0.45f)] public float landingFraction = 0.15f;
         [Tooltip("이륙 구간이 끝나는 높이 (m, 출발 지점 위). 순항은 이 높이에서 시작한다")] [Min(0f)] public float takeoffAltitude = 60f;
         [Tooltip("착륙 구간이 시작하는 높이 (m, 도착 지점 위). 순항은 이 높이에서 끝난다")] [Min(0f)] public float landingAltitude = 60f;
-        [Tooltip("착륙 뒤 플레이어를 내려놓는 위치: 착륙 지점(발사대)에서 지표를 따라 옆으로 떨어진 거리 (m). 발사대 반지름(약 3m)보다 커야 한다")] [Min(0f)] public float landingOffsetMeters = 8f;
+        [Tooltip("착륙 뒤 플레이어를 내려놓는 위치: 착륙 지점(발사대)에서 지표를 따라 옆으로 떨어진 거리 (m). 발사대 모델(15m x 15m, 모서리까지 10.6m)과 점유 반경 build.footprint.launchPad(10.7)보다 커야 플레이어가 발사대 위에 서지 않는다 (에셋 연결 3단계에서 8 -> 13)")] [Min(0f)] public float landingOffsetMeters = 13f;
         [Tooltip("true 면 명세 그대로 '발사대가 있는 천체'만 목적지가 된다. false(기본) 면 현재 천체를 뺀 모든 천체가 목적지이고, 발사대가 없는 천체에는 아래 기본 착륙 지점에 내린다 (소행성에 처음 갈 때의 순환 - 소행성에 가려면 발사대가 필요한데 발사대를 지으려면 소행성에 있어야 한다 - 을 피한다)")]
         public bool requireDestinationPad = false;
         [Tooltip("행성의 기본 착륙 지점 (행성 로컬 방향). 행성에 살아 있는 발사대가 없을 때 쓴다. 기본값은 플레이어가 처음 서는 지점(항성광이 머리 위에서 비치는 곳)")]
@@ -410,7 +410,7 @@ namespace ProjectMeteor
     public class BuildConfig
     {
         [Tooltip("플레이어로부터 건설/선택 가능한 최대 거리 (m)")] public float buildRange = 30f;
-        [Tooltip("건물 사이 최소 간격 (m). 미만이면 배치 불가")] public float minSpacing = 8f;
+        [Tooltip("건물별 점유 반경과 여백 (에셋 연결 3단계). 예전의 전역 최소 간격 8m 를 대신한다")] public FootprintConfig footprint = new FootprintConfig();
         public int extractorCost = 60;
         public int turretCost = 80;
         [Tooltip("미사일 발사대 건설 비용 (2차 4단계)")] public int missileLauncherCost = 120;
@@ -421,6 +421,49 @@ namespace ProjectMeteor
         [Tooltip("발사대 건설 비용 (2차 8단계). 레이저(100)와 같은 수준. 발사할 때마다 드는 비용은 rocket.launchCost")] public int launchPadCost = 100;
         [Tooltip("송신기 건설 비용 (2차 9단계). 송전탑(70)보다 비싸게 200")] public int transmitterCost = 200;
         [Tooltip("수신기 건설 비용 (2차 9단계). 송전탑(70)보다 비싸게 200")] public int receiverCost = 200;
+    }
+
+    /// <summary>
+    /// 건물별 점유 반경 (에셋 연결 3단계). 건물 모델이 커져서(발사대 15m x 15m, 추출기 Lv5 24m x 17.8m) 전역 최소 간격 8m 로는 모델끼리 겹치므로, 건물마다 반경을 둔다.
+    /// 반경 = 건물 위치(모델 원점)에서 건물이 땅에 차지하는 가장 먼 곳까지의 거리: 모델 바닥 네 모서리까지의 거리와 건물 옆 전선 기둥의 끝(모델 오른쪽 가장자리 + 1m + 기둥 반폭 0.35m) 중 큰 값을 0.1m 단위로 올렸다.
+    /// 그래서 건물을 어느 방향으로 돌려 놓아도 모델과 전선 기둥이 이 원 안에 든다.
+    /// 새 건물을 지으려면 기존 건물과의 중심 거리가 '두 반경의 합 + <see cref="gap"/>' 이상이어야 하고, 추출기를 올리면 다음 레벨의 반경으로 같은 검사를 한다.
+    /// </summary>
+    [Serializable]
+    public class FootprintConfig
+    {
+        [Tooltip("두 건물의 점유 원 사이에 두는 여백 (m). 플레이어(지름 0.8m)가 건물 사이를 지나다닐 틈이다")] [Min(0f)] public float gap = 1.0f;
+        [Tooltip("추출기 레벨 1~5 의 점유 반경 (m). 모델 바닥 8x5.92 / 11x8.14 / 14x10.36 / 18x13.32 / 24x17.76. Lv1 은 전선 기둥 끝(5.35m)이 모델 모서리(4.98m)보다 멀다")] public float[] extractorByLevel = { 5.4f, 6.9f, 8.8f, 11.2f, 15.0f };
+        [Tooltip("포탑 (모델 바닥 2.23x3.01, 전선 기둥 끝 2.47m)")] [Min(0f)] public float turret = 2.5f;
+        [Tooltip("미사일 발사대 (2.26x2.23, 전선 기둥 끝 2.48m)")] [Min(0f)] public float missileLauncher = 2.5f;
+        [Tooltip("레이저 (2.56x2.56, 전선 기둥 끝 2.63m)")] [Min(0f)] public float laser = 2.7f;
+        [Tooltip("보호막 발생기 (2.9x2.9, 전선 기둥 끝 2.8m)")] [Min(0f)] public float shieldGenerator = 2.8f;
+        [Tooltip("레이더 (8.12x7.36, 원점에서 모서리까지 5.65m - 모델이 앞뒤로 치우쳐 있다)")] [Min(0f)] public float radar = 5.7f;
+        [Tooltip("송전탑 (5.5x3.12, 전선 기둥 없음)")] [Min(0f)] public float pylon = 3.2f;
+        [Tooltip("로켓 발사대 (15x15, 모서리 10.6m). 로켓이 내려놓는 거리 rocket.landingOffsetMeters 는 이 값보다 커야 플레이어가 발사대 위에 서지 않는다")] [Min(0f)] public float launchPad = 10.7f;
+        [Tooltip("송신기 (3.24x3.24, 전선 기둥 끝 2.97m)")] [Min(0f)] public float transmitter = 3.0f;
+        [Tooltip("수신기 (3.56x3.24, 전선 기둥 끝 3.13m)")] [Min(0f)] public float receiver = 3.2f;
+
+        /// <summary>건물 종류(와 추출기 레벨)의 점유 반경. 추출기 레벨은 1~5 로 맞춘다.</summary>
+        public float RadiusOf(BuildingKind kind, int extractorLevel = 1)
+        {
+            switch (kind)
+            {
+                case BuildingKind.Extractor:
+                    if (extractorByLevel == null || extractorByLevel.Length == 0) return 0f;
+                    return extractorByLevel[Mathf.Clamp(extractorLevel - 1, 0, extractorByLevel.Length - 1)];
+                case BuildingKind.Turret: return turret;
+                case BuildingKind.MissileLauncher: return missileLauncher;
+                case BuildingKind.Laser: return laser;
+                case BuildingKind.ShieldGenerator: return shieldGenerator;
+                case BuildingKind.Radar: return radar;
+                case BuildingKind.Pylon: return pylon;
+                case BuildingKind.LaunchPad: return launchPad;
+                case BuildingKind.Transmitter: return transmitter;
+                case BuildingKind.Receiver: return receiver;
+                default: return turret;
+            }
+        }
     }
 
     [Serializable]
