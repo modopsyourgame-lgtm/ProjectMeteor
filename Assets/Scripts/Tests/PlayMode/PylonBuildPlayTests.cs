@@ -118,48 +118,19 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void ThePylonPrefab_IsSeparate_AimableAndToldApartFromTheOtherBuildingsByColourAndShape()
+        public void ThePylonPrefab_IsSeparate_AimableAndMadeOfTheArtModel()
         {
             PrefabCatalog catalog = world.Catalog;
             GameObject pylon = catalog.pylonPrefab;
             Assert.IsNotNull(pylon, "카탈로그에 송전탑 프리팹");
             Assert.IsNotNull(pylon.GetComponent<Pylon>());
-            Assert.AreEqual(BuildingKind.Pylon, pylon.GetComponent<Building>().Kind);
-            Assert.IsNotNull(pylon.GetComponent<CapsuleCollider>(), "조준용 콜라이더는 루트에 하나");
             Assert.AreSame(pylon, world.Gm.Buildings.PrefabOf(BuildingKind.Pylon));
             Assert.AreSame(pylon, catalog.GetBuildingPrefab(BuildingKind.Pylon));
 
-            var others = new Dictionary<string, GameObject>
-            {
-                { "추출기 Lv1", catalog.GetExtractorPrefab(1) }, { "추출기 Lv4", catalog.GetExtractorPrefab(4) }, { "추출기 Lv5", catalog.GetExtractorPrefab(5) }, { "포탑", catalog.turretPrefab },
-                { "미사일 발사대", catalog.missileLauncherPrefab }, { "레이저", catalog.laserPrefab }, { "보호막 발생기", catalog.shieldGeneratorPrefab }, { "레이더", catalog.radarPrefab },
-            };
-            foreach (var kv in others) Assert.AreNotSame(pylon, kv.Value, "건물마다 프리팹이 분리돼 있다: " + kv.Key);
+            // 에셋 연결 2단계: 임시 도형(기둥 + 링 + 구) → PowerTower 모델. 발광색 구분은 모델 구성(렌더러 · 삼각형 수 · 콜라이더 크기) 구분으로 바뀌었다.
+            string shapePylon = ModelPrefabChecks.AssertModelBuilding(pylon, BuildingKind.Pylon, ModelPrefabChecks.OthersOf(catalog, pylon));
 
-            Color Glow(GameObject prefab)
-            {
-                Color best = Color.black;
-                foreach (Renderer r in prefab.GetComponentsInChildren<Renderer>())
-                {
-                    if (r.name == BuildPreview.IgnoredPartName) continue; // 돔은 따로 본다
-                    Color e = r.sharedMaterial.GetColor("_EmissionColor");
-                    if (e.maxColorComponent > best.maxColorComponent) best = e;
-                }
-                return best;
-            }
-
-            Color g = Glow(pylon);
-            // 마젠타: 빨강이 가장 크고 파랑이 중간, 초록은 거의 없다
-            Assert.Greater(g.r, g.b * 1.3f, "빨강 우세(파랑 우세인 추출기 Lv4 보라와 구분)");
-            Assert.Greater(g.b, g.g * 4f, "파랑이 초록보다 훨씬 크다(주황/연두와 구분)");
-            Assert.Less(g.g, g.r * 0.15f, "초록은 거의 없다");
-            var distances = new List<string>();
-            foreach (var kv in others)
-            {
-                float d = Vector4.Distance(g, Glow(kv.Value));
-                Assert.Greater(d, 0.6f, "발광색이 " + kv.Key + " 와 멀다");
-                distances.Add($"{kv.Key} {d:F2}");
-            }
+            // 송전탑끼리 잇는 연결선은 여전히 코드로 그리는 선이다: 재질은 전선과 구분되는 마젠타
             Material linkMaterial = catalog.pylonLinkMaterial;
             Assert.IsNotNull(linkMaterial, "카탈로그에 연결선 재질");
             Assert.AreNotSame(catalog.wireMaterial, linkMaterial);
@@ -168,50 +139,20 @@ namespace ProjectMeteor.Tests
             Assert.Greater(linkToWire, 1.0f, "연결선(마젠타)은 전선(청록)과 색이 멀다");
             Assert.Greater(link.r, link.b * 1.3f);
             Assert.Less(link.g, link.r * 0.15f);
-
-            // 발광 피크 1.8 이하 (톤맵이 없어 1 을 크게 넘으면 흰색으로 잘린다) - 송전탑 프리팹과 연결선 재질
-            foreach (Renderer r in pylon.GetComponentsInChildren<Renderer>())
-            {
-                Assert.LessOrEqual(r.sharedMaterial.GetColor("_EmissionColor").maxColorComponent, 1.8f + 1e-3f, "Pylon/" + r.name + " 발광 피크");
-            }
             Assert.LessOrEqual(link.maxColorComponent, 1.8f + 1e-3f, "연결선 발광 피크");
 
-            // 형태: 기본 도형(구/큐브/실린더) 조합이고 개수 구성이 다른 모든 건물과 다르다
-            string Shape(GameObject prefab)
-            {
-                var counts = new[] { 0, 0, 0 };
-                foreach (MeshFilter mf in prefab.GetComponentsInChildren<MeshFilter>())
-                {
-                    if (mf.name == BuildPreview.IgnoredPartName) continue;
-                    string meshName = mf.sharedMesh != null ? mf.sharedMesh.name : "";
-                    if (meshName == "Sphere") counts[0]++;
-                    else if (meshName == "Cube") counts[1]++;
-                    else if (meshName == "Cylinder") counts[2]++;
-                    else Assert.Fail(prefab.name + "/" + mf.name + ": 기본 도형(구/큐브/실린더)이 아니다: " + meshName);
-                }
-                return $"구 {counts[0]} / 큐브 {counts[1]} / 실린더 {counts[2]}";
-            }
-            string shapePylon = Shape(pylon);
-            var shapes = others.ToDictionary(kv => kv.Key, kv => Shape(kv.Value));
-            foreach (var kv in shapes) Assert.AreNotEqual(shapePylon, kv.Value, "도형 구성이 " + kv.Key + " 와 다르다");
-
-            // 가는 기둥 + 위쪽 링/구: 기둥은 가늘고 높으며, 링과 꼭대기 구가 기둥 위쪽에, 전선 고정점은 가장 위에 있다
-            Transform pole = pylon.transform.Find("Pole"), ring = pylon.transform.Find("Ring"), top = pylon.transform.Find("Top"), band = pylon.transform.Find("Band");
-            Assert.IsNotNull(pole);
-            Assert.IsNotNull(ring);
-            Assert.IsNotNull(top);
-            Assert.IsNotNull(band);
-            float poleDiameter = pole.localScale.x, poleHeight = pole.localScale.y * 2f;
-            Assert.LessOrEqual(poleDiameter, 0.5f, "가는 기둥 (지름 " + poleDiameter + "m)");
-            Assert.GreaterOrEqual(poleHeight, 5f, "높은 기둥 (" + poleHeight + "m)");
-            Assert.Greater(ring.localPosition.y, pole.localPosition.y, "링은 기둥 위쪽");
-            Assert.Greater(top.localPosition.y, ring.localPosition.y, "꼭대기 구는 링보다 위");
-            Assert.Less(band.localPosition.y, pole.localPosition.y, "발광 띠는 기둥 아래쪽");
-            Assert.Greater(ring.localScale.x, poleDiameter, "링은 기둥보다 넓다");
+            // 구조: 루트 > Visual(회전 0) > 송전탑 모델. 송전탑은 자기 꼭대기 소켓(Socket_Wire)이 전선 고정점이라 전선 기둥을 따로 세우지 않는다.
+            Transform visual = pylon.transform.Find("Visual");
+            Assert.IsNotNull(visual, "회전 0 인 부모(Visual) 아래에 모델");
+            Assert.AreEqual(Quaternion.identity, visual.localRotation);
+            Assert.IsNull(pylon.transform.Find("WirePole"), "송전탑에는 전선 기둥이 따로 없다");
+            var box = pylon.GetComponent<BoxCollider>();
+            Assert.IsNotNull(box, "박스 콜라이더");
+            Assert.GreaterOrEqual(box.size.y, 8f, "높은 탑 (" + box.size.y + "m)");
             float anchorY = pylon.GetComponent<Pylon>().WireAnchorPosition.y - pylon.transform.position.y;
-            Assert.Greater(anchorY, top.localPosition.y, "전선 고정점은 꼭대기 구보다 위 (" + anchorY + "m)");
-            Metric.Log($"송전탑 구분: 발광색 ({g.r:F2}, {g.g:F2}, {g.b:F2}) 마젠타, 다른 건물과의 색 거리 " + string.Join(", ", distances) + $" (모두 0.6 초과), 연결선 ({link.r:F2}, {link.g:F2}, {link.b:F2}) 은 전선 ({wire.r:F2}, {wire.g:F2}, {wire.b:F2}) 과 거리 {linkToWire:F2}, "
-                + $"형태 송전탑 [{shapePylon}] (" + string.Join(", ", shapes.Select(kv => kv.Key + " [" + kv.Value + "]")) + $"), 기둥 지름 {poleDiameter}m x 높이 {poleHeight}m, 전선 고정점 높이 {anchorY}m, 모든 발광 피크 1.8 이하 (송전탑 프리팹과 연결선 재질)");
+            Assert.Greater(anchorY, box.size.y * 0.8f, "전선 고정점(Socket_Wire)은 탑 꼭대기 쪽 (" + anchorY + "m / 탑 높이 " + box.size.y + "m)");
+            Assert.LessOrEqual(anchorY, box.size.y + 0.5f);
+            Metric.Log($"송전탑 프리팹: 모델 [{shapePylon}], 콜라이더 박스 {box.size.x:F1} x {box.size.y:F1} x {box.size.z:F1} m, 전선 고정점 높이 {anchorY:F2}m, 연결선 ({link.r:F2}, {link.g:F2}, {link.b:F2}) 은 전선 ({wire.r:F2}, {wire.g:F2}, {wire.b:F2}) 과 거리 {linkToWire:F2}, 모든 발광 피크 1.8 이하 (송전탑 프리팹과 연결선 재질)");
         }
 
         [Test]

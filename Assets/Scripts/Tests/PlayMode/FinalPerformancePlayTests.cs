@@ -1008,6 +1008,9 @@ namespace ProjectMeteor.Tests
             Planet planet = c.Planet;
             var asteroids = new Asteroid[gm.Asteroids.Count];
             for (int i = 0; i < asteroids.Length; i++) asteroids[i] = gm.Asteroids[i];
+            // 앞의 실제 루프에서 프레임이 길어지면(에셋 연결 이후 모델이 무겁다) 같은 프레임 수 동안 월드 시간이 더 흘러 낮은 고도의 운석이 지표에 닿을 수 있다:
+            // 회차 시작 상태(사라진 운석을 다시 채운 60개 부하)로 되돌린 다음 센다.
+            ResetState(c);
             Meteor[] meteors = Meteor.Active.ToArray();
             Turret[] turrets = c.Cluster.Turrets.ToArray();
             Laser[] lasers = c.Cluster.Lasers.ToArray();

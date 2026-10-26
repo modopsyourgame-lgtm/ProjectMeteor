@@ -112,76 +112,30 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void TheRadarPrefab_IsSeparate_AimableAndToldApartFromTheOtherBuildingsByColourAndShape()
+        public void TheRadarPrefab_IsSeparate_AimableAndMadeOfTheArtModel()
         {
             PrefabCatalog catalog = world.Catalog;
             GameObject radar = catalog.radarPrefab;
             Assert.IsNotNull(radar, "카탈로그에 레이더 프리팹");
             Assert.IsNotNull(radar.GetComponent<Radar>());
-            Assert.AreEqual(BuildingKind.Radar, radar.GetComponent<Building>().Kind);
-            Assert.IsNotNull(radar.GetComponent<CapsuleCollider>(), "조준용 콜라이더는 루트에 하나");
             Assert.AreSame(radar, world.Gm.Buildings.PrefabOf(BuildingKind.Radar));
 
-            var others = new Dictionary<string, GameObject>
-            {
-                { "추출기 Lv1", catalog.GetExtractorPrefab(1) }, { "추출기 Lv5", catalog.GetExtractorPrefab(5) }, { "포탑", catalog.turretPrefab },
-                { "미사일 발사대", catalog.missileLauncherPrefab }, { "레이저", catalog.laserPrefab }, { "보호막 발생기", catalog.shieldGeneratorPrefab },
-            };
-            foreach (var kv in others) Assert.AreNotSame(radar, kv.Value, "건물마다 프리팹이 분리돼 있다: " + kv.Key);
+            // 에셋 연결 2단계: 임시 도형 → 레이더 모델. 발광색 구분은 모델 구성(렌더러 · 삼각형 수 · 콜라이더 크기) 구분으로 바뀌었다.
+            string shapeRadar = ModelPrefabChecks.AssertModelBuilding(radar, BuildingKind.Radar, ModelPrefabChecks.OthersOf(catalog, radar));
 
-            Color Glow(GameObject prefab)
-            {
-                Color best = Color.black;
-                foreach (Renderer r in prefab.GetComponentsInChildren<Renderer>())
-                {
-                    if (r.name == BuildPreview.IgnoredPartName) continue; // 돔은 따로 본다
-                    Color e = r.sharedMaterial.GetColor("_EmissionColor");
-                    if (e.maxColorComponent > best.maxColorComponent) best = e;
-                }
-                return best;
-            }
+            // 낙하 지점 표시 프리팹은 임시 도형 그대로: 발광 피크 1.8 이하
+            ModelPrefabChecks.AssertEmissionPeakAtMost(catalog.impactMarkerPrefab, 1.8f);
 
-            Color g = Glow(radar);
-            // 연두/황록: 초록이 최대, 빨강은 그 절반쯤~거의 같음, 파랑은 거의 없음
-            Assert.Greater(g.g, g.r * 1.1f, "초록 우세");
-            Assert.Greater(g.r, g.g * 0.35f, "빨강도 있다(청록과 구분)");
-            Assert.Less(g.b, g.g * 0.12f, "파랑은 거의 없다(청록/파랑과 구분)");
-            Color missile = Glow(catalog.missileLauncherPrefab), laser = Glow(catalog.laserPrefab), shield = Glow(catalog.shieldGeneratorPrefab);
-            Assert.Greater(Vector4.Distance(g, missile), 0.8f, "미사일 주황과 멀다");
-            Assert.Greater(Vector4.Distance(g, laser), 0.8f, "레이저 청록과 멀다");
-            Assert.Greater(Vector4.Distance(g, shield), 0.8f, "보호막 파랑과 멀다");
-            float toLv1 = Vector4.Distance(g, Glow(catalog.GetExtractorPrefab(1))), toLv5 = Vector4.Distance(g, Glow(catalog.GetExtractorPrefab(5)));
-            Assert.Greater(toLv1, 0.4f, "추출기 Lv1(초록)과도 색이 다르다");
-            Assert.Greater(toLv5, 0.4f, "추출기 Lv5(금색)와도 색이 다르다");
-
-            // 발광 피크 1.8 이하 (톤맵이 없어 1 을 크게 넘으면 흰색으로 잘린다) - 레이더 프리팹과 낙하 지점 표시 프리팹
-            foreach (GameObject prefab in new[] { radar, catalog.impactMarkerPrefab })
-            {
-                foreach (Renderer r in prefab.GetComponentsInChildren<Renderer>())
-                {
-                    Assert.LessOrEqual(r.sharedMaterial.GetColor("_EmissionColor").maxColorComponent, 1.8f + 1e-3f, prefab.name + "/" + r.name + " 발광 피크");
-                }
-            }
-
-            // 형태: 기본 도형(구/큐브/실린더) 조합이고 개수 구성이 다른 모든 건물과 다르다
-            string Shape(GameObject prefab)
-            {
-                var counts = new[] { 0, 0, 0 };
-                foreach (MeshFilter mf in prefab.GetComponentsInChildren<MeshFilter>())
-                {
-                    if (mf.name == BuildPreview.IgnoredPartName) continue;
-                    string meshName = mf.sharedMesh != null ? mf.sharedMesh.name : "";
-                    if (meshName == "Sphere") counts[0]++;
-                    else if (meshName == "Cube") counts[1]++;
-                    else if (meshName == "Cylinder") counts[2]++;
-                    else Assert.Fail(prefab.name + "/" + mf.name + ": 기본 도형(구/큐브/실린더)이 아니다: " + meshName);
-                }
-                return $"구 {counts[0]} / 큐브 {counts[1]} / 실린더 {counts[2]}";
-            }
-            string shapeRadar = Shape(radar);
-            var shapes = others.ToDictionary(kv => kv.Key, kv => Shape(kv.Value));
-            foreach (var kv in shapes) Assert.AreNotEqual(shapeRadar, kv.Value, "도형 구성이 " + kv.Key + " 와 다르다");
-            Metric.Log($"레이더 구분: 발광색 ({g.r:F2}, {g.g:F2}, {g.b:F2}) 연두/황록, 미사일 ({missile.r:F2}, {missile.g:F2}, {missile.b:F2}) 과 거리 {Vector4.Distance(g, missile):F2} / 레이저 ({laser.r:F2}, {laser.g:F2}, {laser.b:F2}) {Vector4.Distance(g, laser):F2} / 보호막 ({shield.r:F2}, {shield.g:F2}, {shield.b:F2}) {Vector4.Distance(g, shield):F2} / 추출기 Lv1 {toLv1:F2} · Lv5 {toLv5:F2}, 형태 레이더 [{shapeRadar}] (" + string.Join(", ", shapes.Select(kv => kv.Key + " [" + kv.Value + "]")) + "), 모든 발광 피크 1.8 이하 (레이더 프리팹과 낙하 지점 표시 프리팹)");
+            // 구조: 루트 > Visual(회전 0) > 레이더 모델 + 전선 기둥. 접시(Radar_Dish)는 모델 안의 노드로 4단계가 돌린다.
+            Transform visual = radar.transform.Find("Visual");
+            Assert.IsNotNull(visual, "회전 0 인 부모(Visual) 아래에 모델");
+            Assert.AreEqual(Quaternion.identity, visual.localRotation);
+            Assert.IsNotNull(radar.transform.Find("WirePole"), "건물 옆 전선 기둥");
+            var box = radar.GetComponent<BoxCollider>();
+            Assert.IsNotNull(box, "박스 콜라이더");
+            float anchorY = radar.GetComponent<Radar>().WireAnchorPosition.y - radar.transform.position.y;
+            Assert.Greater(anchorY, 0.5f, "전선 고정점(전선 기둥의 Socket_Wire)은 땅 위");
+            Metric.Log($"레이더 프리팹: 모델 [{shapeRadar}], 콜라이더 박스 {box.size.x:F1} x {box.size.y:F1} x {box.size.z:F1} m, 전선 고정점 높이 {anchorY:F2}m, 모든 발광 피크 1.8 이하 (레이더 프리팹과 낙하 지점 표시 프리팹)");
         }
 
         [Test]

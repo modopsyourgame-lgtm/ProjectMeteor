@@ -151,15 +151,33 @@ namespace ProjectMeteor.Tests
         {
             var field = new PerfMeteors();
             int total = DetectedGroup + HiddenGroup;
-            for (int i = 0; i < total; i++)
-            {
-                // 크기 구성: 대형 6 / 중형 18 / 소형 36
-                MeteorSize size = i % 10 == 0 ? MeteorSize.Large : (i % 10 <= 3 ? MeteorSize.Medium : MeteorSize.Small);
-                Meteor m = gm.Waves.SpawnMeteorAt(size, gm.Planet.Center + Vector3.up * (gm.Planet.Radius + 1500f));
-                Assert.IsNotNull(m, "운석을 만들지 못했다: " + size);
-                field.Items.Add(m);
-            }
+            for (int i = 0; i < total; i++) field.Items.Add(SpawnOne(gm, i));
             return field;
+        }
+
+        static Meteor SpawnOne(GameManager gm, int index)
+        {
+            // 크기 구성: 대형 6 / 중형 18 / 소형 36
+            MeteorSize size = index % 10 == 0 ? MeteorSize.Large : (index % 10 <= 3 ? MeteorSize.Medium : MeteorSize.Small);
+            Meteor m = gm.Waves.SpawnMeteorAt(size, gm.Planet.Center + Vector3.up * (gm.Planet.Radius + 1500f));
+            Assert.IsNotNull(m, "운석을 만들지 못했다: " + size);
+            return m;
+        }
+
+        /// <summary>
+        /// 앞 회차에서 지표/소행성에 닿거나 사라진 운석을 같은 크기로 다시 만든다 (에셋 연결 2단계: 모델이 무거워 프레임이 길어지면 같은 프레임 수 동안 월드 시간이 더 흘러
+        /// 낮은 고도의 운석이 측정 도중 지표에 닿는다. 다음 회차는 다시 60개 부하로 시작해야 한다). 새로 만든 수를 돌려준다. 고도 · 목표는 이어서 Reseed 가 정한다.
+        /// </summary>
+        public int Replenish(GameManager gm)
+        {
+            int made = 0;
+            for (int i = 0; i < Items.Count; i++)
+            {
+                if (Items[i] != null && Items[i].IsAlive) continue;
+                Items[i] = SpawnOne(gm, i);
+                made++;
+            }
+            return made;
         }
 
         public int AliveCount
@@ -182,6 +200,7 @@ namespace ProjectMeteor.Tests
         public void Reseed(GameManager gm, Vector3 centerLocal, float radiusMeters, int seed)
         {
             Planet planet = gm.Planet;
+            Replenish(gm);
             var rng = new System.Random(seed);
             Vector3 c = centerLocal.normalized;
             Vector3 e1 = Vector3.Cross(c, Mathf.Abs(c.y) < 0.9f ? Vector3.up : Vector3.right).normalized;

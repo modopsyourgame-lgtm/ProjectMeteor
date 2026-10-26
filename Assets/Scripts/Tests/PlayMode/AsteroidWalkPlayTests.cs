@@ -308,7 +308,7 @@ namespace ProjectMeteor.Tests
             Vector3 ahead = p.transform.forward;
             Vector3 buildingDir = Quaternion.AngleAxis(3f / a.Radius * Mathf.Rad2Deg, Vector3.Cross(p.transform.up, ahead).normalized) * p.transform.up;
             Building turret = world.SpawnBuilding(a, BuildingKind.Turret, buildingDir);
-            MeshFilter mf = turret.GetComponentInChildren<MeshFilter>();
+            MeshFilter mf = TestWorld.AddProbeCube(turret); // 아트 모델 메시는 정점을 읽을 수 없어(Read/Write 꺼짐) 정점을 읽을 수 있는 큐브를 건물에 붙여 쓴다
             Vector3[] verts = mf.sharedMesh.vertices;
             Transform mt = mf.transform;
             var local = new V3d[verts.Length];

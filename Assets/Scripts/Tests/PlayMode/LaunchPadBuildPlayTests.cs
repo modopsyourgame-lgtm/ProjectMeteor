@@ -119,14 +119,12 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void TheLaunchPadPrefab_IsSeparate_AimableAndToldApartFromTheOtherBuildingsByColourAndShape()
+        public void TheLaunchPadPrefab_IsSeparate_AimableAndMadeOfTheArtModel_WhileTheRocketKeepsItsTemporaryShape()
         {
             PrefabCatalog catalog = world.Catalog;
             GameObject pad = catalog.launchPadPrefab;
             Assert.IsNotNull(pad, "카탈로그에 발사대 프리팹");
             Assert.IsNotNull(pad.GetComponent<LaunchPad>());
-            Assert.AreEqual(BuildingKind.LaunchPad, pad.GetComponent<Building>().Kind);
-            Assert.IsNotNull(pad.GetComponent<CapsuleCollider>(), "조준용 콜라이더는 루트에 하나");
             Assert.AreSame(pad, world.Gm.Buildings.PrefabOf(BuildingKind.LaunchPad));
             Assert.AreSame(pad, catalog.GetBuildingPrefab(BuildingKind.LaunchPad));
             Assert.IsNotNull(catalog.rocketPrefab, "카탈로그에 비행 중 로켓 프리팹 (건물이 아니라 따로)");
@@ -135,97 +133,25 @@ namespace ProjectMeteor.Tests
             Assert.AreNotSame(pad, catalog.rocketPrefab, "발사대와 로켓은 프리팹이 따로");
             Assert.IsEmpty(catalog.rocketPrefab.GetComponentsInChildren<Collider>(), "로켓에는 콜라이더가 없다 (조준 · 사격 · 카메라에 걸리지 않는다)");
 
-            var others = new Dictionary<string, GameObject>
-            {
-                { "추출기 Lv1", catalog.GetExtractorPrefab(1) }, { "추출기 Lv2", catalog.GetExtractorPrefab(2) }, { "추출기 Lv3", catalog.GetExtractorPrefab(3) }, { "추출기 Lv4", catalog.GetExtractorPrefab(4) },
-                { "추출기 Lv5", catalog.GetExtractorPrefab(5) }, { "포탑", catalog.turretPrefab }, { "미사일 발사대", catalog.missileLauncherPrefab }, { "레이저", catalog.laserPrefab },
-                { "보호막 발생기", catalog.shieldGeneratorPrefab }, { "레이더", catalog.radarPrefab }, { "송전탑", catalog.pylonPrefab },
-            };
-            foreach (var kv in others) Assert.AreNotSame(pad, kv.Value, "건물마다 프리팹이 분리돼 있다: " + kv.Key);
+            // 에셋 연결 2단계: 임시 도형 → 발사대 모델. 로켓(우주선으로 교체될 예정)은 기존 임시 도형 그대로다.
+            string shapePad = ModelPrefabChecks.AssertModelBuilding(pad, BuildingKind.LaunchPad, ModelPrefabChecks.OthersOf(catalog, pad));
+            ModelPrefabChecks.AssertEmissionPeakAtMost(catalog.rocketPrefab, 1.8f);
+            Assert.IsNotNull(catalog.rocketPrefab.GetComponentInChildren<MeshFilter>(), "로켓 몸통은 기존 임시 도형을 유지한다");
 
-            Color Glow(GameObject prefab)
-            {
-                Color best = Color.black;
-                foreach (Renderer r in prefab.GetComponentsInChildren<Renderer>())
-                {
-                    if (r.name == BuildPreview.IgnoredPartName) continue; // 돔은 따로 본다
-                    Color e = r.sharedMaterial.GetColor("_EmissionColor");
-                    if (e.maxColorComponent > best.maxColorComponent) best = e;
-                }
-                return best;
-            }
-
-            Color g = Glow(pad);
-            // 하늘색(흰색 계열): 파랑이 가장 크고 초록이 그다음, 빨강이 중간 이상 (청록은 빨강이 거의 0, 파랑은 초록도 낮다)
-            Assert.Greater(g.b, g.g, "파랑 > 초록");
-            Assert.Greater(g.g, g.r, "초록 > 빨강");
-            Assert.Greater(g.r, g.b * 0.4f, "빨강이 중간 이상: 청록(빨강 거의 0)이나 파랑(빨강 낮음)이 아니라 흰빛이 도는 하늘색");
-            Assert.Greater(g.g, g.b * 0.7f, "초록도 높다: 파랑 발광(보호막)이 아니다");
-            var distances = new List<string>();
-            float nearest = float.MaxValue;
-            string nearestName = "";
-            foreach (var kv in others)
-            {
-                float d = Vector4.Distance(g, Glow(kv.Value));
-                if (d < nearest) { nearest = d; nearestName = kv.Key; }
-                Assert.Greater(d, 0.6f, "발광색이 " + kv.Key + " 와 멀다");
-                distances.Add($"{kv.Key} {d:F2}");
-            }
-
-            // 발광 피크 1.8 이하 (톤맵이 없어 1 을 크게 넘으면 흰색으로 잘린다) - 발사대와 로켓 프리팹 모두
-            foreach (GameObject prefab in new[] { pad, catalog.rocketPrefab })
-            {
-                foreach (Renderer r in prefab.GetComponentsInChildren<Renderer>())
-                {
-                    Assert.LessOrEqual(r.sharedMaterial.GetColor("_EmissionColor").maxColorComponent, 1.8f + 1e-3f, prefab.name + "/" + r.name + " 발광 피크");
-                }
-            }
-            Color rg = Glow(catalog.rocketPrefab);
-            Assert.AreEqual(g.r, rg.r, 1e-3f, "로켓도 같은 하늘색 발광");
-            Assert.AreEqual(g.b, rg.b, 1e-3f);
-
-            // 형태: 기본 도형(구/큐브/실린더) 조합이고 개수 구성이 다른 모든 건물과 다르다
-            string Shape(GameObject prefab)
-            {
-                var counts = new[] { 0, 0, 0 };
-                foreach (MeshFilter mf in prefab.GetComponentsInChildren<MeshFilter>())
-                {
-                    if (mf.name == BuildPreview.IgnoredPartName) continue;
-                    string meshName = mf.sharedMesh != null ? mf.sharedMesh.name : "";
-                    if (meshName == "Sphere") counts[0]++;
-                    else if (meshName == "Cube") counts[1]++;
-                    else if (meshName == "Cylinder") counts[2]++;
-                    else Assert.Fail(prefab.name + "/" + mf.name + ": 기본 도형(구/큐브/실린더)이 아니다: " + meshName);
-                }
-                return $"구 {counts[0]} / 큐브 {counts[1]} / 실린더 {counts[2]}";
-            }
-            string shapePad = Shape(pad);
-            var shapes = others.ToDictionary(kv => kv.Key, kv => Shape(kv.Value));
-            foreach (var kv in shapes) Assert.AreNotEqual(shapePad, kv.Value, "도형 구성이 " + kv.Key + " 와 다르다");
-            string shapeRocket = Shape(catalog.rocketPrefab);
-
-            // 구조: 납작한 실린더 받침 + 작은 기둥 4개 + 위에 얹은 로켓 모양 장식(실린더 몸통 + 구 코)
-            Transform baseT = pad.transform.Find("Base"), body = pad.transform.Find("RocketBody"), nose = pad.transform.Find("RocketNose");
-            Assert.IsNotNull(baseT);
-            Assert.IsNotNull(body);
-            Assert.IsNotNull(nose);
-            Assert.Less(baseT.localScale.y * 2f, 0.5f, "받침은 납작하다 (높이 " + baseT.localScale.y * 2f + "m)");
-            Assert.Greater(baseT.localScale.x, 4f, "받침은 넓다 (지름 " + baseT.localScale.x + "m)");
-            int posts = 0;
-            foreach (Transform t in pad.transform)
-            {
-                if (!t.name.StartsWith("Post")) continue;
-                posts++;
-                Assert.Less(t.localScale.x, 0.5f, "기둥은 가늘다");
-                Assert.Greater(t.localScale.y * 2f, 1.5f, "기둥은 받침보다 높다");
-            }
-            Assert.AreEqual(4, posts, "작은 기둥 4개");
-            Assert.Greater(nose.localPosition.y, body.localPosition.y, "로켓 장식의 코는 몸통 위");
-            float top = nose.localPosition.y + nose.localScale.y * 0.5f;
-            Assert.Less(top, 6f, "높이가 낮다 (꼭대기 " + top + "m)");
+            // 구조: 루트 > Visual(회전 0) > 발사대 모델, 그리고 전선 기둥. 콜라이더는 모델의 바닥 크기에 맞춘 박스 (지상 부분)
+            Transform visual = pad.transform.Find("Visual");
+            Assert.IsNotNull(visual, "회전 0 인 부모(Visual) 아래에 모델");
+            Assert.AreEqual(Quaternion.identity, visual.localRotation);
+            Assert.AreEqual(1, visual.childCount, "Visual 아래에는 가져온 모델 하나");
+            Assert.IsNotNull(pad.transform.Find("WirePole"), "건물 옆 전선 기둥");
+            var box = pad.GetComponent<BoxCollider>();
+            Assert.IsNotNull(box, "박스 콜라이더");
+            Assert.Greater(box.size.x, 4f, "받침은 넓다 (" + box.size.x + "m)");
+            Assert.Greater(box.size.y, 1f);
+            Assert.Less(box.size.y, 6f, "높이가 낮다 (" + box.size.y + "m)");
             float anchorY = pad.GetComponent<LaunchPad>().WireAnchorPosition.y - pad.transform.position.y;
-            Assert.Greater(anchorY, top - 1e-3f, "전선 고정점은 꼭대기 위");
-            Metric.Log($"발사대 구분: 발광색 ({g.r:F2}, {g.g:F2}, {g.b:F2}) 하늘색, 다른 건물과의 색 거리 " + string.Join(", ", distances) + $" (가장 가까운 것 {nearestName} {nearest:F2}, 모두 0.6 초과), 형태 발사대 [{shapePad}] (" + string.Join(", ", shapes.Select(kv => kv.Key + " [" + kv.Value + "]")) + $"), 로켓 [{shapeRocket}], 받침 지름 {baseT.localScale.x}m x 높이 {baseT.localScale.y * 2f}m, 기둥 {posts}개, 꼭대기 {top:F2}m, 모든 발광 피크 1.8 이하 (발사대 · 로켓 프리팹)");
+            Assert.Greater(anchorY, 1f, "전선 고정점(전선 기둥의 Socket_Wire)은 땅 위");
+            Metric.Log($"발사대 프리팹: 모델 [{shapePad}], 콜라이더 박스 {box.size.x:F1} x {box.size.y:F1} x {box.size.z:F1} m, 전선 고정점 높이 {anchorY:F2}m, 로켓은 임시 도형 유지, 모든 발광 피크 1.8 이하 (발사대 · 로켓 프리팹)");
         }
 
         [Test]

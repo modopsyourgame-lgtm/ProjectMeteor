@@ -150,29 +150,45 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void EachLevel_HasItsOwnPrefab_DifferingInHeightAndColor()
+        public void EachLevel_HasItsOwnPrefab_DifferingInHeightAndSize()
         {
+            // 에셋 연결 2단계: 레벨마다 프리팹이 분리돼 있고, 레벨이 오를수록 모델이 높고 넓고 복잡해진다 (임시 도형 시절에는 높이와 발광색만 달랐다).
+            // 지상 높이 10/14/19/26/35m, 바닥 최대 폭 8/11/14/18/24m (아트 manifest 의 값), 콜라이더는 지상 부분만 감싸는 박스.
             PrefabCatalog catalog = world.Catalog;
             Assert.AreEqual(world.Config.energy.maxLevel, catalog.extractorLevelPrefabs.Length);
 
-            float previousHeight = 0f;
-            var colors = new System.Collections.Generic.List<Color>();
+            float[] aboveGround = { 10f, 14f, 19f, 26f, 35f };
+            float[] width = { 8f, 11f, 14f, 18f, 24f };
+            float previousHeight = 0f, previousWidth = 0f;
+            int previousTriangles = 0;
+            var lines = new System.Collections.Generic.List<string>();
             for (int level = 1; level <= catalog.extractorLevelPrefabs.Length; level++)
             {
                 GameObject prefab = catalog.GetExtractorPrefab(level);
                 Assert.IsNotNull(prefab, "Lv" + level);
                 Assert.AreEqual(level, prefab.GetComponent<Extractor>().Level, "프리팹의 레벨 값");
 
-                float height = prefab.GetComponent<CapsuleCollider>().height;
+                var box = prefab.GetComponent<BoxCollider>();
+                Assert.IsNotNull(box, "Lv" + level + ": 지상 부분을 감싸는 박스 콜라이더");
+                float height = box.size.y;
+                Assert.AreEqual(aboveGround[level - 1], height, 0.01f, "Lv" + level + " 지상 높이");
                 Assert.Greater(height, previousHeight, "레벨이 오를수록 높아진다");
+                Assert.AreEqual(width[level - 1], box.size.x, 0.01f, "Lv" + level + " 바닥 최대 폭");
+                Assert.Greater(box.size.x, previousWidth, "레벨이 오를수록 넓어진다");
                 previousHeight = height;
+                previousWidth = box.size.x;
 
-                Color glow = prefab.GetComponentsInChildren<MeshRenderer>()
-                    .Select(r => r.sharedMaterial.GetColor("_EmissionColor")).OrderByDescending(c => c.maxColorComponent).First();
-                Assert.IsFalse(colors.Any(c => Vector4.Distance(c, glow) < 0.3f), "레벨마다 다른 색");
-                colors.Add(glow);
+                int triangles = 0;
+                foreach (MeshFilter mf in prefab.GetComponentsInChildren<MeshFilter>())
+                {
+                    for (int s = 0; s < mf.sharedMesh.subMeshCount; s++) triangles += (int)(mf.sharedMesh.GetSubMesh(s).indexCount / 3);
+                }
+                Assert.Greater(triangles, previousTriangles, "레벨이 오를수록 모델이 복잡해진다");
+                previousTriangles = triangles;
+                lines.Add($"Lv{level} 높이 {height:F0}m / 폭 {box.size.x:F0}m / 삼각형 {triangles}");
             }
             Assert.AreEqual(5, catalog.extractorLevelPrefabs.Distinct().Count(), "프리팹 5개가 서로 다른 에셋");
+            Metric.Log("추출기 레벨 프리팹: " + string.Join(" | ", lines) + " (전선 기둥 포함 삼각형)");
         }
     }
 

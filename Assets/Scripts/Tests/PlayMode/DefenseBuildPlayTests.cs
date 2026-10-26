@@ -161,7 +161,8 @@ namespace ProjectMeteor.Tests
                 Assert.IsNotNull(prefab, kind + " 프리팹");
                 Assert.IsNotNull(prefab.GetComponent(ComponentOf(kind)), kind + " 프리팹의 컴포넌트");
                 Assert.AreEqual(kind, prefab.GetComponent<Building>().Kind);
-                Assert.IsNotNull(prefab.GetComponent<CapsuleCollider>(), kind + ": 조준용 콜라이더는 루트에 하나");
+                Assert.AreEqual(1, prefab.GetComponents<Collider>().Length, kind + ": 조준용 콜라이더는 루트에 하나 (모델 크기에 맞춘 박스/캡슐)");
+                Assert.IsNull(prefab.GetComponentInChildren<MeshCollider>(true), kind + ": 메시 콜라이더 없음");
                 prefabs.Add(prefab);
             }
             Assert.AreEqual(prefabs.Count, prefabs.Distinct().Count(), "건물마다 프리팹이 분리돼 있다 (10개가 서로 다른 에셋)");
@@ -211,64 +212,44 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void TheThreePrefabs_AreToldApartByColourAndShape()
+        public void TheThreePrefabs_AreToldApartByTheirModels_AndKeepTheEmissionPeakRule()
         {
+            // 에셋 연결 2단계: 임시 도형 시절에는 발광색(주황/청록/파랑)과 도형 구성으로 구분했지만, 아트 모델은 모두 같은 공유 재질 4종(청록 발광 포함)을 쓴다.
+            // 구분은 모델의 모양으로 한다: 서로 다른 메시 집합(렌더러 수 · 삼각형 수)과 서로 다른 바닥 크기.
             PrefabCatalog catalog = world.Catalog;
             GameObject missile = catalog.missileLauncherPrefab, laser = catalog.laserPrefab, shield = catalog.shieldGeneratorPrefab;
 
-            Color Glow(GameObject prefab)
+            string Shape(GameObject prefab)
             {
-                Color best = Color.black;
-                foreach (Renderer r in prefab.GetComponentsInChildren<Renderer>())
+                int parts = 0, tris = 0;
+                foreach (MeshFilter mf in prefab.GetComponentsInChildren<MeshFilter>())
                 {
-                    if (r.name == BuildPreview.IgnoredPartName) continue; // 돔은 따로 본다
-                    Color e = r.sharedMaterial.GetColor("_EmissionColor");
-                    if (e.maxColorComponent > best.maxColorComponent) best = e;
+                    if (mf.name == BuildPreview.IgnoredPartName) continue; // 돔은 따로 본다
+                    parts++;
+                    for (int s = 0; s < mf.sharedMesh.subMeshCount; s++) tris += (int)(mf.sharedMesh.GetSubMesh(s).indexCount / 3);
                 }
-                return best;
+                Vector3 size = prefab.GetComponent<CapsuleCollider>() != null
+                    ? new Vector3(prefab.GetComponent<CapsuleCollider>().radius * 2f, prefab.GetComponent<CapsuleCollider>().height, 0f)
+                    : prefab.GetComponent<BoxCollider>().size;
+                return $"렌더러 {parts} / 삼각형 {tris} / 콜라이더 {size.x:F2}x{size.y:F2}";
             }
+            string shapeM = Shape(missile), shapeL = Shape(laser), shapeS = Shape(shield), shapeT = Shape(catalog.turretPrefab);
+            Assert.AreEqual(4, new[] { shapeM, shapeL, shapeS, shapeT }.Distinct().Count(), "메시 구성과 크기가 서로 다르다 (포탑 포함)");
 
-            Color m = Glow(missile), l = Glow(laser), s = Glow(shield);
-            // 주황: 빨강 > 초록 > 파랑 / 청록: 초록·파랑 높고 빨강 낮음 / 파랑: 파랑이 압도적, 빨강이 가장 낮음
-            Assert.Greater(m.r, m.g * 1.3f, "미사일 발사대: 주황");
-            Assert.Greater(m.g, m.b * 2f);
-            Assert.Less(l.r, l.g * 0.2f, "레이저: 청록");
-            Assert.Greater(l.b, l.g * 0.6f);
-            Assert.Greater(s.b, s.g * 2f, "보호막 발생기: 파랑");
-            Assert.Greater(s.g, s.r);
-            Assert.Less(s.r, s.b * 0.25f);
-            Assert.Greater(Vector4.Distance(m, l), 0.8f, "색이 서로 멀다");
-            Assert.Greater(Vector4.Distance(l, s), 0.8f);
-            Assert.Greater(Vector4.Distance(m, s), 0.8f);
-
-            // 발광 피크 1.8 이하 (톤맵이 없어 1 을 크게 넘으면 흰색으로 잘린다)
+            // 모든 슬롯의 발광 피크 1.8 이하 (톤맵이 없어 1 을 크게 넘으면 흰색으로 잘린다)
             foreach (GameObject prefab in new[] { missile, laser, shield, catalog.missilePrefab })
             {
                 foreach (Renderer r in prefab.GetComponentsInChildren<Renderer>())
                 {
-                    Assert.LessOrEqual(r.sharedMaterial.GetColor("_EmissionColor").maxColorComponent, 1.8f + 1e-3f, prefab.name + "/" + r.name + " 발광 피크");
+                    if (r is LineRenderer || r is TrailRenderer) continue;
+                    foreach (Material m in r.sharedMaterials)
+                    {
+                        Assert.LessOrEqual(m.GetColor("_EmissionColor").maxColorComponent, 1.8f + 1e-3f, prefab.name + "/" + r.name + " 발광 피크");
+                    }
                 }
             }
 
-            // 형태: 기본 도형(구/큐브/실린더)의 개수 구성이 모두 다르고, 기존 포탑과도 다르다
-            string Shape(GameObject prefab)
-            {
-                var counts = new[] { 0, 0, 0 };
-                foreach (MeshFilter mf in prefab.GetComponentsInChildren<MeshFilter>())
-                {
-                    if (mf.name == BuildPreview.IgnoredPartName) continue;
-                    string meshName = mf.sharedMesh != null ? mf.sharedMesh.name : "";
-                    if (meshName == "Sphere") counts[0]++;
-                    else if (meshName == "Cube") counts[1]++;
-                    else if (meshName == "Cylinder") counts[2]++;
-                    else Assert.Fail(prefab.name + "/" + mf.name + ": 기본 도형(구/큐브/실린더)이 아니다: " + meshName);
-                }
-                return $"구 {counts[0]} / 큐브 {counts[1]} / 실린더 {counts[2]}";
-            }
-            string shapeM = Shape(missile), shapeL = Shape(laser), shapeS = Shape(shield), shapeT = Shape(catalog.turretPrefab);
-            Assert.AreEqual(4, new[] { shapeM, shapeL, shapeS, shapeT }.Distinct().Count(), "도형 구성이 서로 다르다");
-
-            Metric.Log($"신규 시설 구분: 발광색 미사일 ({m.r:F2}, {m.g:F2}, {m.b:F2}) 주황 / 레이저 ({l.r:F2}, {l.g:F2}, {l.b:F2}) 청록 / 보호막 ({s.r:F2}, {s.g:F2}, {s.b:F2}) 파랑, 형태 미사일 [{shapeM}] 레이저 [{shapeL}] 보호막 [{shapeS}] (포탑 [{shapeT}]), 모든 발광 피크 1.8 이하");
+            Metric.Log($"신규 시설 구분(모델): 미사일 발사대 [{shapeM}] / 레이저 [{shapeL}] / 보호막 발생기 [{shapeS}] / 포탑 [{shapeT}], 모든 발광 피크 1.8 이하 (구분은 공유 재질의 발광색이 아니라 모델 모양으로 한다)");
         }
 
         [Test]

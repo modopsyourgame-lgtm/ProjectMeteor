@@ -44,3 +44,46 @@
   - Unity 가 FBX 를 오른손 -> 왼손 좌표로 바꾸며 노드 로컬 위치의 X 를 뒤집는다 (예: 포탑 Socket_Muzzle_01 은 Blender x = -0.32 인데 Unity 로컬 x = +0.32). 월드 방향(소켓 +Z = 모델 앞)은 맞으므로 코드는 로컬 좌표 부호에 기대지 않는다.
   - 모델 한 개의 렌더러 수가 많다 (추출기 Lv1 151 / Lv2 207 / Lv3 324 / Lv4 411 / Lv5 497, 레이더 115, 송전탑 158, 발사대 130). 성능 영향은 6단계에서 잰다.
   - 실제 키보드/마우스 흐름과 게임 화면의 색 · 밝기 판단은 사람이 봐야 한다.
+
+## 단계 2: 프리팹 시각 교체
+
+- 상태: 완료 (컴파일 error CS 0 / warning CS 0, EditMode 304/304, PlayMode 485/485 통과 - 마지막 전체 실행 `a2j`)
+- 커밋: `[에셋연결-2단계] 프리팹 시각 교체 (임시 도형 -> 아트 모델)` (해시는 `git log --oneline --grep "에셋연결-2단계"` 로 확인)
+- 구현 요약:
+  - **프리팹 15종 + 파편 · 운석 · 미사일 · 플레이어를 모델로 교체** (`Assets/Scripts/Editor/ArtPrefabs.cs`, `PrefabFactory` 가 `-Mode build` 때마다 다시 만든다): 추출기 Lv1~5 · 포탑 · 미사일 발사대 · 레이저 · 보호막 발생기 · 레이더 · 송전탑(PowerTower) · 발사대 · 송신기 · 수신기 · 미사일 · 운석 소/중/대 · 파편 · 플레이어(+권총). 구조는 **루트(게임 로직 컴포넌트 + 콜라이더) > `Visual`(회전 0) > FBX 프리팹 인스턴스**다. 모델 루트의 X -90°(FBX 축 변환)는 초기화하지 않는다 (테스트가 단정). FBX 파일을 같은 이름으로 교체하면 프리팹이 따라간다 (프리팹 인스턴스로 연결).
+  - **콜라이더**: 메시 콜라이더 없이 모델 크기에 맞춘 박스/캡슐이 루트에 하나씩. 추출기는 **지상 부분만** (높이 10/14/19/26/35m, 지하 드릴 4/7/11/16/22m 는 지면 아래로 들어가고 콜라이더가 감싸지 않는다), 포탑 · 미사일 발사대 · 레이저 · 보호막 · 송수신기는 캡슐, 레이더 · 송전탑 · 발사대 · 추출기는 박스.
+  - **전선 고정점 = `Socket_Wire`**: 건물마다 옆(모델 오른쪽 가장자리 + 1.0m)에 `WirePole` 모델을 세우고 그 `Socket_Wire`(높이 2m)를 건물의 `wireAnchor` 로 쓴다. 송전탑은 PowerTower 꼭대기의 자기 `Socket_Wire`(12m)가 고정점이다 (전선 규칙 자체는 그대로).
+  - **운석 · 파편 변형 무작위** (`VisualVariants`): 소/중/대 각 3종, 파편 3종을 프리팹 안에 모두 넣고 생성(Awake)할 때 하나만 남긴다. 무작위 회전도 준다. 자체 `System.Random` 을 써서 `UnityEngine.Random` 수열(운석 생성 방향 · 낙하 지점 · 같은 시드 웨이브 비교 테스트)을 건드리지 않는다.
+  - **건설 유령(`BuildPreview`)**: 모델은 서브메시가 렌더러마다 여러 개(재질 슬롯 4)라서 슬롯마다 유령 재질을 입힌다 (슬롯 수만큼 반복 배열, 재질이 같으면 다시 입히지 않는다).
+  - **플레이어**: `Model`(회전 0) 아래에 Player 모델(Humanoid) 과 권총 모델. 권총은 우선 오른쪽 허리 앞에 두었다 (5단계가 오른손 뼈 부착 · 차렷 자세 · 1인칭 숨김을 맡는다). 발사 위치는 권총의 `Socket_Muzzle`. 캡슐 콜라이더 · 카메라 리그 참조(`bodyModel`)는 그대로.
+  - **임시 보조 노드**: 포탑 · 미사일 발사대는 `Head`/`Muzzle`, 레이저는 `Emitter` 를 모델의 Pitch 노드 · 소켓 위치에 만들어 둔다 (조준 코드가 아직 이것을 쓴다 - 4단계가 모델의 Yaw/Pitch/Socket 로 대체하고 지운다).
+  - **그대로 둔 것**: 로켓(기본 도형, 곧 우주선으로 교체), 낙하 지점 표시, 소행성 · 행성 메시, 보호막 돔(반투명 구, 건설 유령에서는 뺀다).
+- 정한 방식:
+  - 전선 기둥 해석: 명세의 "전선 기둥"을 건물마다 옆에 놓는 WirePole 로 해석했다 (건물의 전선 고정점이 곧 그 기둥의 Socket_Wire). 송전탑만 자기 모델의 소켓을 쓴다.
+  - 운석 시각 크기: 루트 스케일은 `Meteor.Init` 이 설정 지름(`visualRadius x 2` = 2.4 / 5 / 10m)으로 정하므로, 시각부(`Visual`) 스케일을 1/모델 지름(2 / 5 / 10m)으로 두어 곱하면 설정 지름이 된다 (소형만 모델 2.0m -> 2.4m 로 x1.2). 구 콜라이더 반지름은 0.5 그대로 (루트 스케일이 곱해진다). 눈에 보이는 가장 긴 변이 설정 지름과 같음을 테스트가 잰다.
+  - 파편은 모델 지름 0.5m 그대로 쓴다 (스케일 1).
+  - 발광 구분: 모든 모델이 공유 재질 4종을 써서 건물을 발광색으로 가를 수 없다 -> 기존 '발광색 · 도형 구성으로 구분' 테스트를 '모델 구성(렌더러 수 · 삼각형 수 · 콜라이더 크기)으로 구분'으로 바꿨다 (사람이 보는 구분은 모델 모양이다).
+- 검증 수치 (로그 [METRIC] 값 그대로):
+  - `[METRIC] 프리팹 시각부: 15개가 '회전 0 인 Visual 부모 > FBX 프리팹 인스턴스' 구조이고 모델 루트 회전 X -90° 를 그대로 둔다`
+  - `[METRIC] 프리팹 렌더러: 교체한 프리팹의 렌더러 2975개에 기본 도형 0개, 모두 Assets/Art/Materials 의 공유 재질 (로켓은 임시 모양 그대로)`
+  - `[METRIC] 콜라이더: Extractor_L1 Box 8.0x10.0x5.9 (모델 8.0x14.0x5.9) / L2 Box 11.0x14.0x8.1 / L3 Box 14.0x19.0x10.4 / L4 Box 18.0x26.0x13.3 / L5 Box 24.0x35.0x17.8 / Turret Capsule 2.2x3.0 / MissileLauncher Capsule 2.2x3.0 / Laser Capsule 2.6x4.0 / ShieldGenerator Capsule 2.9x4.0 / Radar Box 8.1x6.0x7.4 / Pylon Box 5.5x12.0x3.1 / LaunchPad Box 15.0x3.0x15.0 / Transmitter Capsule 3.2x8.0 / Receiver Capsule 3.2x8.0`
+  - `[METRIC] 전선 고정점: 건물 프리팹 13개는 건물 옆 WirePole 의 Socket_Wire(높이 2m), 송전탑은 PowerTower 꼭대기 Socket_Wire(12m)`
+  - `[METRIC] 프리팹 렌더러/삼각형(전선 기둥 포함)`: 추출기 Lv1 189개/11246 · Lv2 245/13198 · Lv3 362/16646 · Lv4 449/19042 · Lv5 535/23310, 포탑 105/8900, 미사일 발사대 113/10252, 레이저 101/8548, 보호막 80/7976, 레이더 153/10908, 송전탑 158/6284, 발사대 168/9644, 송신기 113/10056, 수신기 119/10224, 미사일 11/1730
+  - `[METRIC] 운석 생성 60번씩: Small 변형 20/21/19 회전 60종, Medium 변형 23/21/16 회전 60종, Large 변형 24/15/21 회전 60종` / `[METRIC] 파편 생성 60번: 변형 16/21/23` / `[METRIC] 변형 고르기 20번 전후의 UnityEngine.Random 수열 8개가 같다`
+  - `[METRIC] 운석 보이는 크기: Small 설정 지름 2.4m, 보이는 가장 긴 변 2.40~2.40m / Medium 5.00 / Large 10.00` (회전을 푼 축 정렬 경계)
+  - `[METRIC] 건설 유령: 모델 건물 14종 모두 유령 재질이 모든 서브메시 슬롯(2891개)에 입혀진다`
+  - 성능 참고 (6단계에서 번갈아 재측정): 부하 세계(건물 40 + 운석 60, 시점 A, 소행성 5개 켬) 실제 Unity 루프 프레임 시간 평균 **32.6ms (30.7 fps)**, 스크립트 Update + LateUpdate 합계 1.44ms. 2차 P단계의 같은 조건은 **2.726ms (366.8 fps)**. 비용 거의 전부가 렌더링(렌더러 약 8천 개 - 추출기 Lv5 9개만 4,815개)이다. 이 PC 는 Intel Iris Xe 내장 GPU 이고 에디터 PlayMode 값이다.
+- 갱신한 기존 테스트와 이유 (삭제 · 약화 없음):
+  - **정점을 읽는 테스트** (`PrecisionPlayTests.VertexWorldPositions_...`, `AsteroidWalkPlayTests.TheCameraAndTheRenderedVertices_...`, 그리고 이를 다시 도는 `FinalPerformancePlayTests.PrecisionRecheck_...`): 모델 메시는 읽기 불가(`isReadable=false`, 메모리)라 정점을 읽을 수 없다 -> 포탑에 탐침 큐브(`TestWorld.AddProbeCube`)를 붙여 같은 검사(떨림 한계)를 한다.
+  - `DefenseBuildPlayTests.CostsAndPrefabs_AreWiredForAllKinds` (콜라이더 단정: 캡슐 -> 박스/캡슐 하나), `TheThreePrefabs_AreToldApartByColourAndShape` -> `..._AreToldApartByTheirModels_AndKeepTheEmissionPeakRule` (발광색 -> 모델 구성, 발광 피크 1.8 이하 유지).
+  - `ExtractorPlayTests.EachLevel_HasItsOwnPrefab_DifferingInHeightAndColor` -> `..._DifferingInHeightAndSize` (캡슐 높이 -> 박스 높이 10/14/19/26/35, 너비 8/11/14/18/24, 단계마다 커짐).
+  - `LaunchPadBuildPlayTests` · `PylonBuildPlayTests` · `RadarBuildPlayTests` · `TransmissionBuildPlayTests` 의 프리팹 테스트: 색 · 기본 도형 구성 · 임시 도형 구조 단정을 `ModelPrefabChecks`(모델 구성 구분 + 기본 도형 없음 + 루트 박스/캡슐 하나 + 발광 피크 + 전선 고정점)로 바꿨다. 연결선 재질 검사, 로켓 프리팹 검사, 10종이 서로 다른 프리팹 에셋이라는 검사는 그대로 둔다.
+  - `VisualSmokePlayTests`: HUD 컷 58 은 15m 발사대(전 컷에서 14m 앞에 둔 것)가 '정면 9m 수신기' 조준선을 가려 치웠고, 로켓 컷 39 는 옛 `Ring` 노드 참조를 없애고 큰 발사대에 맞게 카메라 · 간격을 넓혔다.
+  - `FinalPerformancePlayTests.SystemCpuCosts_...` + `PerfWorld.PerfMeteors.Replenish`: 프레임이 길어지면(32ms) 같은 프레임 수(720) 동안 월드 시간이 더 흘러 낮은 고도 운석이 측정 도중 지표에 닿아 60 -> 35개로 줄었다. 회차 시작(`ResetState`)마다 사라진 운석을 같은 크기로 다시 채워 60개 부하를 지킨다 (회차 끝에 부족하면 기존대로 '측정 무효' 경고만 남긴다).
+  - 새 테스트: EditMode `ArtPrefabTests` 10개, PlayMode `ArtPrefabPlayTests` 6개, 공용 검사 `ModelPrefabChecks`.
+- 막힘 / 미해결:
+  - **성능** (위 참고): 렌더러 수가 많아 프레임 시간이 크게 늘었다. 6단계에서 번갈아 재측정하고, 모델 모양은 건드리지 않는 방식(작은 부품의 그림자 끄기 · 거리별 부품 숨김 등)으로 줄일 수 있는지 본다.
+  - 발사대 점유 15m x 15m 인데 `rocket.landingOffsetMeters` 는 8m, 건설 최소 간격은 8m: 3단계에서 건물별 점유 반경으로 바꾸고 마이그레이션한다.
+  - 송수신기 모델 높이 8m 대 `transmission.antennaHeight` 6m: 4단계에서 접시 높이를 보고 정한다.
+  - 도구: 다른 Unity 프로젝트가 같이 돌면 `Tools/unity-run.ps1` 의 `Start-Process -Wait` 가 고아가 된 `Unity.Licensing.Client.exe` 를 기다리며 끝나지 않을 수 있다 (결과 xml 은 이미 있음). 이때는 스크립트(powershell) 프로세스를 끝내고 다음 모드를 따로 실행한다.
+- 모델 문제 (코덱스에 넘길 것): 이 단계에서 새로 발견한 것 없음 (1단계의 모델 루트 X 270.02° 0.02° 어긋남 그대로).

@@ -15,6 +15,8 @@ namespace ProjectMeteor
         GameObject root;
         GameObject source;
         Renderer[] renderers = new Renderer[0];
+        int[] subMeshCounts = new int[0];
+        GameObject appliedFor;   // 지금 재질을 입혀 둔 유령 루트 (Rebuild 로 새로 만들면 다시 입힌다)
 
         public bool IsVisible => root != null && root.activeSelf;
 
@@ -42,8 +44,21 @@ namespace ProjectMeteor
 
             IsShowingValid = placement.IsValid;
             Material material = placement.IsValid ? catalog.previewValidMaterial : catalog.previewInvalidMaterial;
+            if (material == CurrentMaterial && appliedFor == root) return; // 매 프레임 불리므로 재질이 같으면 다시 입히지 않는다 (모델은 도형이 수백 개라 배열을 매번 만들면 낭비다)
             CurrentMaterial = material;
-            for (int i = 0; i < renderers.Length; i++) renderers[i].sharedMaterial = material;
+            appliedFor = root;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                // 아트 모델 메시는 재질 슬롯(서브메시)이 여러 개다. 서브메시마다 같은 유령 재질을 입혀야 모든 면이 보인다 (슬롯이 모자라면 나머지 서브메시는 그려지지 않는다).
+                renderers[i].sharedMaterials = Repeat(material, subMeshCounts[i]);
+            }
+        }
+
+        static Material[] Repeat(Material material, int count)
+        {
+            var array = new Material[Mathf.Max(1, count)];
+            for (int i = 0; i < array.Length; i++) array[i] = material;
+            return array;
         }
 
         public void Hide()
@@ -65,6 +80,9 @@ namespace ProjectMeteor
             source = prefab;
 
             var list = new List<Renderer>();
+            var counts = new List<int>();
+            appliedFor = null;
+            CurrentMaterial = null;
             Matrix4x4 toPrefabSpace = prefab.transform.worldToLocalMatrix;
             foreach (MeshFilter mf in prefab.GetComponentsInChildren<MeshFilter>())
             {
@@ -77,8 +95,10 @@ namespace ProjectMeteor
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.receiveShadows = false;
                 list.Add(r);
+                counts.Add(mf.sharedMesh != null ? mf.sharedMesh.subMeshCount : 1);
             }
             renderers = list.ToArray();
+            subMeshCounts = counts.ToArray();
         }
     }
 }

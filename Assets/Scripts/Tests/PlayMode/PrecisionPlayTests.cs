@@ -216,7 +216,7 @@ namespace ProjectMeteor.Tests
 
             // 플레이어 앞 3m 지표 위 큐브 (행성의 자식) - 렌더러가 쓰는 localToWorld 행렬로 정점을 변환한다
             Building turret = world.SpawnBuilding(BuildingKind.Turret, world.Offset(-startDir, 3f, p.transform.forward));
-            MeshFilter mf = turret.GetComponentInChildren<MeshFilter>();
+            MeshFilter mf = TestWorld.AddProbeCube(turret); // 아트 모델 메시는 정점을 읽을 수 없어(Read/Write 꺼짐) 정점을 읽을 수 있는 큐브를 건물에 붙여 쓴다
             Vector3[] verts = mf.sharedMesh.vertices;
             Transform mt = mf.transform;
             Vector3[] localInPlanet = new Vector3[verts.Length];

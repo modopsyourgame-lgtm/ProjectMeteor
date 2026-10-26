@@ -195,6 +195,16 @@ namespace ProjectMeteor.Tests
             return SpawnBuilding(Planet, kind, direction, extractorLevel);
         }
 
+        /// <summary>
+        /// 건물에 정점을 읽을 수 있는 작은 기본 도형 큐브를 붙여 그 MeshFilter 를 돌려준다. 렌더 경로 정점 위치 시험(정점을 localToWorld 행렬로 옮겨 정확한 값과 비교)용이다:
+        /// 아트 모델(FBX) 메시는 Read/Write 가 꺼져 있어 `sharedMesh.vertices` 를 읽을 수 없고(켜면 모든 모델이 CPU 메모리 사본을 하나 더 든다), 시험에는 어떤 메시든 상관없다.
+        /// </summary>
+        public static MeshFilter AddProbeCube(Building building)
+        {
+            GameObject cube = Prims.Create("ProbeCube", Prims.Cube, null, building.transform, new Vector3(0f, 1f, 0f), Vector3.one);
+            return cube.GetComponent<MeshFilter>();
+        }
+
         /// <summary>지정한 천체의 지표(그 천체 중심에서 direction 방향)에 건물을 바로 세운다. 부모는 그 천체.</summary>
         public Building SpawnBuilding(CelestialBody body, BuildingKind kind, Vector3 direction, int extractorLevel = 1)
         {

@@ -156,7 +156,7 @@ namespace ProjectMeteor.Tests
         // ── 프리팹 / 색 / 형태 ──────────────────────────────────
 
         [Test]
-        public void ThePrefabs_AreSeparate_Aimable_AndToldApartFromEveryOtherBuildingByColourAndShape()
+        public void ThePrefabs_AreSeparate_Aimable_AndMadeOfTheArtModels()
         {
             PrefabCatalog catalog = world.Catalog;
             GameObject transmitter = catalog.transmitterPrefab, receiver = catalog.receiverPrefab;
@@ -164,66 +164,21 @@ namespace ProjectMeteor.Tests
             Assert.IsNotNull(receiver, "카탈로그에 수신기 프리팹");
             Assert.IsNotNull(transmitter.GetComponent<Transmitter>());
             Assert.IsNotNull(receiver.GetComponent<Receiver>());
-            Assert.AreEqual(BuildingKind.Transmitter, transmitter.GetComponent<Building>().Kind);
-            Assert.AreEqual(BuildingKind.Receiver, receiver.GetComponent<Building>().Kind);
-            Assert.IsNotNull(transmitter.GetComponent<CapsuleCollider>(), "조준용 콜라이더는 루트에 하나");
-            Assert.IsNotNull(receiver.GetComponent<CapsuleCollider>());
             Assert.AreSame(transmitter, world.Gm.Buildings.PrefabOf(BuildingKind.Transmitter));
             Assert.AreSame(receiver, catalog.GetBuildingPrefab(BuildingKind.Receiver));
             Assert.AreNotSame(transmitter, receiver, "송신기와 수신기는 프리팹이 따로");
 
-            var others = new Dictionary<string, GameObject>
-            {
-                { "추출기 Lv1", catalog.GetExtractorPrefab(1) }, { "추출기 Lv2", catalog.GetExtractorPrefab(2) }, { "추출기 Lv3", catalog.GetExtractorPrefab(3) }, { "추출기 Lv4", catalog.GetExtractorPrefab(4) },
-                { "추출기 Lv5", catalog.GetExtractorPrefab(5) }, { "포탑", catalog.turretPrefab }, { "미사일 발사대", catalog.missileLauncherPrefab }, { "레이저", catalog.laserPrefab },
-                { "보호막 발생기", catalog.shieldGeneratorPrefab }, { "레이더", catalog.radarPrefab }, { "송전탑", catalog.pylonPrefab }, { "로켓 발사대", catalog.launchPadPrefab },
-            };
-            foreach (var kv in others)
-            {
-                Assert.AreNotSame(transmitter, kv.Value, "건물마다 프리팹이 분리돼 있다: " + kv.Key);
-                Assert.AreNotSame(receiver, kv.Value, "건물마다 프리팹이 분리돼 있다: " + kv.Key);
-            }
             // 건물 종류 10개 모두 서로 다른 프리팹
             var all = System.Enum.GetValues(typeof(BuildingKind)).Cast<BuildingKind>().Select(k => world.Gm.Buildings.PrefabOf(k)).ToList();
             Assert.AreEqual(10, all.Count);
             Assert.AreEqual(10, all.Distinct().Count(), "건물 종류 10개가 서로 다른 프리팹 에셋 (8단계의 8종 -> 10종)");
 
-            Color Glow(GameObject prefab)
-            {
-                Color best = Color.black;
-                foreach (Renderer rend in prefab.GetComponentsInChildren<Renderer>())
-                {
-                    if (rend.name == BuildPreview.IgnoredPartName) continue;
-                    Color e = rend.sharedMaterial.GetColor("_EmissionColor");
-                    if (e.maxColorComponent > best.maxColorComponent) best = e;
-                }
-                return best;
-            }
+            // 에셋 연결 2단계: 임시 도형 → 송신기/수신기 모델. 발광색 구분은 모델 구성(렌더러 · 삼각형 수 · 콜라이더 크기) 구분으로 바뀌었다 (송신기와 수신기도 서로 다르다).
+            string shapeT = ModelPrefabChecks.AssertModelBuilding(transmitter, BuildingKind.Transmitter, ModelPrefabChecks.OthersOf(catalog, transmitter));
+            string shapeR = ModelPrefabChecks.AssertModelBuilding(receiver, BuildingKind.Receiver, ModelPrefabChecks.OthersOf(catalog, receiver));
+            Assert.AreNotEqual(shapeT, shapeR, "송신기와 수신기의 모델 구성이 다르다");
 
-            Color gt = Glow(transmitter), gr = Glow(receiver);
-            var distances = new List<string>();
-            float nearestT = float.MaxValue, nearestR = float.MaxValue;
-            string nearestTName = "", nearestRName = "";
-            foreach (var kv in others)
-            {
-                float dt = Vector4.Distance(gt, Glow(kv.Value)), dr = Vector4.Distance(gr, Glow(kv.Value));
-                if (dt < nearestT) { nearestT = dt; nearestTName = kv.Key; }
-                if (dr < nearestR) { nearestR = dr; nearestRName = kv.Key; }
-                Assert.GreaterOrEqual(dt, 0.5f, "송신기 발광색이 " + kv.Key + " 와 멀다");
-                Assert.GreaterOrEqual(dr, 0.5f, "수신기 발광색이 " + kv.Key + " 와 멀다");
-                distances.Add($"{kv.Key} {dt:F2}/{dr:F2}");
-            }
-            float between = Vector4.Distance(gt, gr);
-            Assert.GreaterOrEqual(between, 0.5f, "송신기와 수신기도 서로 다른 색");
-
-            // 발광 피크 1.8 이하 (톤맵이 없어 1 을 크게 넘으면 흰색으로 잘린다) - 두 프리팹의 모든 렌더러와 연결선 재질
-            foreach (GameObject prefab in new[] { transmitter, receiver })
-            {
-                foreach (Renderer rend in prefab.GetComponentsInChildren<Renderer>())
-                {
-                    Assert.LessOrEqual(rend.sharedMaterial.GetColor("_EmissionColor").maxColorComponent, 1.8f + 1e-3f, prefab.name + "/" + rend.name + " 발광 피크");
-                }
-            }
+            // 연결선(코드로 그리는 가는 발광 선)은 그대로: 발광 피크 1.8 이하, 흰색으로 날아가지 않는 채도, 전선 · 송전탑 연결선과 다른 색
             Color link = catalog.transmissionLinkMaterial.GetColor("_EmissionColor");
             Color wire = catalog.wireMaterial.GetColor("_EmissionColor");
             Color pylonLink = catalog.pylonLinkMaterial.GetColor("_EmissionColor");
@@ -243,48 +198,23 @@ namespace ProjectMeteor.Tests
             Assert.GreaterOrEqual(linkToWire, 0.5f, "연결선은 전선(청록)과 다른 색");
             Assert.GreaterOrEqual(linkToPylon, 0.5f, "연결선은 송전탑 연결선(마젠타)과 다른 색");
 
-            // 형태: 기본 도형(구/큐브/실린더) 조합이고 개수 구성이 서로, 그리고 다른 모든 건물과 다르다
-            string Shape(GameObject prefab)
-            {
-                var counts = new[] { 0, 0, 0 };
-                foreach (MeshFilter mf in prefab.GetComponentsInChildren<MeshFilter>())
-                {
-                    if (mf.name == BuildPreview.IgnoredPartName) continue;
-                    string meshName = mf.sharedMesh != null ? mf.sharedMesh.name : "";
-                    if (meshName == "Sphere") counts[0]++;
-                    else if (meshName == "Cube") counts[1]++;
-                    else if (meshName == "Cylinder") counts[2]++;
-                    else Assert.Fail(prefab.name + "/" + mf.name + ": 기본 도형(구/큐브/실린더)이 아니다: " + meshName);
-                }
-                return $"구 {counts[0]} / 큐브 {counts[1]} / 실린더 {counts[2]}";
-            }
-            string shapeT = Shape(transmitter), shapeR = Shape(receiver);
-            Assert.AreNotEqual(shapeT, shapeR, "송신기와 수신기의 도형 구성이 다르다");
-            var shapes = others.ToDictionary(kv => kv.Key, kv => Shape(kv.Value));
-            foreach (var kv in shapes)
-            {
-                Assert.AreNotEqual(shapeT, kv.Value, "송신기 도형 구성이 " + kv.Key + " 와 다르다");
-                Assert.AreNotEqual(shapeR, kv.Value, "수신기 도형 구성이 " + kv.Key + " 와 다르다");
-            }
-
-            // 구조: 꼭대기가 안테나 높이(설정 6m)에 온다 (안테나 지점이 눈에 보이는 꼭대기)
+            // 구조: 루트 > Visual(회전 0) > 모델 + 전선 기둥. 안테나 지점(설정 antennaHeight)은 모델 높이 안에 있다.
+            // (모델 높이는 8m, 설정 안테나 높이는 6m: 연결선은 마스트 중간의 접시 높이에서 나간다. 접시가 상대를 보게 하는 것은 4단계.)
             float antenna = world.Config.transmission.antennaHeight;
-            float TopOf(GameObject prefab)
+            var lines = new List<string>();
+            foreach (GameObject prefab in new[] { transmitter, receiver })
             {
-                float top = 0f;
-                foreach (MeshRenderer mr in prefab.GetComponentsInChildren<MeshRenderer>())
-                {
-                    Vector3 half = mr.GetComponent<MeshFilter>().sharedMesh.bounds.extents;
-                    Transform tr = mr.transform;
-                    float h = Mathf.Abs(tr.localScale.y) * half.y; // 회전 없는 도형이라 높이 반 = 스케일 x 메시 반
-                    top = Mathf.Max(top, tr.localPosition.y + h);
-                }
-                return top;
+                Transform visual = prefab.transform.Find("Visual");
+                Assert.IsNotNull(visual, prefab.name + ": 회전 0 인 부모(Visual) 아래에 모델");
+                Assert.AreEqual(Quaternion.identity, visual.localRotation);
+                Assert.IsNotNull(prefab.transform.Find("WirePole"), prefab.name + ": 건물 옆 전선 기둥");
+                var cap = prefab.GetComponent<CapsuleCollider>();
+                Assert.IsNotNull(cap, prefab.name + ": 캡슐 콜라이더");
+                Assert.Greater(antenna, 0f);
+                Assert.LessOrEqual(antenna, cap.height, prefab.name + ": 안테나 높이(" + antenna + "m)가 모델 높이(" + cap.height + "m) 안");
+                lines.Add($"{prefab.name} 캡슐 지름 {cap.radius * 2f:F2} x 높이 {cap.height:F2}m");
             }
-            float topT = TopOf(transmitter), topR = TopOf(receiver);
-            Assert.That(topT, Is.EqualTo(antenna + 0.35f).Within(0.05f), "송신기 꼭대기 구의 중심이 안테나 높이, 꼭대기는 반지름 0.35m 위");
-            Assert.That(topR, Is.EqualTo(antenna).Within(0.05f), "수신기 꼭대기 = 안테나 높이");
-            Metric.Log($"송신기/수신기 구분: 발광색 송신기 ({gt.r:F2}, {gt.g:F2}, {gt.b:F2}) 레몬 / 수신기 ({gr.r:F2}, {gr.g:F2}, {gr.b:F2}) 장밋빛, 다른 건물과의 색 거리(송신기/수신기) " + string.Join(", ", distances) + $" (가장 가까운 것: 송신기 {nearestTName} {nearestT:F2} / 수신기 {nearestRName} {nearestR:F2}, 모두 0.5 이상), 송신기-수신기 색 거리 {between:F2}, 형태 송신기 [{shapeT}] / 수신기 [{shapeR}] ({string.Join(", ", shapes.Select(kv => kv.Key + " [" + kv.Value + "]"))}), 연결선 ({link.r:F2}, {link.g:F2}, {link.b:F2}) 은 전선 ({wire.r:F2}, {wire.g:F2}, {wire.b:F2}) 과 거리 {linkToWire:F2} · 송전탑 연결선 ({pylonLink.r:F2}, {pylonLink.g:F2}, {pylonLink.b:F2}) 과 거리 {linkToPylon:F2} (연결선 채도 {linkSaturation:F2}, 두 번째 채널 {linkMid:F2} < 1: 블룸에서 흰색으로 날아가지 않음, 굵기 {world.Config.transmission.linkWidth}m), 꼭대기 송신기 {topT:F2}m / 수신기 {topR:F2}m (안테나 높이 {antenna}m), 모든 발광 피크 1.8 이하, 프리팹 10종 모두 다른 에셋");
+            Metric.Log($"송신기/수신기 프리팹: 모델 송신기 [{shapeT}] / 수신기 [{shapeR}], {string.Join(", ", lines)}, 안테나 높이 설정 {antenna}m, 연결선 ({link.r:F2}, {link.g:F2}, {link.b:F2}) 은 전선 ({wire.r:F2}, {wire.g:F2}, {wire.b:F2}) 과 거리 {linkToWire:F2} · 송전탑 연결선 ({pylonLink.r:F2}, {pylonLink.g:F2}, {pylonLink.b:F2}) 과 거리 {linkToPylon:F2} (연결선 채도 {linkSaturation:F2}, 두 번째 채널 {linkMid:F2} < 1: 블룸에서 흰색으로 날아가지 않음, 굵기 {world.Config.transmission.linkWidth}m), 모든 발광 피크 1.8 이하, 프리팹 10종 모두 다른 에셋");
         }
 
         [Test]

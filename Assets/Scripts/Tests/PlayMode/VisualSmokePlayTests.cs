@@ -974,17 +974,18 @@ namespace ProjectMeteor.Tests
             Vector3 up = player.transform.up, forward = player.transform.forward, right = player.transform.right;
             Vector3 padDir = Offset(planet, up, 14f, forward);
             LaunchPad pad = GameSceneDecor.Spawn<LaunchPad>(gm, gm.Catalog.launchPadPrefab, padDir);
-            Extractor cyan = GameSceneDecor.Spawn<Extractor>(gm, gm.Catalog.GetExtractorPrefab(2), Offset(planet, padDir, 9f, right));
-            Laser laser = GameSceneDecor.Spawn<Laser>(gm, gm.Catalog.laserPrefab, Offset(planet, padDir, -9f, right));
+            // 발사대 모델은 15m x 15m x 3m (임시 도형 시절 받침 지름 6m 보다 훨씬 크다): 옆의 추출기 · 레이저는 17m 떨어뜨리고 카메라도 멀리 둔다
+            Extractor cyan = GameSceneDecor.Spawn<Extractor>(gm, gm.Catalog.GetExtractorPrefab(2), Offset(planet, padDir, 17f, right));
+            Laser laser = GameSceneDecor.Spawn<Laser>(gm, gm.Catalog.laserPrefab, Offset(planet, padDir, -17f, right));
             Assert.AreSame(pad, LaunchPad.FirstOn(planet));
             rig.enabled = false;
             Vector3 padPos = pad.transform.position, padUp = pad.transform.up;
-            Vector3 camPos = padPos - forward * 11f + right * 3.5f + padUp * 3f;
+            Vector3 camPos = padPos - forward * 26f + right * 6f + padUp * 8f;
             cam.transform.position = camPos;
-            cam.transform.rotation = Quaternion.LookRotation((padPos + padUp * 2.0f + right * 0.5f) - camPos, padUp);
+            cam.transform.rotation = Quaternion.LookRotation((padPos + padUp * 1.5f) - camPos, padUp);
             cam.fieldOfView = 55f;
             yield return null;
-            Metric.Log($"로켓 컷 39: 발사대 {pad.DisplayName} (받침 지름 6m, 장식 로켓 높이 약 4m) 가까이 11m, 옆에 추출기 Lv2(청록) / 레이저(청록) 를 9m 간격으로 두어 하늘색과 비교, 발광색 {pad.transform.Find("Ring").GetComponent<Renderer>().sharedMaterial.GetColor("_EmissionColor")}");
+            Metric.Log($"로켓 컷 39: 발사대 {pad.DisplayName} (아트 모델 15m x 15m x 3m, 렌더러 {pad.GetComponentsInChildren<Renderer>().Length}개) 를 26m 뒤에서, 옆에 추출기 Lv2 / 레이저를 17m 간격으로 두어 크기 비교");
             yield return Shot(cam, "39_launch_pad_closeup");
 
             // ── 40) 목적지 선택 패널 (소행성 H1 에 발사대를 지어 두어 '발사대 있음' 줄이 보이게) ──
@@ -1482,6 +1483,8 @@ namespace ProjectMeteor.Tests
                 yield return Shot(cam, "57_hud_rocket_panel_short");
                 gm.Rockets.ClosePanel();
                 gm.Wallet.Add(600);
+                // 행성 발사대는 모델이 15m 지름 3m 높이라(임시 도형 시절보다 훨씬 크다) 14m 앞에 둔 채로는 58번 컷의 '정면 9m 수신기' 조준선을 가린다: 치운다.
+                Object.Destroy(padPlanet.gameObject);
                 yield return null;
 
                 // ── 58) 송신기를 첫 클릭한 전선 도구: 짝짓기 안내 + 금빛 미리보기 (정면 수신기를 가리키는 중) ──
