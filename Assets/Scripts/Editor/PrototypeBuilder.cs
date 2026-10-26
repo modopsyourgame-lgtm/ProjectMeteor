@@ -49,6 +49,7 @@ namespace ProjectMeteor.EditorTools
             GameConfig gameConfig = LoadOrCreate<GameConfig>(ConfigPath);
             GameConfigMigrations.MigrateAsset(gameConfig);
             MeteorMaterials mats = MaterialFactory.CreateAll(gameConfig);
+            ArtModels.EnsureReady(); // 에셋 연결: 아트 모델 공유 재질을 만들고(이미 있으면 갱신) 모델을 다시 가져와 재질 재매핑을 적용한다
             PrefabCatalog catalog = LoadOrCreate<PrefabCatalog>(CatalogPath);
             PrefabFactory.Populate(catalog, mats, gameConfig);
 

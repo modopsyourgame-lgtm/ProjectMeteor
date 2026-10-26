@@ -66,7 +66,7 @@ namespace ProjectMeteor.EditorTools
         public static Color LevelHue(int level) => LevelHues[Mathf.Clamp(level, 1, 5) - 1];
 
         /// <summary>색조는 유지하고 가장 큰 채널이 peak가 되도록 맞춘 HDR 발광 색.</summary>
-        static Color Glow(Color hue, float peak = Peak)
+        internal static Color Glow(Color hue, float peak = Peak)
         {
             float m = hue.maxColorComponent;
             return m > 0f ? new Color(hue.r / m * peak, hue.g / m * peak, hue.b / m * peak, 1f) : Color.black;
@@ -191,7 +191,16 @@ namespace ProjectMeteor.EditorTools
         static Material Lit(string name, Color baseColor, Color emission, float smoothness,
             Texture2D baseMap = null, Texture2D emissionMap = null)
         {
-            string path = MaterialDir + "/" + name + ".mat";
+            return LitAt(MaterialDir + "/" + name + ".mat", baseColor, emission, smoothness, baseMap, emissionMap);
+        }
+
+        /// <summary>
+        /// <see cref="Lit"/> 와 같은 설정을 지정한 경로의 에셋에 쓴다 (없으면 만들고, 있으면 같은 에셋(GUID 유지)을 갱신한다).
+        /// 에셋 연결(MeteorArt 모델)의 공유 재질도 이 경로로 만든다 - 모델이 재질 슬롯 참조를 .meta 에 들고 있어서 GUID 가 바뀌면 안 된다.
+        /// </summary>
+        internal static Material LitAt(string path, Color baseColor, Color emission, float smoothness,
+            Texture2D baseMap = null, Texture2D emissionMap = null)
+        {
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
             Material m = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (m == null)
