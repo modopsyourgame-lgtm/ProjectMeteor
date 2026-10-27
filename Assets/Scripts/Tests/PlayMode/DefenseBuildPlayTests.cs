@@ -267,7 +267,7 @@ namespace ProjectMeteor.Tests
                 Placement ok = svc.EvaluateAt(world.SurfacePoint(dir), Vector3.forward, null, kind);
                 preview.Show(prefab, ok, world.Catalog);
                 world.Track(preview.Root.gameObject);
-                int meshes = prefab.GetComponentsInChildren<MeshFilter>().Length;
+                int meshes = ModelPrefabChecks.DrawnMeshCount(prefab, includeDome: true);   // 에셋 연결 6단계: 켜진(그려지는) 메시만 센다 - 합친 건물은 원래 부품 렌더러를 꺼 둔다
                 bool hasDome = prefab.GetComponentsInChildren<MeshFilter>().Any(mf => mf.name == BuildPreview.IgnoredPartName);
                 Assert.AreEqual(kind == BuildingKind.ShieldGenerator, hasDome, kind + ": 돔은 보호막 발생기 프리팹에만 있다");
                 Assert.AreEqual(hasDome ? meshes - 1 : meshes, preview.PartCount, kind + ": 유령 도형 수 (돔 제외)");

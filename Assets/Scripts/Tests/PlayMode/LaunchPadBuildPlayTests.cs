@@ -165,7 +165,7 @@ namespace ProjectMeteor.Tests
             var preview = new BuildPreview();
             preview.Show(prefab, ok, world.Catalog);
             world.Track(preview.Root.gameObject);
-            int meshes = prefab.GetComponentsInChildren<MeshFilter>().Length;
+            int meshes = ModelPrefabChecks.DrawnMeshCount(prefab);   // 에셋 연결 6단계: 켜진(그려지는) 메시만 센다
             Assert.AreEqual(meshes, preview.PartCount, "발사대에는 유령에서 빼는 도형이 없다");
             Assert.AreSame(world.Catalog.previewValidMaterial, preview.CurrentMaterial);
             Metric.Log($"발사대 건설 미리보기 도형 수: 프리팹 {meshes} / 유령 {preview.PartCount} (뺀 도형 없음)");

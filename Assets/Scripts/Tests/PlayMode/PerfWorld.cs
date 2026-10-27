@@ -39,7 +39,18 @@ namespace ProjectMeteor.Tests
             "TSLMETRV",
         };
 
+        /// <summary>건물 50개 배치 (에셋 연결 6단계): 위 5줄 x 8칸에 칸 2개를 더한 5줄 x 10칸. 송신기 · 수신기는 그대로 2쌍이다.</summary>
+        public static readonly string[] Rows50 =
+        {
+            "TMETLEMSTE",
+            "ERTMELEXML",
+            "MPTPESPVTE",
+            "ETMLERTXST",
+            "TSLMETRVME",
+        };
+
         public const int ExpectedCount = 40;
+        public const int ExpectedCount50 = 50;
 
         public readonly List<Building> Buildings = new List<Building>();
         public readonly List<Turret> Turrets = new List<Turret>();
@@ -54,13 +65,16 @@ namespace ProjectMeteor.Tests
         public readonly Dictionary<BuildingKind, int> Counts = new Dictionary<BuildingKind, int>();
         public int PairsConnected;
 
-        public static PerfCluster Build(GameManager gm, CelestialBody body, Vector3 up, Vector3 forward, Vector3 right, float spacing, float centerAhead)
+        public static PerfCluster Build(GameManager gm, CelestialBody body, Vector3 up, Vector3 forward, Vector3 right, float spacing, float centerAhead, string[] layout = null)
         {
             var cluster = new PerfCluster();
-            int rows = Rows.Length;
+            string[] rowsLayout = layout ?? Rows;
+            int rows = rowsLayout.Length;
+            int expectedCount = 0;
+            foreach (string r in rowsLayout) expectedCount += r.Length;
             for (int row = 0; row < rows; row++)
             {
-                string line = Rows[row];
+                string line = rowsLayout[row];
                 for (int col = 0; col < line.Length; col++)
                 {
                     float ahead = centerAhead + (row - (rows - 1) * 0.5f) * spacing;
@@ -90,7 +104,7 @@ namespace ProjectMeteor.Tests
                 }
             }
 
-            Assert.AreEqual(ExpectedCount, cluster.Buildings.Count, "부하 세계 건물 수");
+            Assert.AreEqual(expectedCount, cluster.Buildings.Count, "부하 세계 건물 수");
             Assert.AreEqual(2, cluster.Transmitters.Count);
             Assert.AreEqual(2, cluster.Receivers.Count);
             for (int i = 0; i < 2; i++)
@@ -146,11 +160,13 @@ namespace ProjectMeteor.Tests
         public const float HiddenAltitudeMin = 3800f, HiddenAltitudeMax = 5300f;
 
         public readonly List<Meteor> Items = new List<Meteor>();
+        int detectedCount = DetectedGroup;
 
-        public static PerfMeteors Spawn(GameManager gm)
+        /// <summary>탐지되는 무리 / 탐지되지 않는 무리의 운석 수를 고른다 (기본 40 + 20 = 60, 에셋 연결 6단계의 비교용은 70 + 30 = 100)</summary>
+        public static PerfMeteors Spawn(GameManager gm, int detected = DetectedGroup, int hidden = HiddenGroup)
         {
-            var field = new PerfMeteors();
-            int total = DetectedGroup + HiddenGroup;
+            var field = new PerfMeteors { detectedCount = detected };
+            int total = detected + hidden;
             for (int i = 0; i < total; i++) field.Items.Add(SpawnOne(gm, i));
             return field;
         }
@@ -209,7 +225,7 @@ namespace ProjectMeteor.Tests
             {
                 Meteor m = Items[i];
                 if (m == null || !m.IsAlive) continue;
-                bool detectedGroup = i < DetectedGroup;
+                bool detectedGroup = i < detectedCount;
                 float u = (float)rng.NextDouble();
                 float phi = (float)(rng.NextDouble() * 2.0 * Math.PI);
                 float alpha = Mathf.Sqrt(u) * radiusMeters / planet.Radius;

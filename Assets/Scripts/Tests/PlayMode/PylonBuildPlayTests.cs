@@ -166,7 +166,7 @@ namespace ProjectMeteor.Tests
             var preview = new BuildPreview();
             preview.Show(prefab, ok, world.Catalog);
             world.Track(preview.Root.gameObject);
-            int meshes = prefab.GetComponentsInChildren<MeshFilter>().Length;
+            int meshes = ModelPrefabChecks.DrawnMeshCount(prefab);   // 에셋 연결 6단계: 켜진(그려지는) 메시만 센다
             Assert.AreEqual(meshes, preview.PartCount, "송전탑에는 유령에서 빼는 도형(돔)이 없다");
             Assert.AreSame(world.Catalog.previewValidMaterial, preview.CurrentMaterial);
             Metric.Log($"송전탑 건설 미리보기 도형 수: 프리팹 {meshes} / 유령 {preview.PartCount} (뺀 도형 없음). 연결 반경 링은 그리지 않는다 (기존에 재사용할 사거리 링이 없다)");

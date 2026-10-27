@@ -83,7 +83,7 @@ namespace ProjectMeteor.EditorTools
 
             // 메시: 콜라이더는 메시 콜라이더가 아니라 프리팹 쪽에서 모델 크기에 맞춘 기본 도형을 쓴다
             mi.addCollider = false;
-            mi.isReadable = false;
+            mi.isReadable = true;                                // 읽기 가능: 프리팹을 만들 때 부품을 재질별로 합치려고 원본 메시를 읽는다 (ModelCombiner)
             mi.meshCompression = ModelImporterMeshCompression.Off;
             mi.importNormals = ModelImporterNormals.Import;      // 면이 각진 저폴리: 내보낸 법선을 그대로 쓴다
             mi.importTangents = ModelImporterTangents.None;      // 노멀 맵이 없다 (텍스처 없음)

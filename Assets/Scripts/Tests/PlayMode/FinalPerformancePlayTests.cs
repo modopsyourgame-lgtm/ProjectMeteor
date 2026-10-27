@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
@@ -151,6 +152,85 @@ namespace ProjectMeteor.Tests
         public IEnumerator ViewE_HighOrbit12000m_BesideAnAsteroidLookingAtThePlanet()
         {
             yield return MeasureView(View.E);
+        }
+
+        /// <summary>
+        /// 에셋 연결 6단계: 건물 50개 + 운석 100개의 프레임 시간을 2차 P단계의 부하 세계(건물 40 + 운석 60)와 같은 조건(시점 A, 같은 배치 방법, 같은 회차 방법)에서 번갈아 3회씩 잰다.
+        /// 기본 세계(건물 · 운석 없음) -> P단계 부하(40 / 60) -> 이번 부하(50 / 100) 순서로 회차마다 월드를 다시 만든다 (건물은 9m 격자, 규칙을 거치지 않고 직접 세운다 - P단계와 같다).
+        /// 건물 모델은 부품을 재질별로 합친 프리팹이다 (ModelCombiner).
+        /// </summary>
+        [UnityTest]
+        [Timeout(1500000)]
+        public IEnumerator ViewA_FiftyBuildingsAndHundredMeteors_ComparedWithThePStageLoad()
+        {
+#if UNITY_EDITOR
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+            {
+                Metric.Log("건물 50 + 운석 100 측정: 건너뜀 - 그래픽 장치가 Null(-NoGraphics)이라 렌더 프레임 시간이 무의미하다");
+                Assert.Ignore("렌더 프레임 시간은 실제 GPU 렌더(그래픽 모드)에서만 의미가 있다");
+            }
+
+            ctx = new Ctx { View = View.A };
+            Ctx c = ctx;
+            yield return Setup(c, View.A);
+            LogEnvironment(c);
+
+            string[] names = { "기본 세계(건물 0 · 운석 0)", "P단계 부하(건물 40 · 운석 60)", "이번 부하(건물 50 · 운석 100)" };
+            var results = new List<RunData>[names.Length];
+            var alive = new List<int>[names.Length];
+            for (int i = 0; i < names.Length; i++) { results[i] = new List<RunData>(); alive[i] = new List<int>(); }
+            for (int rep = 0; rep < Runs; rep++)
+            {
+                for (int cond = 0; cond < names.Length; cond++)
+                {
+                    // 월드를 다시 만든다: 앞 조건의 건물 · 운석을 치우고 이 조건 것을 세운다
+                    if (c.Cluster != null)
+                    {
+                        foreach (Building b in c.Cluster.Buildings) if (b != null) Object.DestroyImmediate(b.gameObject);
+                    }
+                    if (c.Meteors != null)
+                    {
+                        foreach (Meteor m in c.Meteors.Items) if (m != null) Object.DestroyImmediate(m.gameObject);
+                    }
+                    c.Cluster = null;
+                    c.Meteors = null;
+                    if (cond == 1)
+                    {
+                        c.Cluster = PerfCluster.Build(c.Gm, c.ClusterBody, c.SpawnUp, c.SpawnForward, c.SpawnRight, 9f, 30f);
+                        c.Meteors = PerfMeteors.Spawn(c.Gm);
+                    }
+                    else if (cond == 2)
+                    {
+                        c.Cluster = PerfCluster.Build(c.Gm, c.ClusterBody, c.SpawnUp, c.SpawnForward, c.SpawnRight, 9f, 30f, PerfCluster.Rows50);
+                        c.Meteors = PerfMeteors.Spawn(c.Gm, 70, 30);
+                    }
+                    ResetState(c);
+                    for (int i = 0; i < 3; i++) yield return null;
+                    var run = new RunData { Config = names[cond], WorldKind = 0, Index = rep + 1 };
+                    yield return MeasureRun(c, run, rep == 0 ? "P6_A_" + cond : null);
+                    results[cond].Add(run);
+                    alive[cond].Add(c.Meteors != null ? c.Meteors.AliveCount : 0);
+                    Metric.Log($"건물 50 + 운석 100 측정 회차 [{names[cond]}] {rep + 1}/{Runs}회: 프레임 시간 평균 {run.Stats.Mean:F3}ms ({FrameStats.Fps(run.Stats.Mean):F1} fps) / 중앙값 {run.Stats.Median:F3}ms / 95% {run.Stats.P95:F3}ms / 최대 {run.Stats.Max:F3}ms, 드로우콜 {run.UsDrawCalls:F0} · 그림자 캐스터 {run.UsShadowCasters:F0} · 삼각형 {run.UsTriangles:F0}, 회차 끝 살아 있는 운석 {alive[cond][rep]}개");
+                }
+            }
+
+            double[] mean = new double[names.Length], median = new double[names.Length], draws = new double[names.Length];
+            for (int cond = 0; cond < names.Length; cond++)
+            {
+                foreach (RunData r in results[cond])
+                {
+                    mean[cond] += r.Stats.Mean / Runs;
+                    median[cond] += r.Stats.Median / Runs;
+                    draws[cond] += r.UsDrawCalls / Runs;
+                }
+                Assert.AreEqual(Runs, results[cond].Count);
+                AssertFinitePositive(mean[cond], names[cond] + " 평균");
+                Metric.Log($"건물 50 + 운석 100 측정 요약 [{names[cond]}]: 프레임 시간 3회 평균 {mean[cond]:F3}ms ({FrameStats.Fps(mean[cond]):F1} fps), 중앙값 평균 {median[cond]:F3}ms ({FrameStats.Fps(median[cond]):F1} fps), 드로우콜 평균 {draws[cond]:F0}개");
+            }
+            Metric.Log($"건물 50 + 운석 100 비교 (시점 A, 이 PC 의 에디터 PlayMode): 부하가 더하는 프레임 시간(중앙값 기준) P단계 부하 +{median[1] - median[0]:F2}ms / 이번 부하 +{median[2] - median[0]:F2}ms. 2차 P단계 기록(Docs/Phase2Log.md): 기본 1.194ms / 부하 2.726ms (이 PC 가 그때와 같은 상태가 아니라 기본 세계의 값부터 다르다 - 기본 세계를 같이 잰 이유)");
+#else
+            yield break;
+#endif
         }
 
         /// <summary>

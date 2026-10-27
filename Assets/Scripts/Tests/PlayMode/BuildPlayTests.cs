@@ -144,7 +144,7 @@ namespace ProjectMeteor.Tests
 
             Assert.IsTrue(preview.IsVisible);
             Assert.AreSame(world.Catalog.previewValidMaterial, preview.CurrentMaterial);
-            Assert.AreEqual(prefab.GetComponentsInChildren<MeshFilter>().Length, preview.PartCount, "원본과 같은 도형 구성");
+            Assert.AreEqual(ModelPrefabChecks.DrawnMeshCount(prefab), preview.PartCount, "원본(그려지는 메시)과 같은 도형 구성");
             Assert.That(Vector3.Distance(preview.Root.position, ok.Point), Is.LessThan(1e-3f));
 
             world.SpawnBuilding(BuildingKind.Turret, dir); // 같은 자리에 이미 건물이 있다

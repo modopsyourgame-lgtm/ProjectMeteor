@@ -88,6 +88,9 @@ namespace ProjectMeteor
             {
                 // 보호막 발생기의 돔(반지름 수십 m)은 유령에 넣지 않는다: 건물 모양이 아니라 효과 범위이고, 미리보기 재질이 입혀지면 시야를 덮는다
                 if (mf.name == IgnoredPartName) continue;
+                // 에셋 연결 6단계: 부품을 재질별로 합친 프리팹은 원래 부품 렌더러를 꺼 둔다 - 꺼진 것은 그리지 않는 부품이라 유령에도 넣지 않는다 (같은 모양이 겹쳐 보이지 않게)
+                var sourceRenderer = mf.GetComponent<MeshRenderer>();
+                if (sourceRenderer != null && !sourceRenderer.enabled) continue;
                 Matrix4x4 rel = toPrefabSpace * mf.transform.localToWorldMatrix;
                 GameObject part = Prims.Create(mf.name, mf.sharedMesh, null, root.transform, rel.GetPosition(), rel.lossyScale);
                 part.transform.localRotation = rel.rotation;

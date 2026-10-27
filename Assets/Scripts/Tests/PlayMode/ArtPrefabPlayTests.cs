@@ -147,7 +147,7 @@ namespace ProjectMeteor.Tests
                 var preview = new BuildPreview();
                 preview.Show(prefab, ok, catalog);
                 world.Track(preview.Root.gameObject);
-                int expectedParts = prefab.GetComponentsInChildren<MeshFilter>(true).Count(mf => mf.name != BuildPreview.IgnoredPartName);
+                int expectedParts = ModelPrefabChecks.DrawnMeshCount(prefab);   // 합친 메시(켜진 렌더러)만 유령에 들어간다
                 Assert.AreEqual(expectedParts, preview.PartCount, prefab.name + ": 유령 도형 수");
                 foreach (MeshRenderer r in preview.Root.GetComponentsInChildren<MeshRenderer>(true))
                 {

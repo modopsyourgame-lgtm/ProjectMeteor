@@ -12,13 +12,32 @@ namespace ProjectMeteor.Tests
     /// </summary>
     internal static class ModelPrefabChecks
     {
-        /// <summary>렌더러 수 / 삼각형 수 / 콜라이더 크기. 모델마다 다르다 (돔은 건물 모양이 아니라 뺀다).</summary>
+        /// <summary>
+        /// 그려지는 메시 수: 켜진 렌더러가 있는 MeshFilter 의 수 (에셋 연결 6단계: 건물 프리팹은 부품을 재질별로 합친 메시를 그리고 원래 부품 렌더러는 꺼 둔다).
+        /// 건설 유령이 복제하는 부품 수와 같다 (돔은 includeDome 으로 고른다).
+        /// </summary>
+        public static int DrawnMeshCount(GameObject prefab, bool includeDome = false)
+        {
+            int count = 0;
+            foreach (MeshFilter mf in prefab.GetComponentsInChildren<MeshFilter>())
+            {
+                if (!includeDome && mf.name == BuildPreview.IgnoredPartName) continue;
+                var r = mf.GetComponent<MeshRenderer>();
+                if (r != null && !r.enabled) continue;
+                count++;
+            }
+            return count;
+        }
+
+        /// <summary>그려지는 렌더러 수 / 삼각형 수 / 콜라이더 크기. 모델마다 다르다 (돔은 건물 모양이 아니라 뺀다).</summary>
         public static string Shape(GameObject prefab)
         {
             int parts = 0, triangles = 0;
             foreach (MeshFilter mf in prefab.GetComponentsInChildren<MeshFilter>(true))
             {
                 if (mf.name == BuildPreview.IgnoredPartName || mf.sharedMesh == null) continue;
+                var drawn = mf.GetComponent<MeshRenderer>();
+                if (drawn != null && !drawn.enabled) continue;   // 꺼진 원래 부품은 그려지지 않는다
                 parts++;
                 for (int s = 0; s < mf.sharedMesh.subMeshCount; s++) triangles += (int)(mf.sharedMesh.GetSubMesh(s).indexCount / 3);
             }

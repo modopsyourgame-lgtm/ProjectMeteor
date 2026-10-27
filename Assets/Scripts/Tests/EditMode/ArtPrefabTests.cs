@@ -373,22 +373,141 @@ namespace ProjectMeteor.Tests
             Assert.Less(trail.localPosition.z, -0.5f, "미사일 뒤쪽 (모델 앞 = +Z)");
         }
 
+        static int Triangles(MeshFilter mf)
+        {
+            int tris = 0;
+            for (int sub = 0; sub < mf.sharedMesh.subMeshCount; sub++) tris += (int)(mf.sharedMesh.GetSubMesh(sub).indexCount / 3);
+            return tris;
+        }
+
+        [Test]
+        public void TheBuildingPrefabs_DrawCombinedMeshes_InsteadOfHundredsOfParts_WithTheSameTriangles()
+        {
+            var lines = new List<string>();
+            int totalOriginal = 0, totalDrawn = 0;
+            foreach ((string name, GameObject prefab, string model) in Replaced().Where(r => r.name != "Missile"))
+            {
+                var renderers = prefab.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.name != BuildPreview.IgnoredPartName && r.GetComponent<MeshFilter>() != null).ToList();
+                var drawn = renderers.Where(r => r.enabled).ToList();
+                var parts = renderers.Where(r => !r.enabled).ToList();
+                Assert.Greater(parts.Count, 0, name + ": 원래 부품은 꺼진 채 남아 있다 (노드 구조 · 소켓 · 모델 연결 유지)");
+                Assert.Greater(drawn.Count, 0, name);
+                Assert.IsTrue(drawn.All(r => r.name.StartsWith(ModelCombiner.CombinedPrefix)), name + ": 그려지는 것은 합친 메시(Combined_)뿐이다");
+                Assert.IsTrue(parts.All(r => !r.name.StartsWith(ModelCombiner.CombinedPrefix)));
+                Assert.LessOrEqual(drawn.Count, 60, name + ": 그려지는 렌더러 수 (드로우콜 예산)");
+                Assert.Less(drawn.Count * 4, parts.Count, name + ": 부품 수보다 훨씬 적게 그린다");
+
+                // 모양은 그대로: 합친 삼각형 수 = 원래 부품의 삼각형 수, 경계도 같다
+                int originalTris = parts.Sum(r => Triangles(r.GetComponent<MeshFilter>())), drawnTris = drawn.Sum(r => Triangles(r.GetComponent<MeshFilter>()));
+                Assert.AreEqual(originalTris, drawnTris, name + ": 삼각형 수 (재질 슬롯이 하나도 안 빠졌다)");
+                Bounds original = parts[0].bounds, combined = drawn[0].bounds;
+                foreach (MeshRenderer r in parts) original.Encapsulate(r.bounds);
+                foreach (MeshRenderer r in drawn) combined.Encapsulate(r.bounds);
+                Assert.Less(Vector3.Distance(original.min, combined.min), 0.02f, name + ": 경계 최솟값");
+                Assert.Less(Vector3.Distance(original.max, combined.max), 0.02f, name + ": 경계 최댓값");
+
+                totalOriginal += parts.Count;
+                totalDrawn += drawn.Count;
+                lines.Add(name + " " + parts.Count + " -> " + drawn.Count);
+            }
+            Metric.Log("건물 프리팹 렌더러 합치기 (원래 부품 -> 그려지는 렌더러, 삼각형 수 · 경계 그대로): " + string.Join(", ", lines) + " / 합계 " + totalOriginal + " -> " + totalDrawn);
+        }
+
+        [Test]
+        public void TheCombinedMeshes_OfTheMovingNodes_AreChildrenOfThoseNodes_SoTheyMoveTogether()
+        {
+            void ExpectMovingGroup(GameObject prefab, string nodeName)
+            {
+                Transform node = ArtModelInspector.FindNode(prefab.transform, nodeName);
+                Assert.IsNotNull(node, prefab.name + "/" + nodeName);
+                Assert.IsTrue(node.GetComponentsInChildren<MeshRenderer>(true).Any(r => r.enabled && r.name.StartsWith(ModelCombiner.CombinedPrefix)),
+                    prefab.name + ": " + nodeName + " 아래에 합친 메시가 있다 (노드가 돌거나 움직이면 같이 간다)");
+                // 정적 덩어리(건물 루트)의 합친 메시는 이 노드 아래에 있지 않다
+                foreach (MeshRenderer r in prefab.transform.Cast<Transform>().SelectMany(t => t.GetComponents<MeshRenderer>()))
+                {
+                    if (r.enabled) Assert.IsFalse(r.transform.IsChildOf(node), prefab.name + ": 루트 덩어리 " + r.name);
+                }
+            }
+            ExpectMovingGroup(catalog.turretPrefab, "Turret_Yaw");
+            ExpectMovingGroup(catalog.turretPrefab, "Turret_Pitch");
+            ExpectMovingGroup(catalog.missileLauncherPrefab, "MissileLauncher_Pitch");
+            ExpectMovingGroup(catalog.laserPrefab, "Laser_Pitch");
+            ExpectMovingGroup(catalog.radarPrefab, "Radar_Dish");
+            ExpectMovingGroup(catalog.transmitterPrefab, "InterplanetaryTransmitter_Dish");
+            ExpectMovingGroup(catalog.receiverPrefab, "InterplanetaryReceiver_Dish");
+            for (int level = 1; level <= 5; level++)
+            {
+                GameObject extractor = catalog.GetExtractorPrefab(level);
+                string prefix = "Extractor_Lv" + level;
+                ExpectMovingGroup(extractor, prefix + "_Drill");
+                ExpectMovingGroup(extractor, prefix + "_Gear");
+                ExpectMovingGroup(extractor, prefix + "_Piston_01_Slider");
+                if (level == 5) ExpectMovingGroup(extractor, prefix + "_AuxDrill_01");
+            }
+            Metric.Log("움직이는 노드의 합친 메시: 포탑 Yaw/Pitch, 미사일 발사대 Pitch, 레이저 Pitch, 레이더 접시, 송수신기 접시, 추출기 Lv1~5 드릴 · 기어 · 피스톤 슬라이더 · (Lv5) 보조 드릴 아래에 각각 있다");
+        }
+
         [Test]
         public void TheModelBasedPrefabs_StayWithinASaneSize_RendererAndTriangleCounts()
         {
             var lines = new List<string>();
             foreach ((string name, GameObject prefab, string model) in Replaced())
             {
-                int renderers = prefab.GetComponentsInChildren<Renderer>(true).Count(r => !(r is LineRenderer) && !(r is TrailRenderer) && r.name != BuildPreview.IgnoredPartName);
+                var renderers = prefab.GetComponentsInChildren<Renderer>(true).Where(r => !(r is LineRenderer) && !(r is TrailRenderer) && r.name != BuildPreview.IgnoredPartName).ToList();
+                int drawn = renderers.Count(r => r.enabled);
                 int tris = 0;
                 foreach (MeshFilter mf in prefab.GetComponentsInChildren<MeshFilter>(true))
                 {
                     if (mf.name == BuildPreview.IgnoredPartName || mf.sharedMesh == null) continue;
-                    for (int s = 0; s < mf.sharedMesh.subMeshCount; s++) tris += (int)(mf.sharedMesh.GetSubMesh(s).indexCount / 3);
+                    var mr = mf.GetComponent<MeshRenderer>();
+                    if (mr != null && !mr.enabled) continue;   // 그려지는 삼각형만
+                    tris += Triangles(mf);
                 }
-                lines.Add(name + " " + renderers + "개/" + tris + "삼각형");
+                lines.Add(name + " 그려지는 렌더러 " + drawn + "개 (원래 부품 포함 " + renderers.Count + "개) / " + tris + "삼각형");
             }
             Metric.Log("프리팹 렌더러/삼각형(전선 기둥 포함): " + string.Join(", ", lines));
+        }
+
+        [Test]
+        public void EveryGamePrefab_HasRenderers_AndNoRendererHasAMissingMaterialOrAnErrorShader()
+        {
+            // 에셋 연결 6단계: 분홍색(재질 누락 / 셰이더 오류) 0 의 정적 검사. 화면의 화소 검사는 PlayMode ArtShowcasePlayTests 가 한다.
+            var prefabs = new List<GameObject>
+            {
+                catalog.playerPrefab, catalog.turretPrefab, catalog.missileLauncherPrefab, catalog.laserPrefab, catalog.shieldGeneratorPrefab, catalog.missilePrefab, catalog.radarPrefab,
+                catalog.impactMarkerPrefab, catalog.pylonPrefab, catalog.launchPadPrefab, catalog.rocketPrefab, catalog.transmitterPrefab, catalog.receiverPrefab, catalog.debrisPrefab, catalog.asteroidPrefab,
+            };
+            for (int level = 1; level <= 5; level++) prefabs.Add(catalog.GetExtractorPrefab(level));
+            prefabs.AddRange(catalog.meteorPrefabs);
+
+            int renderers = 0, slots = 0;
+            foreach (GameObject prefab in prefabs)
+            {
+                Assert.IsNotNull(prefab, "카탈로그의 프리팹이 비어 있다");
+                Renderer[] all = prefab.GetComponentsInChildren<Renderer>(true);
+                Assert.Greater(all.Length, 0, prefab.name + ": 렌더러가 하나도 없다");
+                Assert.IsTrue(all.Any(r => r.enabled), prefab.name + ": 그려지는(켜진) 렌더러가 있다");
+                foreach (Renderer r in all)
+                {
+                    Assert.Greater(r.sharedMaterials.Length, 0, prefab.name + "/" + r.name + ": 재질 슬롯이 없다");
+                    foreach (Material m in r.sharedMaterials)
+                    {
+                        Assert.IsNotNull(m, prefab.name + "/" + r.name + ": 재질 누락 (분홍색)");
+                        Assert.IsNotNull(m.shader, prefab.name + "/" + r.name + ": 셰이더 없음 (" + m.name + ")");
+                        Assert.AreNotEqual("Hidden/InternalErrorShader", m.shader.name, prefab.name + "/" + r.name + ": 셰이더 오류 (" + m.name + ")");
+                        Assert.IsTrue(m.shader.isSupported, prefab.name + "/" + r.name + ": 지원되지 않는 셰이더 " + m.shader.name + " (" + m.name + ")");
+                        slots++;
+                    }
+                    renderers++;
+                }
+            }
+            foreach (Material m in new[] { catalog.planetMaterial, catalog.wireMaterial, catalog.pylonLinkMaterial, catalog.transmissionLinkMaterial, catalog.tracerMaterial, catalog.sparkMaterial, catalog.impactMaterial, catalog.previewValidMaterial, catalog.previewInvalidMaterial, catalog.starMaterial })
+            {
+                Assert.IsNotNull(m, "카탈로그의 재질이 비어 있다");
+                Assert.AreNotEqual("Hidden/InternalErrorShader", m.shader.name, m.name);
+                Assert.IsTrue(m.shader.isSupported, m.name);
+            }
+            Metric.Log($"분홍색 정적 검사: 프리팹 {prefabs.Count}종의 렌더러 {renderers}개 / 재질 슬롯 {slots}개 모두 재질이 있고 셰이더 오류 · 미지원 셰이더 0, 카탈로그 재질 10종도 같다 (프리팹마다 렌더러 1개 이상)");
         }
     }
 }

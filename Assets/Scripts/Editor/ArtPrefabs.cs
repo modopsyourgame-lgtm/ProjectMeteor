@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 
@@ -101,7 +102,23 @@ namespace ProjectMeteor.EditorTools
             PrefabFactory.SetInt(extractor, "level", level);
             PrefabFactory.SetRef(extractor, "wireAnchor", anchor);
             AddExtractorMotion(root, instance, level);
+            ModelCombiner.Bake(root, ExtractorMovingNodes(instance, level));
             return root;
+        }
+
+        /// <summary>추출기에서 따로 움직이는 노드: 드릴 · 기어 · (Lv5) 보조 드릴 · 피스톤 슬라이더 (이름은 <see cref="AddExtractorMotion"/> 과 같다)</summary>
+        static List<Transform> ExtractorMovingNodes(GameObject instance, int level)
+        {
+            string prefix = "Extractor_Lv" + level;
+            var nodes = new List<Transform> { Node(instance, prefix + "_Drill"), Node(instance, prefix + "_Gear") };
+            if (level == 5)
+            {
+                nodes.Add(Node(instance, prefix + "_AuxDrill_01"));
+                nodes.Add(Node(instance, prefix + "_AuxDrill_02"));
+            }
+            int pistons = level <= 3 ? 2 : 4;
+            for (int i = 1; i <= pistons; i++) nodes.Add(Node(instance, prefix + "_Piston_0" + i + "_Slider"));
+            return nodes;
         }
 
         /// <summary>드릴 · 기어 · (Lv5) 보조 드릴 · 피스톤 슬라이더 노드를 이름으로 찾아 움직임 컴포넌트에 잇는다 (슬라이더 수: Lv1~3 두 개, Lv4~5 네 개).</summary>
@@ -136,6 +153,7 @@ namespace ProjectMeteor.EditorTools
             PrefabFactory.SetRef(turret, "pitchNode", Node(model, "Turret_Pitch"));
             PrefabFactory.SetRefs(turret, "muzzles", new Object[] { Node(model, "Socket_Muzzle_01"), Node(model, "Socket_Muzzle_02") });
             PrefabFactory.SetRef(turret, "wireAnchor", anchor);
+            ModelCombiner.Bake(root, new[] { Node(model, "Turret_Yaw"), Node(model, "Turret_Pitch") });
             return root;
         }
 
@@ -155,6 +173,7 @@ namespace ProjectMeteor.EditorTools
                 Node(model, "Socket_Missile_01"), Node(model, "Socket_Missile_02"), Node(model, "Socket_Missile_03"), Node(model, "Socket_Missile_04"),
             });
             PrefabFactory.SetRef(launcher, "wireAnchor", anchor);
+            ModelCombiner.Bake(root, new[] { Node(model, "MissileLauncher_Yaw"), Node(model, "MissileLauncher_Pitch") });
             return root;
         }
 
@@ -184,6 +203,7 @@ namespace ProjectMeteor.EditorTools
             PrefabFactory.SetRef(laser, "beamSocket", Node(model, "Socket_Beam"));
             PrefabFactory.SetRef(laser, "beam", beam);
             PrefabFactory.SetRef(laser, "wireAnchor", anchor);
+            ModelCombiner.Bake(root, new[] { Node(model, "Laser_Yaw"), Node(model, "Laser_Pitch") });
             return root;
         }
 
@@ -204,6 +224,7 @@ namespace ProjectMeteor.EditorTools
             Transform anchor = AddWirePole(root.transform, b);
             PrefabFactory.SetRef(shield, "dome", dome.transform);
             PrefabFactory.SetRef(shield, "wireAnchor", anchor);
+            ModelCombiner.Bake(root, new Transform[0]);   // 돔(Dome)은 합치지 않는다
             return root;
         }
 
@@ -217,6 +238,7 @@ namespace ProjectMeteor.EditorTools
             Transform anchor = AddWirePole(root.transform, b);
             PrefabFactory.SetRef(radar, "dish", Node(model, "Radar_Dish"));
             PrefabFactory.SetRef(radar, "wireAnchor", anchor);
+            ModelCombiner.Bake(root, new[] { Node(model, "Radar_Dish") });
             return root;
         }
 
@@ -228,6 +250,7 @@ namespace ProjectMeteor.EditorTools
             Bounds b = BoundsOf("PowerTower");
             AddBox(root, b);
             PrefabFactory.SetRef(pylon, "wireAnchor", Node(model, "Socket_Wire")); // 송전탑은 자기 꼭대기 소켓이 전선 고정점이다 (따로 기둥을 세우지 않는다)
+            ModelCombiner.Bake(root, new Transform[0]);
             return root;
         }
 
@@ -240,6 +263,7 @@ namespace ProjectMeteor.EditorTools
             AddBox(root, b);
             Transform anchor = AddWirePole(root.transform, b);
             PrefabFactory.SetRef(pad, "wireAnchor", anchor);
+            ModelCombiner.Bake(root, new Transform[0]);
             return root;
         }
 
@@ -254,6 +278,7 @@ namespace ProjectMeteor.EditorTools
             PrefabFactory.SetRef(relay, "dish", Node(model, "InterplanetaryTransmitter_Dish"));
             PrefabFactory.SetRef(relay, "beamSocket", Node(model, "Socket_Beam"));
             PrefabFactory.SetRef(relay, "wireAnchor", anchor);
+            ModelCombiner.Bake(root, new[] { Node(model, "InterplanetaryTransmitter_Dish") });
             return root;
         }
 
@@ -268,6 +293,7 @@ namespace ProjectMeteor.EditorTools
             PrefabFactory.SetRef(relay, "dish", Node(model, "InterplanetaryReceiver_Dish"));
             PrefabFactory.SetRef(relay, "beamSocket", Node(model, "Socket_Beam"));
             PrefabFactory.SetRef(relay, "wireAnchor", anchor);
+            ModelCombiner.Bake(root, new[] { Node(model, "InterplanetaryReceiver_Dish") });
             return root;
         }
 
