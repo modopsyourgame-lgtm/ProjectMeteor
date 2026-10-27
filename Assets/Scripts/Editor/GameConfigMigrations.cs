@@ -101,6 +101,10 @@ namespace ProjectMeteor.EditorTools
             {
                 c.avatar = new AvatarConfig();
             }),
+            new Step(14, "3차 1단계: 수정된 아트 모델(전원 단자 지주가 붙어 포탑 바닥이 넓어졌다)에 맞춰 포탑 점유 반경 2.5 -> 2.6m (원점에서 모델 바닥 모서리까지 2.58m). 옛 기본값 2.5 그대로인 에셋만 바꾸고 사용자가 고친 값은 보존한다. 나머지 점유 반경은 새 모델 기준으로 다시 계산해도 그대로다", c =>
+            {
+                if (Mathf.Approximately(c.build.footprint.turret, 2.5f)) c.build.footprint.turret = new FootprintConfig().turret;
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

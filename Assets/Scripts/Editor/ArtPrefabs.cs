@@ -275,10 +275,11 @@ namespace ProjectMeteor.EditorTools
             Bounds b = BoundsOf("InterplanetaryTransmitter");
             AddCapsule(root, b);
             Transform anchor = AddWirePole(root.transform, b);
+            PrefabFactory.SetRef(relay, "yawNode", Node(model, "InterplanetaryTransmitter_Yaw"));
             PrefabFactory.SetRef(relay, "dish", Node(model, "InterplanetaryTransmitter_Dish"));
             PrefabFactory.SetRef(relay, "beamSocket", Node(model, "Socket_Beam"));
             PrefabFactory.SetRef(relay, "wireAnchor", anchor);
-            ModelCombiner.Bake(root, new[] { Node(model, "InterplanetaryTransmitter_Dish") });
+            ModelCombiner.Bake(root, new[] { Node(model, "InterplanetaryTransmitter_Yaw"), Node(model, "InterplanetaryTransmitter_Dish") });
             return root;
         }
 
@@ -290,10 +291,11 @@ namespace ProjectMeteor.EditorTools
             Bounds b = BoundsOf("InterplanetaryReceiver");
             AddCapsule(root, b);
             Transform anchor = AddWirePole(root.transform, b);
+            PrefabFactory.SetRef(relay, "yawNode", Node(model, "InterplanetaryReceiver_Yaw"));
             PrefabFactory.SetRef(relay, "dish", Node(model, "InterplanetaryReceiver_Dish"));
             PrefabFactory.SetRef(relay, "beamSocket", Node(model, "Socket_Beam"));
             PrefabFactory.SetRef(relay, "wireAnchor", anchor);
-            ModelCombiner.Bake(root, new[] { Node(model, "InterplanetaryReceiver_Dish") });
+            ModelCombiner.Bake(root, new[] { Node(model, "InterplanetaryReceiver_Yaw"), Node(model, "InterplanetaryReceiver_Dish") });
             return root;
         }
 

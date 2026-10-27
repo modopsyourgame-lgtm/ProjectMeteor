@@ -130,7 +130,7 @@ namespace ProjectMeteor.Tests
                 ("Transmitter", catalog.transmitterPrefab, g =>
                 {
                     var t = g.GetComponent<Transmitter>();
-                    t.Dish.Rotate(t.Dish.TransformDirection(Vector3.forward), 60f, Space.World);
+                    t.YawNode.Rotate(t.YawNode.TransformDirection(Vector3.forward), 60f, Space.World);
                     t.Dish.Rotate(t.Dish.TransformDirection(Vector3.right), -20f, Space.World);
                 }),
                 ("Extractor_L2", catalog.GetExtractorPrefab(2), g => g.GetComponent<ExtractorMotion>().Tick(1.3f, 1f)),
@@ -138,7 +138,12 @@ namespace ProjectMeteor.Tests
                 ("LaunchPad", catalog.launchPadPrefab, null),
                 ("ShieldGenerator", catalog.shieldGeneratorPrefab, null),
                 ("Pylon", catalog.pylonPrefab, null),
-                ("Receiver", catalog.receiverPrefab, g => g.GetComponent<Receiver>().Dish.Rotate(g.GetComponent<Receiver>().Dish.TransformDirection(Vector3.forward), -80f, Space.World)),
+                ("Receiver", catalog.receiverPrefab, g =>
+                {
+                    var r = g.GetComponent<Receiver>();
+                    r.YawNode.Rotate(r.YawNode.TransformDirection(Vector3.forward), -80f, Space.World);
+                    r.Dish.Rotate(r.Dish.TransformDirection(Vector3.right), 25f, Space.World);
+                }),
             };
 
             var lines = new List<string>();

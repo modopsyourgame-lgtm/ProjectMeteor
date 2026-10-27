@@ -8,21 +8,19 @@ namespace ProjectMeteor
     /// 월드 공간에서 푼다: 위쪽 축 둘레로 수평 각도를 맞춘 뒤(Yaw), 포신의 오른쪽 축 둘레로 고도를 맞춘다(Pitch). 그래서 노드 부모의 회전(FBX 축 변환의 X -90°)이나
     /// 건물이 놓인 방향에 상관없이 같은 답이 나오고, 목표가 바로 위에 있어도 불안정하지 않다 (수평 성분이 0 이면 Yaw 는 그대로 둔다).
     /// 방향의 기준은 소켓(Socket_*)이다: 포신 방향 = 소켓들 transform.forward 의 평균, 시작점 = 소켓들 위치의 평균.
-    /// 송수신기 접시처럼 Yaw 노드가 따로 없는 모델은 접시 노드 하나를 Yaw 와 Pitch 로 함께 쓰고 위쪽 축을 건물(<paramref name="upReference"/>)에서 가져온다.
+    /// 송수신기도 같다 (3차 1단계: 새 모델은 *_Yaw 와 *_Dish 노드를 따로 가진다).
     /// </summary>
     public sealed class AimRig
     {
         readonly Transform yaw;
         readonly Transform pitch;
         readonly Transform[] sockets;
-        readonly Transform upReference;
 
-        public AimRig(Transform yaw, Transform pitch, Transform[] sockets, Transform upReference = null)
+        public AimRig(Transform yaw, Transform pitch, Transform[] sockets)
         {
             this.yaw = yaw;
             this.pitch = pitch;
             this.sockets = sockets;
-            this.upReference = upReference;
         }
 
         /// <summary>노드와 소켓이 모두 있는가 (없으면 조준하지 않는다)</summary>
@@ -64,8 +62,8 @@ namespace ProjectMeteor
             }
         }
 
-        /// <summary>Yaw 회전축 (월드): 위쪽 기준이 있으면 그 위쪽, 없으면 Yaw 노드의 로컬 Z</summary>
-        public Vector3 YawAxis => upReference != null ? upReference.up : yaw.TransformDirection(Vector3.forward);
+        /// <summary>Yaw 회전축 (월드): Yaw 노드의 로컬 Z</summary>
+        public Vector3 YawAxis => yaw.TransformDirection(Vector3.forward);
 
         /// <summary>Pitch 회전축 (월드): Pitch 노드의 로컬 X</summary>
         public Vector3 PitchAxis => pitch.TransformDirection(Vector3.right);

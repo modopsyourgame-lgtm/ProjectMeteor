@@ -84,7 +84,7 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void ThePistonSliders_ReciprocateAlongTheirLocalZ_ByTheManifestStroke_AndStopAtZeroSatisfaction()
+        public void ThePistonSliders_ReciprocateFromRetractedToExtended_AlongTheirLocalZ_ByTheManifestStroke_AndStopAtZeroSatisfaction()
         {
             var lines = new List<string>();
             for (int level = 1; level <= 5; level++)
@@ -115,15 +115,22 @@ namespace ProjectMeteor.Tests
                         Vector3 delta = m.Sliders[i].localPosition - rest[i];
                         Assert.AreEqual(0f, delta.x, 1e-5f, "피스톤은 로컬 Z 로만 움직인다 (x)");
                         Assert.AreEqual(0f, delta.y, 1e-5f, "피스톤은 로컬 Z 로만 움직인다 (y)");
+                        Assert.GreaterOrEqual(delta.z, -1e-4f, "접힌 상태보다 더 들어가지 않는다 (travel_min = 0)");
+                        Assert.LessOrEqual(delta.z, Strokes[level - 1] + 1e-4f, "행정보다 더 나오지 않는다 (travel_max = stroke_m)");
+                        if ((i & 1) == 1 && m.PistonCycles < 0.499f) Assert.AreEqual(0f, delta.z, 1e-4f, "홀수 번째 피스톤은 반 주기를 쉰 뒤 시작한다 (그때까지 접힌 상태)");
                     }
                 }
                 Assert.AreEqual(1f, m.PistonCycles, 1e-3f, "충족률 1 에서 2초 = 한 주기(0.5회/초)");
                 Assert.AreEqual(Strokes[level - 1], hi - lo, 0.005f, "Lv" + level + " 왕복 거리 = 행정");
-                Assert.AreEqual(Strokes[level - 1] * 0.5f, hi, 0.005f, "정지 위치를 가운데로 +-행정/2");
+                Assert.AreEqual(0f, lo, 0.005f, "접힌 상태(manifest rest = retracted)가 가장 들어간 곳 = 0");
+                Assert.AreEqual(Strokes[level - 1], hi, 0.005f, "펼침 = 행정 (travel_max = stroke_m)");
 
-                // 피스톤마다 반 주기씩 어긋난다: 한 피스톤이 나오면 다음 피스톤은 들어간다
+                Assert.AreEqual(0f, m.SliderOffset(0), 0.005f, "한 주기를 마치면 첫 피스톤은 접힌 상태로 돌아온다");
+
+                // 홀수 번째 피스톤은 반 주기 늦다: 한 피스톤이 접혀 있을 때 다음 피스톤은 펼쳐져 있다 (두 거리의 합 = 행정)
+                Assert.AreEqual(Strokes[level - 1], m.SliderOffset(0) + m.SliderOffset(1), 0.005f, "번갈아 오간다");
                 m.Tick(0.5f, 1f);   // 1/4 주기 더
-                Assert.AreEqual(-m.SliderOffset(0), m.SliderOffset(1), 1e-4f, "반 주기 어긋남");
+                Assert.AreEqual(Strokes[level - 1], m.SliderOffset(0) + m.SliderOffset(1), 0.005f, "번갈아 오간다 (1/4 주기 뒤)");
 
                 // 충족률 비례: 같은 1초에 충족률 0.5 는 충족률 1 의 절반만 간다
                 float before = m.PistonCycles;
@@ -136,7 +143,7 @@ namespace ProjectMeteor.Tests
                 lines.Add($"Lv{level} 행정 {hi - lo:F3}m (manifest {Strokes[level - 1]}), 피스톤 {m.SliderCount}개");
                 Object.DestroyImmediate(extractor.gameObject);
             }
-            Metric.Log("피스톤 슬라이더 왕복 (로컬 Z, 한 주기 2초 = 0.5회/초 x 충족률): " + string.Join(", ", lines));
+            Metric.Log("피스톤 슬라이더 왕복 (로컬 Z, 접힘 0 -> 펼침 행정 -> 접힘, 한 주기 2초 = 0.5회/초 x 충족률): " + string.Join(", ", lines));
         }
 
         [Test]

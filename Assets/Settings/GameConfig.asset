@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 13
+  schemaVersion: 14
   planet:
     radius: 6000
     gravity: 22
@@ -211,7 +211,7 @@ MonoBehaviour:
       - 8.8
       - 11.2
       - 15
-      turret: 2.5
+      turret: 2.6
       missileLauncher: 2.5
       laser: 2.7
       shieldGenerator: 2.8

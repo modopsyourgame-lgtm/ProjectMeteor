@@ -6,7 +6,8 @@ namespace ProjectMeteor
     /// 추출기 모델의 움직이는 부품 (에셋 연결 4단계). 드릴(Drill) · 기어(Gear) · Lv5 보조 드릴(AuxDrill_01/02)은 노드의 로컬 Z 축으로 돌고,
     /// 피스톤 슬라이더(Piston_0N_Slider)는 로컬 Z 축으로 행정 거리(아트 manifest 의 linear_actuators stroke)만큼 왕복한다.
     /// 속도는 전력망 충족률에 비례한다 (설정 <see cref="MotionConfig"/>): 충족률 0 이면 멈추고 1 이면 설정 속도다. 걷기 같은 애니메이션이 아니라 Transform 을 직접 돌린다 (Rig = None 모델).
-    /// 방향: 드릴은 + 방향, 기어와 보조 드릴은 반대 방향으로 돌아 맞물려 보인다. 피스톤은 정지 위치를 가운데로 +-행정/2 를 오가고 피스톤마다 반 주기씩 어긋난다.
+    /// 방향: 드릴은 + 방향, 기어와 보조 드릴은 반대 방향으로 돌아 맞물려 보인다. 피스톤은 manifest 대로 접힌 상태(rest = retracted, 슬라이더 로컬 위치 그대로)에서 로컬 +Z 로 0 ~ 행정(travel_max = stroke_m)
+    /// 사이를 접힘 - 펼침 - 접힘으로 왕복한다 (3차 1단계: 예전의 '가운데 기준 +-행정/2' 임시 처리를 없앴다). 홀수 번째 피스톤은 반 주기 늦게 움직이기 시작해 번갈아 오간다.
     /// </summary>
     public sealed class ExtractorMotion : MonoBehaviour
     {
@@ -64,10 +65,15 @@ namespace ProjectMeteor
             Tick(Time.deltaTime, building != null ? building.PowerSatisfaction : 0f);
         }
 
-        /// <summary>피스톤 i 의 정지 위치에서 지금까지 로컬 Z 로 움직인 거리 (m): +-행정/2 사이</summary>
+        /// <summary>
+        /// 피스톤 i 가 접힌 위치(정지 위치)에서 로컬 +Z 로 나아간 거리 (m): 0(접힘) ~ 행정(펼침).
+        /// 시작은 접힌 상태이고(모델이 접힌 채 납품된다) 매끄럽게 펼쳐졌다 접힌다: 거리 = 행정 x (1 - cos(2 pi x 주기)) / 2. 홀수 번째 피스톤은 반 주기를 쉰 뒤 시작한다.
+        /// </summary>
         public float SliderOffset(int index)
         {
-            return Mathf.Sin(2f * Mathf.PI * (pistonCycles + index * 0.5f)) * 0.5f * strokeMeters;
+            float delay = (index & 1) * 0.5f;
+            float phase = Mathf.Max(0f, pistonCycles - delay);
+            return 0.5f * strokeMeters * (1f - Mathf.Cos(2f * Mathf.PI * phase));
         }
 
         /// <summary>

@@ -11,7 +11,8 @@ namespace ProjectMeteor
     /// </summary>
     public abstract class RelayNode : Building
     {
-        [SerializeField, Tooltip("짝을 바라보는 모델 노드 (송신기 / 수신기 _Dish): 건물의 위쪽 축 둘레로 방위를, 자기 로컬 X 둘레로 고도를 맞춘다")] Transform dish;
+        [SerializeField, Tooltip("좌우(방위)로 도는 모델 노드 (송신기 / 수신기 _Yaw): 자기 로컬 Z 둘레로 돈다. 접시와 받침 팔 · 칼라가 자식이다")] Transform yawNode;
+        [SerializeField, Tooltip("상하(고도)로 도는 접시 노드 (송신기 / 수신기 _Dish, Yaw 의 자식): 자기 로컬 X 둘레로 돈다")] Transform dish;
         [SerializeField, Tooltip("접시의 앞쪽 소켓 (Socket_Beam): 이 소켓의 transform.forward 가 짝을 향한다")] Transform beamSocket;
 
         RelayNode partner;
@@ -31,7 +32,9 @@ namespace ProjectMeteor
         /// <summary>짝과 연결됨</summary>
         public bool IsConnected => state == TransmissionState.Connected;
 
-        AimRig DishRig => dishRig ?? (dishRig = new AimRig(dish, dish, new[] { beamSocket }, transform));
+        AimRig DishRig => dishRig ?? (dishRig = new AimRig(yawNode, dish, new[] { beamSocket }));
+
+        public Transform YawNode => yawNode;
 
         public Transform Dish => dish;
 
@@ -54,15 +57,17 @@ namespace ProjectMeteor
         }
 
         /// <summary>
-        /// 접시를 짝의 안테나 지점 쪽으로 바로 돌린다 (에셋 연결 4단계). 연결이 끊겨도 짝이 있으면 그쪽을 본다. 짝이 없으면 마지막 방향 그대로.
-        /// 송수신기 모델에는 방위 노드가 따로 없어서 접시 노드 하나를 방위(건물의 위쪽 축 둘레)와 고도(자기 로컬 X 둘레)로 함께 돌린다.
-        /// 남은 오차(도)를 돌려준다 (짝이 없으면 -1).
+        /// 접시를 짝의 안테나 지점 쪽으로 바로 돌린다 (에셋 연결 4단계, 3차 1단계에서 Yaw/Dish 두 노드로). 연결이 끊겨도 짝이 있으면 그쪽을 본다. 짝이 없으면 마지막 방향 그대로.
+        /// 좌우는 _Yaw 노드(자기 로컬 Z 둘레), 상하는 _Dish 노드(자기 로컬 X 둘레)가 맡는다. Dish 의 피벗은 Yaw 가 돌면 함께 움직이므로(피벗이 Yaw 축 위가 아니다)
+        /// 방향을 다시 재서 한 번 더 맞춘다. 남은 오차(도)를 돌려준다 (짝이 없으면 -1).
         /// </summary>
         public float FaceThePartner()
         {
             RelayNode other = Partner;
             if (other == null || !DishRig.IsValid) return -1f;
-            return DishRig.Aim(other.AntennaPosition - DishRig.PivotPosition, 360f);
+            Vector3 target = other.AntennaPosition;
+            DishRig.Aim(target - DishRig.PivotPosition, 360f);
+            return DishRig.Aim(target - DishRig.PivotPosition, 360f);
         }
 
         /// <summary>안테나 높이 (m, 설정). 게임이 없으면 코드 기본값</summary>

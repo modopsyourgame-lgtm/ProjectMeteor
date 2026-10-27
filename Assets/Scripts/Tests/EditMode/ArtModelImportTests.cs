@@ -14,7 +14,10 @@ namespace ProjectMeteor.Tests
     /// </summary>
     public sealed class ArtModelImportTests
     {
-        /// <summary>manifest 의 Blender 크기 (X, Y, Z = 높이). Unity 에서는 (X, Z, Y) = (가로, 높이, 앞뒤)로 읽힌다.</summary>
+        /// <summary>
+        /// manifest 의 Blender 크기 (X, Y, Z = 높이). Unity 에서는 (X, Z, Y) = (가로, 높이, 앞뒤)로 읽힌다.
+        /// 3차 1단계: 수정된 14종(Player · 추출기 5 · 포탑 · 미사일 발사대 · 레이저 · 보호막 · 레이더 · 송수신기 · 발사대)의 새 manifest dimensions 로 바꿨다 - 전원 단자 지주가 붙어 포탑 / 미사일 발사대 / 레이저의 폭(X)이 늘었다.
+        /// </summary>
         static readonly Dictionary<string, Vector3> BlenderSize = new Dictionary<string, Vector3>
         {
             { "Fragment_01", new Vector3(0.468f, 0.421f, 0.500f) }, { "Fragment_02", new Vector3(0.496f, 0.366f, 0.500f) }, { "Fragment_03", new Vector3(0.470f, 0.500f, 0.500f) },
@@ -26,8 +29,8 @@ namespace ProjectMeteor.Tests
             { "Extractor_Lv4", new Vector3(18.000f, 13.320f, 42.000f) }, { "Extractor_Lv5", new Vector3(24.000f, 17.760f, 57.000f) },
             { "InterplanetaryReceiver", new Vector3(3.560f, 3.240f, 8.000f) }, { "InterplanetaryTransmitter", new Vector3(3.240f, 3.240f, 8.000f) },
             { "PowerTower", new Vector3(5.500f, 3.120f, 12.000f) }, { "WirePole", new Vector3(0.700f, 0.680f, 2.000f) },
-            { "Laser", new Vector3(2.564f, 2.564f, 4.000f) }, { "Missile", new Vector3(0.420f, 1.200f, 0.420f) }, { "MissileLauncher", new Vector3(2.260f, 2.230f, 3.000f) },
-            { "Radar", new Vector3(8.120f, 7.359f, 6.000f) }, { "ShieldGenerator", new Vector3(2.900f, 2.900f, 4.000f) }, { "Turret", new Vector3(2.230f, 3.006f, 3.000f) },
+            { "Laser", new Vector3(3.142f, 2.564f, 4.000f) }, { "Missile", new Vector3(0.420f, 1.200f, 0.420f) }, { "MissileLauncher", new Vector3(2.890f, 2.230f, 3.000f) },
+            { "Radar", new Vector3(8.120f, 7.359f, 6.000f) }, { "ShieldGenerator", new Vector3(2.900f, 2.900f, 4.000f) }, { "Turret", new Vector3(2.875f, 3.006f, 3.000f) },
             { "LaunchPad", new Vector3(15.000f, 15.000f, 3.000f) },
         };
 
@@ -43,8 +46,8 @@ namespace ProjectMeteor.Tests
                 case "Laser": foreach (string n in new[] { "Laser_Yaw", "Laser_Pitch", "Socket_Beam" }) yield return n; break;
                 case "Radar": yield return "Radar_Dish"; break;
                 case "Missile": yield return "Socket_Exhaust"; break;
-                case "InterplanetaryTransmitter": yield return "InterplanetaryTransmitter_Dish"; yield return "Socket_Beam"; break;
-                case "InterplanetaryReceiver": yield return "InterplanetaryReceiver_Dish"; yield return "Socket_Beam"; break;
+                case "InterplanetaryTransmitter": yield return "InterplanetaryTransmitter_Yaw"; yield return "InterplanetaryTransmitter_Dish"; yield return "Socket_Beam"; break;
+                case "InterplanetaryReceiver": yield return "InterplanetaryReceiver_Yaw"; yield return "InterplanetaryReceiver_Dish"; yield return "Socket_Beam"; break;
                 case "PowerTower": yield return "Socket_Wire"; break;
                 case "WirePole": yield return "Socket_Wire"; break;
                 case "Pistol": foreach (string n in new[] { "Pistol_Slide", "Pistol_Trigger", "Socket_Muzzle", "Socket_Grip" }) yield return n; break;
@@ -70,6 +73,7 @@ namespace ProjectMeteor.Tests
                     }
                     break;
             }
+            if (ArtModels.PowerSocketModels.Contains(model)) yield return "Socket_Power";
         }
 
         static IEnumerable<string> AllModels() => ArtModels.All;
@@ -256,6 +260,7 @@ namespace ProjectMeteor.Tests
             var spin = new List<(string model, string node)>
             {
                 ("Turret", "Turret_Yaw"), ("MissileLauncher", "MissileLauncher_Yaw"), ("Laser", "Laser_Yaw"), ("Radar", "Radar_Dish"),
+                ("InterplanetaryTransmitter", "InterplanetaryTransmitter_Yaw"), ("InterplanetaryReceiver", "InterplanetaryReceiver_Yaw"),
             };
             foreach (string lv in new[] { "Extractor_Lv1", "Extractor_Lv2", "Extractor_Lv3", "Extractor_Lv4", "Extractor_Lv5" })
             {
@@ -288,6 +293,30 @@ namespace ProjectMeteor.Tests
             }
             Assert.Greater(Vector3.Dot(WorldDir("Missile", "Socket_Exhaust", Vector3.forward), Vector3.back), 0.999f, "미사일 Socket_Exhaust 는 뒤쪽을 본다 (배기 방향)");
             Metric.Log("노드 축: 회전 부품 " + (spin.Count + 5) + "개의 로컬 축과 소켓 " + (fronts.Count + 1) + "개의 앞쪽 방향이 핸드오프 4장대로다 (Yaw/Drill/Gear/Slider 로컬 Z = 위, Pitch/Dish 로컬 X = 오른쪽, 소켓 로컬 +Z = 발사 방향)");
+        }
+
+        [Test]
+        public void ThePowerSockets_ExistOnThe13PoweredBuildings_AtTerminalHeight_PointingOutward_AsFixedChildrenOfTheRoot()
+        {
+            // 3차 1단계: 아트 핸드오프 "전원 단자 13개" - 각 모델 Root 의 고정 자식 Socket_Power, 높이 1.5~2.5m, 로컬 +Z(= socket.forward)가 바깥(= 모델 앞쪽 Unity +Z).
+            Assert.AreEqual(13, ArtModels.PowerSocketModels.Length);
+            Assert.AreEqual(13, ArtModels.PowerSocketModels.Distinct().Count());
+            var lines = new List<string>();
+            foreach (string model in ArtModels.PowerSocketModels)
+            {
+                GameObject asset = ArtModelInspector.Load(model);
+                Transform socket = ArtModelInspector.FindNode(asset.transform, "Socket_Power");
+                Assert.IsNotNull(socket, model + " 에 Socket_Power 가 없다");
+                Assert.AreEqual(model + "_Root", socket.parent.name, model + ": 전원 단자는 모델 루트의 고정 자식 (Yaw / Pitch / 접시의 자식이 아니다)");
+                Assert.That(socket.position.y, Is.InRange(1.5f, 2.5f), model + " 단자 높이");
+                Assert.Greater(Vector3.Dot(socket.forward, Vector3.forward), 0.999f, model + ": 로컬 +Z(socket.forward)가 건물 바깥");
+                lines.Add(model + " " + socket.position.y.ToString("F3") + "m");
+            }
+            foreach (string model in ArtModels.All.Except(ArtModels.PowerSocketModels))
+            {
+                Assert.IsNull(ArtModelInspector.FindNode(ArtModelInspector.Load(model).transform, "Socket_Power"), model + " 은 전원 단자가 없는 모델");
+            }
+            Metric.Log("전원 단자: Socket_Power " + ArtModels.PowerSocketModels.Length + "개 (모델 루트의 고정 자식, socket.forward = 건물 바깥) 높이 " + string.Join(", ", lines));
         }
 
         [Test]

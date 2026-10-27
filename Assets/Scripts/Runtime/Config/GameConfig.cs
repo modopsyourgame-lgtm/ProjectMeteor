@@ -465,9 +465,9 @@ namespace ProjectMeteor
     {
         [Tooltip("두 건물의 점유 원 사이에 두는 여백 (m). 플레이어(지름 0.8m)가 건물 사이를 지나다닐 틈이다")] [Min(0f)] public float gap = 1.0f;
         [Tooltip("추출기 레벨 1~5 의 점유 반경 (m). 모델 바닥 8x5.92 / 11x8.14 / 14x10.36 / 18x13.32 / 24x17.76. Lv1 은 전선 기둥 끝(5.35m)이 모델 모서리(4.98m)보다 멀다")] public float[] extractorByLevel = { 5.4f, 6.9f, 8.8f, 11.2f, 15.0f };
-        [Tooltip("포탑 (모델 바닥 2.23x3.01, 전선 기둥 끝 2.47m)")] [Min(0f)] public float turret = 2.5f;
-        [Tooltip("미사일 발사대 (2.26x2.23, 전선 기둥 끝 2.48m)")] [Min(0f)] public float missileLauncher = 2.5f;
-        [Tooltip("레이저 (2.56x2.56, 전선 기둥 끝 2.63m)")] [Min(0f)] public float laser = 2.7f;
+        [Tooltip("포탑 (모델 바닥 2.88x3.01 - 전원 단자 지주가 붙어 넓어졌다, 원점에서 모서리까지 2.58m, 전선 기둥 끝 2.47m)")] [Min(0f)] public float turret = 2.6f;
+        [Tooltip("미사일 발사대 (2.89x2.23, 전선 기둥 끝 2.48m)")] [Min(0f)] public float missileLauncher = 2.5f;
+        [Tooltip("레이저 (3.14x2.56, 전선 기둥 끝 2.63m)")] [Min(0f)] public float laser = 2.7f;
         [Tooltip("보호막 발생기 (2.9x2.9, 전선 기둥 끝 2.8m)")] [Min(0f)] public float shieldGenerator = 2.8f;
         [Tooltip("레이더 (8.12x7.36, 원점에서 모서리까지 5.65m - 모델이 앞뒤로 치우쳐 있다)")] [Min(0f)] public float radar = 5.7f;
         [Tooltip("송전탑 (5.5x3.12, 전선 기둥 없음)")] [Min(0f)] public float pylon = 3.2f;

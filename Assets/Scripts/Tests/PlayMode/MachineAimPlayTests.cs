@@ -61,12 +61,16 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual("Laser_Yaw", laser.YawNode.name);
             Assert.AreEqual("Laser_Pitch", laser.PitchNode.name);
             Assert.AreEqual("Socket_Beam", laser.BeamSocket.name);
+            Assert.AreEqual("InterplanetaryTransmitter_Yaw", transmitter.YawNode.name);
             Assert.AreEqual("InterplanetaryTransmitter_Dish", transmitter.Dish.name);
+            Assert.IsTrue(transmitter.Dish.IsChildOf(transmitter.YawNode), "접시는 Yaw 의 자식 (좌우로 돌면 같이 간다)");
             Assert.AreEqual("Socket_Beam", transmitter.BeamSocket.name);
+            Assert.AreEqual("InterplanetaryReceiver_Yaw", receiver.YawNode.name);
             Assert.AreEqual("InterplanetaryReceiver_Dish", receiver.Dish.name);
+            Assert.IsTrue(receiver.Dish.IsChildOf(receiver.YawNode), "접시는 Yaw 의 자식");
             Assert.AreEqual("Socket_Beam", receiver.BeamSocket.name);
             Assert.AreEqual("Radar_Dish", radar.Dish.name);
-            Metric.Log("노드/소켓 이름: 포탑 Yaw · Pitch · 포구 2 / 미사일 발사대 Yaw · Pitch · 미사일 소켓 4 / 레이저 Yaw · Pitch · 빔 소켓 / 송신기 · 수신기 접시 + Socket_Beam / 레이더 접시 = 14개를 생성된 건물에서 이름으로 모두 찾았다");
+            Metric.Log("노드/소켓 이름: 포탑 Yaw · Pitch · 포구 2 / 미사일 발사대 Yaw · Pitch · 미사일 소켓 4 / 레이저 Yaw · Pitch · 빔 소켓 / 송신기 · 수신기 Yaw + 접시 + Socket_Beam / 레이더 접시 = 16개를 생성된 건물에서 이름으로 모두 찾았다");
         }
 
         // ── 조준 (세 방향 + 바로 위) ────────────────────────────
@@ -280,13 +284,47 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
+        public void TheYawNode_TurnsOnlyAroundItsLocalZ_AndTheDish_OnlyAroundItsLocalX()
+        {
+            // 3차 1단계: 좌우는 *_Yaw(원본 로컬 Z), 상하는 *_Dish(로컬 X) - 임시로 접시 하나가 방위까지 돌던 처리를 없앴다.
+            Transmitter transmitter = world.SpawnTransmitter(TestWorld.Dir(30f, 20f));
+            Transform yaw = transmitter.YawNode, dish = transmitter.Dish;
+            Quaternion yawRest = yaw.localRotation, dishRest = dish.localRotation;
+            Vector3 yawAxisWorld = yaw.TransformDirection(Vector3.forward);
+            var lines = new List<string>();
+            foreach (float azimuth in new[] { 40f, 160f, 290f })
+            {
+                Vector3 partnerDir = world.Offset(TestWorld.Dir(30f, 20f), 250f, Quaternion.AngleAxis(azimuth, transmitter.transform.up) * transmitter.transform.forward);
+                Receiver receiver = world.SpawnReceiver(partnerDir);
+                world.Gm.Transmission.Pair(transmitter, receiver);
+                transmitter.FaceThePartner();
+
+                // Yaw 노드의 회전 = 자기 로컬 Z 둘레의 회전 하나뿐 (로컬 회전축이 Z)
+                Quaternion yawDelta = Quaternion.Inverse(yawRest) * yaw.localRotation;
+                yawDelta.ToAngleAxis(out float yawAngle, out Vector3 yawAxis);
+                if (yawAngle > 0.01f) Assert.Greater(Mathf.Abs(Vector3.Dot(yawAxis.normalized, Vector3.forward)), 0.9999f, $"방위 {azimuth}도: Yaw 는 로컬 Z 둘레로만 돈다 (축 {yawAxis})");
+                // Dish 노드의 Yaw 에 대한 상대 회전 = 로컬 X 둘레의 회전 하나뿐
+                Quaternion dishDelta = Quaternion.Inverse(dishRest) * dish.localRotation;
+                dishDelta.ToAngleAxis(out float dishAngle, out Vector3 dishAxis);
+                if (dishAngle > 0.01f) Assert.Greater(Mathf.Abs(Vector3.Dot(dishAxis.normalized, Vector3.right)), 0.9999f, $"방위 {azimuth}도: 접시는 로컬 X 둘레로만 돈다 (축 {dishAxis})");
+                Assert.Less(transmitter.DishErrorToPartner, 1f, $"방위 {azimuth}도 조준 오차");
+                lines.Add($"방위 {azimuth}도: Yaw {yawAngle:F1}도 (축 로컬 Z) / 접시 {dishAngle:F1}도 (축 로컬 X) -> 오차 {transmitter.DishErrorToPartner:F4}도");
+                world.Gm.Transmission.Unpair(transmitter);
+                Object.DestroyImmediate(receiver.gameObject);
+            }
+            Assert.Greater(Vector3.Dot(yaw.TransformDirection(Vector3.forward), yawAxisWorld), 0.9999f, "Yaw 의 회전축(월드)은 돌아도 그대로 (위쪽)");
+            Metric.Log("송수신기 Yaw / 접시 분리: " + string.Join(" / ", lines));
+        }
+
+        [Test]
         public void ADishWithNoPartner_StaysWhereItWas_AndTheAimErrorReadsMinusOne()
         {
             Transmitter transmitter = world.SpawnTransmitter(TestWorld.Dir(30f, 20f));
-            Quaternion before = transmitter.Dish.rotation;
+            Quaternion before = transmitter.Dish.rotation, beforeYaw = transmitter.YawNode.rotation;
             Assert.AreEqual(-1f, transmitter.FaceThePartner());
             Assert.AreEqual(-1f, transmitter.DishErrorToPartner);
             Assert.AreEqual(0f, Quaternion.Angle(before, transmitter.Dish.rotation), 1e-5f, "짝이 없으면 접시는 가만히");
+            Assert.AreEqual(0f, Quaternion.Angle(beforeYaw, transmitter.YawNode.rotation), 1e-5f, "짝이 없으면 Yaw 도 가만히");
         }
     }
 }

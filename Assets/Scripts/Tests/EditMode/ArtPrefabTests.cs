@@ -315,8 +315,10 @@ namespace ProjectMeteor.Tests
             Expect(radar.GetComponent<Radar>(), "dish", "Radar_Dish", radar);
 
             GameObject transmitter = catalog.transmitterPrefab, receiver = catalog.receiverPrefab;
+            Expect(transmitter.GetComponent<Transmitter>(), "yawNode", "InterplanetaryTransmitter_Yaw", transmitter);
             Expect(transmitter.GetComponent<Transmitter>(), "dish", "InterplanetaryTransmitter_Dish", transmitter);
             Expect(transmitter.GetComponent<Transmitter>(), "beamSocket", "Socket_Beam", transmitter);
+            Expect(receiver.GetComponent<Receiver>(), "yawNode", "InterplanetaryReceiver_Yaw", receiver);
             Expect(receiver.GetComponent<Receiver>(), "dish", "InterplanetaryReceiver_Dish", receiver);
             Expect(receiver.GetComponent<Receiver>(), "beamSocket", "Socket_Beam", receiver);
 
@@ -340,7 +342,25 @@ namespace ProjectMeteor.Tests
                 Assert.IsNull(prefab.transform.Find("Head"), prefab.name + ": 임시 Head 노드는 모델의 Yaw/Pitch 로 대체돼 없다");
                 Assert.IsNull(prefab.transform.Find("Emitter"), prefab.name + ": 임시 Emitter 노드는 Socket_Beam 으로 대체돼 없다");
             }
-            Metric.Log("조준/동작 노드 연결: 포탑 Yaw · Pitch · 포구 2, 미사일 발사대 Yaw · Pitch · 소켓 4, 레이저 Yaw · Pitch · 빔 소켓, 레이더 접시, 송수신기 접시 + 빔 소켓, 추출기 Lv1~5 드릴 · 기어 · 보조 드릴(Lv5) · 피스톤 슬라이더 = " + found + "개를 이름으로 찾아 프리팹에 이었다 (모델 안의 노드, 임시 Head/Emitter 없음)");
+            Metric.Log("조준/동작 노드 연결: 포탑 Yaw · Pitch · 포구 2, 미사일 발사대 Yaw · Pitch · 소켓 4, 레이저 Yaw · Pitch · 빔 소켓, 레이더 접시, 송수신기 Yaw · 접시 + 빔 소켓, 추출기 Lv1~5 드릴 · 기어 · 보조 드릴(Lv5) · 피스톤 슬라이더 = " + found + "개를 이름으로 찾아 프리팹에 이었다 (모델 안의 노드, 임시 Head/Emitter 없음)");
+        }
+
+        [Test]
+        public void TheExtractorPistonSliders_AreDeliveredRetracted_AtTheirLocalOrigin()
+        {
+            // 3차 1단계: 슬라이더의 임포트된 초기 localPosition 이 (0,0,0) = 접힌 상태. 움직임 코드는 이 위치에서 로컬 +Z 로 0 ~ 행정만큼 나간다.
+            for (int level = 1; level <= 5; level++)
+            {
+                GameObject extractor = catalog.GetExtractorPrefab(level);
+                var motion = extractor.GetComponent<ExtractorMotion>();
+                Assert.Greater(motion.SliderCount, 0, extractor.name);
+                foreach (Transform slider in motion.Sliders)
+                {
+                    Assert.Less(slider.localPosition.magnitude, 1e-4f, extractor.name + "/" + slider.name + " 초기 위치 = 접힘 (0,0,0)");
+                    Assert.Greater(Vector3.Dot(slider.TransformDirection(Vector3.forward), extractor.transform.up), 0.999f, slider.name + " 로컬 +Z 는 건물의 위쪽");
+                }
+            }
+            Metric.Log("피스톤 슬라이더: Lv1~5 모든 슬라이더가 접힌 상태(로컬 위치 0)로 들어오고 로컬 +Z 가 위쪽이다");
         }
 
         [Test]
@@ -353,12 +373,20 @@ namespace ProjectMeteor.Tests
                 string text = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "Extractor_Lv" + level + ".json"));
                 var matches = System.Text.RegularExpressions.Regex.Matches(text, "\"stroke_m\":\\s*([0-9.]+)");
                 Assert.AreEqual(level <= 3 ? 2 : 4, matches.Count, "Lv" + level + " linear_actuators 개수");
+                // 3차 1단계: 납품 상태는 완전히 수축(rest = retracted, 슬라이더 로컬 위치 0), 이동 방향 +로컬 Z, 이동 범위 0 ~ stroke_m
+                Assert.AreEqual(matches.Count, System.Text.RegularExpressions.Regex.Matches(text, "\"rest\":\\s*\"retracted\"").Count, "Lv" + level + " rest = retracted");
+                Assert.AreEqual(matches.Count, System.Text.RegularExpressions.Regex.Matches(text, "\"direction_vector\":\\s*\\[\\s*0,\\s*0,\\s*1\\s*\\]").Count, "Lv" + level + " 방향 +로컬 Z");
+                Assert.AreEqual(matches.Count, System.Text.RegularExpressions.Regex.Matches(text, "\"travel_min_m\":\\s*0[,\\s}]").Count, "Lv" + level + " travel_min 0");
+                foreach (System.Text.RegularExpressions.Match t in System.Text.RegularExpressions.Regex.Matches(text, "\"travel_max_m\":\\s*([0-9.]+)"))
+                {
+                    Assert.AreEqual(ArtModels.ExtractorPistonStroke[level - 1], float.Parse(t.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), 1e-4f, "Lv" + level + " travel_max = stroke");
+                }
                 foreach (System.Text.RegularExpressions.Match m in matches)
                 {
                     Assert.AreEqual(ArtModels.ExtractorPistonStroke[level - 1], float.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), 1e-4f, "Lv" + level + " stroke_m");
                 }
             }
-            Metric.Log("피스톤 행정: 코드의 표 {0.47, 0.69, 0.91, 1.13, 1.35}m 가 아트 manifest 의 linear_actuators stroke_m 과 Lv1~5 모두 같다");
+            Metric.Log("피스톤 행정: 코드의 표 {0.47, 0.69, 0.91, 1.13, 1.35}m 가 아트 manifest 의 linear_actuators stroke_m 과 Lv1~5 모두 같다 (rest = retracted, 방향 +로컬 Z, 이동 0 ~ stroke_m)");
         }
 
         [Test]
@@ -433,7 +461,9 @@ namespace ProjectMeteor.Tests
             ExpectMovingGroup(catalog.missileLauncherPrefab, "MissileLauncher_Pitch");
             ExpectMovingGroup(catalog.laserPrefab, "Laser_Pitch");
             ExpectMovingGroup(catalog.radarPrefab, "Radar_Dish");
+            ExpectMovingGroup(catalog.transmitterPrefab, "InterplanetaryTransmitter_Yaw");
             ExpectMovingGroup(catalog.transmitterPrefab, "InterplanetaryTransmitter_Dish");
+            ExpectMovingGroup(catalog.receiverPrefab, "InterplanetaryReceiver_Yaw");
             ExpectMovingGroup(catalog.receiverPrefab, "InterplanetaryReceiver_Dish");
             for (int level = 1; level <= 5; level++)
             {
@@ -444,7 +474,7 @@ namespace ProjectMeteor.Tests
                 ExpectMovingGroup(extractor, prefix + "_Piston_01_Slider");
                 if (level == 5) ExpectMovingGroup(extractor, prefix + "_AuxDrill_01");
             }
-            Metric.Log("움직이는 노드의 합친 메시: 포탑 Yaw/Pitch, 미사일 발사대 Pitch, 레이저 Pitch, 레이더 접시, 송수신기 접시, 추출기 Lv1~5 드릴 · 기어 · 피스톤 슬라이더 · (Lv5) 보조 드릴 아래에 각각 있다");
+            Metric.Log("움직이는 노드의 합친 메시: 포탑 Yaw/Pitch, 미사일 발사대 Pitch, 레이저 Pitch, 레이더 접시, 송수신기 Yaw · 접시, 추출기 Lv1~5 드릴 · 기어 · 피스톤 슬라이더 · (Lv5) 보조 드릴 아래에 각각 있다");
         }
 
         [Test]

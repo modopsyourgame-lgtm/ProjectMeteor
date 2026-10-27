@@ -1,6 +1,7 @@
 ﻿# ProjectMeteor Assets/Art/Models 에 복사한 FBX 목록 (원본: C:\Unity\MeteorArt, 읽기 전용)
 # 형식: 파일 | 원본 단계 폴더(models\stageN) | 크기(바이트) | SHA-256 (복사한 파일)
-# 원본 저장소 HEAD 5e4e40a (작업 트리의 미커밋 변경은 이 30개 파일과 무관). Rocket / Spaceship 은 복사하지 않았다.
+# 원본 저장소 HEAD 9b67216. 3차 1단계에서 수정된 14종(Player, Extractor_Lv1~5, Turret, MissileLauncher, Laser, ShieldGenerator, Radar, InterplanetaryTransmitter/Receiver, LaunchPad)을 다시 복사했다. 나머지 16종은 이전과 같은 파일이다.
+# Rocket 은 복사하지 않았다. Spaceship 은 3차 2단계에서 복사한다.
 # 아트 쪽이 같은 이름으로 FBX 를 새로 만들어 덮어쓰면 이 목록의 해시를 갱신한다 (Unity 쪽 설정은 ArtModelPostprocessor 가 자동으로 다시 적용한다).
 
 Fragment_01.fbx | stage1 | 40540 | 50c23e4d25416e66b53af475140c993f2946212dca30e589cb7f5ff1c1023f0a
@@ -16,20 +17,20 @@ Meteor_Small_01.fbx | stage1 | 44844 | 216860ae43e88e8bced89da46dac5c969f419144a
 Meteor_Small_02.fbx | stage1 | 46204 | cc2a99b3c3d17824a4325a17908f4091920cb99e84fdc91ba155c4cac0e19a34
 Meteor_Small_03.fbx | stage1 | 47500 | 1ea3320d51658c2b8ee34dde17729f31d2ace06dbee96ed4538c41d9fd3b6d8d
 Pistol.fbx | stage2 | 185852 | 3821bf77b2c486f97173735806305151db6e8da0b6a2632c85a1e6daecdaa2ed
-Player.fbx | stage2 | 670316 | e8b9e14c5e62f06a8119b297c656aca6aeb3ebff6c906c933a78cc94f0ef1bab
-Extractor_Lv1.fbx | stage3 | 512908 | 41e1d6605e72d07f34135791d71a33a8e4ec32a0e49b4b16541c690e42060a05
-Extractor_Lv2.fbx | stage3 | 681660 | fa47be00fa86b45c94be720b299f3702ba18b0140b5cba2ef18a3c5466f67734
-Extractor_Lv3.fbx | stage3 | 1022156 | eae9ac57ad513384ca7ccc6d7e87c4694ea2e322850e51f3070f824678c78bfe
-Extractor_Lv4.fbx | stage3 | 1277004 | 7a88670238a265d3822e813b0eda8e7d5be6ca8ba915c6944c92ae2f730fff87
-Extractor_Lv5.fbx | stage3 | 1550668 | 7b030e912860831cf9839adb3894909d80e0ff8cec10db8daa2a1e4332d6f4a1
-InterplanetaryReceiver.fbx | stage3 | 331820 | c18898dd1bb3d746123e8889d955276bd868f6637a71c1e44ee322a53bef336c
-InterplanetaryTransmitter.fbx | stage3 | 314412 | 2c425ea270bdef58ac7a43f8b44b0256da00416fca76654d370afb2f2416a58f
+Player.fbx | stage2 | 600700 | c976b3fcd4548359196633663abdeb17e00f14b2b4b865e38128791642df7d7d
+Extractor_Lv1.fbx | stage3 | 529964 | 1f1db1302735c6fe27ca7a976c642b5ffbfcea63507f3d9db0d6de6042693fe7
+Extractor_Lv2.fbx | stage3 | 698684 | 5a1d9f6012736a9b60a5349b032aea6b67c79b6537b74653d47d320ff97e5ccc
+Extractor_Lv3.fbx | stage3 | 1039180 | 122a3bf0a2f9a9c96b433d0a4c4195aacb7580864756446c02c995d75879ef6d
+Extractor_Lv4.fbx | stage3 | 1294076 | a43500f6817ac65dd9b54b74860a586d3c920f5670e40e02b65673e64654c292
+Extractor_Lv5.fbx | stage3 | 1566668 | 3380931ca9f6f945e04e01193dc8ad30b543da10f2b0a9d898665eaa6f4a40d7
+InterplanetaryReceiver.fbx | stage3 | 349820 | eb5369542ceeb84d5b9a0ae1eda0b464e50d67ed0d69cebea2199d87a8bcc8b9
+InterplanetaryTransmitter.fbx | stage3 | 332444 | a765cd1bc7ff0eddc7f6d36660d1b96e40c0130f84f7f81f87c483cedf54201d
 PowerTower.fbx | stage3 | 513212 | 530cb45e71c6e853bb20ec537362601af1d8ca1638758b2b5dfe6a4ae868f70b
 WirePole.fbx | stage3 | 161868 | 0622a862b1c4232e28784d65b9f528be1079f044d9150bdcec34668cbde55a7f
-Laser.fbx | stage4 | 261756 | 841fc0ed3db5db392042fbdcd3bdab24e417663f52b1c64dfa8f1ae446b0557c
+Laser.fbx | stage4 | 278716 | 892d8c56e669b27b8192c8cd71be3782509363717864bd5520b923f5ed283a97
 Missile.fbx | stage4 | 73868 | dc141c6327f8730cdb2007091e677dee74cde208a0de40728e2e6b44fdede2e8
-MissileLauncher.fbx | stage4 | 325820 | bb30a30765e2c4c06ad19fb05cc6b144e154aa7f10d45d7f9b39e2334ed417e0
-Radar.fbx | stage4 | 435836 | ee5bd76684aaee8727da53d877fd4424e4fa32f9db2094140f1cc8bcc5d46292
-ShieldGenerator.fbx | stage4 | 196252 | b8da316fa2737ab6c3e3a403ad4cb5d59cc3e3bdba815d1e649156a83edb14f2
-Turret.fbx | stage4 | 278604 | c6a17c6ba3fdab50609f43cd33bc643f277c92eb10ea7182dd03de3568dc6047
-LaunchPad.fbx | stage5 | 454412 | a733775fc95b04d788b66e7551f737867c003eebc08e6cc383cedb5f17f56b51
+MissileLauncher.fbx | stage4 | 342860 | 53ce6194df0ab1b3cab8d53f8d7913fcb61d2c4abdd6ee77c95987358a15f272
+Radar.fbx | stage4 | 452796 | cf70c394108fe88d9e46225a6a4765318341e8689c40732ef0f25f7e5cad2c50
+ShieldGenerator.fbx | stage4 | 213308 | ea0ca4807d8e38c09ec6ae48884bc83690618062aa37be291dfcecbc96e772b0
+Turret.fbx | stage4 | 295500 | 815bf05feb230f65fe98251adb5bd0096b9d5a3372aef3526b5027d876b799cf
+LaunchPad.fbx | stage5 | 471404 | 2e2c213331d88020ca830f6e6d2ecd41083ba15596308cfe4e2c50af82f18da6
