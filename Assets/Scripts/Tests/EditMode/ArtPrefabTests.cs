@@ -236,7 +236,26 @@ namespace ProjectMeteor.Tests
             var muzzle = (Transform)new SerializedObject(weapon).FindProperty("muzzle").objectReferenceValue;
             Assert.AreEqual("Socket_Muzzle", muzzle.name, "발사 위치 = 권총 Socket_Muzzle");
             Assert.IsTrue(muzzle.IsChildOf(pistol));
-            Assert.AreSame(model.gameObject, new SerializedObject(player.GetComponent<PlayerCameraRig>()).FindProperty("bodyModel").objectReferenceValue);
+
+            // 에셋 연결 5단계: 자세 · 권총 · 1인칭 숨김은 Model 의 PlayerAvatar 가 맡는다 (뼈 / 손 / 소켓을 이름으로 이어 둔다)
+            var avatar = model.GetComponent<PlayerAvatar>();
+            Assert.IsNotNull(avatar, "Model 에 PlayerAvatar");
+            Assert.AreSame(avatar, new SerializedObject(player.GetComponent<PlayerCameraRig>()).FindProperty("avatar").objectReferenceValue, "카메라 장치가 아바타를 안다");
+            var so = new SerializedObject(avatar);
+            Assert.AreSame(animator, so.FindProperty("animator").objectReferenceValue);
+            Assert.AreSame(body, so.FindProperty("bodyRoot").objectReferenceValue);
+            foreach (string field in new[] { "hips", "leftUpperArm", "leftLowerArm", "rightUpperArm", "rightLowerArm", "rightHand", "rightMiddleProximal" })
+            {
+                var bone = so.FindProperty(field).objectReferenceValue as Transform;
+                Assert.IsNotNull(bone, field);
+                Assert.AreEqual(field.Substring(0, 1).ToUpperInvariant() + field.Substring(1), bone.name, field + " 은 같은 이름의 뼈");
+                Assert.IsTrue(bone.IsChildOf(body), field + " 은 플레이어 모델의 뼈");
+            }
+            Assert.AreSame(pistol, ((Transform)so.FindProperty("pistol").objectReferenceValue));
+            var grip = (Transform)so.FindProperty("pistolGrip").objectReferenceValue;
+            Assert.AreEqual("Socket_Grip", grip.name);
+            Assert.IsTrue(grip.IsChildOf(pistol));
+            Assert.AreSame(muzzle, so.FindProperty("pistolMuzzle").objectReferenceValue, "사격 위치 = 권총 Socket_Muzzle");
         }
 
         static Object Ref(Component owner, string field)

@@ -275,7 +275,7 @@ namespace ProjectMeteor.EditorTools
 
         /// <summary>
         /// 플레이어: 루트(컨트롤러 · 카메라 리그 · 권총 · 상호작용 · 건설 + 캡슐 콜라이더) + 'Model'(회전 0 부모) 아래에 Player 모델(Humanoid) 과 권총 모델.
-        /// 2단계는 시각 교체만 한다: 권총은 오른쪽 허리 앞에 둔다 (5단계가 오른손 뼈 부착 · 차렷 자세 · 1인칭 숨김을 맡는다). 발사 위치는 권총의 Socket_Muzzle.
+        /// 에셋 연결 5단계: 자세(차렷) · 권총(3인칭 오른손 / 1인칭 카메라 앞) · 1인칭에서 몸체 숨김(그림자 유지)은 PlayerAvatar 가 맡는다. 발사 위치는 권총의 Socket_Muzzle.
         /// </summary>
         public static GameObject BuildPlayer()
         {
@@ -293,13 +293,28 @@ namespace ProjectMeteor.EditorTools
             col.center = new Vector3(0f, 0.9f, 0f);
 
             Transform model = PrefabFactory.NewChild(root.transform, "Model", Vector3.zero);
-            Instantiate("Player", model);
+            GameObject body = Instantiate("Player", model);
             GameObject pistol = Instantiate("Pistol", model);
-            pistol.transform.localPosition = new Vector3(0.32f, 1.0f, 0.2f);
+            pistol.transform.localPosition = new Vector3(0.32f, 1.0f, 0.2f);   // 프리팹에서의 자리: PlayerAvatar 가 시작할 때 오른손 뼈로 옮긴다
             Transform muzzle = Node(pistol, "Socket_Muzzle");
 
+            // 자세 · 권총 · 1인칭 숨김은 PlayerAvatar 가 맡는다: 팔 뼈 / 손 / 손바닥 방향 뼈 / 권총 소켓을 이름으로 이어 둔다
+            var avatar = model.gameObject.AddComponent<PlayerAvatar>();
+            PrefabFactory.SetRef(avatar, "animator", body.GetComponent<Animator>());
+            PrefabFactory.SetRef(avatar, "bodyRoot", body.transform);
+            PrefabFactory.SetRef(avatar, "hips", Node(body, "Hips"));
+            PrefabFactory.SetRef(avatar, "leftUpperArm", Node(body, "LeftUpperArm"));
+            PrefabFactory.SetRef(avatar, "leftLowerArm", Node(body, "LeftLowerArm"));
+            PrefabFactory.SetRef(avatar, "rightUpperArm", Node(body, "RightUpperArm"));
+            PrefabFactory.SetRef(avatar, "rightLowerArm", Node(body, "RightLowerArm"));
+            PrefabFactory.SetRef(avatar, "rightHand", Node(body, "RightHand"));
+            PrefabFactory.SetRef(avatar, "rightMiddleProximal", Node(body, "RightMiddleProximal"));
+            PrefabFactory.SetRef(avatar, "pistol", pistol.transform);
+            PrefabFactory.SetRef(avatar, "pistolGrip", Node(pistol, "Socket_Grip"));
+            PrefabFactory.SetRef(avatar, "pistolMuzzle", muzzle);
+
             PrefabFactory.SetRef(controller, "body", col);
-            PrefabFactory.SetRef(rig, "bodyModel", model.gameObject);
+            PrefabFactory.SetRef(rig, "avatar", avatar);
             PrefabFactory.SetRef(pistolWeapon, "muzzle", muzzle);
             return root;
         }

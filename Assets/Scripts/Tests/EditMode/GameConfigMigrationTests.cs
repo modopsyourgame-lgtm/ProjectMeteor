@@ -117,6 +117,10 @@ namespace ProjectMeteor.Tests
             c.motion.auxDrillDegPerSecond = 3f;
             c.motion.pistonCyclesPerSecond = 4f;
             c.motion.radarDishDegPerSecond = 5f;
+            c.avatar.armSpreadDegrees = 1f;    // 13단계 이전 에셋에는 신규 그룹(아바타)이 없었다: 항목이 코드 기본값으로 맞추는지 보려고 일부러 다른 값에서 시작
+            c.avatar.firstPersonPistolRight = 2f;
+            c.avatar.firstPersonPistolDown = 3f;
+            c.avatar.firstPersonPistolForward = 4f;
 
             int applied = GameConfigMigrations.Apply(c);
             Assert.AreEqual(GameConfigMigrations.Steps.Count, applied);
@@ -152,6 +156,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(JsonUtility.ToJson(new FootprintConfig()), JsonUtility.ToJson(c.build.footprint), "11단계 항목: 건물별 점유 반경 그룹(추출기 Lv1~5 5.4/6.9/8.8/11.2/15.0 · 포탑 2.5 · ... · 여백 1.0)을 코드 기본값으로");
             Assert.AreEqual(13f, c.rocket.landingOffsetMeters, "11단계 항목: 로켓 8단계 항목이 코드 기본값(13m)으로 만든 에셋은 그대로 13m");
             Assert.AreEqual(JsonUtility.ToJson(new MotionConfig()), JsonUtility.ToJson(c.motion), "12단계 항목: 기계 움직임 그룹(드릴 120 / 기어 60 / 보조 드릴 180 도/초 · 피스톤 0.5 회/초 · 레이더 접시 15 도/초)을 코드 기본값으로");
+            Assert.AreEqual(JsonUtility.ToJson(new AvatarConfig()), JsonUtility.ToJson(c.avatar), "13단계 항목: 아바타 그룹(차렷 팔 벌림 10도 · 1인칭 권총 총구 오른쪽 0.18 / 아래 0.15 / 앞 0.6m)을 코드 기본값으로");
 
             // 사용자가 적용 뒤에 값을 고쳤다 -> 다시 적용해도 덮어쓰지 않는다
             c.planet.radius = 8000f;
@@ -175,6 +180,7 @@ namespace ProjectMeteor.Tests
             c.build.footprint.turret = 3.3f;
             c.rocket.landingOffsetMeters = 21f;
             c.motion.radarDishDegPerSecond = 33f;
+            c.avatar.armSpreadDegrees = 25f;
             Assert.AreEqual(0, GameConfigMigrations.Apply(c), "이미 적용된 마이그레이션은 건너뛴다");
             Assert.AreEqual(8000f, c.planet.radius);
             Assert.AreEqual(40000f, c.fx.starRadius);
@@ -197,35 +203,36 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(3.3f, c.build.footprint.turret, "11단계 값도 다시 덮어쓰지 않는다 (사용자가 고친 포탑 점유 반경 보존)");
             Assert.AreEqual(21f, c.rocket.landingOffsetMeters, "사용자가 고친 착륙 거리도 보존");
             Assert.AreEqual(33f, c.motion.radarDishDegPerSecond, "12단계 값도 다시 덮어쓰지 않는다 (사용자가 고친 레이더 접시 속도 보존)");
+            Assert.AreEqual(25f, c.avatar.armSpreadDegrees, "13단계 값도 다시 덮어쓰지 않는다 (사용자가 고친 팔 벌림 각도 보존)");
             Object.DestroyImmediate(c);
 
-            // 1단계까지만 적용된 에셋(schemaVersion 1)에는 2~12단계 항목만 적용된다 (3·4·5·6·7·8·9·10·11·12단계 항목이 생기기 전에는 각각 2단계, 2·3단계, 2·3·4단계, 2~5단계, 2~6단계, 2~7단계, 2~8단계, 2~9단계, 2~10단계, 2~11단계였다)
+            // 1단계까지만 적용된 에셋(schemaVersion 1)에는 2~13단계 항목만 적용된다 (3·4·5·6·7·8·9·10·11·12·13단계 항목이 생기기 전에는 각각 2단계, 2·3단계, 2·3·4단계, 2~5단계, 2~6단계, 2~7단계, 2~8단계, 2~9단계, 2~10단계, 2~11단계, 2~12단계였다)
             GameConfig v1 = ScriptableObject.CreateInstance<GameConfig>();
             v1.schemaVersion = 1;
             v1.planet.radius = 7000f;
             v1.wave.spawnAltitude = 200f;
-            Assert.AreEqual(GameConfigMigrations.Steps.Count - 1, GameConfigMigrations.Apply(v1), "버전 1 -> 최신: 2~12단계 항목");
+            Assert.AreEqual(GameConfigMigrations.Steps.Count - 1, GameConfigMigrations.Apply(v1), "버전 1 -> 최신: 2~13단계 항목");
             Assert.AreEqual(7000f, v1.planet.radius, "1단계 값은 다시 건드리지 않는다");
             Assert.AreEqual(8000f, v1.wave.spawnAltitude);
             Object.DestroyImmediate(v1);
 
-            // 2단계까지 적용된 에셋(schemaVersion 2)에는 3~12단계 항목만 적용된다 (4단계 작업 전에는 3단계 항목 하나, 5단계 작업 전에는 3·4단계, 6단계 작업 전에는 3·4·5단계, 7단계 작업 전에는 3~6단계, 8단계 작업 전에는 3~7단계, 9단계 작업 전에는 3~8단계, 10단계 작업 전에는 3~9단계, 11단계 작업 전에는 3~10단계, 12단계 작업 전에는 3~11단계 항목이었다)
+            // 2단계까지 적용된 에셋(schemaVersion 2)에는 3~13단계 항목만 적용된다 (4단계 작업 전에는 3단계 항목 하나, 5단계 작업 전에는 3·4단계, 6단계 작업 전에는 3·4·5단계, 7단계 작업 전에는 3~6단계, 8단계 작업 전에는 3~7단계, 9단계 작업 전에는 3~8단계, 10단계 작업 전에는 3~9단계, 11단계 작업 전에는 3~10단계, 12단계 작업 전에는 3~11단계, 13단계 작업 전에는 3~12단계 항목이었다)
             GameConfig v2 = ScriptableObject.CreateInstance<GameConfig>();
             v2.schemaVersion = 2;
             v2.wave.spawnAltitude = 5000f;
-            Assert.AreEqual(GameConfigMigrations.Steps.Count - 2, GameConfigMigrations.Apply(v2), "버전 2 -> 최신: 3~12단계 항목");
+            Assert.AreEqual(GameConfigMigrations.Steps.Count - 2, GameConfigMigrations.Apply(v2), "버전 2 -> 최신: 3~13단계 항목");
             Assert.AreEqual(GameConfigMigrations.LatestVersion, v2.schemaVersion);
             Assert.AreEqual(5000f, v2.wave.spawnAltitude, "2단계 값은 다시 건드리지 않는다");
             Assert.AreEqual(TurretTargetMode.Nearest, v2.turret.defaultTargetMode);
             Object.DestroyImmediate(v2);
 
-            // 3단계까지 적용된 에셋(schemaVersion 3)에는 4~12단계 항목만 적용된다 (5단계 작업 전의 실제 에셋은 버전 4 였고 3 은 4단계 작업 전 에셋이다: 4단계 항목 하나였다)
+            // 3단계까지 적용된 에셋(schemaVersion 3)에는 4~13단계 항목만 적용된다 (5단계 작업 전의 실제 에셋은 버전 4 였고 3 은 4단계 작업 전 에셋이다: 4단계 항목 하나였다)
             GameConfig v3 = ScriptableObject.CreateInstance<GameConfig>();
             v3.schemaVersion = 3;
             v3.turret.range = 77f;
             v3.turret.defaultTargetMode = TurretTargetMode.EarliestImpact; // 사용자가 3단계 이후에 고른 값: 4단계 항목이 건드리지 않는다
-            Assert.AreEqual(9, GameConfigMigrations.Apply(v3), "버전 3 -> 12: 항목 9개 (12단계 항목이 늘어 8개 -> 9개)");
-            Assert.AreEqual(12, v3.schemaVersion);
+            Assert.AreEqual(10, GameConfigMigrations.Apply(v3), "버전 3 -> 13: 항목 10개 (13단계 항목이 늘어 9개 -> 10개)");
+            Assert.AreEqual(13, v3.schemaVersion);
             Assert.AreEqual(77f, v3.turret.range, "기존 값은 건드리지 않는다");
             Assert.AreEqual(TurretTargetMode.EarliestImpact, v3.turret.defaultTargetMode, "3단계 값은 다시 건드리지 않는다");
             Assert.AreEqual(new ShieldConfig().restartSeconds, v3.shield.restartSeconds);
@@ -235,15 +242,15 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(new RocketConfig().launchCost, v3.rocket.launchCost);
             Object.DestroyImmediate(v3);
 
-            // 4단계까지 적용된 에셋(schemaVersion 4 = 5단계 작업 전의 실제 에셋)에는 5~12단계 항목만 적용된다
+            // 4단계까지 적용된 에셋(schemaVersion 4 = 5단계 작업 전의 실제 에셋)에는 5~13단계 항목만 적용된다
             GameConfig v4 = ScriptableObject.CreateInstance<GameConfig>();
             v4.schemaVersion = 4;
             v4.shield.maxHp = 555f;       // 사용자가 4단계 이후에 고른 값: 5단계 항목이 건드리지 않는다
             v4.build.laserCost = 7;
             v4.detection.baseAltitude = 1f;
             v4.radar.energyConsumption = 2f;
-            Assert.AreEqual(8, GameConfigMigrations.Apply(v4), "버전 4 -> 12: 항목 8개 (12단계 항목이 늘어 7개 -> 8개)");
-            Assert.AreEqual(12, v4.schemaVersion);
+            Assert.AreEqual(9, GameConfigMigrations.Apply(v4), "버전 4 -> 13: 항목 9개 (13단계 항목이 늘어 8개 -> 9개)");
+            Assert.AreEqual(13, v4.schemaVersion);
             Assert.AreEqual(555f, v4.shield.maxHp, "4단계 값은 다시 건드리지 않는다");
             Assert.AreEqual(7, v4.build.laserCost);
             Assert.AreEqual(new DetectionConfig().baseAltitude, v4.detection.baseAltitude, "5단계 항목이 신규 그룹을 코드 기본값으로 맞춘다");
@@ -252,7 +259,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(new PylonConfig().radius, v4.pylon.radius, "6단계 항목이 신규 그룹을 코드 기본값으로 맞춘다");
             Object.DestroyImmediate(v4);
 
-            // 5단계까지 적용된 에셋(schemaVersion 5 = 6단계 작업 전의 실제 에셋)에는 6~12단계 항목만 적용된다: 송전탑 그룹과 비용, 소행성 그룹, 로켓 그룹과 발사대 비용, 송수신기, HUD 그룹만 코드 기본값으로 들어가고 기존 사용자 값은 그대로다
+            // 5단계까지 적용된 에셋(schemaVersion 5 = 6단계 작업 전의 실제 에셋)에는 6~13단계 항목만 적용된다: 송전탑 그룹과 비용, 소행성 그룹, 로켓 그룹과 발사대 비용, 송수신기, HUD 그룹만 코드 기본값으로 들어가고 기존 사용자 값은 그대로다
             GameConfig v5 = ScriptableObject.CreateInstance<GameConfig>();
             v5.schemaVersion = 5;
             v5.radar.zoneRadius = 2222f;   // 사용자가 5단계 이후에 고른 값: 6단계 항목이 건드리지 않는다
@@ -261,8 +268,8 @@ namespace ProjectMeteor.Tests
             v5.pylon.radius = 1f;          // 5단계 에셋에는 이 그룹이 없었다
             v5.pylon.linkWidth = 5f;
             v5.build.pylonCost = 3;
-            Assert.AreEqual(7, GameConfigMigrations.Apply(v5), "버전 5 -> 12: 항목 7개 (12단계 항목이 늘어 6개 -> 7개)");
-            Assert.AreEqual(12, v5.schemaVersion);
+            Assert.AreEqual(8, GameConfigMigrations.Apply(v5), "버전 5 -> 13: 항목 8개 (13단계 항목이 늘어 7개 -> 8개)");
+            Assert.AreEqual(13, v5.schemaVersion);
             Assert.AreEqual(2222f, v5.radar.zoneRadius, "5단계 값은 다시 건드리지 않는다");
             Assert.AreEqual(77, v5.build.radarCost);
             Assert.AreEqual(55, v5.build.turretCost, "기존 비용도 그대로");
@@ -273,7 +280,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(150, v5.rocket.launchCost, "로켓 발사 비용 150");
             Object.DestroyImmediate(v5);
 
-            // 6단계까지 적용된 에셋(schemaVersion 6 = 7단계 작업 전의 실제 에셋)에는 7~12단계 항목만 적용된다: 소행성 그룹과 로켓 그룹, 송수신기, HUD 그룹만 코드 기본값으로 들어가고 기존 사용자 값은 그대로다
+            // 6단계까지 적용된 에셋(schemaVersion 6 = 7단계 작업 전의 실제 에셋)에는 7~13단계 항목만 적용된다: 소행성 그룹과 로켓 그룹, 송수신기, HUD 그룹만 코드 기본값으로 들어가고 기존 사용자 값은 그대로다
             GameConfig v6 = ScriptableObject.CreateInstance<GameConfig>();
             v6.schemaVersion = 6;
             v6.pylon.radius = 77f;          // 사용자가 6단계 이후에 고른 값: 7단계 항목이 건드리지 않는다
@@ -281,8 +288,8 @@ namespace ProjectMeteor.Tests
             v6.planet.radius = 6500f;
             v6.asteroid.radius = 1f;        // 6단계 에셋에는 이 그룹이 없었다
             v6.asteroid.asteroids = new AsteroidSlotConfig[0];
-            Assert.AreEqual(6, GameConfigMigrations.Apply(v6), "버전 6 -> 12: 항목 6개 (12단계 항목이 늘어 5개 -> 6개)");
-            Assert.AreEqual(12, v6.schemaVersion);
+            Assert.AreEqual(7, GameConfigMigrations.Apply(v6), "버전 6 -> 13: 항목 7개 (13단계 항목이 늘어 6개 -> 7개)");
+            Assert.AreEqual(13, v6.schemaVersion);
             Assert.AreEqual(77f, v6.pylon.radius, "6단계 값은 다시 건드리지 않는다");
             Assert.AreEqual(33, v6.build.pylonCost);
             Assert.AreEqual(6500f, v6.planet.radius, "기존 값은 그대로");
@@ -292,7 +299,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(2, v6.asteroid.orbits.Length, "궤도 2개");
             Object.DestroyImmediate(v6);
 
-            // 7단계까지 적용된 에셋(schemaVersion 7 = 8단계 작업 전의 실제 에셋)에는 8~12단계 항목만 적용된다: 로켓 그룹과 발사대 건설 비용, 송수신기, HUD 그룹만 코드 기본값으로 들어가고 기존 사용자 값은 그대로다
+            // 7단계까지 적용된 에셋(schemaVersion 7 = 8단계 작업 전의 실제 에셋)에는 8~13단계 항목만 적용된다: 로켓 그룹과 발사대 건설 비용, 송수신기, HUD 그룹만 코드 기본값으로 들어가고 기존 사용자 값은 그대로다
             GameConfig v7 = ScriptableObject.CreateInstance<GameConfig>();
             v7.schemaVersion = 7;
             v7.asteroid.radius = 321f;      // 사용자가 7단계 이후에 고른 값: 8단계 항목이 건드리지 않는다
@@ -300,8 +307,8 @@ namespace ProjectMeteor.Tests
             v7.rocket.launchCost = 5;       // 7단계 에셋에는 이 그룹이 없었다
             v7.rocket.flightSeconds = 3f;
             v7.build.launchPadCost = 4;
-            Assert.AreEqual(5, GameConfigMigrations.Apply(v7), "버전 7 -> 12: 항목 5개 (12단계 항목이 늘어 4개 -> 5개)");
-            Assert.AreEqual(12, v7.schemaVersion);
+            Assert.AreEqual(6, GameConfigMigrations.Apply(v7), "버전 7 -> 13: 항목 6개 (13단계 항목이 늘어 5개 -> 6개)");
+            Assert.AreEqual(13, v7.schemaVersion);
             Assert.AreEqual(321f, v7.asteroid.radius, "7단계 값은 다시 건드리지 않는다");
             Assert.AreEqual(33, v7.build.pylonCost);
             Assert.AreEqual(150, v7.rocket.launchCost, "로켓 발사 비용 150");
@@ -309,7 +316,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(100, v7.build.launchPadCost, "발사대 건설 비용 100");
             Object.DestroyImmediate(v7);
 
-            // 8단계까지 적용된 에셋(schemaVersion 8 = 9단계 작업 전의 실제 에셋)에는 9~12단계 항목만 적용된다: 송신기-수신기 그룹 · 소행성 추출기 배율 · 송수신기 건설 비용 · HUD 그룹만 코드 기본값으로 들어가고 기존 사용자 값(소행성 그룹의 다른 필드 포함)은 그대로다
+            // 8단계까지 적용된 에셋(schemaVersion 8 = 9단계 작업 전의 실제 에셋)에는 9~13단계 항목만 적용된다: 송신기-수신기 그룹 · 소행성 추출기 배율 · 송수신기 건설 비용 · HUD 그룹만 코드 기본값으로 들어가고 기존 사용자 값(소행성 그룹의 다른 필드 포함)은 그대로다
             GameConfig v8 = ScriptableObject.CreateInstance<GameConfig>();
             v8.schemaVersion = 8;
             v8.asteroid.radius = 222f;                 // 사용자가 8단계 이후에 고른 값: 9단계 항목이 소행성 그룹을 통째로 덮어쓰지 않는다
@@ -321,8 +328,8 @@ namespace ProjectMeteor.Tests
             v8.transmission.antennaHeight = 2f;
             v8.build.transmitterCost = 3;
             v8.build.receiverCost = 4;
-            Assert.AreEqual(4, GameConfigMigrations.Apply(v8), "버전 8 -> 12: 항목 4개 (12단계 항목이 늘어 3개 -> 4개)");
-            Assert.AreEqual(12, v8.schemaVersion);
+            Assert.AreEqual(5, GameConfigMigrations.Apply(v8), "버전 8 -> 13: 항목 5개 (13단계 항목이 늘어 4개 -> 5개)");
+            Assert.AreEqual(13, v8.schemaVersion);
             Assert.AreEqual(222f, v8.asteroid.radius, "소행성 그룹의 기존 사용자 값 보존");
             Assert.AreEqual(3000f, v8.asteroid.orbits[1].periodSeconds);
             Assert.AreEqual(0.5f, v8.asteroid.extractorOutputMultiplier, "소행성 추출기 출력 배율 0.5");
@@ -334,7 +341,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(200, v8.build.receiverCost, "수신기 건설 비용 200");
             Object.DestroyImmediate(v8);
 
-            // 9단계까지 적용된 에셋(schemaVersion 9 = 10단계 작업 전의 실제 에셋)에는 10~12단계 항목만 적용된다: HUD 그룹 · 건물별 점유 반경 그룹 · 기계 움직임 그룹만 코드 기본값으로 들어가고 기존 사용자 값(송신기-수신기 · 소행성 · 로켓 그룹 포함)은 그대로다
+            // 9단계까지 적용된 에셋(schemaVersion 9 = 10단계 작업 전의 실제 에셋)에는 10~13단계 항목만 적용된다: HUD 그룹 · 건물별 점유 반경 그룹 · 기계 움직임 그룹 · 아바타 그룹만 코드 기본값으로 들어가고 기존 사용자 값(송신기-수신기 · 소행성 · 로켓 그룹 포함)은 그대로다
             GameConfig v9 = ScriptableObject.CreateInstance<GameConfig>();
             v9.schemaVersion = 9;
             v9.transmission.maxDistance = 4321f;     // 사용자가 9단계 이후에 고른 값: 10단계 항목이 건드리지 않는다
@@ -348,8 +355,8 @@ namespace ProjectMeteor.Tests
             v9.hud.statusBackgroundAlpha = 0.1f;
             v9.hud.rocketTitleFontSize = 11;
             v9.hud.rocketMarginBottom = 23f;
-            Assert.AreEqual(3, GameConfigMigrations.Apply(v9), "버전 9 -> 12: 항목 3개 (HUD 그룹, 건물별 점유 반경 그룹, 기계 움직임 그룹)");
-            Assert.AreEqual(12, v9.schemaVersion);
+            Assert.AreEqual(4, GameConfigMigrations.Apply(v9), "버전 9 -> 13: 항목 4개 (HUD 그룹, 건물별 점유 반경 그룹, 기계 움직임 그룹, 아바타 그룹)");
+            Assert.AreEqual(13, v9.schemaVersion);
             Assert.AreEqual(4321f, v9.transmission.maxDistance, "9단계 값은 다시 건드리지 않는다");
             Assert.AreEqual(0.75f, v9.asteroid.extractorOutputMultiplier);
             Assert.AreEqual(123, v9.build.transmitterCost);
@@ -364,7 +371,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(28f, v9.hud.rocketMarginBottom, "목적지 화면 아래 여백 28");
             Object.DestroyImmediate(v9);
 
-            // 10단계까지 적용된 에셋(schemaVersion 10 = 에셋 연결 3단계 작업 전의 실제 에셋)에는 11·12단계 항목만 적용된다: 건물별 점유 반경 그룹과 기계 움직임 그룹이 코드 기본값으로 들어가고,
+            // 10단계까지 적용된 에셋(schemaVersion 10 = 에셋 연결 3단계 작업 전의 실제 에셋)에는 11~13단계 항목만 적용된다: 건물별 점유 반경 그룹과 기계 움직임 그룹, 아바타 그룹이 코드 기본값으로 들어가고,
             // 착륙 거리는 옛 기본값 8m 그대로인 에셋만 13m 로 바뀌며 사용자가 고친 값(9.5m)은 보존된다. 그 밖의 사용자 값(건물 비용 · 로켓 · 송신기-수신기 그룹)도 그대로다.
             GameConfig v10 = ScriptableObject.CreateInstance<GameConfig>();
             v10.schemaVersion = 10;
@@ -374,8 +381,8 @@ namespace ProjectMeteor.Tests
             v10.transmission.maxDistance = 1234f;
             v10.build.footprint.turret = 99f;   // 10단계 에셋에는 이 그룹이 없었다
             v10.build.footprint.gap = 77f;
-            Assert.AreEqual(2, GameConfigMigrations.Apply(v10), "버전 10 -> 12: 항목 2개 (건물별 점유 반경 그룹, 기계 움직임 그룹)");
-            Assert.AreEqual(12, v10.schemaVersion);
+            Assert.AreEqual(3, GameConfigMigrations.Apply(v10), "버전 10 -> 13: 항목 3개 (건물별 점유 반경 그룹, 기계 움직임 그룹, 아바타 그룹)");
+            Assert.AreEqual(13, v10.schemaVersion);
             Assert.AreEqual(JsonUtility.ToJson(new FootprintConfig()), JsonUtility.ToJson(v10.build.footprint), "점유 반경 그룹을 코드 기본값으로");
             Assert.AreEqual(13f, v10.rocket.landingOffsetMeters, "옛 기본값 8m 였던 착륙 거리는 13m 로 (발사대 모델 15m)");
             Assert.AreEqual(9, v10.rocket.launchCost, "로켓 그룹의 다른 사용자 값 보존");
@@ -385,11 +392,11 @@ namespace ProjectMeteor.Tests
             GameConfig v10b = ScriptableObject.CreateInstance<GameConfig>();
             v10b.schemaVersion = 10;
             v10b.rocket.landingOffsetMeters = 9.5f;   // 사용자가 고친 값
-            Assert.AreEqual(2, GameConfigMigrations.Apply(v10b));
+            Assert.AreEqual(3, GameConfigMigrations.Apply(v10b));
             Assert.AreEqual(9.5f, v10b.rocket.landingOffsetMeters, "사용자가 8m 가 아닌 값으로 고쳤다면 보존");
             Object.DestroyImmediate(v10b);
 
-            // 11단계까지 적용된 에셋(schemaVersion 11 = 에셋 연결 4단계 작업 전의 실제 에셋)에는 12단계 항목만 적용된다: 기계 움직임 그룹이 코드 기본값으로 들어가고 기존 사용자 값은 그대로다.
+            // 11단계까지 적용된 에셋(schemaVersion 11 = 에셋 연결 4단계 작업 전의 실제 에셋)에는 12·13단계 항목만 적용된다: 기계 움직임 그룹과 아바타 그룹이 코드 기본값으로 들어가고 기존 사용자 값은 그대로다.
             GameConfig v11 = ScriptableObject.CreateInstance<GameConfig>();
             v11.schemaVersion = 11;
             v11.build.footprint.turret = 3.3f;       // 사용자가 11단계 이후에 고른 값: 12단계 항목이 건드리지 않는다
@@ -397,13 +404,27 @@ namespace ProjectMeteor.Tests
             v11.motion.drillDegPerSecond = 1f;       // 11단계 에셋에는 이 그룹이 없었다
             v11.motion.pistonCyclesPerSecond = 9f;
             v11.motion.radarDishDegPerSecond = 3f;
-            Assert.AreEqual(1, GameConfigMigrations.Apply(v11), "버전 11 -> 12: 항목 1개 (기계 움직임 그룹)");
-            Assert.AreEqual(12, v11.schemaVersion);
+            Assert.AreEqual(2, GameConfigMigrations.Apply(v11), "버전 11 -> 13: 항목 2개 (기계 움직임 그룹, 아바타 그룹)");
+            Assert.AreEqual(13, v11.schemaVersion);
             Assert.AreEqual(JsonUtility.ToJson(new MotionConfig()), JsonUtility.ToJson(v11.motion), "기계 움직임 그룹을 코드 기본값으로 (드릴 120 / 기어 60 / 보조 드릴 180 도/초 / 피스톤 0.5 회/초 / 레이더 접시 15 도/초)");
             Assert.AreEqual(3.3f, v11.build.footprint.turret, "점유 반경 사용자 값 보존");
             Assert.AreEqual(17f, v11.rocket.landingOffsetMeters, "착륙 거리 사용자 값 보존");
             Object.DestroyImmediate(v11);
-            Metric.Log($"GameConfig 마이그레이션: 최신 버전 {GameConfigMigrations.LatestVersion}, 구 에셋(반지름 150, 별 1500, 생성 고도 200) -> 반지름 6000 / 별 30000 / 생성 고도 8000 / 포탑 기본 조준 기준 Nearest / 신규 방어시설 3종 설정과 건설 비용 · 탐지 · 레이더 · 송전탑 · 소행성 설정 기본값 적용 1회, 이후 사용자 값(8000/40000/5000/EarliestImpact/보호막 777/비용 5/기본 탐지 고도 123/레이더 반경 456/송전탑 반경 99/송전탑 비용 11/소행성 반지름 200/발사 비용 222/발사대 비용 44/송신기-수신기 최대 거리 5000/소행성 추출기 배율 0.25/송신기 비용 333/보호막 목록 줄 수 7) 보존, 버전 1 에셋에는 2~12단계 항목, 버전 2 에셋에는 3~12단계 항목, 버전 3 에셋에는 4~12단계 항목, 버전 4 에셋에는 5~12단계 항목, 버전 5 에셋에는 6~12단계 항목, 버전 6 에셋에는 7~12단계 항목, 버전 7 에셋에는 8~12단계 항목, 버전 8 에셋에는 9~12단계 항목, 버전 9 에셋에는 10~12단계 항목, 버전 10 에셋에는 11·12단계 항목, 버전 11 에셋에는 12단계 항목(기계 움직임 그룹만, 기존 사용자 값 보존)만 적용");
+
+            // 12단계까지 적용된 에셋(schemaVersion 12 = 에셋 연결 5단계 작업 전의 실제 에셋)에는 13단계 항목만 적용된다: 아바타 그룹이 코드 기본값으로 들어가고 기존 사용자 값(기계 움직임 포함)은 그대로다.
+            GameConfig v12 = ScriptableObject.CreateInstance<GameConfig>();
+            v12.schemaVersion = 12;
+            v12.motion.radarDishDegPerSecond = 7f;       // 사용자가 12단계 이후에 고른 값: 13단계 항목이 건드리지 않는다
+            v12.build.footprint.laser = 4.4f;
+            v12.avatar.armSpreadDegrees = 1f;            // 12단계 에셋에는 이 그룹이 없었다
+            v12.avatar.firstPersonPistolForward = 9f;
+            Assert.AreEqual(1, GameConfigMigrations.Apply(v12), "버전 12 -> 13: 항목 1개 (아바타 그룹)");
+            Assert.AreEqual(13, v12.schemaVersion);
+            Assert.AreEqual(JsonUtility.ToJson(new AvatarConfig()), JsonUtility.ToJson(v12.avatar), "아바타 그룹을 코드 기본값으로 (팔 벌림 10도 / 총구 오른쪽 0.18 · 아래 0.15 · 앞 0.6m)");
+            Assert.AreEqual(7f, v12.motion.radarDishDegPerSecond, "기계 움직임 사용자 값 보존");
+            Assert.AreEqual(4.4f, v12.build.footprint.laser, "점유 반경 사용자 값 보존");
+            Object.DestroyImmediate(v12);
+            Metric.Log($"GameConfig 마이그레이션: 최신 버전 {GameConfigMigrations.LatestVersion}, 구 에셋(반지름 150, 별 1500, 생성 고도 200) -> 반지름 6000 / 별 30000 / 생성 고도 8000 / 포탑 기본 조준 기준 Nearest / 신규 방어시설 3종 설정과 건설 비용 · 탐지 · 레이더 · 송전탑 · 소행성 설정 기본값 적용 1회, 이후 사용자 값(8000/40000/5000/EarliestImpact/보호막 777/비용 5/기본 탐지 고도 123/레이더 반경 456/송전탑 반경 99/송전탑 비용 11/소행성 반지름 200/발사 비용 222/발사대 비용 44/송신기-수신기 최대 거리 5000/소행성 추출기 배율 0.25/송신기 비용 333/보호막 목록 줄 수 7) 보존, 버전 1 에셋에는 2~13단계 항목, 버전 2 에셋에는 3~13단계 항목, 버전 3 에셋에는 4~13단계 항목, 버전 4 에셋에는 5~13단계 항목, 버전 5 에셋에는 6~13단계 항목, 버전 6 에셋에는 7~13단계 항목, 버전 7 에셋에는 8~13단계 항목, 버전 8 에셋에는 9~13단계 항목, 버전 9 에셋에는 10~13단계 항목, 버전 10 에셋에는 11~13단계 항목, 버전 11 에셋에는 12·13단계 항목, 버전 12 에셋에는 13단계 항목(아바타 그룹만, 기존 사용자 값 보존)만 적용");
         }
 
         [Test]
@@ -509,6 +530,10 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(180f, fresh.motion.auxDrillDegPerSecond, "12단계: Lv5 보조 드릴 180도/초");
             Assert.AreEqual(0.5f, fresh.motion.pistonCyclesPerSecond, "12단계: 피스톤 왕복 0.5회/초");
             Assert.AreEqual(15f, fresh.motion.radarDishDegPerSecond, "12단계: 레이더 접시 15도/초 (24초에 한 바퀴)");
+            Assert.AreEqual(10f, fresh.avatar.armSpreadDegrees, "13단계: 차렷 자세 팔 벌림 10도");
+            Assert.AreEqual(0.18f, fresh.avatar.firstPersonPistolRight, "13단계: 1인칭 권총 총구 오른쪽 0.18m");
+            Assert.AreEqual(0.15f, fresh.avatar.firstPersonPistolDown, "13단계: 아래 0.15m");
+            Assert.AreEqual(0.6f, fresh.avatar.firstPersonPistolForward, "13단계: 앞 0.6m (예전 1인칭 궤적 시작 위치)");
             Assert.AreEqual(5, HudConfig.ShieldListLimit, "보호막 목록 줄 수 허용 한계 5 (HudLayoutTests 가 0~5 의 겹침 0 을 본다)");
             Assert.Greater(fresh.build.transmitterCost, fresh.build.pylonCost, "송신기는 송전탑(70)보다 비싸다");
             Assert.Greater(fresh.build.receiverCost, fresh.build.pylonCost, "수신기는 송전탑(70)보다 비싸다");
@@ -539,7 +564,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(22f, asset.planet.gravity, "중력은 22 유지");
             Assert.AreEqual(30000f, asset.fx.starRadius);
             Assert.AreEqual(8000f, asset.wave.spawnAltitude, "2단계: 운석 생성 고도 8000m");
-            Assert.AreEqual(12, GameConfigMigrations.LatestVersion, "에셋 연결 4단계까지 마이그레이션 항목 12개 (2차 10단계까지 10개 + 건물별 점유 반경 + 기계 움직임)");
+            Assert.AreEqual(13, GameConfigMigrations.LatestVersion, "에셋 연결 5단계까지 마이그레이션 항목 13개 (2차 10단계까지 10개 + 건물별 점유 반경 + 기계 움직임 + 아바타)");
             Assert.AreEqual(TurretTargetMode.Nearest, asset.turret.defaultTargetMode, "3단계: 에셋의 새 포탑 기본 조준 기준 = 가장 가까운 운석");
 
             // 4단계 신규 그룹: 에셋 값 = 코드 기본값 (그룹 전체와 비용 필드 3개)
@@ -606,6 +631,8 @@ namespace ProjectMeteor.Tests
             StringAssert.IsMatch(@"build:\s*\n\s+buildRange: 30\n\s+footprint:\s*\n\s+gap: 1\n\s+extractorByLevel:\s*\n(\s+- [0-9.]+\n){5}\s+turret: 2.5\n\s+missileLauncher: 2.5\n\s+laser: 2.7\n\s+shieldGenerator: 2.8\n\s+radar: 5.7\n\s+pylon: 3.2\n\s+launchPad: 10.7\n\s+transmitter: 3\n\s+receiver: 3.2\n\s+extractorCost: 60\n\s+turretCost: 80\n\s+missileLauncherCost: 120\n\s+laserCost: 100\n\s+shieldGeneratorCost: 150\n\s+radarCost: 90\n\s+pylonCost: 70\n\s+launchPadCost: 100\n\s+transmitterCost: 200\n\s+receiverCost: 200\n", yaml);
             // 에셋 연결 4단계: 기계 움직임 그룹이 파일에 실제로 직렬화돼 있다
             StringAssert.IsMatch(@"motion:\s*\n\s+drillDegPerSecond: 120\n\s+gearDegPerSecond: 60\n\s+auxDrillDegPerSecond: 180\n\s+pistonCyclesPerSecond: 0.5\n\s+radarDishDegPerSecond: 15\n", yaml);
+            // 에셋 연결 5단계: 아바타 그룹이 파일에 실제로 직렬화돼 있다
+            StringAssert.IsMatch(@"avatar:\s*\n\s+armSpreadDegrees: 10\n\s+firstPersonPistolRight: 0.18\n\s+firstPersonPistolDown: 0.15\n\s+firstPersonPistolForward: 0.6\n", yaml);
 
             // 새 그룹의 값이 코드 기본값과 같다
             var defaults = new PlanetSurfaceConfig();

@@ -54,6 +54,7 @@ namespace ProjectMeteor
         public FxConfig fx = new FxConfig();
         public HudConfig hud = new HudConfig();
         [Tooltip("기계 부품(추출기 드릴 · 기어 · 피스톤, 레이더 접시)의 움직임 속도 (에셋 연결 4단계)")] public MotionConfig motion = new MotionConfig();
+        [Tooltip("플레이어 모델의 자세와 권총 위치 (에셋 연결 5단계)")] public AvatarConfig avatar = new AvatarConfig();
 
         public MeteorConfig GetMeteor(MeteorSize size) => meteors[(int)size];
 
@@ -422,6 +423,20 @@ namespace ProjectMeteor
         [Tooltip("발사대 건설 비용 (2차 8단계). 레이저(100)와 같은 수준. 발사할 때마다 드는 비용은 rocket.launchCost")] public int launchPadCost = 100;
         [Tooltip("송신기 건설 비용 (2차 9단계). 송전탑(70)보다 비싸게 200")] public int transmitterCost = 200;
         [Tooltip("수신기 건설 비용 (2차 9단계). 송전탑(70)보다 비싸게 200")] public int receiverCost = 200;
+    }
+
+    /// <summary>
+    /// 플레이어 모델(Humanoid)의 자세와 권총 위치 (에셋 연결 5단계). 모델은 T 자세로 가져와지므로 시작할 때 팔 뼈만 돌려 양팔을 내린 차렷 자세로 만든다.
+    /// 1인칭에서는 몸체 메시를 숨기고(그림자는 유지) 권총을 카메라 앞에 고정한다: 총구가 카메라 기준 (오른쪽, 아래, 앞) 위치에 온다 (사격 궤적도 여기서 시작한다).
+    /// 3인칭에서는 권총이 오른손 뼈에 붙는다 (Socket_Grip 이 손바닥).
+    /// </summary>
+    [Serializable]
+    public class AvatarConfig
+    {
+        [Tooltip("차렷 자세에서 팔이 몸 바깥쪽으로 벌어지는 각도 (도). 0 이면 팔이 곧게 내려가 두꺼운 우주복 몸통에 파고든다")] [Range(0f, 45f)] public float armSpreadDegrees = 10f;
+        [Tooltip("1인칭에서 권총 총구가 카메라 기준 오른쪽으로 떨어진 거리 (m)")] public float firstPersonPistolRight = 0.18f;
+        [Tooltip("1인칭에서 권총 총구가 카메라 기준 아래쪽으로 떨어진 거리 (m)")] public float firstPersonPistolDown = 0.15f;
+        [Tooltip("1인칭에서 권총 총구가 카메라 앞쪽으로 떨어진 거리 (m)")] public float firstPersonPistolForward = 0.6f;
     }
 
     /// <summary>

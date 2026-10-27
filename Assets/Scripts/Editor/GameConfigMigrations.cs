@@ -97,6 +97,10 @@ namespace ProjectMeteor.EditorTools
             {
                 c.motion = new MotionConfig();
             }),
+            new Step(13, "에셋 연결 5단계: 새 그룹 avatar (차렷 자세 팔 벌림 10도, 1인칭 권총 총구 위치 카메라 기준 오른쪽 0.18 / 아래 0.15 / 앞 0.6m). 모두 새 필드라 기존 값 변경은 없고, 코드 기본값을 그대로 대입해 에셋 파일에 실제로 직렬화되게 한다", c =>
+            {
+                c.avatar = new AvatarConfig();
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

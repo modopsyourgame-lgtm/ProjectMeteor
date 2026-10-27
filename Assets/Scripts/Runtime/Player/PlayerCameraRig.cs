@@ -10,7 +10,7 @@ namespace ProjectMeteor
     /// </summary>
     public sealed class PlayerCameraRig : MonoBehaviour
     {
-        [SerializeField, Tooltip("1인칭일 때 숨길 몸체 모델 루트")] GameObject bodyModel;
+        [SerializeField, Tooltip("몸체 보이기(1인칭에서는 메시를 숨기고 그림자는 유지) · 권총 위치(3인칭 오른손 / 1인칭 카메라 앞)를 맡는 플레이어 모델 컴포넌트")] PlayerAvatar avatar;
 
         GameManager gm;
         PlayerConfig s;
@@ -25,6 +25,7 @@ namespace ProjectMeteor
         public float Blend => blend;
         public Camera Cam => cam;
         public bool IsThirdPerson => Mode == CameraMode.ThirdPerson;
+        public PlayerAvatar Avatar => avatar;
 
         void Awake()
         {
@@ -89,7 +90,7 @@ namespace ProjectMeteor
 
             cam.transform.SetPositionAndRotation(position, look);
             cam.fieldOfView = Mathf.Lerp(s.firstPersonFov, s.thirdPersonFov, eased);
-            if (bodyModel != null) bodyModel.SetActive(blend > 0.15f);
+            if (avatar != null) avatar.Apply(blend > 0.15f, cam.transform);
         }
 
         /// <summary>머리에서 카메라까지의 선분이 천체/건물에 막히면 그 앞에서 멈춘다.</summary>

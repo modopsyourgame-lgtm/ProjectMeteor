@@ -204,13 +204,16 @@ namespace ProjectMeteor.Tests
             var rig = p.GetComponent<PlayerCameraRig>();
             PlayerConfig s = world.Config.player;
             Transform model = p.transform.Find("Model");
+            PlayerAvatar avatar = model.GetComponent<PlayerAvatar>();
 
             yield return null;
             Vector3 head = p.transform.position + p.transform.up * s.eyeHeight;
             Assert.AreEqual(CameraMode.FirstPerson, rig.Mode);
             Assert.That(Vector3.Distance(cam.transform.position, head), Is.LessThan(0.01f), "1인칭: 카메라가 눈 위치");
             Assert.That(cam.fieldOfView, Is.EqualTo(s.firstPersonFov).Within(0.01f));
-            Assert.IsFalse(model.gameObject.activeSelf, "1인칭에서는 몸체를 숨긴다");
+            // 에셋 연결 5단계: 몸체 오브젝트를 끄지 않고 메시만 숨긴다 (그림자는 유지) - 렌더러는 켜진 채 ShadowsOnly
+            Assert.IsFalse(avatar.BodyVisible, "1인칭에서는 몸체 메시를 숨긴다");
+            Assert.IsTrue(model.gameObject.activeSelf, "1인칭에서도 몸체 오브젝트는 켜져 있다 (그림자 · 뼈)");
 
             input.CameraTogglePressed = true;
             yield return null;
@@ -223,7 +226,7 @@ namespace ProjectMeteor.Tests
             Assert.That(Vector3.Distance(cam.transform.position, head), Is.EqualTo(expected).Within(0.05f), "3인칭 카메라 거리");
             Assert.Less(Vector3.Dot(cam.transform.position - head, p.transform.forward), -s.thirdPersonDistance + 0.5f, "플레이어 뒤쪽");
             Assert.That(cam.fieldOfView, Is.EqualTo(s.thirdPersonFov).Within(0.1f));
-            Assert.IsTrue(model.gameObject.activeSelf, "3인칭에서는 몸체가 보인다");
+            Assert.IsTrue(avatar.BodyVisible, "3인칭에서는 몸체가 보인다");
             Metric.Log($"카메라 전환: 1인칭(눈 위치, FOV {s.firstPersonFov}) <-> 3인칭(거리 {expected:F2}m, FOV {s.thirdPersonFov})");
 
             input.CameraTogglePressed = true;

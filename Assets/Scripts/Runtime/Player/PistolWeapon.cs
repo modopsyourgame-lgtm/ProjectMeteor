@@ -5,7 +5,7 @@ namespace ProjectMeteor
     /// <summary>기본 권총. 좌클릭을 누르고 있는 동안 연사 간격에 맞춰 십자선 방향으로 히트스캔을 쏜다.</summary>
     public sealed class PistolWeapon : MonoBehaviour
     {
-        [SerializeField] Transform muzzle;
+        [SerializeField, Tooltip("권총 모델의 Socket_Muzzle: 사격 궤적이 여기서 시작한다 (1인칭에서는 카메라 앞에 고정된 권총, 3인칭에서는 오른손에 든 권총)")] Transform muzzle;
 
         PlayerCameraRig rig;
         BuildController build;
@@ -58,14 +58,9 @@ namespace ProjectMeteor
             return true;
         }
 
-        /// <summary>1인칭에서는 화면 오른쪽 아래 근처, 3인칭에서는 총구에서 궤적이 시작한다.</summary>
-        Vector3 TracerStart(Ray ray)
+        /// <summary>궤적은 권총의 Socket_Muzzle 에서 시작한다 (에셋 연결 5단계). 1인칭에서는 그 권총이 화면 오른쪽 아래(카메라 앞)에 고정돼 있어 예전의 화면 기준 위치와 같다.</summary>
+        public Vector3 TracerStart(Ray ray)
         {
-            if (rig != null && rig.Cam != null && rig.Blend < 0.5f)
-            {
-                Transform ct = rig.Cam.transform;
-                return ct.position + ct.forward * 0.6f + ct.right * 0.18f - ct.up * 0.15f;
-            }
             return muzzle != null ? muzzle.position : ray.origin;
         }
     }
