@@ -25,6 +25,43 @@ namespace ProjectMeteor
 
         public override string DisplayName => "레이더";
 
+        [SerializeField, Tooltip("천천히 도는 모델 노드 (Radar_Dish, 로컬 Z 둘레)")] Transform dish;
+
+        float dishAngle;
+
+        public Transform Dish => dish;
+
+        /// <summary>접시가 지금까지 돈 각도 합계 (도, 관찰용)</summary>
+        public float DishAngle => dishAngle;
+
+        /// <summary>
+        /// 접시가 도는 속도 (도/초) = 설정 motion.radarDishDegPerSecond x 전력 효율 (에셋 연결 4단계). 전력이 없으면(효율 0) 멈춘다.
+        /// </summary>
+        public float DishSpeed
+        {
+            get
+            {
+                GameManager gm = GameManager.Instance;
+                float speed = gm != null ? gm.Config.motion.radarDishDegPerSecond : new MotionConfig().radarDishDegPerSecond;
+                return speed * Efficiency;
+            }
+        }
+
+        void Update()
+        {
+            SpinDish(Time.deltaTime);
+        }
+
+        /// <summary>접시를 노드의 로컬 Z 축(모델의 위쪽) 둘레로 dt 동안 돌린다. Update 가 매 프레임 부르고, 테스트는 고정 dt 로 직접 부른다.</summary>
+        public void SpinDish(float dt)
+        {
+            if (dish == null) return;
+            float degrees = DishSpeed * dt;
+            if (degrees == 0f) return;
+            dish.Rotate(0f, 0f, degrees, Space.Self);
+            dishAngle += degrees;
+        }
+
         public override float Consumption
         {
             get

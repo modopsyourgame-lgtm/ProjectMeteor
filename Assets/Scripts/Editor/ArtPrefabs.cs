@@ -94,13 +94,32 @@ namespace ProjectMeteor.EditorTools
             string model = "Extractor_Lv" + level;
             var root = new GameObject("Extractor_L" + level);
             var extractor = root.AddComponent<Extractor>();
-            AddVisual(root.transform, model);
+            GameObject instance = AddVisual(root.transform, model);
             Bounds b = BoundsOf(model);
             AddBox(root, b); // 지상 부분만 (지하 드릴 깊이 4/7/11/16/22m 는 지면 아래)
             Transform anchor = AddWirePole(root.transform, b);
             PrefabFactory.SetInt(extractor, "level", level);
             PrefabFactory.SetRef(extractor, "wireAnchor", anchor);
+            AddExtractorMotion(root, instance, level);
             return root;
+        }
+
+        /// <summary>드릴 · 기어 · (Lv5) 보조 드릴 · 피스톤 슬라이더 노드를 이름으로 찾아 움직임 컴포넌트에 잇는다 (슬라이더 수: Lv1~3 두 개, Lv4~5 네 개).</summary>
+        static void AddExtractorMotion(GameObject root, GameObject instance, int level)
+        {
+            string prefix = "Extractor_Lv" + level;
+            var motion = root.AddComponent<ExtractorMotion>();
+            PrefabFactory.SetRef(motion, "drill", Node(instance, prefix + "_Drill"));
+            PrefabFactory.SetRef(motion, "gear", Node(instance, prefix + "_Gear"));
+            var aux = level == 5 ? new Object[] { Node(instance, prefix + "_AuxDrill_01"), Node(instance, prefix + "_AuxDrill_02") } : new Object[0];
+            PrefabFactory.SetRefs(motion, "auxDrills", aux);
+            int pistons = level <= 3 ? 2 : 4;
+            var sliders = new Object[pistons];
+            for (int i = 0; i < pistons; i++) sliders[i] = Node(instance, prefix + "_Piston_0" + (i + 1) + "_Slider");
+            PrefabFactory.SetRefs(motion, "sliders", sliders);
+            var so = new SerializedObject(motion);
+            so.FindProperty("strokeMeters").floatValue = ArtModels.ExtractorPistonStroke[level - 1];
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         public static GameObject BuildTurret()
@@ -110,16 +129,12 @@ namespace ProjectMeteor.EditorTools
             GameObject model = AddVisual(root.transform, "Turret");
             Bounds b = BoundsOf("Turret");
             AddCapsule(root, b);
-
-            // 게임 로직용 보조 노드 (4단계에서 모델의 Yaw/Pitch/Socket 으로 대체): Head = 조준 회전의 중심(Pitch 축 높이), Muzzle = 포구 소켓 두 개의 가운데
-            Transform pitch = Node(model, "Turret_Pitch");
-            Transform m1 = Node(model, "Socket_Muzzle_01"), m2 = Node(model, "Socket_Muzzle_02");
-            Transform head = PrefabFactory.NewChild(root.transform, "Head", root.transform.InverseTransformPoint(pitch.position));
-            PrefabFactory.NewChild(head, "Muzzle", head.InverseTransformPoint((m1.position + m2.position) * 0.5f));
-
             Transform anchor = AddWirePole(root.transform, b);
-            PrefabFactory.SetRef(turret, "head", head);
-            PrefabFactory.SetRef(turret, "muzzle", head.Find("Muzzle"));
+
+            // 조준: 모델의 Yaw / Pitch 노드와 포구 소켓 두 개 (AimRig 가 노드의 실제 로컬 축으로 돌린다)
+            PrefabFactory.SetRef(turret, "yawNode", Node(model, "Turret_Yaw"));
+            PrefabFactory.SetRef(turret, "pitchNode", Node(model, "Turret_Pitch"));
+            PrefabFactory.SetRefs(turret, "muzzles", new Object[] { Node(model, "Socket_Muzzle_01"), Node(model, "Socket_Muzzle_02") });
             PrefabFactory.SetRef(turret, "wireAnchor", anchor);
             return root;
         }
@@ -131,16 +146,14 @@ namespace ProjectMeteor.EditorTools
             GameObject model = AddVisual(root.transform, "MissileLauncher");
             Bounds b = BoundsOf("MissileLauncher");
             AddCapsule(root, b);
-
-            Transform pitch = Node(model, "MissileLauncher_Pitch");
-            Vector3 mid = Vector3.zero;
-            for (int i = 1; i <= 4; i++) mid += Node(model, "Socket_Missile_0" + i).position * 0.25f;
-            Transform head = PrefabFactory.NewChild(root.transform, "Head", root.transform.InverseTransformPoint(pitch.position));
-            PrefabFactory.NewChild(head, "Muzzle", head.InverseTransformPoint(mid));
-
             Transform anchor = AddWirePole(root.transform, b);
-            PrefabFactory.SetRef(launcher, "head", head);
-            PrefabFactory.SetRef(launcher, "muzzle", head.Find("Muzzle"));
+
+            PrefabFactory.SetRef(launcher, "yawNode", Node(model, "MissileLauncher_Yaw"));
+            PrefabFactory.SetRef(launcher, "pitchNode", Node(model, "MissileLauncher_Pitch"));
+            PrefabFactory.SetRefs(launcher, "sockets", new Object[]
+            {
+                Node(model, "Socket_Missile_01"), Node(model, "Socket_Missile_02"), Node(model, "Socket_Missile_03"), Node(model, "Socket_Missile_04"),
+            });
             PrefabFactory.SetRef(launcher, "wireAnchor", anchor);
             return root;
         }
@@ -153,7 +166,6 @@ namespace ProjectMeteor.EditorTools
             Bounds b = BoundsOf("Laser");
             AddCapsule(root, b);
 
-            Transform emitter = PrefabFactory.NewChild(root.transform, "Emitter", root.transform.InverseTransformPoint(Node(model, "Socket_Beam").position));
             var beamGo = new GameObject("Beam");
             beamGo.transform.SetParent(root.transform, false);
             var beam = beamGo.AddComponent<LineRenderer>();
@@ -167,7 +179,9 @@ namespace ProjectMeteor.EditorTools
             beam.enabled = false;
 
             Transform anchor = AddWirePole(root.transform, b);
-            PrefabFactory.SetRef(laser, "emitter", emitter);
+            PrefabFactory.SetRef(laser, "yawNode", Node(model, "Laser_Yaw"));
+            PrefabFactory.SetRef(laser, "pitchNode", Node(model, "Laser_Pitch"));
+            PrefabFactory.SetRef(laser, "beamSocket", Node(model, "Socket_Beam"));
             PrefabFactory.SetRef(laser, "beam", beam);
             PrefabFactory.SetRef(laser, "wireAnchor", anchor);
             return root;
@@ -197,10 +211,11 @@ namespace ProjectMeteor.EditorTools
         {
             var root = new GameObject("Radar");
             var radar = root.AddComponent<Radar>();
-            AddVisual(root.transform, "Radar");
+            GameObject model = AddVisual(root.transform, "Radar");
             Bounds b = BoundsOf("Radar");
             AddBox(root, b);
             Transform anchor = AddWirePole(root.transform, b);
+            PrefabFactory.SetRef(radar, "dish", Node(model, "Radar_Dish"));
             PrefabFactory.SetRef(radar, "wireAnchor", anchor);
             return root;
         }
@@ -232,10 +247,12 @@ namespace ProjectMeteor.EditorTools
         {
             var root = new GameObject("Transmitter");
             var relay = root.AddComponent<Transmitter>();
-            AddVisual(root.transform, "InterplanetaryTransmitter");
+            GameObject model = AddVisual(root.transform, "InterplanetaryTransmitter");
             Bounds b = BoundsOf("InterplanetaryTransmitter");
             AddCapsule(root, b);
             Transform anchor = AddWirePole(root.transform, b);
+            PrefabFactory.SetRef(relay, "dish", Node(model, "InterplanetaryTransmitter_Dish"));
+            PrefabFactory.SetRef(relay, "beamSocket", Node(model, "Socket_Beam"));
             PrefabFactory.SetRef(relay, "wireAnchor", anchor);
             return root;
         }
@@ -244,10 +261,12 @@ namespace ProjectMeteor.EditorTools
         {
             var root = new GameObject("Receiver");
             var relay = root.AddComponent<Receiver>();
-            AddVisual(root.transform, "InterplanetaryReceiver");
+            GameObject model = AddVisual(root.transform, "InterplanetaryReceiver");
             Bounds b = BoundsOf("InterplanetaryReceiver");
             AddCapsule(root, b);
             Transform anchor = AddWirePole(root.transform, b);
+            PrefabFactory.SetRef(relay, "dish", Node(model, "InterplanetaryReceiver_Dish"));
+            PrefabFactory.SetRef(relay, "beamSocket", Node(model, "Socket_Beam"));
             PrefabFactory.SetRef(relay, "wireAnchor", anchor);
             return root;
         }

@@ -1,37 +1,5 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &3551472072053583
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 4519332722250842035}
-  m_Layer: 0
-  m_Name: Head
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &4519332722250842035
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3551472072053583}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 2.1499999, z: -0.00000023841858}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 1932253025008244459}
-  m_Father: {fileID: 4760361026452217637}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &5176614943859128111
 GameObject:
   m_ObjectHideFlags: 0
@@ -64,7 +32,6 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 7187587237149549452}
-  - {fileID: 4519332722250842035}
   - {fileID: 6016611733869852638}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -81,8 +48,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.Turret
   wireAnchor: {fileID: 968593929600154508}
-  head: {fileID: 4519332722250842035}
-  muzzle: {fileID: 1932253025008244459}
+  yawNode: {fileID: 4440067621429068980}
+  pitchNode: {fileID: 1399207245507113720}
+  muzzles:
+  - {fileID: 2289207993207343125}
+  - {fileID: 3652902973037180461}
 --- !u!136 &2509680630503303988
 CapsuleCollider:
   m_ObjectHideFlags: 0
@@ -170,37 +140,6 @@ Transform:
   - {fileID: 1019962473493296903}
   m_Father: {fileID: 4760361026452217637}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &8467143714867710688
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1932253025008244459}
-  m_Layer: 0
-  m_Name: Muzzle
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1932253025008244459
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8467143714867710688}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.0400002, z: 1.8999999}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 4519332722250842035}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &697243248325202156
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -261,6 +200,26 @@ PrefabInstance:
 --- !u!4 &1019962473493296903 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 99e158df38709fc4c8e4fb4f56a00082, type: 3}
+  m_PrefabInstance: {fileID: 697243248325202156}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &1399207245507113720 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -7293614120112479724, guid: 99e158df38709fc4c8e4fb4f56a00082, type: 3}
+  m_PrefabInstance: {fileID: 697243248325202156}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &2289207993207343125 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 1615100671049947385, guid: 99e158df38709fc4c8e4fb4f56a00082, type: 3}
+  m_PrefabInstance: {fileID: 697243248325202156}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &3652902973037180461 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4259469477746304705, guid: 99e158df38709fc4c8e4fb4f56a00082, type: 3}
+  m_PrefabInstance: {fileID: 697243248325202156}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &4440067621429068980 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -5461930730654739368, guid: 99e158df38709fc4c8e4fb4f56a00082, type: 3}
   m_PrefabInstance: {fileID: 697243248325202156}
   m_PrefabAsset: {fileID: 0}
 --- !u!1001 &5830352751294442891

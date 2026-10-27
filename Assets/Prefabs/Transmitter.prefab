@@ -112,6 +112,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.Transmitter
   wireAnchor: {fileID: 3853180408219718518}
+  dish: {fileID: 7043441093520004370}
+  beamSocket: {fileID: 4672834449152295506}
 --- !u!136 &3357228754942039722
 CapsuleCollider:
   m_ObjectHideFlags: 0
@@ -192,9 +194,19 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: d8bbd1c85d7386b489de1137631897ad, type: 3}
+--- !u!4 &4672834449152295506 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -7333532290194342063, guid: d8bbd1c85d7386b489de1137631897ad, type: 3}
+  m_PrefabInstance: {fileID: 6549132231774158083}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &6731061122419972840 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: d8bbd1c85d7386b489de1137631897ad, type: 3}
+  m_PrefabInstance: {fileID: 6549132231774158083}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &7043441093520004370 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4277405121883908113, guid: d8bbd1c85d7386b489de1137631897ad, type: 3}
   m_PrefabInstance: {fileID: 6549132231774158083}
   m_PrefabAsset: {fileID: 0}
 --- !u!1001 &7557478644954989937

@@ -93,6 +93,10 @@ namespace ProjectMeteor.EditorTools
                 c.build.footprint = new FootprintConfig();
                 if (Mathf.Approximately(c.rocket.landingOffsetMeters, 8f)) c.rocket.landingOffsetMeters = new RocketConfig().landingOffsetMeters;
             }),
+            new Step(12, "에셋 연결 4단계: 새 그룹 motion (추출기 드릴 120 / 기어 60 / 보조 드릴 180 도/초, 피스톤 왕복 0.5 회/초, 레이더 접시 15 도/초). 모두 새 필드라 기존 값 변경은 없고, 코드 기본값을 그대로 대입해 에셋 파일에 실제로 직렬화되게 한다", c =>
+            {
+                c.motion = new MotionConfig();
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

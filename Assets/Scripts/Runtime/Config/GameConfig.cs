@@ -53,6 +53,7 @@ namespace ProjectMeteor
         public EconomyConfig economy = new EconomyConfig();
         public FxConfig fx = new FxConfig();
         public HudConfig hud = new HudConfig();
+        [Tooltip("기계 부품(추출기 드릴 · 기어 · 피스톤, 레이더 접시)의 움직임 속도 (에셋 연결 4단계)")] public MotionConfig motion = new MotionConfig();
 
         public MeteorConfig GetMeteor(MeteorSize size) => meteors[(int)size];
 
@@ -421,6 +422,21 @@ namespace ProjectMeteor
         [Tooltip("발사대 건설 비용 (2차 8단계). 레이저(100)와 같은 수준. 발사할 때마다 드는 비용은 rocket.launchCost")] public int launchPadCost = 100;
         [Tooltip("송신기 건설 비용 (2차 9단계). 송전탑(70)보다 비싸게 200")] public int transmitterCost = 200;
         [Tooltip("수신기 건설 비용 (2차 9단계). 송전탑(70)보다 비싸게 200")] public int receiverCost = 200;
+    }
+
+    /// <summary>
+    /// 기계 부품의 움직임 속도 (에셋 연결 4단계). 추출기 모델의 드릴 · 기어 · 보조 드릴은 로컬 Z 축으로 돌고, 피스톤 슬라이더는 로컬 Z 축으로 왕복하며,
+    /// 레이더 접시는 로컬 Z 축으로 천천히 돈다. 속도는 전력에 비례한다: 추출기는 전력망 충족률, 레이더는 전력 효율 (0 이면 멈춘다).
+    /// 피스톤 행정 거리는 아트 쪽 manifest 의 linear_actuators stroke 를 모델별로 프리팹에 담아 둔다 (Lv1~5 0.47 / 0.69 / 0.91 / 1.13 / 1.35m).
+    /// </summary>
+    [Serializable]
+    public class MotionConfig
+    {
+        [Tooltip("추출기 드릴(Drill) 회전 속도 (도/초, 충족률 100% 일 때)")] [Min(0f)] public float drillDegPerSecond = 120f;
+        [Tooltip("추출기 기어(Gear) 회전 속도 (도/초). 드릴과 반대 방향으로 돈다")] [Min(0f)] public float gearDegPerSecond = 60f;
+        [Tooltip("Lv5 보조 드릴(AuxDrill) 회전 속도 (도/초). 주 드릴과 반대 방향으로 돈다")] [Min(0f)] public float auxDrillDegPerSecond = 180f;
+        [Tooltip("피스톤 슬라이더 왕복 횟수 (회/초, 충족률 100% 일 때). 피스톤마다 반 주기씩 어긋난다")] [Min(0f)] public float pistonCyclesPerSecond = 0.5f;
+        [Tooltip("레이더 접시(Radar_Dish) 회전 속도 (도/초, 전력 효율 100% 일 때). 천천히 돈다 (24초에 한 바퀴)")] [Min(0f)] public float radarDishDegPerSecond = 15f;
     }
 
     /// <summary>

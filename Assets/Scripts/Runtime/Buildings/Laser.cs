@@ -13,17 +13,21 @@ namespace ProjectMeteor
     /// 표적 고도가 '교전 중 탐지 고도 &lt; 고도 &lt;= 유휴 탐지 고도' 이면 표적이 미탐지가 되어 다음 틱에 교전이 풀리고, 소비가 0 이 되어 충족률이 돌아오면 다시 탐지되는 되먹임이 생긴다(빔이 한 틱씩 번갈아 켜지고 꺼짐).
     /// 시설 사거리가 탐지 고도보다 길어야 닿으므로 기본 설정(레이저 사거리 70m &lt; 기본 탐지 고도 500m)에서는 나타나지 않는다. 레이더를 다른 전력망에 두거나 교전 중 소비를 감당하는 생산을 두면 안정적이다
     /// (<c>DetectionTargetingPlayTests.ALaserAndAPoweredRadarOnOneGrid_...</c> 이 현재 동작과 대조군을 고정한다).
+    /// 에셋 연결 4단계: 모델의 Laser_Yaw / Laser_Pitch 노드를 <see cref="AimRig"/> 로 표적 쪽에 바로 맞추고(회전 시간 없음), 빔은 빔 소켓(Socket_Beam)에서 나간다.
     /// </summary>
     [DefaultExecutionOrder(10)]
     public sealed class Laser : Building
     {
-        [SerializeField] Transform emitter;
+        [SerializeField, Tooltip("좌우로 도는 모델 노드 (Laser_Yaw, 로컬 Z 둘레)")] Transform yawNode;
+        [SerializeField, Tooltip("상하로 도는 모델 노드 (Laser_Pitch, 로컬 X 둘레)")] Transform pitchNode;
+        [SerializeField, Tooltip("빔이 나가는 소켓 (Socket_Beam): 빔의 시작점이자 방향(transform.forward)")] Transform beamSocket;
         [SerializeField] LineRenderer beam;
 
         Meteor target;
         bool engaging;
         bool beamActive;
         float sparkTimer;
+        AimRig rig;
 
         public override BuildingKind Kind => BuildingKind.Laser;
 
@@ -54,8 +58,22 @@ namespace ProjectMeteor
         /// <summary>지금까지 표적에 준 피해 합계 (측정용)</summary>
         public double TotalDamageDealt { get; private set; }
 
-        /// <summary>빔 시작점이자 표적 선정의 기준점 (월드 좌표)</summary>
-        public Vector3 EmitterWorldPosition => emitter != null ? emitter.position : transform.position + transform.up * 3f;
+        AimRig Rig => rig ?? (rig = new AimRig(yawNode, pitchNode, new[] { beamSocket }));
+
+        /// <summary>빔 시작점이자 표적 선정의 기준점 (월드 좌표): 빔 소켓의 위치</summary>
+        public Vector3 EmitterWorldPosition => beamSocket != null ? beamSocket.position : transform.position + transform.up * 3f;
+
+        /// <summary>빔이 나가는 방향 (월드, 빔 소켓의 transform.forward)</summary>
+        public Vector3 AimForward => Rig.IsValid ? Rig.Forward : transform.up;
+
+        /// <summary>발사부를 돌리는 pitch 노드의 위치 (월드). 목표 방향은 여기서 잰다.</summary>
+        public Vector3 AimPivotPosition => Rig.IsValid ? Rig.PivotPosition : transform.position + transform.up * 3f;
+
+        public Transform YawNode => yawNode;
+
+        public Transform PitchNode => pitchNode;
+
+        public Transform BeamSocket => beamSocket;
 
         public LineRenderer Beam => beam;
 
@@ -75,9 +93,12 @@ namespace ProjectMeteor
             GameManager gm = GameManager.Instance;
             if (gm == null || IsDestroyed) return;
             LaserConfig cfg = gm.Config.laser;
-            Vector3 origin = EmitterWorldPosition;
 
-            target = TargetSelector.Select(Meteor.Active, origin, cfg.range, TurretTargetMode.Nearest);
+            target = TargetSelector.Select(Meteor.Active, EmitterWorldPosition, cfg.range, TurretTargetMode.Nearest);
+
+            // 발사부를 표적 쪽으로 즉시 돌린다 (회전 시간 없음)
+            if (target != null && Rig.IsValid) Rig.Aim(target.TargetPosition - Rig.PivotPosition, 360f);
+            Vector3 origin = EmitterWorldPosition;
 
             // 교전 상태가 바뀌면 소비전력이 바뀐다 -> 효율을 읽기 전에 전력망을 다시 계산하게 한다
             bool wantsPower = target != null;

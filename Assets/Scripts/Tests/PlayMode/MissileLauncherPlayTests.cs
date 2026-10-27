@@ -397,14 +397,20 @@ namespace ProjectMeteor.Tests
 
             launcher.Tick(0.02f);
             Missile missile = Missile.Active[0];
-            Vector3 expected = (meteor.transform.position - missile.transform.position).normalized;
-            float launchAngle = Vector3.Angle(missile.Direction, expected);
-            float headAngle = Vector3.Angle(launcher.Head.forward, (meteor.transform.position - launcher.Head.position).normalized);
-            Assert.Less(launchAngle, 0.01f, "발사 방향 = 발사 순간의 표적 방향");
+            // 에셋 연결 4단계: 미사일은 미사일 소켓(첫 발은 Socket_Missile_01)의 위치에서 소켓의 transform.forward 로 나간다.
+            // 소켓은 발사 장치 축에서 최대 0.9m 비껴 있어 소켓에서 본 표적 방향과는 시차만큼(45m 거리에서 약 1도) 다르다 - 유도가 이어서 맞춘다.
+            Transform socket = launcher.Sockets[0];
+            float launchAngle = Vector3.Angle(missile.Direction, socket.forward);
+            float startError = Vector3.Distance(missile.transform.position, socket.position);
+            float parallax = Vector3.Angle(missile.Direction, (meteor.transform.position - missile.transform.position).normalized);
+            float headAngle = Vector3.Angle(launcher.AimForward, (meteor.transform.position - launcher.AimPivotPosition).normalized);
+            Assert.Less(launchAngle, 0.01f, "발사 방향 = 소켓의 앞쪽(transform.forward)");
+            Assert.Less(startError, 1e-3f, "발사 위치 = 소켓 위치");
+            Assert.Less(parallax, 2f, "소켓에서 본 표적 방향과의 시차는 몇 도 안쪽");
             Assert.Less(headAngle, 0.5f, "발사 장치가 표적을 향한다");
             Assert.AreEqual(world.Config.missileLauncher.missileSpeed, missile.Speed);
             Assert.AreEqual(world.Config.missileLauncher.damage, missile.Damage);
-            Metric.Log($"미사일 발사 방향: 표적과 발사 방향 각도 {launchAngle:F5}도, 발사 장치(머리) 방향 오차 {headAngle:F4}도, 속도 {missile.Speed}m/s, 피해 {missile.Damage}");
+            Metric.Log($"미사일 발사 방향: 소켓 앞쪽과 발사 방향 각도 {launchAngle:F5}도, 소켓 위치 오차 {startError:F5}m, 소켓에서 본 표적 방향과의 시차 {parallax:F3}도, 발사 장치(Yaw/Pitch 노드) 방향 오차 {headAngle:F4}도, 속도 {missile.Speed}m/s, 피해 {missile.Damage}");
         }
 
         // ── 표적을 잃으면 ───────────────────────────────────────

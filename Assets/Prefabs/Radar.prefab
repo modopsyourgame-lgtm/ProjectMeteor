@@ -112,6 +112,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.Radar
   wireAnchor: {fileID: 8499262034638390207}
+  dish: {fileID: 9174708547847385319}
 --- !u!65 &1138012017899208832
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -193,6 +194,11 @@ PrefabInstance:
 --- !u!4 &898708814874617496 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 5da71d91dbda5eb438bc158fcdbc63f5, type: 3}
+  m_PrefabInstance: {fileID: 860859994770260339}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &9174708547847385319 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 8404138336084472212, guid: 5da71d91dbda5eb438bc158fcdbc63f5, type: 3}
   m_PrefabInstance: {fileID: 860859994770260339}
   m_PrefabAsset: {fileID: 0}
 --- !u!1001 &2912632870023402936

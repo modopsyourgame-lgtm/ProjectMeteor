@@ -239,6 +239,109 @@ namespace ProjectMeteor.Tests
             Assert.AreSame(model.gameObject, new SerializedObject(player.GetComponent<PlayerCameraRig>()).FindProperty("bodyModel").objectReferenceValue);
         }
 
+        static Object Ref(Component owner, string field)
+        {
+            return new SerializedObject(owner).FindProperty(field).objectReferenceValue;
+        }
+
+        static Object[] Refs(Component owner, string field)
+        {
+            SerializedProperty list = new SerializedObject(owner).FindProperty(field);
+            var result = new Object[list.arraySize];
+            for (int i = 0; i < result.Length; i++) result[i] = list.GetArrayElementAtIndex(i).objectReferenceValue;
+            return result;
+        }
+
+        [Test]
+        public void EveryRigNodeAndSocket_IsWiredByItsModelName_OnThePrefabs()
+        {
+            int found = 0;
+            void Expect(Component owner, string field, string expectedName, GameObject prefab)
+            {
+                var node = Ref(owner, field) as Transform;
+                Assert.IsNotNull(node, prefab.name + "." + field + " 가 비어 있다");
+                Assert.AreEqual(expectedName, node.name, prefab.name + "." + field);
+                Assert.IsTrue(node.IsChildOf(prefab.transform.Find("Visual")), prefab.name + "." + field + " 은 모델 안의 노드");
+                found++;
+            }
+            void ExpectAll(Component owner, string field, string[] expectedNames, GameObject prefab)
+            {
+                Object[] nodes = Refs(owner, field);
+                Assert.AreEqual(expectedNames.Length, nodes.Length, prefab.name + "." + field + " 개수");
+                for (int i = 0; i < nodes.Length; i++)
+                {
+                    Assert.IsNotNull(nodes[i], prefab.name + "." + field + "[" + i + "]");
+                    Assert.AreEqual(expectedNames[i], nodes[i].name, prefab.name + "." + field + "[" + i + "]");
+                    Assert.IsTrue(((Transform)nodes[i]).IsChildOf(prefab.transform.Find("Visual")));
+                    found++;
+                }
+            }
+
+            GameObject turret = catalog.turretPrefab;
+            Expect(turret.GetComponent<Turret>(), "yawNode", "Turret_Yaw", turret);
+            Expect(turret.GetComponent<Turret>(), "pitchNode", "Turret_Pitch", turret);
+            ExpectAll(turret.GetComponent<Turret>(), "muzzles", new[] { "Socket_Muzzle_01", "Socket_Muzzle_02" }, turret);
+
+            GameObject launcher = catalog.missileLauncherPrefab;
+            Expect(launcher.GetComponent<MissileLauncher>(), "yawNode", "MissileLauncher_Yaw", launcher);
+            Expect(launcher.GetComponent<MissileLauncher>(), "pitchNode", "MissileLauncher_Pitch", launcher);
+            ExpectAll(launcher.GetComponent<MissileLauncher>(), "sockets", new[] { "Socket_Missile_01", "Socket_Missile_02", "Socket_Missile_03", "Socket_Missile_04" }, launcher);
+
+            GameObject laser = catalog.laserPrefab;
+            Expect(laser.GetComponent<Laser>(), "yawNode", "Laser_Yaw", laser);
+            Expect(laser.GetComponent<Laser>(), "pitchNode", "Laser_Pitch", laser);
+            Expect(laser.GetComponent<Laser>(), "beamSocket", "Socket_Beam", laser);
+
+            GameObject radar = catalog.radarPrefab;
+            Expect(radar.GetComponent<Radar>(), "dish", "Radar_Dish", radar);
+
+            GameObject transmitter = catalog.transmitterPrefab, receiver = catalog.receiverPrefab;
+            Expect(transmitter.GetComponent<Transmitter>(), "dish", "InterplanetaryTransmitter_Dish", transmitter);
+            Expect(transmitter.GetComponent<Transmitter>(), "beamSocket", "Socket_Beam", transmitter);
+            Expect(receiver.GetComponent<Receiver>(), "dish", "InterplanetaryReceiver_Dish", receiver);
+            Expect(receiver.GetComponent<Receiver>(), "beamSocket", "Socket_Beam", receiver);
+
+            for (int level = 1; level <= 5; level++)
+            {
+                GameObject extractor = catalog.GetExtractorPrefab(level);
+                var motion = extractor.GetComponent<ExtractorMotion>();
+                Assert.IsNotNull(motion, extractor.name);
+                string prefix = "Extractor_Lv" + level;
+                Expect(motion, "drill", prefix + "_Drill", extractor);
+                Expect(motion, "gear", prefix + "_Gear", extractor);
+                ExpectAll(motion, "auxDrills", level == 5 ? new[] { prefix + "_AuxDrill_01", prefix + "_AuxDrill_02" } : new string[0], extractor);
+                int pistons = level <= 3 ? 2 : 4;
+                ExpectAll(motion, "sliders", Enumerable.Range(1, pistons).Select(i => prefix + "_Piston_0" + i + "_Slider").ToArray(), extractor);
+                Assert.AreEqual(ArtModels.ExtractorPistonStroke[level - 1], new SerializedObject(motion).FindProperty("strokeMeters").floatValue, 1e-5f, extractor.name + " 피스톤 행정");
+            }
+
+            // 지난 단계의 임시 보조 노드(Head / Muzzle / Emitter)는 없다
+            foreach (GameObject prefab in new[] { turret, launcher, laser })
+            {
+                Assert.IsNull(prefab.transform.Find("Head"), prefab.name + ": 임시 Head 노드는 모델의 Yaw/Pitch 로 대체돼 없다");
+                Assert.IsNull(prefab.transform.Find("Emitter"), prefab.name + ": 임시 Emitter 노드는 Socket_Beam 으로 대체돼 없다");
+            }
+            Metric.Log("조준/동작 노드 연결: 포탑 Yaw · Pitch · 포구 2, 미사일 발사대 Yaw · Pitch · 소켓 4, 레이저 Yaw · Pitch · 빔 소켓, 레이더 접시, 송수신기 접시 + 빔 소켓, 추출기 Lv1~5 드릴 · 기어 · 보조 드릴(Lv5) · 피스톤 슬라이더 = " + found + "개를 이름으로 찾아 프리팹에 이었다 (모델 안의 노드, 임시 Head/Emitter 없음)");
+        }
+
+        [Test]
+        public void TheExtractorPistonStrokes_MatchTheArtManifests_WhenTheArtFolderIsPresent()
+        {
+            string dir = @"C:\Unity\MeteorArt\manifests";
+            Assume.That(System.IO.Directory.Exists(dir), "아트 저장소(읽기 전용)가 이 PC 에 없으면 건너뛴다: " + dir);
+            for (int level = 1; level <= 5; level++)
+            {
+                string text = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "Extractor_Lv" + level + ".json"));
+                var matches = System.Text.RegularExpressions.Regex.Matches(text, "\"stroke_m\":\\s*([0-9.]+)");
+                Assert.AreEqual(level <= 3 ? 2 : 4, matches.Count, "Lv" + level + " linear_actuators 개수");
+                foreach (System.Text.RegularExpressions.Match m in matches)
+                {
+                    Assert.AreEqual(ArtModels.ExtractorPistonStroke[level - 1], float.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), 1e-4f, "Lv" + level + " stroke_m");
+                }
+            }
+            Metric.Log("피스톤 행정: 코드의 표 {0.47, 0.69, 0.91, 1.13, 1.35}m 가 아트 manifest 의 linear_actuators stroke_m 과 Lv1~5 모두 같다");
+        }
+
         [Test]
         public void TheMissilePrefab_HasATrailAtTheExhaustSocket()
         {

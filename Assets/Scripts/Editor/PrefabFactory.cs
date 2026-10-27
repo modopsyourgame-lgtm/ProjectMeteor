@@ -181,6 +181,20 @@ namespace ProjectMeteor.EditorTools
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        internal static void SetRefs(Object target, string field, Object[] values)
+        {
+            var so = new SerializedObject(target);
+            SerializedProperty list = so.FindProperty(field);
+            if (list == null)
+            {
+                Debug.LogError("직렬화 필드를 찾지 못했습니다: " + target.GetType().Name + "." + field);
+                return;
+            }
+            list.arraySize = values.Length;
+            for (int i = 0; i < values.Length; i++) list.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
         internal static void SetInt(Object target, string field, int value)
         {
             var so = new SerializedObject(target);

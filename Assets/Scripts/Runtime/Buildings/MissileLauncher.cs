@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ProjectMeteor
@@ -7,16 +8,19 @@ namespace ProjectMeteor
     /// 재장전 시간이 있다: 전력 효율 e 에서 재장전 타이머는 dt x e 만큼 줄어든다 (효율 0 이면 멈추고, 장전이 끝나 있어도 효율 0 이면 쏘지 않는다).
     /// 동시에 날 수 있는 미사일 수에는 제한이 없다. 표적 선정은 매 틱 다시 하고 표적을 붙들지 않는다.
     /// 실행 순서 10: 운석(<see cref="Meteor"/>, 기본 순서 0)이 이번 프레임 위치로 옮겨 간 뒤에 미사일을 만들어야 미사일이 첫 Step 에서 쓰는 '지난 표적 위치'가 같은 시점의 값이다.
+    /// 에셋 연결 4단계: 모델의 MissileLauncher_Yaw / MissileLauncher_Pitch 노드를 <see cref="AimRig"/> 로 표적 쪽에 바로 맞추고(회전 시간 없음),
+    /// 미사일은 미사일 소켓(Socket_Missile_01~04)에서 번갈아 소켓의 transform.forward 방향으로 나간다.
     /// </summary>
     [DefaultExecutionOrder(10)]
     public sealed class MissileLauncher : Building
     {
-        [SerializeField] Transform head;
-        [SerializeField] Transform muzzle;
+        [SerializeField, Tooltip("좌우로 도는 모델 노드 (MissileLauncher_Yaw, 로컬 Z 둘레)")] Transform yawNode;
+        [SerializeField, Tooltip("상하로 도는 모델 노드 (MissileLauncher_Pitch, 로컬 X 둘레)")] Transform pitchNode;
+        [SerializeField, Tooltip("미사일 소켓 (Socket_Missile_01~04): 미사일은 번갈아 여기서 나간다")] Transform[] sockets;
 
         Meteor target;
         float reloadRemaining;
-        float yaw;
+        AimRig rig;
 
         public override BuildingKind Kind => BuildingKind.MissileLauncher;
 
@@ -44,10 +48,22 @@ namespace ProjectMeteor
 
         public bool IsLoaded => reloadRemaining <= 0f;
 
-        public Transform Head => head;
+        AimRig Rig => rig ?? (rig = new AimRig(yawNode, pitchNode, sockets));
 
-        /// <summary>발사 위치이자 표적 선정의 기준점 (월드 좌표)</summary>
-        public Vector3 MuzzleWorldPosition => muzzle != null ? muzzle.position : transform.position + transform.up * 1.5f;
+        /// <summary>발사 장치가 지금 가리키는 방향 (월드, 미사일 소켓 앞쪽의 평균)</summary>
+        public Vector3 AimForward => Rig.IsValid ? Rig.Forward : transform.up;
+
+        /// <summary>발사 장치를 돌리는 pitch 노드의 위치 (월드). 목표 방향은 여기서 잰다.</summary>
+        public Vector3 AimPivotPosition => Rig.IsValid ? Rig.PivotPosition : transform.position + transform.up * 1.5f;
+
+        public Transform YawNode => yawNode;
+
+        public Transform PitchNode => pitchNode;
+
+        public IReadOnlyList<Transform> Sockets => sockets;
+
+        /// <summary>표적 선정의 기준점 (월드 좌표): 미사일 소켓 네 개의 가운데</summary>
+        public Vector3 MuzzleWorldPosition => Rig.IsValid ? Rig.Origin : transform.position + transform.up * 1.5f;
 
         void Update()
         {
@@ -83,14 +99,25 @@ namespace ProjectMeteor
             }
         }
 
+        /// <summary>미사일 소켓(번갈아)의 위치에서 소켓의 transform.forward 방향으로 미사일을 만든다 (발사 장치는 이미 표적 쪽을 향해 있다).</summary>
         bool Launch(GameManager gm, MissileLauncherConfig cfg)
         {
             GameObject prefab = gm.Catalog != null ? gm.Catalog.missilePrefab : null;
             if (prefab == null) return false;
 
-            Vector3 origin = MuzzleWorldPosition;
-            Vector3 direction = target.TargetPosition - origin;
-            direction = direction.sqrMagnitude > 1e-6f ? direction.normalized : transform.up;
+            Vector3 origin, direction;
+            if (Rig.IsValid)
+            {
+                Transform socket = sockets[MissilesLaunched % sockets.Length];
+                origin = socket.position;
+                direction = socket.forward;
+            }
+            else
+            {
+                origin = MuzzleWorldPosition;
+                direction = target.TargetPosition - origin;
+                direction = direction.sqrMagnitude > 1e-6f ? direction.normalized : transform.up;
+            }
 
             GameObject go = Instantiate(prefab, origin, Quaternion.LookRotation(direction, transform.up));
             go.name = prefab.name;
@@ -108,16 +135,12 @@ namespace ProjectMeteor
 
         /// <summary>
         /// 발사 장치를 표적 쪽으로 즉시 돌린다 (회전 시간 없음 - 미사일이 유도되므로 정밀 조준이 필요 없다).
-        /// 포탑과 같은 yaw/pitch 분해라서 표적이 바로 위에 있어도 안정적이다.
+        /// 포탑과 같은 Yaw/Pitch 분해라서 표적이 바로 위에 있어도 안정적이다.
         /// </summary>
         void PointHeadAt(Vector3 worldPoint)
         {
-            if (head == null) return;
-            Vector3 local = transform.InverseTransformDirection(worldPoint - head.position).normalized;
-            float horizontal = Mathf.Sqrt(local.x * local.x + local.z * local.z);
-            if (horizontal > 1e-3f) yaw = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
-            float pitch = Mathf.Atan2(local.y, horizontal) * Mathf.Rad2Deg;
-            head.localRotation = Quaternion.Euler(-pitch, yaw, 0f);
+            if (!Rig.IsValid) return;
+            Rig.Aim(worldPoint - Rig.PivotPosition, 360f);
         }
     }
 }

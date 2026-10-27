@@ -75,6 +75,7 @@ GameObject:
   - component: {fileID: 8296603688047758554}
   - component: {fileID: 2906475109010185506}
   - component: {fileID: 7218734227870036988}
+  - component: {fileID: 1457407240200254558}
   m_Layer: 0
   m_Name: Extractor_L2
   m_TagString: Untagged
@@ -134,6 +135,25 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 11, y: 14, z: 8.139999}
   m_Center: {x: 0, y: 7, z: 0}
+--- !u!114 &1457407240200254558
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6117296276984516176}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d9907d972c8cc36438481f686cf5642e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.ExtractorMotion
+  drill: {fileID: 7392278380945383894}
+  gear: {fileID: 2067410308808910475}
+  auxDrills: []
+  sliders:
+  - {fileID: 641907436885603878}
+  - {fileID: 6900059089372339081}
+  strokeMeters: 0.69
 --- !u!1001 &4869648627648171822
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -258,6 +278,26 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 8914b8722d923414ba0fad77305d33c2, type: 3}
+--- !u!4 &641907436885603878 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -2209017429251027922, guid: 8914b8722d923414ba0fad77305d33c2, type: 3}
+  m_PrefabInstance: {fileID: 7619946755364747784}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &2067410308808910475 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 8435127251643587715, guid: 8914b8722d923414ba0fad77305d33c2, type: 3}
+  m_PrefabInstance: {fileID: 7619946755364747784}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &6900059089372339081 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -5296635459834109567, guid: 8914b8722d923414ba0fad77305d33c2, type: 3}
+  m_PrefabInstance: {fileID: 7619946755364747784}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &7392278380945383894 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 1092645410292063198, guid: 8914b8722d923414ba0fad77305d33c2, type: 3}
+  m_PrefabInstance: {fileID: 7619946755364747784}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &7941469360820493795 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 8914b8722d923414ba0fad77305d33c2, type: 3}

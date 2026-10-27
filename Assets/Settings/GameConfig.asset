@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 11
+  schemaVersion: 12
   planet:
     radius: 6000
     gravity: 22
@@ -277,3 +277,9 @@ MonoBehaviour:
     rocketTableGap: 8
     rocketMarginBottom: 28
     rocketCellSlack: 2
+  motion:
+    drillDegPerSecond: 120
+    gearDegPerSecond: 60
+    auxDrillDegPerSecond: 180
+    pistonCyclesPerSecond: 0.5
+    radarDishDegPerSecond: 15

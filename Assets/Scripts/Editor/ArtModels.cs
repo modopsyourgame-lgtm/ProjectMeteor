@@ -18,6 +18,9 @@ namespace ProjectMeteor.EditorTools
         public const string ModelDir = "Assets/Art/Models";
         public const string MaterialDir = "Assets/Art/Materials";
 
+        /// <summary>추출기 피스톤 슬라이더의 행정 거리 (m): 아트 manifest 의 linear_actuators stroke_m (Lv1~5, 한 모델의 슬라이더는 모두 같다). 테스트가 manifest 와 맞는지 본다.</summary>
+        public static readonly float[] ExtractorPistonStroke = { 0.47f, 0.69f, 0.91f, 1.13f, 1.35f };
+
         /// <summary>연결하는 모델 30종. Rocket(곧 우주선으로 교체)과 Spaceship(다른 작업에서 제작 중)은 복사도 연결도 하지 않는다.</summary>
         public static readonly string[] All =
         {

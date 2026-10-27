@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 4435203659464229651}
   - component: {fileID: 2709963703161291655}
   - component: {fileID: 5008306328903248838}
+  - component: {fileID: 757007640197614002}
   m_Layer: 0
   m_Name: Extractor_L5
   m_TagString: Untagged
@@ -70,6 +71,29 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 24, y: 34.999992, z: 17.759998}
   m_Center: {x: 0, y: 17.499996, z: 0}
+--- !u!114 &757007640197614002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 278177364252622973}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d9907d972c8cc36438481f686cf5642e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.ExtractorMotion
+  drill: {fileID: 3055813568455284430}
+  gear: {fileID: 1157270934846157599}
+  auxDrills:
+  - {fileID: 5464029190780108788}
+  - {fileID: 2570642033573368270}
+  sliders:
+  - {fileID: 5561971072518057614}
+  - {fileID: 8511132097477912488}
+  - {fileID: 8807479569769216503}
+  - {fileID: 1029256220437046273}
+  strokeMeters: 1.35
 --- !u!1 &7155215390080799245
 GameObject:
   m_ObjectHideFlags: 0
@@ -191,9 +215,49 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: ce0f646010b93254190a648485b7f91f, type: 3}
+--- !u!4 &1029256220437046273 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -2180545236413357996, guid: ce0f646010b93254190a648485b7f91f, type: 3}
+  m_PrefabInstance: {fileID: 8067498057323480149}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &1157270934846157599 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 9221948675977656138, guid: ce0f646010b93254190a648485b7f91f, type: 3}
+  m_PrefabInstance: {fileID: 8067498057323480149}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &2570642033573368270 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 5501503126928070043, guid: ce0f646010b93254190a648485b7f91f, type: 3}
+  m_PrefabInstance: {fileID: 8067498057323480149}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &3055813568455284430 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 5016426132865749659, guid: ce0f646010b93254190a648485b7f91f, type: 3}
+  m_PrefabInstance: {fileID: 8067498057323480149}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &5464029190780108788 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -6619830601400992863, guid: ce0f646010b93254190a648485b7f91f, type: 3}
+  m_PrefabInstance: {fileID: 8067498057323480149}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &5561971072518057614 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 2505573168589335259, guid: ce0f646010b93254190a648485b7f91f, type: 3}
+  m_PrefabInstance: {fileID: 8067498057323480149}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &7529802798382638014 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: ce0f646010b93254190a648485b7f91f, type: 3}
+  m_PrefabInstance: {fileID: 8067498057323480149}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &8511132097477912488 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 1866776341504009213, guid: ce0f646010b93254190a648485b7f91f, type: 3}
+  m_PrefabInstance: {fileID: 8067498057323480149}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &8807479569769216503 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 1571746084142792098, guid: ce0f646010b93254190a648485b7f91f, type: 3}
   m_PrefabInstance: {fileID: 8067498057323480149}
   m_PrefabAsset: {fileID: 0}
 --- !u!1001 &8310636912776448593
