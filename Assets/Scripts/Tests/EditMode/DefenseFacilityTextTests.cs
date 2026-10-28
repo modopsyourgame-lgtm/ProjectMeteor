@@ -62,6 +62,8 @@ namespace ProjectMeteor.Tests
         {
             StringAssert.Contains("대기", HudView.LaserBeamText(false, false, 40f, 1f));
             StringAssert.Contains("꺼짐", HudView.LaserBeamText(true, false, 40f, 0f));
+            Assert.AreEqual("빔  대기 (미탐지 · 전력 예약)", HudView.LaserBeamText(true, false, 40f, 0.35f));
+            Assert.AreEqual("빔  대기 (미탐지 · 전력 예약)", HudView.LaserBeamText(true, false, 40f, 0.00001f), "반올림효율0%여도 전력은 있다");
             string firing = HudView.LaserBeamText(true, true, 40f, 1f);
             StringAssert.Contains("발사 중", firing);
             StringAssert.Contains("40", firing);

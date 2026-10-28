@@ -9,7 +9,7 @@ namespace ProjectMeteor
     /// 전선으로 이어진 시설 묶음 하나가 곧 전력망 하나이며, 전선을 끊으면 망이 분리된다.
     /// 계산 자체는 순수 클래스 PowerGraph가 맡는다.
     /// 2차 6단계: 송전탑의 '무선 근접 간선'(같은 천체에서 거리 &lt;= 반경인 건물/송전탑, 순수 계산 <see cref="PylonLinkMath"/>)을 전선 간선에 더해 같은 그래프에서 푼다.
-    /// 근접 간선은 건물이 생기거나 사라질 때(<see cref="MarkLinksDirty"/>)만 다시 계산한다 - 프레임마다 다시 계산하지 않는다.
+    /// 근접 간선은 건물이 생기거나 사라질 때(<see cref="MarkLinksDirty"/>)와 반경 설정이 바뀔 때만 다시 계산한다.
     /// 2차 9단계: 전선은 같은 천체 위 건물끼리만 이을 수 있고(<see cref="Connect"/> 가 거부), 송신기-수신기가 '연결됨'인 쌍(<see cref="TransmissionSystem"/> 이 매 프레임 평가)도
     /// 간선으로 더해 같은 그래프에서 푼다. 연결된 쌍의 집합이 바뀔 때만(<see cref="SetTransmissionPairs"/>) 전력망을 다시 풀게 표시한다.
     /// </summary>
@@ -44,6 +44,14 @@ namespace ProjectMeteor
         int lastFrame = -1;
         int version;
 
+        // 공개 GameConfig 필드는 이벤트 없이도 직접 바뀔 수 있다. 값 스냅샷은 재사용하고 배열 용량이 늘 때만 할당한다.
+        readonly Func<GameConfig> configSource;
+        static readonly float DefaultPylonRadius = new PylonConfig().radius;
+        float[] seenOutputs = Array.Empty<float>();
+        int seenOutputCount;
+        bool settingsSeen;
+        float seenAsteroidMultiplier, seenTurretUse, seenLauncherUse, seenLaserUse, seenShieldUse, seenRadarUse, seenPylonRadius;
+
         // 송전탑 근접 간선 (2차 6단계). pylonNodes 는 마지막 재계산 때의 건물 목록(위치 · 천체 · 종류), pylonBuildings 는 같은 순서의 건물, pylonEdges 는 그 인덱스 간선.
         readonly Func<float> pylonRadius;
         readonly List<PylonNode> pylonNodes = new List<PylonNode>();
@@ -61,13 +69,21 @@ namespace ProjectMeteor
         // 전선 환불 (3차 3단계): 지불한 전선(Link.Cost > 0)이 철거 · 건물 파괴로 사라질 때 그 합계를 이 통로로 돌려준다 (게임에서는 지갑에 더하고 알린다).
         readonly Action<int> refundSink;
 
-        /// <param name="pylonRadiusSource">송전탑 연결 반경(m)을 돌려주는 함수 (게임에서는 설정의 pylon.radius). null 이면 코드 기본값</param>
+        /// <param name="pylonRadiusSource">송전탑 연결 반경(m)을 돌려주는 함수. 있으면 settingsSource보다 우선하며, 둘 다 null이면 코드 기본값</param>
         /// <param name="refund">지불한 전선이 사라질 때 환불 자원을 받는 통로 (게임에서는 GameManager 가 지갑에 더한다). null 이면 환불하지 않는다</param>
-        public PowerNetwork(Func<float> pylonRadiusSource = null, Action<int> refund = null)
+        /// <param name="settingsSource">전력 생산/소비 설정의 직접 변경을 감지하는 통로. 게임에서는 현재 GameConfig를 돌려준다.</param>
+        public PowerNetwork(Func<float> pylonRadiusSource = null, Action<int> refund = null, Func<GameConfig> settingsSource = null)
         {
             pylonRadius = pylonRadiusSource;
             refundSink = refund;
+            configSource = settingsSource;
         }
+
+        /// <summary>성능 비교 전용: true이면 변경이 없어도 기존처럼 프레임마다 한 번 다시 푼다. 실제 게임 기본값은 false.</summary>
+        public bool LegacyRefreshPerFrame { get; set; }
+
+        /// <summary>관찰용: 그래프를 실제로 푼 횟수. 캐시된 결과를 읽을 때는 증가하지 않는다.</summary>
+        public int SolveCount { get; private set; }
 
         /// <summary>전선 구조가 바뀔 때(연결/해제/건물 제거/교체)</summary>
         public event Action Changed;
@@ -102,7 +118,7 @@ namespace ProjectMeteor
             }
         }
 
-        /// <summary>관찰용(테스트): 근접 간선을 실제로 다시 계산한 횟수. 건물이 생기거나 사라진 이벤트 때만 올라가야 한다 (프레임이 지나도, 소비 전력이 바뀌어도 안 올라간다)</summary>
+        /// <summary>관찰용(테스트): 근접 간선을 실제로 다시 계산한 횟수. 건물 구성/반경 변경 때만 증가한다 (프레임 경과/소비 변경에는 증가하지 않는다).</summary>
         public int PylonRecomputeCount => pylonRecomputeCount;
 
         /// <summary>근접 간선 구성이 바뀔 때마다 올라가는 번호 (재계산했어도 결과가 같으면 그대로)</summary>
@@ -127,7 +143,49 @@ namespace ProjectMeteor
         /// 전력 구조/상태가 바뀔 때마다(MarkDirty · 연결 · 해제 · 건물 제거 · 교체) 올라가는 번호. 전력망 결과에 의존하는 캐시(레이더 효율 -> 탐지 고도)가
         /// 프레임을 기다리지 않고 같은 프레임 안의 변화를 알아채는 데 쓴다 (값 비교만 하므로 매우 싸다).
         /// </summary>
-        public int Version => version;
+        public int Version
+        {
+            get
+            {
+                ObserveSettings(); // 탐지는 GetGrid보다 Version을 먼저 읽으므로 설정 변경도 여기서 즉시 드러내야 한다.
+                return version;
+            }
+        }
+
+        void ObserveSettings()
+        {
+            GameConfig settings = configSource != null ? configSource() : null;
+            bool hasSettings = settings != null;
+            float[] outputs = hasSettings ? settings.energy.outputByLevel : null;
+            int count = outputs != null ? outputs.Length : 0;
+            bool powerChanged = count != seenOutputCount;
+            if (seenOutputs.Length < count) seenOutputs = new float[Mathf.NextPowerOfTwo(Mathf.Max(count, 4))];
+            for (int i = 0; i < count; i++) powerChanged |= Observe(ref seenOutputs[i], outputs[i]);
+            seenOutputCount = count;
+
+            powerChanged |= Observe(ref seenAsteroidMultiplier, hasSettings ? settings.asteroid.extractorOutputMultiplier : 0f);
+            powerChanged |= Observe(ref seenTurretUse, hasSettings ? settings.turret.energyConsumption : 0f);
+            powerChanged |= Observe(ref seenLauncherUse, hasSettings ? settings.missileLauncher.energyConsumption : 0f);
+            powerChanged |= Observe(ref seenLaserUse, hasSettings ? settings.laser.energyConsumption : 0f);
+            powerChanged |= Observe(ref seenShieldUse, hasSettings ? settings.shield.energyConsumption : 0f);
+            powerChanged |= Observe(ref seenRadarUse, hasSettings ? settings.radar.energyConsumption : 0f);
+            float radius = pylonRadius != null ? pylonRadius() : hasSettings ? settings.pylon.radius : DefaultPylonRadius;
+            bool radiusChanged = Observe(ref seenPylonRadius, radius);
+            if (!settingsSeen)
+            {
+                settingsSeen = true;
+                return; // 생성 당시 dirty=true인 첫 풀이에 반영한다.
+            }
+            if (radiusChanged) MarkLinksDirty();
+            else if (powerChanged) MarkDirty();
+        }
+
+        static bool Observe(ref float previous, float current)
+        {
+            bool changed = !previous.Equals(current); // NaN도 같은 값이면 매 질의마다 무효화하지 않는다.
+            previous = current;
+            return changed;
+        }
 
         public void MarkDirty()
         {
@@ -319,11 +377,12 @@ namespace ProjectMeteor
             return b != null && gridOfNode.TryGetValue(b.NodeId, out PowerGrid g) ? g : null;
         }
 
-        /// <summary>구조가 바뀌었거나 프레임이 넘어갔으면 다시 계산한다. (시설이 수십 개라 매 프레임 계산해도 가볍다)</summary>
+        /// <summary>구조·생산·소비 또는 설정이 바뀔 때만 다시 계산한다. force와 성능 비교용 LegacyRefreshPerFrame은 명시적으로 재계산한다.</summary>
         public void Refresh(bool force = false)
         {
+            ObserveSettings();
             int frame = Time.frameCount;
-            if (!force && !dirty && frame == lastFrame) return;
+            if (!force && !dirty && (!LegacyRefreshPerFrame || frame == lastFrame)) return;
             dirty = false;
             lastFrame = frame;
 
@@ -350,6 +409,7 @@ namespace ProjectMeteor
             }
 
             grids = graph.Solve();
+            SolveCount++;
             gridOfNode.Clear();
             TotalProduction = 0f;
             TotalConsumption = 0f;
@@ -368,6 +428,7 @@ namespace ProjectMeteor
         /// </summary>
         public void SyncPylonLinks()
         {
+            ObserveSettings();
             if (!pylonLinksDirty) return;
             pylonLinksDirty = false;
             pylonRecomputeCount++;
@@ -387,8 +448,7 @@ namespace ProjectMeteor
                 pylonBuildings.Add(b);
             }
 
-            float radius = pylonRadius != null ? pylonRadius() : new PylonConfig().radius;
-            if (anyPylon) PylonLinkMath.Compute(pylonNodes, radius, pylonEdges);
+            if (anyPylon) PylonLinkMath.Compute(pylonNodes, seenPylonRadius, pylonEdges);
             else pylonEdges.Clear();
 
             bool changed = pylonEdges.Count != pylonLinks.Count;

@@ -1067,6 +1067,7 @@ namespace ProjectMeteor.Tests
             ResetState(c);
             for (int i = 0; i < Warmup; i++) yield return null;
             c.Counters.Reset();
+            int livePowerSolveStart = c.Gm.Power.SolveCount;
             var times = new double[Frames];
             for (int i = 0; i < Frames; i++)
             {
@@ -1074,6 +1075,7 @@ namespace ProjectMeteor.Tests
                 times[i] = Time.unscaledDeltaTime * 1000.0;
                 c.Counters.Sample();
             }
+            int livePowerSolves = c.Gm.Power.SolveCount - livePowerSolveStart;
             FrameStats frame = FrameStats.From(times);
             PerfCounters.Reading update = c.Counters.Read("ScriptUpdate", Frames);
             PerfCounters.Reading late = c.Counters.Read("ScriptLateUpdate", Frames);
@@ -1100,6 +1102,7 @@ namespace ProjectMeteor.Tests
 
             ResetSystemMeasurementState(c);
             var ticks = new long[SysCount];
+            int manualPowerSolveStart = gm.Power.SolveCount;
             for (int it = 0; it < n; it++)
             {
                 long t = Now();
@@ -1162,6 +1165,7 @@ namespace ProjectMeteor.Tests
                 ticks[SysPlayer] += Now() - t;
                 Assert.AreEqual(60, Meteor.Active.Count, "수동 시스템 측정의 모든 틱에 운석60개 부하 유지");
             }
+            int manualPowerSolves = gm.Power.SolveCount - manualPowerSolveStart;
             double sum = 0.0;
             var us = new double[SysCount];
             for (int i = 0; i < SysCount; i++)
@@ -1180,7 +1184,7 @@ namespace ProjectMeteor.Tests
                 powerTicks += Now() - t;
             }
             double powerForced = Micros(powerTicks, n);
-            // 강제 재계산 한 번이 힙을 얼마나 늘리는가 (근사: GC.GetTotalMemory(false) 증가 / 100번, 측정 중 0세대 수집이 끼면 다시 시도). 실제 루프에서는 프레임이 바뀔 때마다 한 번 재계산한다.
+            // 강제 재계산 한 번의 힙 증가(근사). 3차5단계의 실제 루프는 상태가 바뀔 때만 풀므로 이 값을 매 프레임 비용으로 간주하지 않는다.
             double powerAllocBytes = -1.0;
             for (int attempt = 0; attempt < 5 && powerAllocBytes < 0.0; attempt++)
             {
@@ -1222,12 +1226,12 @@ namespace ProjectMeteor.Tests
 
             Metric.Log($"시스템별 CPU 시간 [부하 세계: 소행성 5개 + 건물 {c.Cluster.Buildings.Count}개 + 운석 {meteors.Length}개, 탐지 그룹 고도2000~2200m(5초 내 격추/충돌 없이60개 유지), 에디터 PlayMode, 시스템마다 Update 진입 메서드를 실행 순서대로 직접 불러 Stopwatch 로 잰 {n}프레임 평균, 프레임당 µs]: " +
                        $"행성 자전+게임 시계 {us[SysPlanet]:F1} / 소행성 궤도 갱신(5개) {us[SysOrbit]:F1} / 운석 낙하 Advance(60개, 소행성·보호막 충돌 검사 포함) {us[SysMeteor]:F1} / 송전 평가 {us[SysTransmission]:F1} / 탐지 Refresh {us[SysDetection]:F1} / " +
-                       $"방어시설 틱: 포탑 {turrets.Length}개 {us[SysTurret]:F1} · 레이저 {lasers.Length}개 {us[SysLaser]:F1} · 미사일 발사대 {launchers.Length}개 {us[SysMissile]:F1} · 보호막 {shields.Length}개 {us[SysShield]:F1} / 전력망 Refresh(수동 구동에서는 프레임 번호가 안 바뀌어 다시 풀지 않는다) {us[SysPower]:F1} / " +
-                       $"HUD 갱신 {us[SysHud]:F1} / HUD 탐지 마커 투영+낙하 지점 표시 {us[SysMarkers]:F1} / 지표 청크 갱신 {us[SysSurface]:F1} / 플레이어+카메라 {us[SysPlayer]:F1} => 합계 {sum:F1}µs ({sum / 1000.0:F3}ms), 실제 루프는 프레임마다 전력망을 한 번 다시 풀므로(PowerNetwork.Refresh 의 프레임 번호 조건) 아래 강제 재계산 시간을 더하면 약 {sum + powerForced:F1}µs ({(sum + powerForced) / 1000.0:F3}ms)");
+                       $"방어시설 틱: 포탑 {turrets.Length}개 {us[SysTurret]:F1} · 레이저 {lasers.Length}개 {us[SysLaser]:F1} · 미사일 발사대 {launchers.Length}개 {us[SysMissile]:F1} · 보호막 {shields.Length}개 {us[SysShield]:F1} / 전력망 Refresh {us[SysPower]:F1}(수동 {n}틱 중 실제SolveCount 증가 {manualPowerSolves}회) / " +
+                       $"HUD 갱신 {us[SysHud]:F1} / HUD 탐지 마커 투영+낙하 지점 표시 {us[SysMarkers]:F1} / 지표 청크 갱신 {us[SysSurface]:F1} / 플레이어+카메라 {us[SysPlayer]:F1} => 합계 {sum:F1}µs ({sum / 1000.0:F3}ms). 강제 재계산은 아래 별도 측정이며 실제 루프 비용에 매 프레임 합산하지 않는다.");
             Metric.Log($"시스템별 CPU 세부: 운석 충돌 검사 직접 측정(운석 {meteors.Length}개 x [소행성 {asteroids.Length}개 TryIntercept + 보호막 돔 {shields.Length}개 Intercept]) {collision:F1}µs/프레임 (운석 한 개당 {collision / meteors.Length:F3}µs); " +
                        $"운석 Advance 60개만 따로: 소행성 켠 세계 {advanceOn:F1}µs / 끈 세계 {advanceOff:F1}µs -> 소행성이 늘린 비용 {advanceOn - advanceOff:F1}µs/프레임; 전력망 강제 재계산(Refresh(true), 건물 {c.Cluster.Buildings.Count}개) {powerForced:F1}µs/호출, 호출당 힙 증가 {(powerAllocBytes >= 0.0 ? powerAllocBytes.ToString("F0") + "바이트(근사)" : "측정 실패(GC 수집이 끼어듦)")}");
             double scripts = update.PerFrameMean + late.PerFrameMean;
-            Metric.Log($"실제 Unity 루프의 스크립트 합계 [같은 부하 세계(플레이어 시점 A, 소행성 5개 켬), ProfilerRecorder {Frames}프레임 평균]: 프레임 시간 평균 {frame.Mean:F3}ms ({FrameStats.Fps(frame.Mean):F1} fps), 메인 스레드 {(main.Valid ? main.PerFrameMean.ToString("F3") + "ms" : "사용 불가")}, " +
+            Metric.Log($"실제 Unity 루프의 스크립트 합계 [같은 부하 세계(플레이어 시점 A, 소행성 5개 켬), ProfilerRecorder {Frames}프레임 평균, 실제Power.SolveCount 증가 {livePowerSolves}회]: 프레임 시간 평균 {frame.Mean:F3}ms ({FrameStats.Fps(frame.Mean):F1} fps), 메인 스레드 {(main.Valid ? main.PerFrameMean.ToString("F3") + "ms" : "사용 불가")}, " +
                        $"Update 스크립트 합계 {update.PerFrameMean:F3}ms + LateUpdate 스크립트 합계 {late.PerFrameMean:F3}ms = {scripts:F3}ms; 수동 구동 합계 {sum / 1000.0:F3}ms 와의 차이 {scripts - sum / 1000.0:+0.000;-0.000}ms " +
                        "(차이에는 Unity 의 컴포넌트 호출 오버헤드 · 위 목록에 없는 Update(Fx · 전선/송전탑/송수신기 연결선 표시 · 별 · 플레이어 입력/상호작용 · 권총 · 건설 컨트롤러 · 웨이브 · 우주선 · 파편)가 섞여 있어 정확히 가르지 못한다. 3차4단계: 실제 루프는 기존 고도450~1100m, 수동 구동은 고도2000~2200m이므로 이 차이를 최적화 전후 수치로 쓰지 않는다)");
 
@@ -1368,10 +1372,10 @@ namespace ProjectMeteor.Tests
             const int shortWarmup = 30;
             const int frames = 240;
             var result = new double[2];
-            int version0 = gm.Power.Version, pylon0 = gm.Power.PylonRecomputeCount, transmission0 = gm.Power.TransmissionRecomputeCount;
+            int version0 = gm.Power.Version, pylon0 = gm.Power.PylonRecomputeCount, transmission0 = gm.Power.TransmissionRecomputeCount, solves0 = gm.Power.SolveCount;
             yield return MeasureGcFrames(c, Warmup, frames, result);
             double baseBytes = result[0], baseAllocs = result[1];
-            Metric.Log($"전력망 상태 변화 [부하 세계, 같은 {Warmup + frames}프레임 동안]: PowerNetwork.Version 증가 {gm.Power.Version - version0}, 송전탑 근접 간선 재계산 {gm.Power.PylonRecomputeCount - pylon0}회, 송수신기 재계산 {gm.Power.TransmissionRecomputeCount - transmission0}회 (PowerNetwork.Refresh 는 구조 변경이 없어도 프레임이 바뀌면 그래프를 한 번 다시 푼다 - 코드 읽기로 확인한 설계, 이 로그 값은 구조 변경 횟수일 뿐 재계산 횟수가 아니다)");
+            Metric.Log($"전력망 상태 변화 [부하 세계, 같은 {Warmup + frames}프레임 동안]: 실제PowerNetwork.SolveCount 증가 {gm.Power.SolveCount - solves0}회, Version 증가 {gm.Power.Version - version0}, 송전탑 근접 간선 재계산 {gm.Power.PylonRecomputeCount - pylon0}회, 송수신기 재계산 {gm.Power.TransmissionRecomputeCount - transmission0}회 (3차5단계: 구조/생산/소비/설정 변화 때만 풀이. Version은 변경 알림 횟수이고 실제 풀이 횟수는 SolveCount)");
             var lines = new List<string>();
             var offBytes = new Dictionary<string, double>();
             double largestShare = 0.0;

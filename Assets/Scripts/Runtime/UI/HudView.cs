@@ -18,7 +18,7 @@ namespace ProjectMeteor
     /// 조준 건물 정보 패널에는 모든 건물에 '전선 연결 n/m' 줄이 생겼다.
     /// 3차 4단계: 21:9는 세로 기준 배율, 탐지 마커는 패널 밖에 라벨을 놓고 실제 운석 투영점에 연결선을 남긴다.
     /// 모든 글자는 <b>내용이 바뀔 때만</b> 새로 만든다 (정수로 보이는 값의 키 비교) - 정상 상태의 프레임에는 문자열 할당이 없다.
-    /// 건설 메뉴도 같다(수정 라운드 11: 도구 · 안내 문구를 정하는 값 · 도구별 비용 · 살 수 있는지가 키). 예외는 조준 건물 정보 패널(<c>Target</c>) 하나뿐이다 - 시설마다 줄과 값이 달라 매 프레임 문자열을 만든다 (측정만 한다).
+    /// 건설 메뉴도 같다(수정 라운드 11: 도구 · 안내 문구를 정하는 값 · 도구별 비용 · 살 수 있는지가 키). 3차 5단계: 조준 패널도 실제 표시 포맷의 키가 바뀔 때만 문자열을 만든다.
     /// 실행 순서 30: 탐지 시스템(5)이 이번 프레임에 만든 탐지 목록과 운석의 이동이 끝난 뒤에 읽는다.
     /// 탐지 마커만 <c>LateUpdate</c> 에서 그린다: 카메라는 <see cref="PlayerCameraRig"/> 의 LateUpdate(순서 0)에서 놓이므로, 그 뒤(30)에 투영해야
     /// 이번 프레임에 렌더되는 자세로 운석을 화면 좌표로 바꾼다 (Update 에서 투영하면 지난 프레임의 카메라 자세라 시점을 돌리거나 행성이 자전하면 한 프레임 뒤처진다).
@@ -81,6 +81,24 @@ namespace ProjectMeteor
         // 조준 건물 정보 패널의 '전선 연결 n/m' 줄 캐시: 두 정수가 그대로이면 같은 문자열을 다시 쓴다
         int wireUsedKey = -1, wireCapacityKey = -1;
         string wireUsageText = string.Empty;
+        readonly HudTargetKey targetKey = new HudTargetKey();
+        Building targetKeyBuilding;
+        bool legacyTargetRefresh;
+
+        /// <summary>성능 검증 대조군: true면 캐시를 건너뛰고 4단계의 매 프레임 문자열 생성 본문을 그대로 실행한다. 게임에서는 기본 false.</summary>
+        public bool LegacyTargetRefresh
+        {
+            get => legacyTargetRefresh;
+            set
+            {
+                if (legacyTargetRefresh == value) return;
+                legacyTargetRefresh = value;
+                targetKey.Invalidate();
+            }
+        }
+
+        /// <summary>조준 건물 정보 문구를 실제로 새로 만든 횟수. 내용이 그대로인 캐시 적중에는 증가하지 않는다.</summary>
+        public int TargetRebuildCount { get; private set; }
 
         // 탐지된 운석 마커 (2차 5단계): 운석 위치에 작은 마름모 + 짧은 라벨. 풀링한다.
         sealed class MeteorMarker
@@ -418,12 +436,21 @@ namespace ProjectMeteor
         void RefreshTarget(bool piloting)
         {
             Building b = interactor != null && !piloting ? interactor.AimedBuilding : null; // 조종 중에는 조준 건물 정보를 가린다 (십자선도 숨는다)
-            targetPanel.SetActive(b != null);
+            if (targetPanel.activeSelf != (b != null)) targetPanel.SetActive(b != null);
             if (b == null) return;
 
+            PowerGrid g = b.Grid;
+            if (!legacyTargetRefresh)
+            {
+                if (targetKeyBuilding != b) targetKey.Invalidate();
+                targetKey.Begin();
+                CaptureTargetKey(b, g);
+                if (!targetKey.Changed()) return;
+            }
+            targetKeyBuilding = b;
+            TargetRebuildCount++;
             bool defense = b is Turret || b is MissileLauncher || b is Laser || b is ShieldGenerator || b is Radar || b is Pylon || b is RelayNode; // 줄이 많고 긴 시설 패널 (레이더 · 송전탑 · 송수신기 포함, 전선 줄까지 최대 6줄)
             targetPanelRect.sizeDelta = defense ? TurretPanelSize : TargetPanelSize;
-            PowerGrid g = b.Grid;
             string grid = g != null ? "전력망  생산 " + F(g.Production) + " / 소비 " + F(g.Consumption) : "전력망 없음";
             string wires = WireUsageLine(b);   // 3차 3단계: 모든 건물에 '전선 연결 n/m' 줄 (전선만 센다). 정수 둘이 그대로이면 같은 문자열
 
@@ -544,9 +571,132 @@ namespace ProjectMeteor
             targetText.text = b.DisplayName + "\n" + wires;
         }
 
+        // 표시하지 않는 값은 키에 넣지 않는다. 이름이 문자열을 생성하는 추출기(DisplayName)도 여기서는 레벨만 읽는다.
+        void CaptureTargetKey(Building b, PowerGrid grid)
+        {
+            targetKey.Add((int)b.Kind);
+            targetKey.Add(gm.Power.WireCountOf(b));
+            targetKey.Add(b.WireCapacity);
+            if (b is LaunchPad) return; // 건조소 패널에는 전력망 줄이 없다.
+            targetKey.Add(grid != null);
+            if (grid != null)
+            {
+                targetKey.Add(grid.Production);
+                targetKey.Add(grid.Consumption);
+            }
+
+            if (b is Extractor extractor)
+            {
+                targetKey.Add(extractor.Level);
+                targetKey.Add(gm.Config.energy.maxLevel);
+                targetKey.Add(extractor.OnAsteroid);
+                targetKey.Add(extractor.Production);
+                targetKey.Add(extractor.BaseOutput);
+                if (extractor.OnAsteroid) targetKey.Add(extractor.AsteroidMultiplier);
+                else targetKey.Add(gm.Planet.LifeRatio * 100f, "0");
+                targetKey.Add(extractor.IsMaxLevel);
+                if (!extractor.IsMaxLevel)
+                {
+                    targetKey.Add(extractor.NextUpgradeCost);
+                    targetKey.Add(gm.Buildings.UpgradeBlocker(extractor) != null);
+                }
+                return;
+            }
+
+            float efficiency = grid != null ? grid.Satisfaction : 0f;
+            if (b is Radar) efficiency = DetectionMath.Efficiency(b.Consumption, efficiency);
+            if (b is Turret || b is MissileLauncher || b is Laser || b is ShieldGenerator || b is Radar)
+            {
+                targetKey.Add(b.Consumption);
+                targetKey.Add(efficiency * 100f, "0");
+            }
+            if (b is Turret turret)
+            {
+                targetKey.Add((int)turret.TargetMode);
+                targetKey.Add(turret.Target != null);
+            }
+            else if (b is MissileLauncher missile)
+            {
+                targetKey.Add(missile.Target != null);
+                float remaining = missile.ReloadRemaining;
+                int state = remaining <= 0f ? 0 : efficiency <= 0f ? 1 : 2;
+                targetKey.Add(state);
+                if (state == 1) targetKey.Add(remaining);
+                else if (state == 2) targetKey.Add(remaining / efficiency, "0.0");
+            }
+            else if (b is Laser laser)
+            {
+                targetKey.Add(laser.Target != null);
+                targetKey.Add(laser.IsEngaging);
+                if (laser.IsEngaging)
+                {
+                    targetKey.Add(laser.BeamActive);
+                    if (laser.BeamActive) targetKey.Add(gm.Config.laser.damagePerSecond * efficiency);
+                    else targetKey.Add(efficiency <= 0f); // 표시0%여도 양의 전력 예약과 완전 무전력은 다른 문구.
+                }
+            }
+            else if (b is ShieldGenerator shield)
+            {
+                targetKey.Add(shield.IsOffline);
+                if (shield.IsOffline)
+                {
+                    targetKey.Add(efficiency <= 0f);
+                    targetKey.Add(efficiency > 0f && efficiency < 1f);
+                    float seconds = efficiency > 0f ? shield.RestartRemaining / efficiency : shield.RestartRemaining;
+                    targetKey.Add(Mathf.Max(0, Mathf.CeilToInt(seconds - 1e-4f)));
+                }
+                else
+                {
+                    targetKey.Add(shield.Health, "0");
+                    targetKey.Add(shield.MaxHealth, "0");
+                    targetKey.Add((shield.MaxHealth > 0f ? shield.Health / shield.MaxHealth : 0f) * 100f, "0");
+                }
+                ShieldState state = shield.State;
+                targetKey.Add((int)state);
+                if (state == ShieldState.Holding) targetKey.Add(Mathf.Max(0f, gm.Config.shield.regenDelaySeconds - shield.SecondsSinceLastHit), "0.0");
+                else if (state == ShieldState.Regenerating) targetKey.Add(gm.Config.shield.regenPerSecond * efficiency);
+            }
+            else if (b is Radar radar)
+            {
+                targetKey.Add(radar.ZoneRadius);
+                targetKey.Add(radar.CurrentContribution);
+                targetKey.Add((float)DetectionAltitudeAtRadar(radar));
+                targetKey.Add(gm.Config.detection.maxAltitude);
+            }
+            else if (b is Pylon pylon)
+            {
+                pylon.CountLinks(out int buildings, out int pylons);
+                targetKey.Add(pylon.Radius);
+                targetKey.Add(buildings);
+                targetKey.Add(pylons);
+                CaptureRelayGridKey(grid);
+            }
+            else if (b is RelayNode relay)
+            {
+                RelayNode partner = relay.Partner;
+                targetKey.Add(partner != null);
+                if (partner != null)
+                {
+                    targetKey.Add((int)partner.Kind); // 송신기/수신기 이름은 종류별 고정 문자열.
+                    targetKey.Add(partner.Body != null ? partner.Body.DisplayName : null); // 천체 이름은 저장된 문자열.
+                    targetKey.Add(relay.PartnerDistance, "0");
+                    targetKey.Add(gm.Config.transmission.maxDistance);
+                }
+                targetKey.Add((int)relay.State);
+                CaptureRelayGridKey(grid);
+            }
+            else if (b is WirePole) CaptureRelayGridKey(grid);
+        }
+
+        void CaptureRelayGridKey(PowerGrid grid)
+        {
+            targetKey.Add(Mathf.Clamp01(grid != null ? grid.Satisfaction : 0f) * 100f, "0");
+            targetKey.Add(grid != null ? grid.NodeIds.Count : 0);
+        }
+
         /// <summary>
         /// 조준 건물의 '전선 연결 n/m' 줄 (3차 3단계): n = 이어진 전선 수 (<see cref="PowerNetwork.WireCountOf"/>, 송전탑의 근접 자동 연결과 송수신기 짝은 세지 않는다), m = 이을 수 있는 수 (<see cref="Building.WireCapacity"/>).
-        /// 두 정수가 지난번과 같으면 같은 문자열을 돌려준다 (이 줄은 새 문자열을 만들지 않는다 - 조준 패널은 다른 줄 때문에 매 프레임 문자열을 만든다).
+        /// 두 정수가 지난번과 같으면 같은 문자열을 돌려준다 (대조군의 기존 문자열 생성 경로에서도 이 줄은 캐시를 쓴다).
         /// </summary>
         string WireUsageLine(Building b)
         {
@@ -761,7 +911,7 @@ namespace ProjectMeteor
         public static string LaserBeamText(bool engaging, bool beamActive, float damagePerSecond, float efficiency)
         {
             if (!engaging) return "빔  대기 (표적 없음)";
-            if (!beamActive) return "빔  꺼짐 (전력 없음)";
+            if (!beamActive) return efficiency <= 0f ? "빔  꺼짐 (전력 없음)" : "빔  대기 (미탐지 · 전력 예약)";
             return "빔  발사 중  초당 피해 " + F(damagePerSecond * efficiency);
         }
 

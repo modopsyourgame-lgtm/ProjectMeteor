@@ -184,7 +184,7 @@ namespace ProjectMeteor
             {
                 Wallet.Add(refund);
                 Toast("전선 환불 +" + refund);
-            });
+            }, () => config);
             if (Building.All.Count > 0) Power.MarkLinksDirty();  // 게임보다 먼저 활성화된 건물(씬에 둔 건물)이 있으면 첫 질의 때 한 번 계산한다
             Buildings = new BuildingService(this);
             Wiring = new WireService(this);

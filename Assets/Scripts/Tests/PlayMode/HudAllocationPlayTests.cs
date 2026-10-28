@@ -15,10 +15,10 @@ namespace ProjectMeteor.Tests
     /// '0 바이트' 단정이 아무것도 증명하지 못하는 상태가 된다. 그래서 잴 때마다 먼저 <see cref="PrimeHeap"/> 으로 빈 칸을 산 객체로 채워 이후의 작은 할당이 힙을 늘리게(= 잡히게) 한다.
     /// 값이 바뀌는 경우(낙하 구역 반경이 커지는 중)는 바뀐 프레임에만 문자열을 새로 만드는지(쓰기 횟수가 정수 m 이 바뀐 횟수와 같은지)와 그때의 바이트를 본다.
     /// 건설 메뉴가 열려 있는 상태(건설은 정상 플레이 중 가장 자주 있는 상태)도 같다: 도구 · 안내 문구를 정하는 값 · 도구별 비용 · 살 수 있는지가 그대로이면 0 바이트이고 바뀌는 때만 다시 만든다 (수정 라운드 11).
-    /// 조준 건물 정보 패널(시설마다 줄이 다른 패널) 하나만 매 프레임 문자열을 만든다 - 10단계에서 바꾸지 않았고 측정값만 [METRIC] 으로 남긴다 (할당이 있어야 한다는 단정은 두지 않는다: 나중에 줄이면 이 테스트가 깨지지 않게).
+    /// 3차 5단계: 조준 건물 정보도 실제 표시 문자열과 같은 정밀도의 재사용 키로 비교하여 바뀔 때만 다시 만든다. 기존 경로를 같은 실행에서 켜서 알려진 할당 대조군을 측정한다.
     /// 3차 2단계: 우주선 옆의 탑승 안내 · 조종 중(착륙해 있음 / 날고 있음)의 우주선 계기 패널도 같은 정상 상태는 0 바이트다 (로켓 목적지 선택 화면 · 비행 중 구간은 없어졌다).
     /// 3차 3단계: 건설 메뉴가 도구 14개(전선 기둥 줄 3개 더)가 되었고, 전선 도구로 첫 건물을 고르면 메뉴 맨 아래에 미리보기 정보 줄(길이 · 최대 · 비용 / 이유)이 뜬다 - 정수 키(판정 · 정수 미터 · 최대 · 비용 · 빈 땅 여부)가
-    /// 그대로이면 이 상태도 0 바이트다. 조준 건물 정보 패널의 '전선 연결 n/m' 줄도 정수 둘이 그대로이면 같은 문자열을 쓰지만, 패널 전체가 위의 예외라 단정 없이 측정만 한다.
+    /// 그대로이면 이 상태도 0 바이트다. 조준 건물 정보 패널의 '전선 연결 n/m' 줄도 정수 둘이 그대로이면 같은 문자열을 쓴다.
     /// </summary>
     public class HudAllocationPlayTests
     {
@@ -490,7 +490,7 @@ namespace ProjectMeteor.Tests
         }
 
         [UnityTest]
-        public IEnumerator TheAimedBuildingPanel_IsMeasured_ButNotChangedInThisPhase()
+        public IEnumerator TheAimedBuildingPanel_CachesVisibleValues_AndAllocatesNothingInTheSteadyState()
         {
             yield return Setup();
             PlayerController player = Gm.Player;
@@ -500,11 +500,32 @@ namespace ProjectMeteor.Tests
             yield return null;
             yield return null;
             Assert.AreSame(turret, interactor.AimedBuilding, "구성: 정면 6m 앞의 포탑을 바라본다");
+            hud.LegacyTargetRefresh = true;
             Warm();
-            long aimed = MeasureBytes(Iterations, RefreshBoth);
-            // 조준 패널은 시설 종류마다 줄이 다르고 값(소비 · 효율 · 전력망 · 표적)이 모두 섞여 있어 이번 단계에서는 바꾸지 않았다 (매 프레임 문자열을 만든다). 측정만 남긴다.
-            // 수정 라운드 11: '할당이 있어야 한다' 는 단정 Assert.Greater(aimed, 0)는 뺐다 - 측정값 기록용이었고 요구사항을 검증하던 단정이 아니다. 이 패널을 나중에 캐시해도 이 테스트가 깨지면 안 된다.
-            Metric.Log($"HUD 조준 건물 정보 패널(포탑을 조준한 동안, 10단계에서 바꾸지 않음): 갱신 {Iterations}번 합계 {aimed}바이트 = 갱신 1번당 약 {aimed / (double)Iterations:F0}바이트");
+            int legacyBefore = hud.TargetRebuildCount;
+            long legacy = MeasureBytes(Iterations, RefreshBoth);
+            int legacyBuilds = hud.TargetRebuildCount - legacyBefore;
+            Assert.GreaterOrEqual(legacyBuilds, Iterations, "기존 경로는 매번 문자열 생성 (수집 중이면 측정 반복)");
+            Assert.AreEqual(0, legacyBuilds % Iterations);
+            Assert.Greater(legacy, 64L * 1024L, "이전 조준 문구의 알려진 할당 대조군");
+            hud.LegacyTargetRefresh = false;
+            Warm();
+            int cachedBefore = hud.TargetRebuildCount;
+            long cached = MeasureMinBytes(Iterations, RefreshBoth);
+            Assert.AreEqual(0, hud.TargetRebuildCount - cachedBefore);
+            Assert.AreEqual(0L, cached, "포탑 조준 중 안정 상태의 HUD 갱신 할당 0");
+            // DisplayName 자체가 문자열을 만드는 추출기도 키를 읽는 동안 그 getter를 부르지 않아야 한다.
+            turret.Dismantle();
+            Extractor extractor = world.SpawnExtractor(world.Offset(playerDir, 6f, player.transform.forward));
+            yield return null;
+            yield return null;
+            Assert.AreSame(extractor, interactor.AimedBuilding);
+            Warm();
+            cachedBefore = hud.TargetRebuildCount;
+            long extractorBytes = MeasureMinBytes(Iterations, RefreshBoth);
+            Assert.AreEqual(0, hud.TargetRebuildCount - cachedBefore);
+            Assert.AreEqual(0L, extractorBytes, "추출기 이름/업그레이드 키도 무할당");
+            Metric.Log($"HUD 조준 패널 동일 실행 전후: 기존 포탑 {Iterations}회 {legacy}바이트 / 캐시 포탑 {cached}바이트 / 캐시 추출기 {extractorBytes}바이트. 안정키 재생성 0회");
         }
     }
 }
