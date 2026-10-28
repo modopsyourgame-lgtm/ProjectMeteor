@@ -330,6 +330,7 @@ namespace ProjectMeteor
             {
                 cam.transform.SetPositionAndRotation(ship.CockpitSocket.position, st.rotation);
                 cam.fieldOfView = c.cockpitFov;
+                NukeEffects.ApplyCamera(cam);
                 chaseValid = false;
                 return;
             }
@@ -354,6 +355,7 @@ namespace ProjectMeteor
             Quaternion rotation = toTarget.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(toTarget, chaseRotation * Vector3.up) : chaseRotation;
             cam.transform.SetPositionAndRotation(position, rotation);
             cam.fieldOfView = c.chaseFov;
+            NukeEffects.ApplyCamera(cam);
         }
 
         /// <summary>점이 어느 천체의 지표 아래(또는 margin 안)에 있으면 그 지표 위 margin 으로 올린다</summary>

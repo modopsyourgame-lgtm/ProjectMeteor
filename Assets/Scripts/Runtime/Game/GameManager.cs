@@ -200,6 +200,7 @@ namespace ProjectMeteor
             var fxGo = new GameObject("FX");
             fxGo.transform.SetParent(transform, false);
             fxGo.AddComponent<FxRunner>().Init(config, catalog);
+            fxGo.AddComponent<NukeEffects>().Init(this);
 
             if (catalog != null && catalog.starMaterial != null && config.fx.starCount > 0)
             {

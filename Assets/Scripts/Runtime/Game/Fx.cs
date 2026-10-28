@@ -6,6 +6,10 @@ namespace ProjectMeteor
     /// <summary>이펙트 호출용 정적 입구. FxRunner(GameManager가 만든다)가 없으면 아무것도 하지 않는다.</summary>
     public static class Fx
     {
+        public static void NukeBurst(Vector3 center)
+        {
+            if (NukeEffects.Instance != null) NukeEffects.Instance.Burst(center);
+        }
         public static void Tracer(Vector3 from, Vector3 to)
         {
             if (FxRunner.Instance != null) FxRunner.Instance.Tracer(from, to);

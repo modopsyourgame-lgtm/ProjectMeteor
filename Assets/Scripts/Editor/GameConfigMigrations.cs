@@ -151,6 +151,10 @@ namespace ProjectMeteor.EditorTools
             {
                 if (c.nuke == null) c.nuke = new NukeConfig();
             }),
+            new Step(21, "4차 4단계: 핵 사이렌·섬광·진동·버섯구름·지연음 설정 직렬화, 사용자 값 보존", c =>
+            {
+                if (c.nukeFx == null) c.nukeFx = new NukeFxConfig();
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

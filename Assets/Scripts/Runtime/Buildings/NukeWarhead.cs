@@ -69,7 +69,7 @@ namespace ProjectMeteor
                     damaged++;
                 }
             }
-            // 4단계에서 공용 Fx 진입점으로 폭발 연출을 연결한다.
+            Fx.NukeBurst(center);
         }
     }
 }

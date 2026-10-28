@@ -40,6 +40,7 @@ namespace ProjectMeteor
         public TurretConfig turret = new TurretConfig();
         public MissileLauncherConfig missileLauncher = new MissileLauncherConfig();
         public NukeConfig nuke = new NukeConfig();
+        public NukeFxConfig nukeFx = new NukeFxConfig();
         public LaserConfig laser = new LaserConfig();
         public DefenseRangeConfig defenseRange = new DefenseRangeConfig();
         public ShieldConfig shield = new ShieldConfig();

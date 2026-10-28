@@ -91,6 +91,7 @@ namespace ProjectMeteor
             cam.transform.SetPositionAndRotation(position, look);
             cam.fieldOfView = Mathf.Lerp(s.firstPersonFov, s.thirdPersonFov, eased);
             if (avatar != null) avatar.Apply(blend > 0.15f, cam.transform);
+            NukeEffects.ApplyCamera(cam);
         }
 
         /// <summary>머리에서 카메라까지의 선분이 천체/건물에 막히면 그 앞에서 멈춘다.</summary>

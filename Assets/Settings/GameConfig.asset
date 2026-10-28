@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 20
+  schemaVersion: 21
   planet:
     radius: 6000
     gravity: 22
@@ -153,6 +153,45 @@ MonoBehaviour:
     exhaustColor: {r: 1, g: 0.35, b: 0.06, a: 1}
     trailSeconds: 1.2
     trailWidth: 2
+  nukeFx:
+    effectDistance: 3000
+    flashSeconds: 0.65
+    flashPeak: 1
+    behindFlashScale: 0.1
+    shakeSeconds: 2.5
+    shakeMeters: 0.5
+    shakeDegrees: 1.5
+    shakeFrequency: 24
+    soundSpeed: 340
+    soundMaxDelay: 8
+    explosionVolume: 0.8
+    sirenVolume: 0.45
+    audioSampleRate: 22050
+    sirenClipSeconds: 3
+    sirenLowHz: 420
+    sirenHighHz: 980
+    audioFadeSeconds: 0.04
+    explosionClipSeconds: 5
+    explosionRumbleHz: 55
+    cloudSeconds: 20
+    fireSeconds: 2.5
+    riseSeconds: 9
+    fadeStartSeconds: 12
+    cloudHeight: 420
+    capRadius: 240
+    stemRadius: 40
+    puffSize: 100
+    fireSize: 140
+    capParticles: 96
+    stemParticles: 48
+    fireParticles: 20
+    fireColor: {r: 6, g: 1.4, b: 0.08, a: 1}
+    smokeColor: {r: 0.42, g: 0.36, b: 0.31, a: 0.6}
+    shockSeconds: 3
+    shockRadius: 650
+    shockWidth: 6
+    shockSegments: 96
+    shockColor: {r: 3, g: 1.1, b: 0.3, a: 0.8}
   laser:
     energyConsumption: 18
     range: 600

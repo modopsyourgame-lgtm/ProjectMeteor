@@ -24,6 +24,8 @@ namespace ProjectMeteor
         public GameObject missilePrefab;
         public GameObject nukeSiloPrefab;
         public GameObject nukeMissilePrefab;
+        public AudioClip nukeSiren, nukeExplosion;
+        public Material nukeCloudMaterial;
         [Tooltip("2차 5단계 레이더. 건물마다 프리팹을 분리해 둔다 (임시 기본 도형 조합 + 연두/황록 발광)")]
         public GameObject radarPrefab;
         [Tooltip("2차 5단계 예상 낙하 지점 표시 (ImpactMarker 컴포넌트: 지표의 링 + 기둥). 풀링해서 쓴다")]

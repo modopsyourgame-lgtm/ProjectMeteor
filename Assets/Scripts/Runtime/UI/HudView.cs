@@ -1058,7 +1058,9 @@ namespace ProjectMeteor
                 prompt = debrisPrompt;
             }
             promptText.text = prompt;
-            toastText.text = gm.ToastVisible ? gm.ToastText : string.Empty;
+            bool nukeWarning = NukeEffects.Instance != null && NukeEffects.Instance.WarningActive;
+            toastText.text = nukeWarning ? "핵 발사 경보" : gm.ToastVisible ? gm.ToastText : string.Empty;
+            toastText.color = nukeWarning ? UiKit.Warn : UiKit.Good;
         }
 
         void RefreshMenu(bool piloting)
