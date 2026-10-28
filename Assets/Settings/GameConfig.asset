@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 19
+  schemaVersion: 20
   planet:
     radius: 6000
     gravity: 22
@@ -129,6 +129,30 @@ MonoBehaviour:
     hatchOpenDegrees: 110
     stowDepth: 3.77
     safeExitHeight: 10
+    range: 3000
+    blastRadius: 400
+    minimumTargets: 3
+    warheadCost: 200
+    missileSpeed: 300
+    largeDamage: 300
+    survivorHealthFloor: 1
+    warningSeconds: 3
+    reloadSeconds: 180
+    hatchCloseSeconds: 1
+    targetRefreshSeconds: 0.25
+    predictionIterations: 6
+    missileLifetime: 30
+    resourceNoticeInterval: 5
+    automaticByDefault: 1
+    exhaustRate: 80
+    exhaustLifetime: 0.6
+    exhaustSpeed: 20
+    exhaustSize: 2
+    exhaustConeDegrees: 15
+    exhaustRadius: 0.15
+    exhaustColor: {r: 1, g: 0.35, b: 0.06, a: 1}
+    trailSeconds: 1.2
+    trailWidth: 2
   laser:
     energyConsumption: 18
     range: 600

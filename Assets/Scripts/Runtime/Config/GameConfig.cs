@@ -234,6 +234,30 @@ namespace ProjectMeteor
         public float hatchOpenDegrees = 110f;
         public float stowDepth = 3.77f;
         public float safeExitHeight = 10f;
+        public float range = 3000f;
+        public float blastRadius = 400f;
+        public int minimumTargets = 3;
+        public int warheadCost = 200;
+        public float missileSpeed = 300f;
+        public float largeDamage = 300f;
+        public float survivorHealthFloor = 1f;
+        public float warningSeconds = 3f;
+        public float reloadSeconds = 180f;
+        public float hatchCloseSeconds = 1f;
+        public float targetRefreshSeconds = .25f;
+        public int predictionIterations = 6;
+        public float missileLifetime = 30f;
+        public float resourceNoticeInterval = 5f;
+        public bool automaticByDefault = true;
+        public float exhaustRate = 80f;
+        public float exhaustLifetime = .6f;
+        public float exhaustSpeed = 20f;
+        public float exhaustSize = 2f;
+        public float exhaustConeDegrees = 15f;
+        public float exhaustRadius = .15f;
+        public Color exhaustColor = new Color(1f, .35f, .06f, 1f);
+        public float trailSeconds = 1.2f;
+        public float trailWidth = 2f;
     }
 
     [Serializable]

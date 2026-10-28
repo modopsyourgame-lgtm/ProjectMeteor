@@ -20,7 +20,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(BuildingKind.LaunchPad, kind);
             Assert.IsFalse(BuildController.TryKindOf(BuildTool.Wire, out _));
             // 3차 3단계: 기존 번호를 유지하고 Mk1/2/3을 끝에 추가한다.
-            Assert.AreEqual(15, System.Enum.GetValues(typeof(BuildTool)).Length, "도구 14개 + 없음 = 휠 순환 15칸");
+            Assert.AreEqual(16, System.Enum.GetValues(typeof(BuildTool)).Length, "도구 14개 + 없음 = 휠 순환 15칸");
             Assert.AreEqual(14, System.Enum.GetValues(typeof(BuildingKind)).Length);
             Assert.AreEqual(13, (int)BuildingKind.NukeSilo);
             Assert.AreEqual(12, (int)BuildTool.WirePoleMk1);

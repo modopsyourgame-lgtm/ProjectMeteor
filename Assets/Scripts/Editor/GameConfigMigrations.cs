@@ -147,6 +147,10 @@ namespace ProjectMeteor.EditorTools
                 if (c.nuke == null) c.nuke = new NukeConfig();
                 // 새 footprint.nukeSilo 초기값7.1을 직렬화한다. 이미 설정한 값은 보존한다.
             }),
+            new Step(20, "4차 3단계: 핵 자동 발사·탄두·유도·재장전·배기 설정 추가. 사용자 값 보존", c =>
+            {
+                if (c.nuke == null) c.nuke = new NukeConfig();
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

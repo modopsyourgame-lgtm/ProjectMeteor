@@ -117,7 +117,7 @@ namespace ProjectMeteor.Tests
             build.OpenMenu();
 
             var seen = new List<BuildTool> { build.Tool };
-            for (int i = 0; i < 15; i++)
+            for (int i = 0; i < 16; i++)
             {
                 input.Scroll = -1f; // 아래로 한 칸 = 다음 도구
                 yield return null;
@@ -128,14 +128,14 @@ namespace ProjectMeteor.Tests
             {
                 BuildTool.None, BuildTool.Extractor, BuildTool.Turret, BuildTool.Wire,
                 BuildTool.MissileLauncher, BuildTool.Laser, BuildTool.ShieldGenerator, BuildTool.Radar, BuildTool.Pylon, BuildTool.LaunchPad,
-                BuildTool.Transmitter, BuildTool.Receiver, BuildTool.WirePoleMk1, BuildTool.WirePoleMk2, BuildTool.WirePoleMk3, BuildTool.None,
+                BuildTool.Transmitter, BuildTool.Receiver, BuildTool.WirePoleMk1, BuildTool.WirePoleMk2, BuildTool.WirePoleMk3, BuildTool.NukeSilo, BuildTool.None,
             };
             CollectionAssert.AreEqual(expected, seen, "휠을 아래로 15번: 없음 -> 추출기 -> 포탑 -> 전선 -> 미사일 -> 레이저 -> 보호막 -> 레이더 -> 송전탑 -> 로켓 발사대 -> 송신기 -> 수신기 -> 기둥 Mk1 -> Mk2 -> Mk3 -> (한 바퀴) 없음 (3차 3단계: 도구 14개 + 없음 = 15칸)");
 
             input.Scroll = 1f; // 위로 한 칸 = 이전 도구
             yield return null;
             input.Scroll = 0f;
-            Assert.AreEqual(BuildTool.WirePoleMk3, build.Tool, "없음에서 위로 한 칸은 마지막 도구 (5단계에서 보호막 -> 레이더, 6단계에서 레이더 -> 송전탑, 8단계에서 송전탑 -> 로켓 발사대, 9단계에서 로켓 발사대 -> 수신기, 3차 3단계에서 수신기 -> 전선 기둥 Mk3)");
+            Assert.AreEqual(BuildTool.NukeSilo, build.Tool, "없음에서 위로 한 칸은 마지막 도구 (5단계에서 보호막 -> 레이더, 6단계에서 레이더 -> 송전탑, 8단계에서 송전탑 -> 로켓 발사대, 9단계에서 로켓 발사대 -> 수신기, 3차 3단계에서 수신기 -> 전선 기둥 Mk3)");
             Metric.Log("건설 도구 휠 순환: " + string.Join(" -> ", seen) + " / 위로 한 칸: " + build.Tool);
         }
 

@@ -68,11 +68,11 @@ namespace ProjectMeteor.Tests
             Rect cross = HudLayout.Crosshair.ToRect(canvas);
             Assert.AreEqual(960f, cross.center.x, 1e-4f);
             Assert.AreEqual(540f, cross.center.y, 1e-4f);
-            // 건설 메뉴: 좌측 중앙, 세로 602 (3차 3단계: 도구 14개 = 154 + 32 x 14)
+            // 건설 메뉴: 좌측 중앙, 세로 634 (4차 3단계: 도구 15개 = 154 + 32 x 15)
             Rect menu = HudLayout.BuildMenu.ToRect(canvas);
             Assert.AreEqual(24f, menu.xMin, 1e-4f);
             Assert.AreEqual(540f, menu.center.y, 1e-4f);
-            Assert.AreEqual(602f, menu.height, 1e-4f);
+            Assert.AreEqual(634f, menu.height, 1e-4f);
             Assert.AreEqual(480f, menu.width, 1e-4f);
             // 조준 패널: 십자선 오른쪽 46px, 세로 가운데
             Rect target = HudLayout.Target(HudLayout.TargetSizeLarge).ToRect(canvas);
@@ -264,11 +264,11 @@ namespace ProjectMeteor.Tests
         [Test]
         public void TheBuildMenuHeight_IsTheToolRowsPlusTheFrame_AndTheLongestTextStillFits()
         {
-            Assert.AreEqual(14, HudLayout.BuildMenuToolCount, "도구 14개 (전선 기둥 Mk1~Mk3 가 더해졌다)");
+            Assert.AreEqual(15, HudLayout.BuildMenuToolCount, "도구 15개 (핵 사일로 추가)");
             Assert.AreEqual(32f, HudLayout.BuildMenuRowHeight, "도구 한 줄에 32px");
             Assert.AreEqual(154f, HudLayout.BuildMenuFrameHeight);
             Assert.AreEqual(602f, HudLayout.BuildMenuHeight(14), 1e-4f, "154 + 32 x 14");
-            Assert.AreEqual(602f, HudLayout.BuildMenu.Size.y, 1e-4f, "패널 세로도 같은 식");
+            Assert.AreEqual(634f, HudLayout.BuildMenu.Size.y, 1e-4f, "패널 세로도 같은 식");
             Assert.AreEqual(480f, HudLayout.BuildMenu.Size.x, 1e-4f, "가로는 그대로 (안내 줄 · 알림 줄과 6px 떨어진 폭)");
             // 이전 단계의 높이도 같은 식이다 (4단계 6개 346 -> 5단계 7개 378 -> 6단계 8개 410 -> 8단계 9개 442 -> 9단계 11개 506)
             Assert.AreEqual(346f, HudLayout.BuildMenuHeight(6), 1e-4f);
@@ -282,7 +282,7 @@ namespace ProjectMeteor.Tests
             // 실제 글자 높이는 PlayMode HudStatusPlayTests / HudLayoutPlayTests 가 Text.preferredHeight 로 잰다.
             const float measuredLine = 28.1f;
             int longest = 1 + HudLayout.BuildMenuToolCount + 1 + 2 + 1;
-            Assert.AreEqual(19, longest);
+            Assert.AreEqual(20, longest);
             Assert.LessOrEqual(14f + longest * measuredLine, HudLayout.BuildMenu.Size.y, "가장 긴 상태 19줄이 패널 안에 들어간다");
             Assert.LessOrEqual(14f + (longest + 1) * measuredLine, HudLayout.BuildMenu.Size.y, "한 줄 더 있어도 들어간다 (여유)");
             Metric.Log($"건설 메뉴 세로: 도구 {HudLayout.BuildMenuToolCount}개 x {HudLayout.BuildMenuRowHeight}px + 틀 {HudLayout.BuildMenuFrameHeight}px = {HudLayout.BuildMenu.Size.y}px (예전 11개 506px); 가장 긴 글자 {longest}줄 x 28.1 + 14 = {14f + longest * measuredLine:F1}px");
@@ -323,12 +323,12 @@ namespace ProjectMeteor.Tests
         public void TheBuildMenu_IsInsideTheScreen_AndClearOfEveryOtherPanel_AtTheUltraWideResolutionsToo()
         {
             // 3차 4단계: 21:9도 세로 1080 캔버스로 계산해서 상태/조준 패널을 포함한 전체 겹침 검사를 한다.
-            // 메뉴는 세로 가운데에 있어 위 끝 = (캔버스 높이 - 602) / 2 가 좌상단 패널 아래 끝(148) 이하여야 하므로 캔버스 높이는 898 이상이 필요하다.
+            // 메뉴는 세로 가운데에 있어 위 끝 = (캔버스 높이 - 634) / 2 가 좌상단 패널 아래 끝(148) 이하여야 하므로 캔버스 높이는 930 이상이 필요하다.
             var hud = new HudConfig();
             var report = new StringBuilder();
             float topLeftBottom = HudLayout.TopLeft.ToRect(new Vector2(1920f, 1080f)).yMax;   // 148 (위쪽 패널이라 캔버스 크기와 무관)
             float neededHeight = 2f * topLeftBottom + HudLayout.BuildMenu.Size.y;
-            Assert.AreEqual(898f, neededHeight, 1e-4f, "좌상단 패널 아래 끝 148 x 2 + 메뉴 602");
+            Assert.AreEqual(930f, neededHeight, 1e-4f, "좌상단 패널 아래 끝 148 x 2 + 메뉴 634");
             foreach (Vector2Int res in Resolutions)
             {
                 Vector2 canvas = HudLayout.CanvasSize(res.x, res.y);
@@ -343,7 +343,7 @@ namespace ProjectMeteor.Tests
                 report.Append(res.x).Append('x').Append(res.y).Append(": 캔버스 ").Append(canvas.x.ToString("F0")).Append('x').Append(canvas.y.ToString("F0")).Append(" 메뉴 y ")
                       .Append(menu.yMin.ToString("F0")).Append('~').Append(menu.yMax.ToString("F0")).Append(" (좌상단 패널 아래 끝 148, 좌하단 위 끝 ").Append(HudLayout.BottomLeft.ToRect(canvas).yMin.ToString("F0")).Append("); ");
             }
-            Metric.Log("건설 메뉴 602px 가 6개 해상도에서 화면 안 · 겹침 0: " + report);
+            Metric.Log("건설 메뉴 634px 가 6개 해상도에서 화면 안 · 겹침 0: " + report);
 
             // 이전 반반 배율에서는 겹쳤던 상태/조준 패널도 이제 겹치지 않는다.
             Vector2 wide = HudLayout.CanvasSize(2560f, 1080f);

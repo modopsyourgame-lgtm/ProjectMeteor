@@ -32,6 +32,11 @@ namespace ProjectMeteor
     /// </summary>
     public static class TargetSelector
     {
+        public static bool IsEligible(ITargetCandidate candidate, Vector3 origin, float range)
+        {
+            return candidate != null && candidate.IsTargetable && range >= 0f &&
+                (candidate.TargetPosition - origin).sqrMagnitude <= range * range;
+        }
         /// <summary>
         /// 구형 천체 위로 곧게 떨어지는 구체가 지표에 닿기까지 남은 시간 (초) = max(0, (중심까지 거리 - (천체 반지름 + 구체 반지름)) / 낙하 속도).
         /// <c>Meteor.Advance</c> 의 접촉 판정(중심까지 거리 - 이동량 &lt;= 천체 반지름 + 운석 시각 반지름)과 같은 식이다.
@@ -57,7 +62,7 @@ namespace ProjectMeteor
             for (int i = 0; i < candidates.Count; i++)
             {
                 T c = candidates[i];
-                if (c == null || !c.IsTargetable) continue;
+                if (!IsEligible(c, origin, range)) continue;
 
                 float sqr = (c.TargetPosition - origin).sqrMagnitude;
                 if (!(sqr <= rangeSqr)) continue; // 사거리 밖 (NaN 위치도 여기서 걸러진다)

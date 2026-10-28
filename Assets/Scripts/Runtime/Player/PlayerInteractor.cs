@@ -39,7 +39,10 @@ namespace ProjectMeteor
                 if (!TryUseSpaceship()) CollectNearby();
             }
             // T: 바라보는 포탑의 조준 기준 전환. 건설 메뉴/도구 상태와 U(업그레이드)가 쓰는 키와 겹치지 않으므로 메뉴가 열려 있어도 같은 방식으로 동작한다.
-            if (!riding && gm.PlayerControlActive && GameInput.TargetModePressed) CycleAimedTurretMode();
+            if (!riding && gm.PlayerControlActive && GameInput.TargetModePressed)
+            {
+                if (!ToggleAimedNukeAutomatic()) CycleAimedTurretMode();
+            }
         }
 
         /// <summary>
@@ -64,6 +67,16 @@ namespace ProjectMeteor
             if (gm == null || turret == null || turret.IsDestroyed) return false;
             turret.TargetMode = TargetSelector.Next(turret.TargetMode);
             gm.Toast(TargetModeToast(turret.TargetMode));
+            return true;
+        }
+
+        public bool ToggleAimedNukeAutomatic()
+        {
+            var silo = AimedBuilding as NukeSilo;
+            var gm = GameManager.Instance;
+            if (silo == null || silo.IsDestroyed || gm == null) return false;
+            silo.ToggleAutomatic();
+            gm.Toast("핵 자동 발사 " + (silo.Automatic ? "켬" : "끔"));
             return true;
         }
 

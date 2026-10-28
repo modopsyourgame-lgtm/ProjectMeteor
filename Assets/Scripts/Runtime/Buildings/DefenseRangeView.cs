@@ -28,6 +28,7 @@ namespace ProjectMeteor
                 case BuildingKind.Turret: return config.turret.range;
                 case BuildingKind.MissileLauncher: return config.missileLauncher.range;
                 case BuildingKind.Laser: return config.laser.range;
+                case BuildingKind.NukeSilo: return config.nuke.range;
                 default: return 0f;
             }
         }

@@ -943,8 +943,8 @@ namespace ProjectMeteor.Tests
             string[] lines = hud.MenuContent.Split('\n');
             Assert.AreEqual(1 + HudLayout.BuildMenuToolCount + 1 + 1 + 1, lines.Length, "건설 메뉴 줄 수: " + lines.Length);
             StringAssert.Contains("건설 메뉴", lines[0]);
-            string[] keys = { "[1]", "[2]", "[3]", "[4]", "[5]", "[6]", "[7]", "[8]", "[9]", "[0]", "[-]", "[=]", "[[]", "[]]" };
-            string[] names = { "추출기", "기관총 포탑", "전선", "미사일 발사대", "레이저", "보호막 발생기", "레이더", "송전탑", "우주선 건조소", "송신기", "수신기", "전선 기둥 Mk1", "전선 기둥 Mk2", "전선 기둥 Mk3" };
+            string[] keys = { "[1]", "[2]", "[3]", "[4]", "[5]", "[6]", "[7]", "[8]", "[9]", "[0]", "[-]", "[=]", "[[]", "[]]", "[N]" };
+            string[] names = { "추출기", "기관총 포탑", "전선", "미사일 발사대", "레이저", "보호막 발생기", "레이더", "송전탑", "우주선 건조소", "송신기", "수신기", "전선 기둥 Mk1", "전선 기둥 Mk2", "전선 기둥 Mk3", "핵 사일로" };
             Assert.AreEqual(HudLayout.BuildMenuToolCount, keys.Length);
             for (int i = 0; i < keys.Length; i++)
             {
@@ -959,9 +959,9 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(cost.wirePoleMk1Cost, Gm.Buildings.CostOf(BuildingKind.WirePoleMk1));
             Assert.Less(cost.wirePoleMk1Cost, cost.wirePoleMk2Cost, "Mk1 < Mk2");
             Assert.Less(cost.wirePoleMk2Cost, cost.wirePoleMk3Cost, "Mk2 < Mk3");
-            Assert.AreEqual(string.Empty, lines[15], "도구 줄과 안내 사이의 빈 줄");
-            Assert.AreEqual(HudView.MenuSelectHint, lines[16], "도구를 안 든 상태의 안내");
-            Assert.AreEqual(HudView.MenuFooter, lines[17], "마지막 줄: 우클릭 안내");
+            Assert.AreEqual(string.Empty, lines[16], "도구 줄과 안내 사이의 빈 줄");
+            Assert.AreEqual(HudView.MenuSelectHint, lines[17], "도구를 안 든 상태의 안내");
+            Assert.AreEqual(HudView.MenuFooter, lines[18], "마지막 줄: 우클릭 안내");
             AssertTheMenuTextFits("도구 14개 (선택 없음)");
 
             // 선택 표시: 전선 기둥 도구를 들면 그 줄에 '>' 가 붙는다

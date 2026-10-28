@@ -27,6 +27,8 @@ namespace ProjectMeteor
         float lifetime;
         float damage;
         float hitMargin;
+        System.Func<Missile, Vector3> pointGuidance;
+        System.Func<Missile, bool> pointReached;
         // 지난 Step 에서 본 표적 위치: 표적 쪽 선분의 시작점 (미사일 선분과 같은 시각의 표본이라야 상대 위치가 맞는다)
         Vector3 lastTargetPosition;
 
@@ -62,6 +64,8 @@ namespace ProjectMeteor
 
         public void Init(Meteor targetMeteor, Vector3 launchDirection, MissileLauncherConfig cfg)
         {
+            pointGuidance = null;
+            pointReached = null;
             target = targetMeteor;
             direction = launchDirection.sqrMagnitude > 1e-8f ? launchDirection.normalized : transform.forward;
             speed = cfg.missileSpeed;
@@ -72,6 +76,19 @@ namespace ProjectMeteor
             lastTargetPosition = target != null ? target.TargetPosition : transform.position;
             Outcome = MissileOutcome.Flying;
             transform.rotation = Quaternion.LookRotation(direction);
+            if (!Active.Contains(this)) Active.Add(this);
+        }
+
+        /// <summary>같은 발사체/수명/목록/정리 경로에 지점 유도를 연결한다. waypoint 도착 콜백의 false는 다음 구간, true는 폭발 완료다.</summary>
+        public void InitPointFlight(float metersPerSecond, float seconds, System.Func<Missile, Vector3> guidance, System.Func<Missile, bool> reached)
+        {
+            target = null;
+            speed = Mathf.Max(1, metersPerSecond);
+            lifetime = Mathf.Max(.01f, seconds);
+            pointGuidance = guidance; pointReached = reached;
+            direction = transform.forward;
+            Age = 0; Steps = 0; Outcome = MissileOutcome.Flying;
+            enabled = true;
             if (!Active.Contains(this)) Active.Add(this);
         }
 
@@ -95,6 +112,11 @@ namespace ProjectMeteor
         {
             if (Outcome != MissileOutcome.Flying || !(dt > 0f)) return;
             Steps++;
+            if (pointGuidance != null)
+            {
+                StepPoint(dt);
+                return;
+            }
             Age += dt;
 
             Vector3 from = transform.position;
@@ -146,6 +168,37 @@ namespace ProjectMeteor
         {
             Active.Remove(this);
             Destroy(gameObject);
+        }
+
+        void StepPoint(float dt)
+        {
+            float remaining = Mathf.Min(dt, Mathf.Max(0, lifetime - Age));
+            // 안전 이탈 구간에서 남은 프레임 시간을 다음 구간에 넘겨 속도300m/s를 유지한다.
+            for (int waypoint = 0; waypoint < 4 && remaining > 0; waypoint++)
+            {
+                Vector3 goal = pointGuidance(this);
+                Vector3 delta = goal - transform.position;
+                float distance = delta.magnitude;
+                if (distance > 1e-6f) direction = delta / distance;
+                float travelTime = Mathf.Min(remaining, distance / speed);
+                transform.position = Vector3.MoveTowards(transform.position, goal, speed * travelTime);
+                transform.rotation = Quaternion.LookRotation(direction);
+                Age += travelTime;
+                remaining -= travelTime;
+                if (distance > speed * travelTime + 1e-4f) break;
+                if (pointReached != null && pointReached(this))
+                {
+                    HitPoint = transform.position;
+                    Outcome = MissileOutcome.Hit;
+                    Finish();
+                    return;
+                }
+            }
+            if (Age >= lifetime - 1e-5f)
+            {
+                Outcome = MissileOutcome.Expired;
+                Finish();
+            }
         }
     }
 }

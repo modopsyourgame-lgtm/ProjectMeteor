@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ProjectMeteor
 {
     /// <summary>건설 도구. 값은 뒤에 추가한다 (2차 4단계: 미사일 발사대 / 레이저 / 보호막 발생기, 5단계: 레이더, 6단계: 송전탑, 8단계: 로켓 발사대, 9단계: 송신기 / 수신기, 3차 3단계: 전선 기둥 Mk1 / Mk2 / Mk3). 휠 순환은 이 번호 순서다.</summary>
-    public enum BuildTool { None, Extractor, Turret, Wire, MissileLauncher, Laser, ShieldGenerator, Radar, Pylon, LaunchPad, Transmitter, Receiver, WirePoleMk1, WirePoleMk2, WirePoleMk3 }
+    public enum BuildTool { None, Extractor, Turret, Wire, MissileLauncher, Laser, ShieldGenerator, Radar, Pylon, LaunchPad, Transmitter, Receiver, WirePoleMk1, WirePoleMk2, WirePoleMk3, NukeSilo }
 
     /// <summary>
     /// 건설 메뉴(B)와 도구 상태 머신.
@@ -98,6 +98,7 @@ namespace ProjectMeteor
                 case 11: SelectTool(BuildTool.Receiver); break;      // 마이너스(-) 키 (11번째 도구)
                 case 12: SelectTool(BuildTool.WirePoleMk1); break;   // = 키 (12번째 도구, 3차 3단계)
                 case 13: SelectTool(BuildTool.WirePoleMk2); break;   // [ 키 (13번째 도구)
+                case 15: SelectTool(BuildTool.NukeSilo); break; // N 키
                 case 14: SelectTool(BuildTool.WirePoleMk3); break;   // ] 키 (14번째 도구)
             }
             float wheel = GameInput.Scroll;
@@ -149,6 +150,7 @@ namespace ProjectMeteor
                 case BuildTool.WirePoleMk1: kind = BuildingKind.WirePoleMk1; return true;
                 case BuildTool.WirePoleMk2: kind = BuildingKind.WirePoleMk2; return true;
                 case BuildTool.WirePoleMk3: kind = BuildingKind.WirePoleMk3; return true;
+                case BuildTool.NukeSilo: kind = BuildingKind.NukeSilo; return true;
                 default: kind = BuildingKind.Extractor; return false;
             }
         }

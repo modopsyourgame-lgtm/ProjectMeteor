@@ -118,7 +118,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(9, (int)BuildTool.LaunchPad);
             Assert.AreEqual(0, (int)BuildTool.None);
             // 3차 3단계: 전선 기둥 Mk1 / Mk2 / Mk3 가 더해져 도구 14개 + 없음 = 휠 순환 15칸, 건물 종류 13개 (기존 번호는 그대로, 새 번호는 뒤에: BuildingKind 10~12, BuildTool 12~14)
-            Assert.AreEqual(15, Enum.GetValues(typeof(BuildTool)).Length, "도구 14개 + 없음");
+            Assert.AreEqual(16, Enum.GetValues(typeof(BuildTool)).Length, "도구 14개 + 없음");
             Assert.AreEqual(14, Enum.GetValues(typeof(BuildingKind)).Length);
             Assert.AreEqual(10, (int)BuildingKind.WirePoleMk1, "3차 3단계: BuildingKind 10~12 = 전선 기둥 Mk1~Mk3 (수신기 9 뒤)");
             Assert.AreEqual(12, (int)BuildingKind.WirePoleMk3);

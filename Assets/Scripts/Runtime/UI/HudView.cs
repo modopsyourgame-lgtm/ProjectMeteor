@@ -449,7 +449,7 @@ namespace ProjectMeteor
             }
             targetKeyBuilding = b;
             TargetRebuildCount++;
-            bool defense = b is Turret || b is MissileLauncher || b is Laser || b is ShieldGenerator || b is Radar || b is Pylon || b is RelayNode; // 줄이 많고 긴 시설 패널 (레이더 · 송전탑 · 송수신기 포함, 전선 줄까지 최대 6줄)
+            bool defense = b is NukeSilo || b is Turret || b is MissileLauncher || b is Laser || b is ShieldGenerator || b is Radar || b is Pylon || b is RelayNode; // 줄이 많고 긴 시설 패널 (레이더 · 송전탑 · 송수신기 포함, 전선 줄까지 최대 6줄)
             targetPanelRect.sizeDelta = defense ? TurretPanelSize : TargetPanelSize;
             string grid = g != null ? "전력망  생산 " + F(g.Production) + " / 소비 " + F(g.Consumption) : "전력망 없음";
             string wires = WireUsageLine(b);   // 3차 3단계: 모든 건물에 '전선 연결 n/m' 줄 (전선만 센다). 정수 둘이 그대로이면 같은 문자열
@@ -475,6 +475,18 @@ namespace ProjectMeteor
                     + "\n" + wires
                     + "\n" + TurretTargetModeText(turret.TargetMode)
                     + "\n표적  " + (turret.Target != null ? "조준 중" : "없음");
+                return;
+            }
+
+            if (b is NukeSilo nuke)
+            {
+                float efficiency = nuke.PowerSatisfaction;
+                string remaining = efficiency > 0 ? (nuke.ReloadRemaining / efficiency).ToString("0.0", Inv) + "초" : "정지";
+                targetText.text = "<b>핵 사일로</b>  [T] 자동 " + (nuke.Automatic ? "켬" : "끔")
+                    + "\n소비  " + F(nuke.Consumption) + "   효율  " + (efficiency * 100f).ToString("0", Inv) + "%"
+                    + "\n" + grid + "\n" + wires
+                    + "\n상태  " + NukeStateText(nuke.State) + " / 재장전 " + remaining
+                    + "\n탄두 비용 " + gm.Config.nuke.warheadCost + " / 표적 " + nuke.CandidateCount;
                 return;
             }
 
@@ -572,6 +584,8 @@ namespace ProjectMeteor
         }
 
         // 표시하지 않는 값은 키에 넣지 않는다. 이름이 문자열을 생성하는 추출기(DisplayName)도 여기서는 레벨만 읽는다.
+        public static string NukeStateText(NukeState state) => state == NukeState.Warning ? "경보" : state == NukeState.Launching ? "발사" : state == NukeState.Reloading ? "재장전" : "대기";
+
         void CaptureTargetKey(Building b, PowerGrid grid)
         {
             targetKey.Add((int)b.Kind);
@@ -605,7 +619,7 @@ namespace ProjectMeteor
 
             float efficiency = grid != null ? grid.Satisfaction : 0f;
             if (b is Radar) efficiency = DetectionMath.Efficiency(b.Consumption, efficiency);
-            if (b is Turret || b is MissileLauncher || b is Laser || b is ShieldGenerator || b is Radar)
+            if (b is NukeSilo || b is Turret || b is MissileLauncher || b is Laser || b is ShieldGenerator || b is Radar)
             {
                 targetKey.Add(b.Consumption);
                 targetKey.Add(efficiency * 100f, "0");
@@ -614,6 +628,13 @@ namespace ProjectMeteor
             {
                 targetKey.Add((int)turret.TargetMode);
                 targetKey.Add(turret.Target != null);
+            }
+            else if (b is NukeSilo nuke)
+            {
+                targetKey.Add(nuke.Automatic); targetKey.Add((int)nuke.State);
+                targetKey.Add(efficiency <= 0);
+                if (efficiency > 0) targetKey.Add(nuke.ReloadRemaining / efficiency, "0.0");
+                targetKey.Add(nuke.CandidateCount); targetKey.Add(gm.Config.nuke.warheadCost);
             }
             else if (b is MissileLauncher missile)
             {
@@ -1123,6 +1144,7 @@ namespace ProjectMeteor
                 + "\n" + MenuLine(tool == BuildTool.WirePoleMk1, "=", "전선 기둥 Mk1", BuildingKind.WirePoleMk1)
                 + "\n" + MenuLine(tool == BuildTool.WirePoleMk2, "[", "전선 기둥 Mk2", BuildingKind.WirePoleMk2)
                 + "\n" + MenuLine(tool == BuildTool.WirePoleMk3, "]", "전선 기둥 Mk3", BuildingKind.WirePoleMk3)
+                + "\n" + MenuLine(tool == BuildTool.NukeSilo, "N", "핵 사일로", BuildingKind.NukeSilo)
                 + "\n\n" + hint
                 + (last.Length > 0 ? "\n" + last : string.Empty);
         }
@@ -1152,7 +1174,8 @@ namespace ProjectMeteor
                 case 10: return service.CostOf(BuildingKind.Receiver);
                 case 11: return service.CostOf(BuildingKind.WirePoleMk1);
                 case 12: return service.CostOf(BuildingKind.WirePoleMk2);
-                default: return service.CostOf(BuildingKind.WirePoleMk3);
+                case 13: return service.CostOf(BuildingKind.WirePoleMk3);
+                default: return service.CostOf(BuildingKind.NukeSilo);
             }
         }
 

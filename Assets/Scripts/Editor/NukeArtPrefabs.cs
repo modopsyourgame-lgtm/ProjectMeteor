@@ -5,12 +5,32 @@ namespace ProjectMeteor.EditorTools
 {
     public static class NukeArtPrefabs
     {
-        public static GameObject BuildMissile()
+        public static GameObject BuildMissile(MeteorMaterials materials)
         {
             var root = new GameObject("NukeMissile");
             root.AddComponent<Missile>().enabled = false;
-            ArtPrefabs.AddVisual(root.transform, "NukeMissile");
+            GameObject model = ArtPrefabs.AddVisual(root.transform, "NukeMissile");
             ModelCombiner.Bake(root, new Transform[0]);
+            Transform socket = ArtPrefabs.Node(model, "Socket_Exhaust");
+            var effect = new GameObject("ExhaustFX");
+            effect.transform.SetParent(socket, false);
+            var particles = effect.AddComponent<ParticleSystem>();
+            particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = particles.main;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var emission = particles.emission; emission.rateOverTime = 0;
+            var shape = particles.shape; shape.shapeType = ParticleSystemShapeType.Cone;
+            effect.GetComponent<ParticleSystemRenderer>().sharedMaterial = materials.Spark;
+            var trail = effect.AddComponent<TrailRenderer>();
+            trail.sharedMaterial = materials.MissileTrail;
+            trail.emitting = false;
+            trail.widthCurve = AnimationCurve.Linear(0, 1, 1, 0);
+            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            trail.receiveShadows = false;
+            var exhaust = root.AddComponent<NukeExhaust>();
+            PrefabFactory.SetRef(exhaust, "particles", particles);
+            PrefabFactory.SetRef(exhaust, "trail", trail);
             return root;
         }
 

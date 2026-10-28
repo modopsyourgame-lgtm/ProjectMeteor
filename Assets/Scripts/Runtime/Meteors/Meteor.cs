@@ -163,6 +163,7 @@ namespace ProjectMeteor
 
         /// <summary>표적 선정이 쓰는 운석 중심 (월드 좌표)</summary>
         public Vector3 TargetPosition => transform.position;
+        public Vector3 FallVelocity => planet != null ? -CurrentFallDirection() * Mathf.Max(0, Settings.fallSpeed) : Vector3.zero;
 
         /// <summary>
         /// 지표에 닿기까지 남은 시간 (초) = max(0, (운석 중심에서 행성 중심까지 거리 - (행성 반지름 + 운석 시각 반지름)) / 낙하 속도).
@@ -375,15 +376,23 @@ namespace ProjectMeteor
         }
 
         /// <summary>격추: 그 자리 아래 지표로 파편을 떨어뜨린다.</summary>
-        void ShootDown()
+        public void Vaporize()
+        {
+            if (IsAlive) ShootDown(false);
+        }
+
+        void ShootDown(bool fragments = true)
         {
             IsAlive = false;
             Active.Remove(this);
 
             GameManager gm = GameManager.Instance;
             if (gm != null) gm.Stats.MeteorsShotDown++;
-            Fx.MeteorBurst(transform.position, Settings.visualRadius);
-            Debris.Spawn(transform.position, Settings.debrisAmount);
+            if (fragments)
+            {
+                Fx.MeteorBurst(transform.position, Settings.visualRadius);
+                Debris.Spawn(transform.position, Settings.debrisAmount);
+            }
             ReportEnd(false);
             Destroy(gameObject);
         }

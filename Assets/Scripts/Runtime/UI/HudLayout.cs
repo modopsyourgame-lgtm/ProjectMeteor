@@ -88,7 +88,7 @@ namespace ProjectMeteor
         // ── 건설 메뉴 (좌측 중앙) ───────────────────────────────
 
         /// <summary>건설 메뉴의 도구 수 (3차 3단계: 11 -> 14. 전선 기둥 Mk1 · Mk2 · Mk3 가 [=] [[] []] 키로 더해졌다). 메뉴 글자 · 키 배열 · 패널 높이가 모두 이 수를 따른다.</summary>
-        public const int BuildMenuToolCount = 14;
+        public const int BuildMenuToolCount = 15;
 
         /// <summary>건설 메뉴 도구 한 줄에 잡는 세로 (px). 글자(22)의 줄 높이는 약 28px 라 줄마다 약 4px 여유가 있다</summary>
         public const float BuildMenuRowHeight = 32f;

@@ -1,0 +1,234 @@
+using System.Collections;
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
+
+namespace ProjectMeteor.Tests
+{
+    public class NukeWeaponPlayTests
+    {
+        TestWorld world;
+        NukeSilo silo;
+        Extractor source;
+        [TearDown] public void Cleanup() => world?.Dispose();
+
+        void Setup(bool falling = false)
+        {
+            world = TestWorld.Create(c => { if (!falling) foreach (var m in c.meteors) m.fallSpeed = 0; });
+            world.Planet.RotationSpeedDeg = 0;
+            silo = (NukeSilo)world.SpawnBuilding(BuildingKind.NukeSilo, Vector3.up);
+            source = world.SpawnExtractor(world.Offset(Vector3.up, 25, Vector3.right), 5);
+            Assert.IsTrue(world.Gm.Wiring.TryConnect(source, silo, out WireCheck result), result.ToString());
+            silo.EnsureRound();
+        }
+
+        void Wallet(int amount) { world.Gm.Wallet.TrySpend(world.Gm.Wallet.Amount); world.Gm.Wallet.Add(amount); }
+
+        List<Meteor> Cluster(int count, MeteorSize size = MeteorSize.Small, float altitude = 300)
+        {
+            var list = new List<Meteor>();
+            for (int i = 0; i < count; i++)
+                list.Add(world.SpawnMeteor(size, silo.LaunchSocket.position + Vector3.up * altitude + Vector3.right * ((i - (count - 1) / 2f) * 20)));
+            return list;
+        }
+
+        Missile Fire()
+        {
+            silo.Tick(world.Config.nuke.targetRefreshSeconds);
+            Assert.AreEqual(NukeState.Warning, silo.State);
+            int before = world.Gm.Wallet.Amount;
+            silo.Tick(3);
+            Assert.AreEqual(NukeState.Launching, silo.State);
+            Assert.AreEqual(before - 200, world.Gm.Wallet.Amount);
+            Assert.AreEqual(1, Missile.Active.Count);
+            return silo.FlyingMissile;
+        }
+
+        [TestCase(2, MeteorSize.Small, false)]
+        [TestCase(3, MeteorSize.Small, true)]
+        [TestCase(3, MeteorSize.Medium, true)]
+        [TestCase(4, MeteorSize.Large, false)]
+        public void AutomaticCondition_RequiresAtLeastThreeSmallOrMedium(int count, MeteorSize size, bool starts)
+        {
+            Setup(); Wallet(200); Cluster(count, size);
+            silo.Tick(0);
+            Assert.AreEqual(starts ? NukeState.Warning : NukeState.Idle, silo.State);
+            Assert.AreEqual(200, world.Gm.Wallet.Amount, "경보 시작 시 결제하지 않는다");
+            Assert.AreEqual(0, silo.LaunchCount);
+        }
+
+        [Test]
+        public void RadarAndRange_UseTheSharedDetectionRule()
+        {
+            Setup(); Wallet(1000);
+            Cluster(3, altitude: 1000);
+            silo.Tick(0); Assert.AreEqual(NukeState.Idle, silo.State, "기본 탐지고도500 밖");
+            world.Gm.Power.Connect(source, world.SpawnRadar(world.Offset(Vector3.up, 25, Vector3.forward)));
+            silo.Tick(1); Assert.AreEqual(NukeState.Warning, silo.State, "전력 공급 레이더가1000m 고도 표적을 탐지");
+            silo.ToggleAutomatic(); silo.ToggleAutomatic();
+            world.Config.detection.baseAltitude = 5000;
+            foreach (Meteor m in Meteor.Active) m.transform.position = silo.LaunchSocket.position + Vector3.right * 3001;
+            world.Gm.Detection.Refresh();
+            silo.Tick(1); Assert.AreEqual(NukeState.Idle, silo.State, "3001m 사거리 밖");
+            foreach (Meteor m in Meteor.Active) m.transform.position = silo.LaunchSocket.position + Vector3.right * 3000;
+            world.Gm.Detection.Refresh();
+            foreach (Meteor m in Meteor.Active) Assert.AreEqual(3000, Vector3.Distance(m.TargetPosition, silo.LaunchSocket.position));
+            silo.Tick(1); Assert.AreEqual(NukeState.Warning, silo.State, "3000m 경계 포함");
+        }
+
+        [TestCase(399, MeteorSize.Small)]
+        [TestCase(400, MeteorSize.Small)]
+        [TestCase(401, MeteorSize.Small)]
+        [TestCase(399, MeteorSize.Medium)]
+        [TestCase(400, MeteorSize.Medium)]
+        [TestCase(401, MeteorSize.Medium)]
+        [TestCase(399, MeteorSize.Large)]
+        [TestCase(400, MeteorSize.Large)]
+        [TestCase(401, MeteorSize.Large)]
+        public void Blast_UsesSizePolicyAtBoundary_NoFragmentsAndNoFriendlyDamage(float distance, MeteorSize size)
+        {
+            Setup();
+            Vector3 center = silo.LaunchSocket.position + Vector3.up * 300;
+            var meteor = world.SpawnMeteor(size, center + Vector3.right * distance);
+            float life = world.Planet.Life, health = meteor.Health;
+            int buildings = Building.All.Count;
+            NukeWarhead.Detonate(center, world.Config.nuke, out int vaporized, out int damaged);
+            bool inside = distance <= 400;
+            Assert.AreEqual(!inside || size == MeteorSize.Large, meteor.IsAlive);
+            if (size == MeteorSize.Large) Assert.AreEqual(health - (inside ? 300 : 0), meteor.Health);
+            Assert.AreEqual(inside && size != MeteorSize.Large ? 1 : 0, vaporized);
+            Assert.AreEqual(inside && size == MeteorSize.Large ? 1 : 0, damaged);
+            Assert.AreEqual(0, Debris.All.Count);
+            Assert.AreEqual(life, world.Planet.Life);
+            Assert.AreEqual(buildings, Building.All.Count);
+        }
+
+        [Test]
+        public void WoundedLargeMeteor_Survives_AndLowFundsRefuseWithoutCharge()
+        {
+            Setup(); Cluster(3);
+            Wallet(199); silo.Tick(0); silo.Tick(10);
+            Assert.AreEqual(NukeState.Idle, silo.State); Assert.AreEqual(199, world.Gm.Wallet.Amount); Assert.AreEqual(0, silo.LaunchCount);
+            var large = world.SpawnMeteor(MeteorSize.Large, silo.LaunchSocket.position + Vector3.up * 300);
+            large.TakeDamage(250);
+            NukeWarhead.Detonate(large.TargetPosition, world.Config.nuke, out _, out _);
+            Assert.IsTrue(large.IsAlive); Assert.AreEqual(1, large.Health);
+        }
+
+        [Test]
+        public void WarningCancelsOnLostTargets_EmptyPower_DisabledAuto_OrSpentFunds_WithoutCharging()
+        {
+            Setup(); Wallet(200);
+            var targets = Cluster(3);
+            silo.Tick(0); silo.Tick(1);
+            Assert.AreEqual(2, silo.WarningRemaining, .00001f);
+            targets[0].Vaporize(); silo.Tick(.1f);
+            Assert.AreEqual(NukeState.Idle, silo.State); Assert.AreEqual(200, world.Gm.Wallet.Amount);
+            Cluster(1);
+            silo.Tick(1); Assert.AreEqual(NukeState.Warning, silo.State, "조건 회복 뒤 재선정");
+            world.Config.energy.outputByLevel[4] = 0;
+            silo.Tick(.1f); Assert.AreEqual(NukeState.Idle, silo.State); Assert.AreEqual(200, world.Gm.Wallet.Amount);
+            world.Config.energy.outputByLevel[4] = 90;
+            silo.Tick(1); silo.ToggleAutomatic();
+            Assert.AreEqual(NukeState.Idle, silo.State); Assert.IsFalse(silo.Automatic);
+            silo.ToggleAutomatic(); silo.Tick(1);
+            Assert.AreEqual(NukeState.Warning, silo.State);
+            world.Gm.Wallet.TrySpend(200); silo.Tick(3);
+            Assert.AreEqual(NukeState.Idle, silo.State); Assert.AreEqual(0, world.Gm.Wallet.Amount); Assert.AreEqual(0, silo.LaunchCount);
+        }
+
+        [TestCase(1f, 180)]
+        [TestCase(.5f, 360)]
+        public void ReloadTakes180EffectiveSeconds_AndPausesAtZeroPower(float efficiency, int seconds)
+        {
+            Setup(); Wallet(1000); Cluster(3);
+            var missile = Fire();
+            Assert.AreEqual(180, silo.ReloadRemaining);
+            missile.Step(5);
+            Assert.IsTrue(silo.LastWarhead.HasExploded); Assert.AreEqual(3, silo.LastWarhead.Vaporized);
+            Object.DestroyImmediate(missile.gameObject);
+            world.Config.energy.outputByLevel[4] = 30 * efficiency;
+            Assert.AreEqual(efficiency, silo.PowerSatisfaction);
+            for (int i = 0; i < seconds - 1; i++) silo.Tick(1);
+            Assert.AreEqual(efficiency, silo.ReloadRemaining, .0001f);
+            Assert.IsTrue(silo.Round == null, "Unity 네이티브 객체가 파괴되었다");
+            world.Config.energy.outputByLevel[4] = 0;
+            silo.Tick(10); Assert.AreEqual(efficiency, silo.ReloadRemaining, .0001f);
+            world.Config.energy.outputByLevel[4] = 30 * efficiency;
+            silo.Tick(1);
+            Assert.AreEqual(0, silo.ReloadRemaining);
+            Assert.IsNotNull(silo.Round); Assert.AreEqual(NukeState.Idle, silo.State);
+            Assert.AreEqual(1, silo.GetComponentsInChildren<Missile>(true).Length);
+            Metric.Log($"핵 재장전: 전력{efficiency:P0}, {seconds}초, 추가 무전력10초 정지 확인");
+        }
+
+        [Test]
+        public void SafeExit_FollowsTheRotatingBody_ThenDetaches_AndFliesAt300MetersPerSecond()
+        {
+            Setup(); Wallet(200); Cluster(3);
+            Missile missile = Fire();
+            Assert.AreEqual(300, missile.Speed);
+            Vector3 first = missile.transform.position;
+            missile.Step(.01f);
+            Assert.AreEqual(3, Vector3.Distance(first, missile.transform.position), .01f);
+            Assert.AreSame(world.Planet.transform, missile.transform.parent);
+            world.Planet.transform.Rotate(Vector3.forward, 20, Space.World);
+            missile.Step(.01f);
+            Vector3 relative = silo.transform.InverseTransformPoint(missile.transform.position);
+            Assert.Less(new Vector2(relative.x, relative.z).magnitude, .01f, "발사관의 천체 회전을 따라 수직 이탈");
+            Assert.AreEqual(1, silo.HatchOpen01);
+            missile.Step(.1f);
+            Assert.IsNull(missile.transform.parent);
+            Assert.AreEqual(NukeState.Reloading, silo.State);
+            silo.Tick(1);
+            Assert.AreEqual(0, silo.HatchOpen01);
+            Assert.IsTrue(missile.GetComponent<NukeExhaust>().Particles.isPlaying);
+        }
+
+        [Test]
+        public void GuidedFlight_PredictsMovingCluster_AndDetonatesInTheAir()
+        {
+            Setup(falling: true); Wallet(200);
+            world.Gm.Power.Connect(source, world.SpawnRadar(world.Offset(Vector3.up, 25, Vector3.forward)));
+            Cluster(3, altitude: 1000);
+            silo.Tick(0);
+            Assert.AreEqual(NukeState.Warning, silo.State);
+            for (int frame = 0; frame < 200 && (silo.LastWarhead == null || !silo.LastWarhead.HasExploded); frame++)
+            {
+                for (int i = Meteor.Active.Count - 1; i >= 0; i--) Meteor.Active[i].Advance(.05f);
+                silo.Tick(.05f);
+                for (int i = Missile.Active.Count - 1; i >= 0; i--) Missile.Active[i].Step(.05f);
+            }
+            Assert.IsNotNull(silo.LastWarhead); Assert.IsTrue(silo.LastWarhead.HasExploded);
+            Assert.AreEqual(3, silo.LastWarhead.Vaporized);
+            Assert.AreEqual(0, Debris.All.Count);
+            Assert.Greater(Vector3.Distance(world.Planet.Center, silo.LastWarhead.ExplosionPoint), world.Planet.Radius);
+            Assert.AreEqual(0, world.Gm.Stats.MeteorImpacts);
+            Metric.Log($"핵 이동표적 요격: 고도1000m 소형3, 비행{(silo.FlyingMissile != null ? silo.FlyingMissile.Age : 0):F4}초, 파편0, 행성충돌0");
+        }
+
+        [UnityTest]
+        public IEnumerator ConsecutiveLaunches_NeverDuplicateRounds_OrChargeDuringWarning()
+        {
+            Setup(); Wallet(1000);
+            // 수동 틱의 정확한 수명/결제를 검사하고 프레임 끝 Destroy만 실제 루프로 처리한다.
+            for (int shot = 0; shot < 3; shot++)
+            {
+                Cluster(3);
+                var missile = Fire();
+                missile.Step(5);
+                Assert.IsTrue(silo.LastWarhead.HasExploded);
+                silo.ToggleAutomatic();
+                yield return null;
+                silo.Tick(180);
+                silo.ToggleAutomatic();
+                Assert.AreEqual(shot + 1, silo.LaunchCount);
+                Assert.AreEqual(1000 - (shot + 1) * 200, world.Gm.Wallet.Amount);
+                Assert.AreEqual(0, Missile.Active.Count);
+                Assert.AreEqual(1, silo.GetComponentsInChildren<Missile>(true).Length);
+            }
+        }
+    }
+}

@@ -27,7 +27,7 @@ namespace ProjectMeteor.EditorTools
             catalog.laserPrefab = Save(ArtPrefabs.BuildLaser(m), "Laser");
             catalog.shieldGeneratorPrefab = Save(ArtPrefabs.BuildShieldGenerator(m), "ShieldGenerator");
             catalog.missilePrefab = Save(ArtPrefabs.BuildMissile(m), "Missile");
-            catalog.nukeMissilePrefab = Save(NukeArtPrefabs.BuildMissile(), "NukeMissile");
+            catalog.nukeMissilePrefab = Save(NukeArtPrefabs.BuildMissile(m), "NukeMissile");
             catalog.nukeSiloPrefab = Save(NukeArtPrefabs.BuildSilo(config), "NukeSilo");
             // 2차 5단계: 레이더 + 예상 낙하 지점 표시 (건물마다 프리팹 분리)
             catalog.radarPrefab = Save(ArtPrefabs.BuildRadar(), "Radar");

@@ -7,6 +7,32 @@ namespace ProjectMeteor.Tests
     public class NukeConfigTests
     {
         [Test]
+        public void Migration20_PreservesCustomWeaponValues_AndKeepsDefaults()
+        {
+            var c = GameConfig.CreateDefault();
+            try
+            {
+                Assert.AreEqual(3000, c.nuke.range);
+                Assert.AreEqual(400, c.nuke.blastRadius);
+                Assert.AreEqual(180, c.nuke.reloadSeconds);
+                Assert.AreEqual(300, c.nuke.missileSpeed);
+                Assert.AreEqual(3, c.nuke.minimumTargets);
+                c.schemaVersion = 19;
+                c.nuke.warheadCost = 247;
+                c.nuke.reloadSeconds = 123;
+                c.nuke.minimumTargets = 5;
+                GameConfigMigrations.Apply(c);
+                Assert.AreEqual(247, c.nuke.warheadCost);
+                Assert.AreEqual(123, c.nuke.reloadSeconds);
+                Assert.AreEqual(5, c.nuke.minimumTargets);
+                string once = JsonUtility.ToJson(c);
+                Assert.AreEqual(0, GameConfigMigrations.Apply(c));
+                Assert.AreEqual(once, JsonUtility.ToJson(c));
+            }
+            finally { Object.DestroyImmediate(c); }
+        }
+
+        [Test]
         public void Migration19_PreservesCustomNukeAndFootprintValues_AndSerializesNewDefaults()
         {
             var c = GameConfig.CreateDefault();
