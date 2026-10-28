@@ -5,7 +5,7 @@ namespace ProjectMeteor
 {
     /// <summary>
     /// 운석 낙하 허용 구역의 순수 계산 (상태 없음). 모든 방향은 행성 로컬 단위 벡터, 거리는 지표를 따라 잰 호 길이(m)다.
-    ///  - 구역 = 플레이어 최초 스폰 지점(행성 로컬 방향)을 중심으로 한 구면 캡. 반경(t) = startRadius + (최대반경 - startRadius) x clamp01(t / maxReachSeconds),
+    ///  - 구역 = 플레이어 최초 스폰 지점(행성 로컬 방향)을 중심으로 한 구면 캡. 반경(t) = startRadius + (최대반경 - startRadius) x clamp01(t / maxReachSeconds)^exponent,
     ///    최대반경 = π x 행성 반지름 (스폰 지점의 대척점까지 = 구 전체).
     ///  - 운석은 월드에서 행성 중심으로 곧게 떨어지고 그동안 행성이 자전하므로, 충돌 지점(행성 좌표계)을 구역 안에 두려면
     ///    생성 방향을 낙하 시간 동안의 자전만큼 미리 돌려야 한다 (<see cref="SpawnDirection"/>).
@@ -21,10 +21,11 @@ namespace ProjectMeteor
         /// <summary>구 전체를 덮는 호 길이 = π x 행성 반지름 (스폰 지점의 대척점까지)</summary>
         public static float MaxRadius(float planetRadius) => (float)(Math.PI * planetRadius);
 
-        /// <summary>곡선 모양. 선형 하나뿐이므로 그대로 돌려준다.</summary>
-        static double Shape(DropZoneCurve curve, double u)
+        /// <summary>0~1 시간 비율의 거듭제곱. 유효하지 않은 지수는 선형으로 처리한다.</summary>
+        static double Shape(float exponent, double u)
         {
-            return u; // DropZoneCurve.Linear
+            double p = exponent > 0f && !float.IsInfinity(exponent) ? exponent : 1.0;
+            return Math.Pow(u, p);
         }
 
         /// <summary>시각 seconds(게임 진행 시간)의 구역 반경 (m, 호 길이). 0 ~ π x 행성 반지름으로 제한한다. maxReachSeconds 가 0 이하면 처음부터 구 전체.</summary>
@@ -33,7 +34,7 @@ namespace ProjectMeteor
             double max = Math.PI * planetRadius;
             double start = Math.Max(0.0, c.startRadius);
             double u = c.maxReachSeconds > 0f ? Math.Min(1.0, Math.Max(0.0, seconds / c.maxReachSeconds)) : 1.0;
-            double r = start + (max - start) * Shape(c.curve, u);
+            double r = start + (max - start) * Shape(c.exponent, u);
             return Math.Min(r, max);
         }
 

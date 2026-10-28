@@ -597,6 +597,7 @@ namespace ProjectMeteor.Tests
             Vector3 playerDir = (player.transform.position - world.Planet.Center).normalized;
             LaunchPad ahead = world.SpawnLaunchPad(world.Offset(playerDir, 14f, player.transform.forward));   // 정면 14m (interactRange 14m 안: 가까운 면)
             Assert.AreEqual("우주선 건조소", ahead.DisplayName, "건조소의 표시 이름");
+            Assert.IsTrue(Gm.Wallet.TrySpend(Gm.Wallet.Amount - (cost - 1)), "부족 안내 검사를 위해 비용보다 1 적은 잔고를 만든다");
             Assert.Greater(cost, Gm.Wallet.Amount, "구성: 시작 자원으로는 우주선을 건조할 수 없다 (자원 " + Gm.Wallet.Amount + " < 비용 " + cost + ")");
             yield return AimAt(ahead, rig, interactor);
 

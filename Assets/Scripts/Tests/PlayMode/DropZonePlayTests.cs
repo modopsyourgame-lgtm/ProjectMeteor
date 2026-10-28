@@ -78,7 +78,7 @@ namespace ProjectMeteor.Tests
             DropZoneConfig cfg = world.Config.dropZone;
             Assert.AreEqual(300f, cfg.startRadius, "에셋의 시작 반경");
             Assert.AreEqual(5400f, cfg.maxReachSeconds, "에셋의 최대 도달 시간(90분)");
-            Assert.AreEqual(DropZoneCurve.Linear, cfg.curve);
+            Assert.AreEqual(2f, cfg.exponent);
 
             double max = Math.PI * world.Planet.Radius;
             Assert.AreEqual((float)max, zone.MaxRadius, 0.001f, "최대 반경 = π x 행성 반지름");
@@ -86,7 +86,7 @@ namespace ProjectMeteor.Tests
             foreach (int minute in new[] { 0, 30, 60, 90, 120 })
             {
                 gm.SetPlayTime(minute * 60.0);
-                double expected = cfg.startRadius + (max - cfg.startRadius) * Math.Min(1.0, minute * 60.0 / cfg.maxReachSeconds);
+                double expected = cfg.startRadius + (max - cfg.startRadius) * Math.Pow(Math.Min(1.0, minute * 60.0 / cfg.maxReachSeconds), cfg.exponent);
                 Assert.AreEqual(expected, zone.Radius, 0.01, minute + "분");
                 Assert.AreEqual(zone.Radius, zone.RadiusAt(minute * 60.0), 0f);
                 line += $" {minute}분 {zone.Radius:F4}m /";

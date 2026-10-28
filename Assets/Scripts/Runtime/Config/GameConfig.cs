@@ -5,8 +5,6 @@ namespace ProjectMeteor
 {
     public enum MeteorSize { Small = 0, Medium = 1, Large = 2 }
 
-    /// <summary>낙하 허용 구역 반경이 시간에 따라 커지는 곡선. 선형 하나뿐이다 ('선형 고정').</summary>
-    public enum DropZoneCurve { Linear = 0 }
 
     /// <summary>
     /// 방어시설이 사거리 안 운석 중에서 표적을 고르는 기준 (2차 3단계). 포탑마다 하나씩 갖고 T키로 바꾼다. 선택은 <see cref="TargetSelector"/> 가 한다.
@@ -165,7 +163,7 @@ namespace ProjectMeteor
     {
         [Tooltip("게임 시작 때의 구역 반경 (m, 지표를 따라 잰 호 길이)")] [Min(0f)] public float startRadius = 300f;
         [Tooltip("구역이 행성 전체(스폰 지점의 대척점까지 = π × 행성 반지름)에 이르는 게임 시간 (초). 5400 = 90분")] [Min(1f)] public float maxReachSeconds = 5400f;
-        [Tooltip("반경이 커지는 곡선. 선형 고정")] public DropZoneCurve curve = DropZoneCurve.Linear;
+        [Tooltip("반경 확대 지수 p. 1=기존 선형, 2=초반 확대를 늦추는 제곱 곡선")] [Min(0.01f)] public float exponent = 2f;
     }
 
     [Serializable]
@@ -234,9 +232,9 @@ namespace ProjectMeteor
         [Tooltip("사거리 (m)")] public float range = 1500f;
         [Tooltip("재장전 시간 (초, 전력 효율 100% 기준. 효율이 낮으면 재장전 타이머가 dt x 효율 로 줄어든다)")] [Min(0.05f)] public float reloadSeconds = 3f;
         [Tooltip("명중 피해 (미사일 한 발. 효율과 무관)")] public float damage = 100f;
-        [Tooltip("미사일 속도 (m/s). 가장 빠른 소형 운석 낙하 속도(45)보다 충분히 빨라야 따라잡는다")] [Min(0.1f)] public float missileSpeed = 80f;
+        [Tooltip("미사일 속도 (m/s). 가장 빠른 소형 운석 낙하 속도(45)보다 충분히 빨라야 따라잡는다")] [Min(0.1f)] public float missileSpeed = 250f;
         [Tooltip("유도 회전 속도 (도/초): 표적 방향으로 비행 방향을 돌릴 수 있는 최대 각속도. 표적 방향으로 곧장 향하는 단순 추격이라 가까운 거리에서 표적이 옆으로 빠르게 지나가면 이 값이 모자라 놓친다")] [Min(0f)] public float turnSpeedDeg = 360f;
-        [Tooltip("수명 (초). 표적을 잃어도 직진하다가 이 시간이 지나면 사라진다")] [Min(0.1f)] public float missileLifetime = 4f;
+        [Tooltip("수명 (초). 표적을 잃어도 직진하다가 이 시간이 지나면 사라진다")] [Min(0.1f)] public float missileLifetime = 8f;
         [Tooltip("명중 판정 여유 (m): 명중 구 = 운석 반지름 + 이 값. 이동 구간(선분)과 이 구의 최소 거리로 판정해서 저프레임에서도 뚫고 지나가지 않는다")] [Min(0f)] public float hitMargin = 0.5f;
     }
 
@@ -569,7 +567,7 @@ namespace ProjectMeteor
     [Serializable]
     public class EconomyConfig
     {
-        public int startingResources = 150;
+        public int startingResources = 400;
     }
 
     [Serializable]

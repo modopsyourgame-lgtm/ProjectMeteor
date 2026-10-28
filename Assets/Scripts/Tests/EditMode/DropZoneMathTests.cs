@@ -18,7 +18,7 @@ namespace ProjectMeteor.Tests
         static double Expected(DropZoneConfig c, double seconds)
         {
             double u = Math.Min(1.0, Math.Max(0.0, seconds / c.maxReachSeconds));
-            return c.startRadius + (MaxRadius - c.startRadius) * u;
+            return c.startRadius + (MaxRadius - c.startRadius) * Math.Pow(u, c.exponent);
         }
 
         // ── 반경 ────────────────────────────────────────────────
@@ -27,22 +27,21 @@ namespace ProjectMeteor.Tests
         public void Config_HasExactlyTheThreeDropZoneSettings_WithTheSpecifiedDefaults()
         {
             FieldInfo[] fields = typeof(DropZoneConfig).GetFields(BindingFlags.Public | BindingFlags.Instance);
-            CollectionAssert.AreEquivalent(new[] { "startRadius", "maxReachSeconds", "curve" }, fields.Select(f => f.Name).ToArray(), "설정값은 정확히 3개");
+            CollectionAssert.AreEquivalent(new[] { "startRadius", "maxReachSeconds", "exponent" }, fields.Select(f => f.Name).ToArray(), "설정값은 정확히 3개");
             Assert.AreEqual(0, typeof(DropZoneConfig).GetFields(BindingFlags.NonPublic | BindingFlags.Instance).Length, "숨은 설정 필드 없음");
 
             var c = new DropZoneConfig();
             Assert.AreEqual(300f, c.startRadius);
             Assert.AreEqual(5400f, c.maxReachSeconds, "90분 = 5400초");
-            Assert.AreEqual(DropZoneCurve.Linear, c.curve);
-            Assert.AreEqual(new[] { DropZoneCurve.Linear }, Enum.GetValues(typeof(DropZoneCurve)).Cast<DropZoneCurve>().ToArray(), "곡선은 선형 하나뿐 ('선형 고정')");
+            Assert.AreEqual(2f, c.exponent);
             Assert.AreEqual(8000f, new WaveConfig().spawnAltitude, "운석 생성 고도 기본값 8000m");
-            Metric.Log($"DropZoneConfig 기본값: 설정 필드 {fields.Length}개({string.Join("/", fields.Select(f => f.Name))}), 시작 반경 {c.startRadius}m, 최대 도달 시간 {c.maxReachSeconds}초, 곡선 {c.curve}(열거 값 {Enum.GetValues(typeof(DropZoneCurve)).Length}개), 생성 고도 {new WaveConfig().spawnAltitude}m");
+            Metric.Log($"DropZoneConfig 기본값: 설정 필드 {fields.Length}개({string.Join("/", fields.Select(f => f.Name))}), 시작 반경 {c.startRadius}m, 최대 도달 시간 {c.maxReachSeconds}초, 지수 {c.exponent} (1=선형), 생성 고도 {new WaveConfig().spawnAltitude}m");
         }
 
         [Test]
         public void Radius_At0_30_60_90Minutes_FollowsTheLinearFormula_AndStaysAtTheMaximumAfter()
         {
-            var c = new DropZoneConfig();
+            var c = new DropZoneConfig { exponent = 1f };
             double[] minutes = { 0, 30, 60, 90, 120, 1000 };
             string line = "";
             foreach (double m in minutes)
@@ -68,7 +67,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void Radius_GrowsByTheSameAmountEveryMinute_IsLinear()
         {
-            var c = new DropZoneConfig();
+            var c = new DropZoneConfig { exponent = 1f };
             double step = (MaxRadius - c.startRadius) / 90.0;   // 분당 증가량
             double previous = DropZoneMath.RadiusDouble(c, PlanetRadius, 0);
             for (int minute = 1; minute <= 90; minute++)
@@ -95,7 +94,7 @@ namespace ProjectMeteor.Tests
         {
             var c = new DropZoneConfig();
             Assert.AreEqual(300.0 / PlanetRadius, DropZoneMath.HalfAngleRad(c, PlanetRadius, 0), 1e-12);
-            Assert.AreEqual(6483.185 / PlanetRadius, DropZoneMath.HalfAngleRad(c, PlanetRadius, 1800), 1e-6);
+            Assert.AreEqual((300 + (MaxRadius - 300) / 9) / PlanetRadius, DropZoneMath.HalfAngleRad(c, PlanetRadius, 1800), 1e-6);
             Assert.AreEqual(Math.PI, DropZoneMath.HalfAngleRad(c, PlanetRadius, 5400), "90분에는 정확히 π (구 전체)");
             Assert.AreEqual(Math.PI, DropZoneMath.HalfAngleRad(c, PlanetRadius, 99999));
             Assert.AreEqual(Math.PI, DropZoneMath.HalfAngleRad(c, 0f, 0), "반지름 0 이면 구 전체로 취급");

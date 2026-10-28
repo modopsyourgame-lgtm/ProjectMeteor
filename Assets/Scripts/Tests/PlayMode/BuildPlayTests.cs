@@ -121,6 +121,10 @@ namespace ProjectMeteor.Tests
             int left = start - cfg.extractorCost - cfg.turretCost;
             Assert.AreEqual(left, wallet.Amount);
 
+            // 시작 자원 400에서도 부족 경로를 검사하도록 잔고를 비용보다 정확히 1 적게 만든다.
+            Assert.IsTrue(wallet.TrySpend(left - (cfg.extractorCost - 1)));
+            left = cfg.extractorCost - 1;
+
             Placement p3 = svc.EvaluateAt(world.SurfacePoint(TestWorld.Dir(120f, 0f)), Vector3.forward, null, BuildingKind.Extractor);
             Assert.AreEqual(PlaceResult.NotEnoughResources, p3.Result);
             Assert.IsNull(svc.Place(BuildingKind.Extractor, p3));

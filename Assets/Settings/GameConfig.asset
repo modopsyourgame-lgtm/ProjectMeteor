@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 17
+  schemaVersion: 18
   planet:
     radius: 6000
     gravity: 22
@@ -67,7 +67,7 @@ MonoBehaviour:
   dropZone:
     startRadius: 300
     maxReachSeconds: 5400
-    curve: 0
+    exponent: 2
   meteors:
   - label: Small
     health: 25
@@ -119,9 +119,9 @@ MonoBehaviour:
     range: 1500
     reloadSeconds: 3
     damage: 100
-    missileSpeed: 80
+    missileSpeed: 250
     turnSpeedDeg: 360
-    missileLifetime: 4
+    missileLifetime: 8
     hitMargin: 0.5
   laser:
     energyConsumption: 18
@@ -266,7 +266,7 @@ MonoBehaviour:
     wirePoleMk2Cost: 40
     wirePoleMk3Cost: 70
   economy:
-    startingResources: 150
+    startingResources: 400
   fx:
     tracerSeconds: 0.06
     tracerWidth: 0.07

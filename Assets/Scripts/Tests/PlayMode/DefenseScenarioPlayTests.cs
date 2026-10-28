@@ -38,7 +38,7 @@ namespace ProjectMeteor.Tests
         {
             get
             {
-                string path = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "TestResults", "phase3"));
+                string path = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "TestResults", "phase4"));
                 Directory.CreateDirectory(path);
                 return path;
             }
@@ -92,7 +92,8 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(0, Building.All.Count, "건물이 없는 기본 시작 상태");
             Assert.AreEqual(0, gm.Stats.MeteorsSpawned, "첫 웨이브 전에 준비한다");
             Assert.AreEqual(300f, gm.Config.turret.range, "3차 4단계 기본 사거리");
-            Assert.AreEqual(150f, gm.Config.economy.startingResources);
+            Assert.AreEqual(400, gm.Config.economy.startingResources);
+            Assert.AreEqual(2f, gm.Config.dropZone.exponent);
             gm.CursorLockEnabled = false;
 
             // 에셋 randomSeed=0은 그대로 둔다. 최초 웨이브 전에 RNG 하나만 사전 고정한다.
@@ -201,6 +202,31 @@ namespace ProjectMeteor.Tests
             for (int i = 0; i < 7; i++) wireCost += gm.Wiring.CostOf(WireMath.Length(DVec3.From(anchors[i]), DVec3.From(anchors[7])));
             int initial = gm.Wallet.Amount;
             int grant = Math.Max(0, constructionCost + wireCost - initial);
+            Assert.AreEqual(529, constructionCost + wireCost, "3차와 같은 배치 비용");
+            Assert.AreEqual(129, grant, "시작400으로는 기존529 배치를 준비금 없이 지을 수 없다");
+            // 일반 건설 API로 자금 부족 거부를 실제 확인한 뒤 비교용 준비금만 지급한다.
+            int spentWithoutGrant = 0;
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                Placement unpaid = gm.Buildings.EvaluateAt(gm.Planet, placements[i].Point, player.forward, player.position, kinds[i]);
+                if (unpaid.Result == PlaceResult.NotEnoughResources)
+                {
+                    int before = gm.Wallet.Amount;
+                    Assert.IsNull(gm.Buildings.Place(kinds[i], unpaid));
+                    Assert.AreEqual(before, gm.Wallet.Amount);
+                    break;
+                }
+                Assert.AreEqual(PlaceResult.Ok, unpaid.Result);
+                Building built = gm.Buildings.Place(kinds[i], unpaid);
+                Assert.IsNotNull(built);
+                buildings[i] = built;
+                spentWithoutGrant += gm.Buildings.CostOf(kinds[i]);
+            }
+            Assert.AreEqual(400 - spentWithoutGrant, gm.Wallet.Amount);
+            Assert.Less(spentWithoutGrant, constructionCost, "무보조로 전체 배치를 완성할 수 없음");
+            for (int i = 0; i < buildings.Length; i++) if (buildings[i] != null) Object.DestroyImmediate(buildings[i].gameObject);
+            gm.Wallet.Add(spentWithoutGrant); // 비교 시작 상태 복원. 준비금 없는 시험 결과를 성공으로 표현하지 않는다.
+            Metric.Log($"4차 동일배치 건설 가능 여부: 필요{constructionCost + wireCost}, 초기{initial}, 부족{grant}. 무보조 시 거부 확인. 아래 요격률 비교에만 +{grant} 사용.");
             gm.Wallet.Add(grant);
             for (int i = 0; i < kinds.Length; i++)
             {
@@ -253,7 +279,7 @@ namespace ProjectMeteor.Tests
             string jsonPath = Path.Combine(OutputDirectory, "default-five-waves.json");
             File.WriteAllText(jsonPath, JsonUtility.ToJson(report, true), Encoding.UTF8);
             var text = new StringBuilder();
-            text.AppendLine("# 기본 Game 씬 첫 5웨이브 요격 관찰");
+            text.AppendLine("# 4차 기본 Game 씬 첫 5웨이브 — 동일 배치 비교(400자원만으로 건설 불가)");
             text.AppendLine("시드 20261028은 실행 전에 정한 단일 표본이다. 재추첨/운석 수동배치/웨이브·피해·낙하속도 변경 없음. 실제 Update 60Hz.");
             text.AppendLine(report.BaseDescription);
             text.AppendLine($"자원: 초기 {report.InitialResources}, 준비금 +{report.PreparationGrant}, 건설 {report.BuildCost}, 전선 {report.WireCost}.");
@@ -272,7 +298,7 @@ namespace ProjectMeteor.Tests
             text.AppendLine($"생존 포탑 효율 최소 {F(report.MinimumPowerEfficiency * 100.0)}%, 사거리 진입 운석 체류시간 평균 {F(report.MeanInRangeSeconds)}초. 크기별 필요 명중수는 기본 소형5/중형24/대형80(피해5). 회전속도 {F(report.TurnSpeed)}°/s.");
             if (report.InterceptionPercent < 30.0)
             {
-                text.AppendLine("요격률30% 미만: 개별 JSON의 낙하거리/최소총구거리/사거리 체류/탐지/선택/조준대기/피해를 근거로 분포와 교전기회를 우선 비교한다. 피해·속도·낙하분포·웨이브 수치는 변경하지 않았다.");
+                text.AppendLine("요격률30% 미만: 개별 JSON의 낙하거리/최소총구거리/사거리 체류/탐지/선택/조준대기/피해를 근거로 분포와 교전기회를 우선 비교한다. 포탑 피해·속도·웨이브 수치는 유지하고 낙하구역 확대 지수를2로 변경했다.");
                 text.AppendLine($"관찰값: 사거리 미진입 {report.Meteors.Length - report.EnteredRange}/{report.Meteors.Length}, 사거리 진입 후 미요격 {report.EnteredRange - report.ShotDown}/{report.EnteredRange}. 개선 후보는 기지 주변 낙하 분포 유지시간, 방어 배치 범위, 회전/피해 조정이며 이 실행에서는 적용하지 않았다.");
             }
             text.AppendLine(report.CaptureNote);

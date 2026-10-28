@@ -517,7 +517,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(8000f, fresh.wave.spawnAltitude, "2단계: 운석 생성 고도 8000m");
             Assert.AreEqual(300f, fresh.dropZone.startRadius);
             Assert.AreEqual(5400f, fresh.dropZone.maxReachSeconds);
-            Assert.AreEqual(DropZoneCurve.Linear, fresh.dropZone.curve);
+            Assert.AreEqual(2f, fresh.dropZone.exponent);
             Assert.AreEqual(TurretTargetMode.Nearest, fresh.turret.defaultTargetMode, "3단계: 새 포탑의 기본 조준 기준은 가장 가까운 운석");
             Assert.AreEqual(300f, fresh.turret.range, "포탑 사거리(신규 시설 기본값의 비교 기준)");
             Assert.AreEqual(100f, fresh.missileLauncher.damage, "4단계: 미사일 한 발 피해");
@@ -705,10 +705,10 @@ namespace ProjectMeteor.Tests
             StringAssert.IsMatch(@"planetSurface:\s*\n\s+enabled: 1\n\s+gridResolution: 16\n", yaml);
             StringAssert.IsMatch(@"maxDepth: 8\b", yaml);
             StringAssert.IsMatch(@"spawnAltitude: 8000\b", yaml);
-            StringAssert.IsMatch(@"dropZone:\s*\n\s+startRadius: 300\n\s+maxReachSeconds: 5400\n\s+curve: 0\n", yaml);
+            StringAssert.IsMatch(@"dropZone:\s*\n\s+startRadius: 300\n\s+maxReachSeconds: 5400\n\s+exponent: 2\n", yaml);
             StringAssert.IsMatch(@"turret:\s*\n\s+energyConsumption: 12\n\s+range: 300\n\s+damage: 5\n\s+fireRate: 12\n\s+turnSpeedDeg: 540\n\s+aimToleranceDeg: 5\n\s+defaultTargetMode: 0\n", yaml);
             // 4단계: 신규 그룹 3개가 파일에 실제로 직렬화돼 있다 (값은 명세에 정한 기본값)
-            StringAssert.IsMatch(@"missileLauncher:\s*\n\s+energyConsumption: 14\n\s+range: 1500\n\s+reloadSeconds: 3\n\s+damage: 100\n\s+missileSpeed: 80\n\s+turnSpeedDeg: 360\n\s+missileLifetime: 4\n\s+hitMargin: 0.5\n", yaml);
+            StringAssert.IsMatch(@"missileLauncher:\s*\n\s+energyConsumption: 14\n\s+range: 1500\n\s+reloadSeconds: 3\n\s+damage: 100\n\s+missileSpeed: 250\n\s+turnSpeedDeg: 360\n\s+missileLifetime: 8\n\s+hitMargin: 0.5\n", yaml);
             StringAssert.IsMatch(@"laser:\s*\n\s+energyConsumption: 18\n\s+range: 600\n\s+damagePerSecond: 40\n\s+beamWidth: 0.3\n\s+sparkIntervalSeconds: 0.1\n", yaml);
             StringAssert.IsMatch(@"shield:\s*\n\s+energyConsumption: 15\n\s+radius: 30\n\s+maxHp: 400\n\s+regenDelaySeconds: 3\n\s+regenPerSecond: 20\n\s+restartSeconds: 600\n\s+hitFlashSeconds: 0.5\n\s+hitFlashEmissionBoost: 3\n\s+hitFlashAlphaBoost: 0.1\n\s+lowHealthAlphaScale: 0.5\n\s+lowHealthEmissionScale: 0.6\n", yaml);
             // 5단계: 신규 그룹 2개와 레이더 비용이 파일에 실제로 직렬화돼 있다 (값은 명세에 정한 기본값)
@@ -758,11 +758,11 @@ namespace ProjectMeteor.Tests
             var zoneDefaults = new DropZoneConfig();
             Assert.AreEqual(zoneDefaults.startRadius, asset.dropZone.startRadius);
             Assert.AreEqual(zoneDefaults.maxReachSeconds, asset.dropZone.maxReachSeconds);
-            Assert.AreEqual(zoneDefaults.curve, asset.dropZone.curve);
+            Assert.AreEqual(zoneDefaults.exponent, asset.dropZone.exponent);
             Assert.AreEqual(300f, asset.dropZone.startRadius);
             Assert.AreEqual(5400f, asset.dropZone.maxReachSeconds);
-            Assert.AreEqual(DropZoneCurve.Linear, asset.dropZone.curve);
-            Metric.Log($"GameConfig 에셋 파일: schemaVersion {asset.schemaVersion}, 행성 반지름 {asset.planet.radius}m, 중력 {asset.planet.gravity}, 별 구 반지름 {asset.fx.starRadius}m, 청크 격자 {s.gridResolution}칸/깊이 {s.minDepth}~{s.maxDepth}/분할 계수 {s.splitDistanceFactor}/프레임당 {s.chunksPerFrame}개/스커트 {s.skirtDepthRatio:P1}, 운석 생성 고도 {asset.wave.spawnAltitude}m, 낙하 구역 시작 반경 {asset.dropZone.startRadius}m / 최대 도달 {asset.dropZone.maxReachSeconds}초 / 곡선 {asset.dropZone.curve}, 새 포탑 기본 조준 기준 {asset.turret.defaultTargetMode} (에셋 파일 값 defaultTargetMode: {(int)asset.turret.defaultTargetMode})");
+            Assert.AreEqual(2f, asset.dropZone.exponent);
+            Metric.Log($"GameConfig 에셋 파일: schemaVersion {asset.schemaVersion}, 행성 반지름 {asset.planet.radius}m, 중력 {asset.planet.gravity}, 별 구 반지름 {asset.fx.starRadius}m, 청크 격자 {s.gridResolution}칸/깊이 {s.minDepth}~{s.maxDepth}/분할 계수 {s.splitDistanceFactor}/프레임당 {s.chunksPerFrame}개/스커트 {s.skirtDepthRatio:P1}, 운석 생성 고도 {asset.wave.spawnAltitude}m, 낙하 구역 시작 반경 {asset.dropZone.startRadius}m / 최대 도달 {asset.dropZone.maxReachSeconds}초 / 곡선 {asset.dropZone.exponent}, 새 포탑 기본 조준 기준 {asset.turret.defaultTargetMode} (에셋 파일 값 defaultTargetMode: {(int)asset.turret.defaultTargetMode})");
         }
 
         [Test]

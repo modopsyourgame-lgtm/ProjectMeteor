@@ -59,7 +59,7 @@ namespace ProjectMeteor.Tests
         static double ExpectedRadius(double seconds)
         {
             double max = Math.PI * 6000.0;
-            return 300.0 + (max - 300.0) * Math.Min(1.0, seconds / 5400.0);
+            return 300.0 + (max - 300.0) * Math.Pow(Math.Min(1.0, seconds / 5400.0), 2.0);
         }
 
         // ── (a) 낙하 허용 구역 현재 반경 ─────────────────────────
@@ -78,7 +78,7 @@ namespace ProjectMeteor.Tests
                 int meters = (int)Math.Floor(radius + 0.5);
                 int maxMeters = (int)Math.Floor(Gm.DropZone.MaxRadius + 0.5);
                 string line = hud.Status.ZoneContent;
-                Assert.AreEqual(Math.Floor(ExpectedRadius(t) + 0.5), meters, minutes + "분: DropZone.RadiusAt 은 독립 계산(시작 300m 선형 -> π x 6000m)과 같다");
+                Assert.AreEqual(Math.Floor(ExpectedRadius(t) + 0.5), meters, minutes + "분: DropZone.RadiusAt 은 독립 계산(시작 300m, 지수 2 -> π x 6000m)과 같다");
                 Assert.AreEqual(18850, maxMeters, "행성 전체 = π x 6000 = 18849.556 -> 18,850 m");
                 if (minutes < 90)
                 {
@@ -98,17 +98,17 @@ namespace ProjectMeteor.Tests
         public IEnumerator TheZoneLine_IsRewritten_OnlyWhenTheWholeMeterChanges()
         {
             yield return Setup();
-            Gm.SetPlayTime(1000.0);
+            Gm.SetPlayTime(2700.0);
             hud.RefreshNow();
             int writesBefore = hud.Status.ZoneWriteCount;
             string firstLine = hud.Status.ZoneContent;
 
-            // 0.01초씩 6초 (반경 약 3.4351 m/초 -> 약 20.6 m 자란다). 정수 m 이 바뀐 횟수를 독립 계산으로 센다.
+            // p=2 곡선의 45분부터 0.01초씩 6초 (약 3.4351m/초). 같은 밀도의 정수 경계를 검사한다.
             int expectedChanges = 0;
-            int previous = (int)Math.Floor(Gm.DropZone.RadiusAt(1000.0) + 0.5);   // 기대값은 같은 float 반경을 정수 m 로 반올림한 것 (정수 m 경계에서 float/double 반올림이 갈리지 않게)
+            int previous = (int)Math.Floor(Gm.DropZone.RadiusAt(2700.0) + 0.5);   // 기대값은 같은 float 반경을 정수 m 로 반올림한 것 (정수 m 경계에서 float/double 반올림이 갈리지 않게)
             for (int i = 1; i <= 600; i++)
             {
-                double t = 1000.0 + i * 0.01;
+                double t = 2700.0 + i * 0.01;
                 Gm.SetPlayTime(t);
                 hud.RefreshNow();
                 int meters = (int)Math.Floor(Gm.DropZone.RadiusAt(t) + 0.5);

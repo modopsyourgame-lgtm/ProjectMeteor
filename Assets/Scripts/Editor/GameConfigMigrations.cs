@@ -135,6 +135,13 @@ namespace ProjectMeteor.EditorTools
                 // 새 필드의 초기값을 직렬화한다. 이미 사용자 값이 있다면 대입하지 않는다.
                 if (c.defenseRange == null) c.defenseRange = new DefenseRangeConfig();
             }),
+            new Step(18, "4차 1단계: 미사일 250m/s·수명8초, 낙하구역 지수2, 시작자원400. 옛 기본값만 교체", c =>
+            {
+                if (c.missileLauncher.missileSpeed == 80f) c.missileLauncher.missileSpeed = 250f;
+                if (c.missileLauncher.missileLifetime == 4f) c.missileLauncher.missileLifetime = 8f;
+                if (c.economy.startingResources == 150) c.economy.startingResources = 400;
+                // exponent는 새 필드 초기값2를 직렬화한다. 이미 설정한 값은 덮어쓰지 않는다.
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

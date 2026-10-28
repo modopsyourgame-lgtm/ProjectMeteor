@@ -87,6 +87,9 @@ namespace ProjectMeteor.Tests
             {
                 c.meteors[0].health = 1e5f;
                 c.meteors[0].fallSpeed = 0f;
+                // 과거 80m/s 장면의 정밀한 접촉/추적 회귀 기준은 고정한다.
+                // 새 기본 250m/s·1500m 실제 레이더 명중은 Phase4MissilePlayTests에서 별도로 검사한다.
+                c.missileLauncher.missileSpeed = 80f;
                 if (turnSpeedDeg >= 0f) c.missileLauncher.turnSpeedDeg = turnSpeedDeg;
             });
             MissileLauncher launcher = PoweredLauncher();
