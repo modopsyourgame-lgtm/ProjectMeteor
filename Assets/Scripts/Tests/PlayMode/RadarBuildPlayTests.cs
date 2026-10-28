@@ -128,15 +128,17 @@ namespace ProjectMeteor.Tests
             // 낙하 지점 표시 프리팹은 임시 도형 그대로: 발광 피크 1.8 이하
             ModelPrefabChecks.AssertEmissionPeakAtMost(catalog.impactMarkerPrefab, 1.8f);
 
-            // 구조: 루트 > Visual(회전 0) > 레이더 모델 + 전선 기둥. 접시(Radar_Dish)는 모델 안의 노드로 4단계가 돌린다.
+            // 구조: 루트 > Visual(회전 0) > 레이더 모델. 건물 옆 자동 전선 기둥은 없다 (3차 3단계: 전선 고정점은 모델의 전원 단자 Socket_Power). 접시(Radar_Dish)는 모델 안의 노드로 4단계가 돌린다.
             Transform visual = radar.transform.Find("Visual");
             Assert.IsNotNull(visual, "회전 0 인 부모(Visual) 아래에 모델");
             Assert.AreEqual(Quaternion.identity, visual.localRotation);
-            Assert.IsNotNull(radar.transform.Find("WirePole"), "건물 옆 전선 기둥");
+            Assert.IsNull(radar.transform.Find("WirePole"), "건물 옆에 자동으로 서 있던 전선 기둥은 없어졌다 (3차 3단계)");
             var box = radar.GetComponent<BoxCollider>();
             Assert.IsNotNull(box, "박스 콜라이더");
-            float anchorY = radar.GetComponent<Radar>().WireAnchorPosition.y - radar.transform.position.y;
-            Assert.Greater(anchorY, 0.5f, "전선 고정점(전선 기둥의 Socket_Wire)은 땅 위");
+            Vector3 anchor = radar.GetComponent<Radar>().WireAnchorPosition - radar.transform.position;
+            float anchorY = anchor.y;
+            Assert.AreEqual(1.755f, anchorY, 0.05f, "전선 고정점 = 모델의 전원 단자 Socket_Power (높이 1.755m, 땅 위)");
+            Assert.Less(new Vector2(anchor.x, anchor.z).magnitude, world.Config.build.footprint.radar, "전선 고정점이 레이더 점유 반경 안 (건물 위에서 시작한다)");
             Metric.Log($"레이더 프리팹: 모델 [{shapeRadar}], 콜라이더 박스 {box.size.x:F1} x {box.size.y:F1} x {box.size.z:F1} m, 전선 고정점 높이 {anchorY:F2}m, 모든 발광 피크 1.8 이하 (레이더 프리팹과 낙하 지점 표시 프리팹)");
         }
 

@@ -70,13 +70,34 @@ namespace ProjectMeteor
         public static readonly UiBox Prompt = new UiBox(0.5f, 0f, 0.5f, 0f, 0f, 150f, 900f, 40f);
         public static readonly UiBox Toast = new UiBox(0.5f, 0f, 0.5f, 0f, 0f, 200f, 900f, 44f);
 
-        /// <summary>조준 건물 정보 패널 (십자선 오른쪽). 포탑 · 미사일 발사대 · 레이저 · 보호막 · 레이더 · 송전탑 · 송수신기는 줄이 하나 더 있어 더 크다.</summary>
-        public static readonly Vector2 TargetSize = new Vector2(470f, 132f);
-        public static readonly Vector2 TargetSizeLarge = new Vector2(540f, 160f);
+        /// <summary>
+        /// 조준 건물 정보 패널 (십자선 오른쪽). 3차 3단계: 모든 건물에 '전선 연결 n/m' 줄이 하나 더 생겨 한 줄(글자 21에서 약 28px)씩 커졌다 -
+        /// 보통 470x160 (최대 5줄: 추출기 · 전선 기둥 · 건조소), 포탑 · 미사일 발사대 · 레이저 · 보호막 · 레이더 · 송전탑 · 송수신기는 줄이 많고 길어 540x188 (최대 6줄: 방어시설 · 송수신기).
+        /// 큰 패널의 위 끝(1080p 캔버스에서 446)이 상태 패널 최대 줄(보호막 목록 한계 5줄: 아래 끝 440) 아래에 있어야 한다 - 더 키우면 보호막 목록 한계를 다시 정해야 한다.
+        /// </summary>
+        public static readonly Vector2 TargetSize = new Vector2(470f, 160f);
+        public static readonly Vector2 TargetSizeLarge = new Vector2(540f, 188f);
         public static UiBox Target(Vector2 size) => new UiBox(0.5f, 0.5f, 0f, 0.5f, 46f, 0f, size.x, size.y);
 
-        /// <summary>건설 메뉴 (좌측 중앙): 도구 11개라 480x506 (한 줄에 32px)</summary>
-        public static readonly UiBox BuildMenu = new UiBox(0f, 0.5f, 0f, 0.5f, 24f, 0f, 480f, 506f);
+        // ── 건설 메뉴 (좌측 중앙) ───────────────────────────────
+
+        /// <summary>건설 메뉴의 도구 수 (3차 3단계: 11 -> 14. 전선 기둥 Mk1 · Mk2 · Mk3 가 [=] [[] []] 키로 더해졌다). 메뉴 글자 · 키 배열 · 패널 높이가 모두 이 수를 따른다.</summary>
+        public const int BuildMenuToolCount = 14;
+
+        /// <summary>건설 메뉴 도구 한 줄에 잡는 세로 (px). 글자(22)의 줄 높이는 약 28px 라 줄마다 약 4px 여유가 있다</summary>
+        public const float BuildMenuRowHeight = 32f;
+
+        /// <summary>
+        /// 건설 메뉴에서 도구 줄을 뺀 세로 합 (px): 위아래 여백 14 + 머리 · 빈 줄 · 안내(최대 두 줄) · 마지막 줄(우클릭 안내 또는 전선 미리보기 정보) 5줄 x 28.
+        /// 가장 긴 상태(전선 도구로 첫 건물을 고른 뒤)는 머리 1 + 도구 14 + 빈 줄 1 + 안내 2 + 정보 1 = 19줄 (약 534px) 이다.
+        /// </summary>
+        public const float BuildMenuFrameHeight = 154f;
+
+        /// <summary>도구 tools 개의 건설 메뉴 세로: 154 + 32 x 도구 수 (6개 346 -> 7개 378 -> 8개 410 -> 9개 442 -> 11개 506 -> 14개 602)</summary>
+        public static float BuildMenuHeight(int tools) => BuildMenuFrameHeight + BuildMenuRowHeight * tools;
+
+        /// <summary>건설 메뉴 (좌측 중앙): 도구 14개라 480x602</summary>
+        public static readonly UiBox BuildMenu = new UiBox(0f, 0.5f, 0f, 0.5f, 24f, 0f, 480f, BuildMenuHeight(BuildMenuToolCount));
 
         // ── 2차 10단계 ──────────────────────────────────────────
         // 이 단계에서 새로 생긴 여백 · 간격 · 최소 가로는 모두 GameConfig.hud 의 값이다 (코드 상수 없음).

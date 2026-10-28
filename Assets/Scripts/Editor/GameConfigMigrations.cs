@@ -107,6 +107,25 @@ namespace ProjectMeteor.EditorTools
             {
                 c.spaceship = new SpaceshipConfig();
             }),
+            new Step(16, "3차 3단계 (전선 개편): 새 그룹 wire (최대 길이 100m · 송전탑끼리 300m · 25m 당 자원 1(올림) · 연결 수 건물 1 / 송전탑 4 / 기둥 Mk1~3 = 4 · 7 · 10 · 처짐 3% · 지상 여유 0.3m · 철거 선택 0.6m · 조준 30m), 전선 기둥 Mk1~3 건설 비용 20 / 40 / 70, 기둥 점유 반경 0.5m. " +
+                         "자동 전선 기둥이 없어져 점유 반경은 모델 바닥 모서리만 본다: 추출기 Lv1 5.4 -> 5.0, 미사일 발사대 2.5 -> 2.1, 레이저 2.7 -> 2.3, 보호막 발생기 2.8 -> 2.1, 송신기 3.0 -> 2.3, 수신기 3.2 -> 2.5m (옛 기본값 그대로인 필드만 바꾸고 사용자가 고친 값은 보존한다)", c =>
+            {
+                c.wire = new WireConfig();
+                var costs = new BuildConfig();
+                c.build.wirePoleMk1Cost = costs.wirePoleMk1Cost;
+                c.build.wirePoleMk2Cost = costs.wirePoleMk2Cost;
+                c.build.wirePoleMk3Cost = costs.wirePoleMk3Cost;
+
+                FootprintConfig footprint = c.build.footprint;
+                var fresh = new FootprintConfig();
+                footprint.wirePole = fresh.wirePole;
+                if (footprint.extractorByLevel != null && footprint.extractorByLevel.Length > 0 && Mathf.Approximately(footprint.extractorByLevel[0], 5.4f)) footprint.extractorByLevel[0] = fresh.extractorByLevel[0];
+                if (Mathf.Approximately(footprint.missileLauncher, 2.5f)) footprint.missileLauncher = fresh.missileLauncher;
+                if (Mathf.Approximately(footprint.laser, 2.7f)) footprint.laser = fresh.laser;
+                if (Mathf.Approximately(footprint.shieldGenerator, 2.8f)) footprint.shieldGenerator = fresh.shieldGenerator;
+                if (Mathf.Approximately(footprint.transmitter, 3.0f)) footprint.transmitter = fresh.transmitter;
+                if (Mathf.Approximately(footprint.receiver, 3.2f)) footprint.receiver = fresh.receiver;
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

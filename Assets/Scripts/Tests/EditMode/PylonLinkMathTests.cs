@@ -363,12 +363,13 @@ namespace ProjectMeteor.Tests
         // ── 설정 기본값 / 열거 번호 ─────────────────────────────
 
         [Test]
-        public void TheDefaults_AreTheDocumentedValues_AndThePylonCostsMoreThanAFreeWire()
+        public void TheDefaults_AreTheDocumentedValues_AndThePylonCostsMoreThanTheLongestWire()
         {
             var pylon = new PylonConfig();
             var build = new BuildConfig();
             var turret = new TurretConfig();
             var fx = new FxConfig();
+            var wire = new WireConfig();
 
             Assert.AreEqual(60f, pylon.radius, "송전탑 연결 반경 60m");
             Assert.AreEqual(2f * build.buildRange, pylon.radius, "반경 = 플레이어 건설 가능 거리(30m)의 2배");
@@ -380,7 +381,11 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(70, build.pylonCost);
             Assert.Greater(build.pylonCost, build.extractorCost, "추출기(60)보다 비싸다");
             Assert.Less(build.pylonCost, build.turretCost, "포탑(80)보다 싸다");
-            Assert.Greater(build.pylonCost, 0, "전선은 비용이 없다(0) -> 송전탑이 더 비싸다 (PlayMode 에서 실제 지출로 확인)");
+            // 3차 3단계: 전선에 비용이 생겼다 (25m 당 1, 올림). 그래도 가장 긴 전선(송전탑끼리 300m = 12)보다 송전탑이 훨씬 비싸다 (PlayMode 에서 실제 지출로 확인)
+            int longestWire = WireMath.Cost(wire.pylonMaxLength, wire.metersPerCost);
+            Assert.AreEqual(12, longestWire, "송전탑끼리 300m 전선 = 자원 12");
+            Assert.AreEqual(4, WireMath.Cost(wire.maxLength, wire.metersPerCost), "일반 전선 100m = 자원 4");
+            Assert.Greater(build.pylonCost, longestWire, "가장 긴 전선보다 송전탑이 더 비싸다");
 
             Assert.AreEqual(6, (int)BuildingKind.Pylon, "BuildingKind: ... Radar 5, Pylon 6");
             Assert.AreEqual(8, (int)BuildTool.Pylon, "BuildTool: ... Radar 7, Pylon 8 (키 8)");
@@ -388,8 +393,8 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(BuildingKind.Pylon, kind);
             Assert.AreEqual(5, (int)BuildingKind.Radar, "기존 번호는 그대로");
             Assert.AreEqual(7, (int)BuildTool.Radar);
-            Assert.AreEqual(12, System.Enum.GetValues(typeof(BuildTool)).Length, "도구 11개 + 없음 = 휠 순환 12칸 (8단계에서 로켓 발사대 추가: 6단계의 9칸 -> 10칸, 9단계에서 송신기 · 수신기 추가: 12칸. 숫자 키 1~9, 0, 마이너스)");
-            Metric.Log($"송전탑 설정 기본값: 연결 반경 {pylon.radius}m (건설 가능 거리 {build.buildRange}m x 2 = 포탑 사거리 {turret.range}m), 건설 비용 {build.pylonCost} (추출기 {build.extractorCost} < 송전탑 < 포탑 {build.turretCost}, 전선 비용 0), 연결선 굵기 {pylon.linkWidth}m (전선 {fx.wireWidth}m), 건설 도구 {System.Enum.GetValues(typeof(BuildTool)).Length - 1}개 + 없음");
+            Assert.AreEqual(15, System.Enum.GetValues(typeof(BuildTool)).Length, "도구 14개 + 없음 = 휠 순환 15칸 (8단계에서 로켓 발사대 추가: 6단계의 9칸 -> 10칸, 9단계에서 송신기 · 수신기 추가: 12칸, 3차 3단계에서 전선 기둥 Mk1~Mk3 추가: 15칸. 숫자 키 1~9, 0, 마이너스, = [ ])");
+            Metric.Log($"송전탑 설정 기본값: 연결 반경 {pylon.radius}m (건설 가능 거리 {build.buildRange}m x 2 = 포탑 사거리 {turret.range}m), 건설 비용 {build.pylonCost} (추출기 {build.extractorCost} < 송전탑 < 포탑 {build.turretCost}, 가장 긴 전선 비용 {longestWire}), 연결선 굵기 {pylon.linkWidth}m (전선 {fx.wireWidth}m), 건설 도구 {System.Enum.GetValues(typeof(BuildTool)).Length - 1}개 + 없음");
         }
 
         [Test]

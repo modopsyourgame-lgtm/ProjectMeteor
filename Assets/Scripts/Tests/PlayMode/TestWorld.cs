@@ -237,6 +237,12 @@ namespace ProjectMeteor.Tests
 
         public Pylon SpawnPylon(Vector3 direction) => (Pylon)SpawnBuilding(BuildingKind.Pylon, direction);
 
+        /// <summary>전선 기둥(3차 3단계, 등급 tier = 1~3 -> Mk1~Mk3)을 행성 지표에 배치 규칙(간격/자원) 없이 바로 세운다</summary>
+        public WirePole SpawnWirePole(Vector3 direction, int tier = 1) => (WirePole)SpawnBuilding(WirePole.KindOfTier(tier), direction);
+
+        /// <summary>천체 body 의 지표(그 천체 중심에서 direction 월드 방향)에 전선 기둥을 바로 세운다. 부모는 그 천체</summary>
+        public WirePole SpawnWirePole(CelestialBody body, Vector3 direction, int tier = 1) => (WirePole)SpawnBuilding(body, WirePole.KindOfTier(tier), direction);
+
         /// <summary>행성 지표(행성 로컬 방향 = 월드 방향, 행성이 아직 돌지 않았을 때)에 우주선 건조소(예전의 로켓 발사대, 2차 8단계)를 바로 세운다</summary>
         public LaunchPad SpawnLaunchPad(Vector3 direction) => (LaunchPad)SpawnBuilding(BuildingKind.LaunchPad, direction);
 

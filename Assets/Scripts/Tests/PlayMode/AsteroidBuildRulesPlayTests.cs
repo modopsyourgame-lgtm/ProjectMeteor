@@ -38,7 +38,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void OnAnAsteroid_EveryKindCanBeBuilt_AtTheSameCostAsOnThePlanet()
         {
-            // 9단계 갱신: 8단계에는 발사대 외 모든 건물이 NotAllowedOnBody 로 거부됐다. 이제 건물 종류 10개 전부 Ok 이고 소행성의 자식으로 지어지며 비용은 행성 위와 같다.
+            // 9단계 갱신: 8단계에는 발사대 외 모든 건물이 NotAllowedOnBody 로 거부됐다. 이제 건물 종류 전부(3차 3단계의 전선 기둥 Mk1~Mk3 를 더해 13개) Ok 이고 소행성의 자식으로 지어지며 비용은 행성 위와 같다.
             Asteroid a = world.AsteroidNamed("H1");
             world.SetSky(500.0);
             world.Gm.Wallet.Add(5000);
@@ -164,7 +164,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(PlaceResult.Ok, first.Result);
             Assert.IsNotNull(svc.Place(BuildingKind.LaunchPad, first));
 
-            // 에셋 연결 3단계: 전역 최소 간격 8m -> 점유 반경 합 + 여백 (발사대 둘 10.7 + 10.7 + 1.0 = 22.4m, 발사대 옆 포탑 10.7 + 2.5 + 1.0 = 14.2m)
+            // 에셋 연결 3단계: 전역 최소 간격 8m -> 점유 반경 합 + 여백 (발사대 둘 10.7 + 10.7 + 1.0 = 22.4m, 발사대 옆 포탑 10.7 + 2.6 + 1.0 = 14.3m)
             BuildConfig build = world.Config.build;
             float min = build.footprint.RadiusOf(BuildingKind.LaunchPad) * 2f + build.footprint.gap;
             float minTurret = build.footprint.RadiusOf(BuildingKind.LaunchPad) + build.footprint.RadiusOf(BuildingKind.Turret) + build.footprint.gap;
@@ -210,12 +210,13 @@ namespace ProjectMeteor.Tests
             build.OpenMenu();
             yield return null;
 
-            // 숫자 키 1 2 4 5 6 7 8 9 0(10) -(11): 건물 10종. 9단계 갱신 - 8단계에는 발사대(9)만 초록이고 나머지는 빨강 + 사유 알림이었다.
-            int[] keys = { 1, 2, 4, 5, 6, 7, 8, 9, 10, 11 };
+            // 숫자 키 1 2 4 5 6 7 8 9 0(10) -(11) =(12) [(13) ](14): 건물 13종 (3차 3단계: 전선 기둥 Mk1~Mk3 도구는 = [ ] 키). 9단계 갱신 - 8단계에는 발사대(9)만 초록이고 나머지는 빨강 + 사유 알림이었다.
+            int[] keys = { 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 };
             BuildingKind[] kinds =
             {
                 BuildingKind.Extractor, BuildingKind.Turret, BuildingKind.MissileLauncher, BuildingKind.Laser, BuildingKind.ShieldGenerator,
                 BuildingKind.Radar, BuildingKind.Pylon, BuildingKind.LaunchPad, BuildingKind.Transmitter, BuildingKind.Receiver,
+                BuildingKind.WirePoleMk1, BuildingKind.WirePoleMk2, BuildingKind.WirePoleMk3,
             };
             var log = new List<string>();
             int wallet = world.Gm.Wallet.Amount;

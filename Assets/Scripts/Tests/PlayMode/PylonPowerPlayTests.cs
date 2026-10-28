@@ -323,22 +323,44 @@ namespace ProjectMeteor.Tests
         [Test]
         public void TheWireTool_CanAttachAWireToAPylon_LikeToAnyOtherBuilding()
         {
+            // 3차 3단계: 송전탑 - 건물 전선은 일반 전선 규칙이다 (최대 100m, 비용 25m 당 1, 재클릭은 거부 - 끊는 것은 우클릭 철거).
+            // 예전에는 송전탑 P2 와 300m 떨어진 추출기 C 를 무료로 잇고 다시 클릭해 끊었다. 300m 는 송전탑끼리만 된다.
             Chain c = BuildChain();
             PlayerController player = world.SpawnPlayer(Vector3.up);
             var build = player.GetComponent<BuildController>();
+            Extractor far = world.SpawnExtractor(At(180f), 2);   // 송전탑 P2(100m)에서 80m: 근접 자동 연결 반경(60m) 밖, 전선 한도(100m) 안
+            Assert.IsFalse(Power.IsPylonLinked(c.P2, far), "구성: 근접 자동 연결 반경 밖이라 전선이 아니면 이어지지 않는다");
+            Assert.AreEqual(4, c.P2.WireCapacity, "송전탑은 전선 4개");
+            WireCheck expected = world.Gm.Wiring.Check(c.P2, far, out double length, out int cost);
+            Assert.AreEqual(WireCheck.Ok, expected, "구성: 송전탑 - 추출기 80m 안팎은 이을 수 있다");
+            Assert.That(length, Is.InRange(70.0, 100.0));
+            Assert.AreEqual(Mathf.CeilToInt((float)length / 25f), cost, "비용 = 길이를 25m 마다 올림");
+
+            int walletBefore = world.Gm.Wallet.Amount;
             build.OpenMenu();
             build.SelectTool(BuildTool.Wire);
             build.HandleWireClick(c.P2);   // 첫 번째 건물: 송전탑
             Assert.AreSame(c.P2, build.WireFirst);
-            build.HandleWireClick(c.C);    // 두 번째 건물: 300m 떨어진 추출기
-            Assert.IsTrue(Power.IsLinked(c.P2, c.C), "전선 도구로 송전탑과 먼 추출기를 이었다");
+            build.HandleWireClick(far);    // 두 번째 건물: 근접 반경 밖의 추출기
+            Assert.IsTrue(Power.IsLinked(c.P2, far), "전선 도구로 송전탑과 추출기를 이었다");
             Assert.AreEqual(1, Power.Links.Count);
-            Assert.AreSame(GridOf(c.B), GridOf(c.C), "송전탑 P2 의 망에 C 가 합쳐졌다");
-            Assert.AreEqual(32f, GridOf(c.C).Production);
+            Assert.AreEqual(walletBefore - cost, world.Gm.Wallet.Amount, "전선 비용을 냈다");
+            Assert.AreSame(GridOf(c.B), GridOf(far), "송전탑 P2 의 망에 추출기가 합쳐졌다");
+            Assert.AreEqual(32f, GridOf(far).Production, "10 + 22");
+            Assert.AreEqual(1, Power.WireCountOf(c.P2), "송전탑의 연결 수는 전선만 센다 (근접 자동 연결은 세지 않는다)");
+
             build.HandleWireClick(c.P2);
-            build.HandleWireClick(c.C);    // 다시 이으면 끊긴다
-            Assert.IsFalse(Power.IsLinked(c.P2, c.C));
-            Metric.Log($"전선 도구로 송전탑에 전선 연결/해제: 송전탑 -> 300m 밖 추출기, 합친 망 생산 32, 다시 클릭하면 끊김 (전선 {Power.Links.Count}개)");
+            build.HandleWireClick(far);    // 다시 클릭하면 거부 (예전에는 끊겼다)
+            Assert.IsTrue(Power.IsLinked(c.P2, far), "다시 클릭해도 끊기지 않는다");
+            StringAssert.Contains("이미 전선으로 이어져 있습니다", world.Gm.ToastText);
+            Assert.AreEqual(walletBefore - cost, world.Gm.Wallet.Amount);
+            build.CloseMenu();
+
+            Assert.IsTrue(world.Gm.Wiring.TryRemove(c.P2, far, out int refund), "끊는 것은 철거(우클릭)");
+            Assert.AreEqual(cost, refund);
+            Assert.AreEqual(walletBefore, world.Gm.Wallet.Amount, "전액 환불");
+            Assert.IsFalse(Power.IsLinked(c.P2, far));
+            Metric.Log($"전선 도구로 송전탑에 전선 연결/철거: 송전탑 -> 80m 추출기 (길이 {length:F1}m, 비용 {cost}), 합친 망 생산 32, 다시 클릭은 거부, 철거 환불 {refund} (전선 {Power.Links.Count}개)");
         }
 
         // ── 검증 4: 서로 다른 천체는 연결 안 됨 ─────────────────
@@ -386,23 +408,38 @@ namespace ProjectMeteor.Tests
         // ── 비용 ────────────────────────────────────────────────
 
         [Test]
-        public void ThePylonCostsMoreThanAWire_AndAWireHasNeitherACostNorALengthLimit()
+        public void ThePylonCostsMoreThanAnyWire_AndAWireCostsOnePerStartedTwentyFiveMeters_WithinTheLengthLimit()
         {
+            // 3차 3단계: 예전에는 전선이 길이 제한도 비용도 없었다 (3000m 떨어진 건물도 무료로 이어졌다). 이제 일반 전선은 100m 까지, 25m 마다 자원 1 (올림).
             BuildingService svc = world.Gm.Buildings;
+            WireService wiring = world.Gm.Wiring;
             world.Gm.Wallet.Add(1000);
-            float radius = world.Config.pylon.radius;
 
-            // 전선: 길이 제한도 비용도 없다 -> '최대 길이 전선'의 비용 = 0. 반경의 50배(3000m) 떨어진 두 건물도 이어지고 지갑이 줄지 않는다.
             Extractor a = world.SpawnExtractor(At(0f), 1);
-            Turret b = world.SpawnTurret(At(3000f));
-            Assert.Greater(Dist(a, b), 40f * radius, "반경의 40배 넘게 떨어져 있다");
+            Turret b = world.SpawnTurret(At(90f));
+            WireCheck check = wiring.Check(a, b, out double length, out int expectedCost);
+            Assert.AreEqual(WireCheck.Ok, check, "구성: 90m 안팎은 이을 수 있다");
+            Assert.That(length, Is.InRange(75.0, 100.0), "구성: 75m 초과 100m 이하 = 비용 4");
+            Assert.AreEqual(4, expectedCost);
             int before = world.Gm.Wallet.Amount;
-            Assert.IsTrue(Power.Connect(a, b), "길이 제한 없이 이어진다");
+            Assert.IsTrue(wiring.TryConnect(a, b, out check), check.ToString());
             int wireCost = before - world.Gm.Wallet.Amount;
-            Assert.AreEqual(0, wireCost, "전선 비용 0");
-            Power.Disconnect(a, b);
-            Power.Connect(a, b);
-            Assert.AreEqual(before, world.Gm.Wallet.Amount, "잇고 끊기를 반복해도 자원은 그대로");
+            Assert.AreEqual(expectedCost, wireCost, "전선 비용 = 25m 마다 1 (올림)");
+            Assert.Greater(wireCost, 0, "더 이상 무료가 아니다");
+
+            // 반경의 50배(3000m) 떨어진 건물은 이을 수 없다 (길이 제한 100m) - 거부하면 지출 0
+            Turret farTurret = world.SpawnTurret(At(3000f));
+            Assert.Greater(Dist(a, farTurret), 40f * world.Config.pylon.radius, "반경의 40배 넘게 떨어져 있다");
+            before = world.Gm.Wallet.Amount;
+            Assert.AreEqual(WireCheck.TooLong, wiring.Check(farTurret, a, out _, out _));
+            Assert.IsFalse(wiring.TryConnect(farTurret, a, out check));
+            Assert.AreEqual(WireCheck.TooLong, check);
+            Assert.AreEqual(before, world.Gm.Wallet.Amount, "거부된 전선은 지출 0");
+
+            // 가장 비싼 일반 전선(100m = 4)이든 송전탑끼리 300m 전선(= 12)이든 송전탑 건설 비용보다 싸다
+            WireConfig wire = world.Config.wire;
+            int longestWire = WireMath.Cost(wire.pylonMaxLength, wire.metersPerCost);
+            Assert.AreEqual(12, longestWire);
 
             // 송전탑: 실제 건설로 지불하는 금액
             Placement p = svc.EvaluateAt(world.SurfacePoint(At(1500f)), Vector3.forward, null, BuildingKind.Pylon);
@@ -412,8 +449,49 @@ namespace ProjectMeteor.Tests
             int pylonCost = walletBefore - world.Gm.Wallet.Amount;
             Assert.AreEqual(world.Config.build.pylonCost, pylonCost);
             Assert.AreEqual(70, pylonCost);
-            Assert.Greater(pylonCost, wireCost, "송전탑 비용 > 전선 비용");
-            Metric.Log($"송전탑 비용 대 전선 비용: 전선은 길이 제한이 없고({Dist(a, b):F0}m = 반경의 {Dist(a, b) / radius:F0}배 떨어진 건물도 연결) 지출 {wireCost}, 송전탑 건설 지출 {pylonCost} -> 송전탑이 {pylonCost - wireCost} 더 비쌈 (추출기 {world.Config.build.extractorCost} / 포탑 {world.Config.build.turretCost} / 레이더 {world.Config.build.radarCost})");
+            Assert.Greater(pylonCost, longestWire, "송전탑 비용 > 가장 긴 전선 비용");
+            Metric.Log($"송전탑 비용 대 전선 비용: 일반 전선 {length:F1}m = 자원 {wireCost} (25m 마다 1, 올림, 최대 100m = 4), 3000m 전선은 거부(지출 0), 송전탑끼리 300m 전선 = {longestWire}, 송전탑 건설 지출 {pylonCost} -> 가장 긴 전선보다 {pylonCost - longestWire} 더 비쌈 (추출기 {world.Config.build.extractorCost} / 포탑 {world.Config.build.turretCost} / 레이더 {world.Config.build.radarCost})");
+        }
+
+        [Test]
+        public void APylonTakesFourWires_PylonsMayBeWiredThreeHundredMeters_ButAPylonAndABuildingOnlyOneHundred()
+        {
+            WireService wiring = world.Gm.Wiring;
+            world.Gm.Wallet.Add(1000);
+            Vector3 dir1 = At(-1000f);
+            Pylon p1 = world.SpawnPylon(dir1);
+            Pylon p2 = world.SpawnPylon(At(-1280f));   // 호 길이 280m
+            Assert.AreEqual(WireCheck.Ok, wiring.Check(p1, p2, out double length, out int cost), "송전탑끼리 280m 는 된다");
+            Assert.That(length, Is.InRange(279.0, 281.0));
+            Assert.AreEqual(12, cost, "280m = 자원 12 (25m 마다 올림)");
+            Assert.AreEqual(world.Config.wire.pylonMaxLength, wiring.MaxLengthOf(p1, p2), "송전탑끼리는 300m");
+            int before = world.Gm.Wallet.Amount;
+            Assert.IsTrue(wiring.TryConnect(p1, p2, out WireCheck result), result.ToString());
+            Assert.AreEqual(before - 12, world.Gm.Wallet.Amount);
+            Assert.IsFalse(Power.IsPylonLinked(p1, p2), "근접 자동 연결 반경(60m) 밖이라 이 전선이 유일한 연결");
+
+            Pylon tooFar = world.SpawnPylon(At(-1700f));   // p2 에서 420m
+            Assert.AreEqual(WireCheck.TooLong, wiring.Check(p2, tooFar, out _, out _), "송전탑끼리도 300m 를 넘으면 거부");
+
+            // 송전탑 - 건물은 일반 전선 한도 100m
+            Turret farBuilding = world.SpawnTurret(world.Offset(dir1, 130f, Vector3.back));
+            Assert.AreEqual(100f, wiring.MaxLengthOf(p1, farBuilding), "송전탑 - 건물은 100m");
+            Assert.AreEqual(WireCheck.TooLong, wiring.Check(p1, farBuilding, out _, out _), "송전탑 - 건물 130m 는 거부");
+
+            // 송전탑은 전선 4개: p2 로 하나, 건물 3개로 셋 = 4개. 다섯 번째는 거부 (근접 자동 연결로 이어진 건물은 세지 않는다)
+            var turrets = new List<Turret>();
+            for (int i = 0; i < 4; i++) turrets.Add(world.SpawnTurret(world.Ring(dir1, 40f, 90f * i)));   // 40m 둘레 = 근접 자동 연결 반경 안
+            Power.SyncPylonLinks();
+            Assert.AreEqual(4, p1.LinkedBuildingCount, "구성: 둘레 포탑 4개는 근접 자동 연결로 이미 이어져 있다");
+            for (int i = 0; i < 3; i++) Assert.IsTrue(wiring.TryConnect(p1, turrets[i], out result), (i + 1) + "번째 포탑: " + result);
+            Assert.AreEqual(4, Power.WireCountOf(p1), "전선 4개 (p2 + 포탑 3)");
+            before = world.Gm.Wallet.Amount;
+            Assert.AreEqual(WireCheck.CapacityA, wiring.Check(p1, turrets[3], out _, out _), "다섯 번째 전선은 거부");
+            Assert.IsFalse(wiring.TryConnect(p1, turrets[3], out result));
+            Assert.AreEqual(WireCheck.CapacityA, result);
+            Assert.AreEqual(before, world.Gm.Wallet.Amount, "거부는 지출 0");
+            StringAssert.Contains("송전탑", wiring.Describe(WireCheck.CapacityA, p1, turrets[3], 40.0, 2));
+            Metric.Log($"송전탑 전선: 송전탑끼리 {length:F1}m 연결 (비용 {cost}), 420m 는 거부, 송전탑 - 건물 130m 는 거부 (한도 100m), 연결 수 4개까지 (근접 자동 연결 {p1.LinkedBuildingCount}개는 세지 않는다) 다섯 번째는 거부");
         }
 
         // ── 송전탑은 순수 중계 노드 ─────────────────────────────

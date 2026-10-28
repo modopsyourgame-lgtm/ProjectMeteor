@@ -35,6 +35,9 @@ namespace ProjectMeteor.Tests
                 case BuildingKind.LaunchPad: return typeof(LaunchPad);
                 case BuildingKind.Transmitter: return typeof(Transmitter);
                 case BuildingKind.Receiver: return typeof(Receiver);
+                case BuildingKind.WirePoleMk1:
+                case BuildingKind.WirePoleMk2:
+                case BuildingKind.WirePoleMk3: return typeof(WirePole);   // 3차 3단계: 전선 기둥 Mk1~Mk3 는 같은 컴포넌트 (등급만 다르다)
                 default: return typeof(Extractor);
             }
         }
@@ -113,7 +116,7 @@ namespace ProjectMeteor.Tests
             build.OpenMenu();
 
             var seen = new List<BuildTool> { build.Tool };
-            for (int i = 0; i < 12; i++)
+            for (int i = 0; i < 15; i++)
             {
                 input.Scroll = -1f; // 아래로 한 칸 = 다음 도구
                 yield return null;
@@ -124,14 +127,14 @@ namespace ProjectMeteor.Tests
             {
                 BuildTool.None, BuildTool.Extractor, BuildTool.Turret, BuildTool.Wire,
                 BuildTool.MissileLauncher, BuildTool.Laser, BuildTool.ShieldGenerator, BuildTool.Radar, BuildTool.Pylon, BuildTool.LaunchPad,
-                BuildTool.Transmitter, BuildTool.Receiver, BuildTool.None,
+                BuildTool.Transmitter, BuildTool.Receiver, BuildTool.WirePoleMk1, BuildTool.WirePoleMk2, BuildTool.WirePoleMk3, BuildTool.None,
             };
-            CollectionAssert.AreEqual(expected, seen, "휠을 아래로 12번: 없음 -> 추출기 -> 포탑 -> 전선 -> 미사일 -> 레이저 -> 보호막 -> 레이더 -> 송전탑 -> 로켓 발사대 -> 송신기 -> 수신기 -> (한 바퀴) 없음 (9단계: 도구 11개 + 없음 = 12칸)");
+            CollectionAssert.AreEqual(expected, seen, "휠을 아래로 15번: 없음 -> 추출기 -> 포탑 -> 전선 -> 미사일 -> 레이저 -> 보호막 -> 레이더 -> 송전탑 -> 로켓 발사대 -> 송신기 -> 수신기 -> 기둥 Mk1 -> Mk2 -> Mk3 -> (한 바퀴) 없음 (3차 3단계: 도구 14개 + 없음 = 15칸)");
 
             input.Scroll = 1f; // 위로 한 칸 = 이전 도구
             yield return null;
             input.Scroll = 0f;
-            Assert.AreEqual(BuildTool.Receiver, build.Tool, "없음에서 위로 한 칸은 마지막 도구 (5단계에서 보호막 -> 레이더, 6단계에서 레이더 -> 송전탑, 8단계에서 송전탑 -> 로켓 발사대, 9단계에서 로켓 발사대 -> 수신기)");
+            Assert.AreEqual(BuildTool.WirePoleMk3, build.Tool, "없음에서 위로 한 칸은 마지막 도구 (5단계에서 보호막 -> 레이더, 6단계에서 레이더 -> 송전탑, 8단계에서 송전탑 -> 로켓 발사대, 9단계에서 로켓 발사대 -> 수신기, 3차 3단계에서 수신기 -> 전선 기둥 Mk3)");
             Metric.Log("건설 도구 휠 순환: " + string.Join(" -> ", seen) + " / 위로 한 칸: " + build.Tool);
         }
 
@@ -152,7 +155,13 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(cfg.launchPadCost, svc.CostOf(BuildingKind.LaunchPad), "8단계: 로켓 발사대");
             Assert.AreEqual(cfg.transmitterCost, svc.CostOf(BuildingKind.Transmitter), "9단계: 송신기");
             Assert.AreEqual(cfg.receiverCost, svc.CostOf(BuildingKind.Receiver), "9단계: 수신기");
-            Assert.AreEqual(new[] { 60, 80, 120, 100, 150, 90, 70, 100, 200, 200 }, new[] { cfg.extractorCost, cfg.turretCost, cfg.missileLauncherCost, cfg.laserCost, cfg.shieldGeneratorCost, cfg.radarCost, cfg.pylonCost, cfg.launchPadCost, cfg.transmitterCost, cfg.receiverCost });
+            Assert.AreEqual(cfg.wirePoleMk1Cost, svc.CostOf(BuildingKind.WirePoleMk1), "3차 3단계: 전선 기둥 Mk1");
+            Assert.AreEqual(cfg.wirePoleMk2Cost, svc.CostOf(BuildingKind.WirePoleMk2), "전선 기둥 Mk2");
+            Assert.AreEqual(cfg.wirePoleMk3Cost, svc.CostOf(BuildingKind.WirePoleMk3), "전선 기둥 Mk3");
+            Assert.AreEqual(new[] { 60, 80, 120, 100, 150, 90, 70, 100, 200, 200, 20, 40, 70 },
+                new[] { cfg.extractorCost, cfg.turretCost, cfg.missileLauncherCost, cfg.laserCost, cfg.shieldGeneratorCost, cfg.radarCost, cfg.pylonCost, cfg.launchPadCost, cfg.transmitterCost, cfg.receiverCost, cfg.wirePoleMk1Cost, cfg.wirePoleMk2Cost, cfg.wirePoleMk3Cost });
+            Assert.Less(cfg.wirePoleMk1Cost, cfg.wirePoleMk2Cost, "건설 비용 Mk1 < Mk2");
+            Assert.Less(cfg.wirePoleMk2Cost, cfg.wirePoleMk3Cost, "Mk2 < Mk3");
 
             var prefabs = new List<GameObject>();
             foreach (BuildingKind kind in System.Enum.GetValues(typeof(BuildingKind)))
@@ -165,7 +174,7 @@ namespace ProjectMeteor.Tests
                 Assert.IsNull(prefab.GetComponentInChildren<MeshCollider>(true), kind + ": 메시 콜라이더 없음");
                 prefabs.Add(prefab);
             }
-            Assert.AreEqual(prefabs.Count, prefabs.Distinct().Count(), "건물마다 프리팹이 분리돼 있다 (10개가 서로 다른 에셋)");
+            Assert.AreEqual(prefabs.Count, prefabs.Distinct().Count(), "건물마다 프리팹이 분리돼 있다 (13개가 서로 다른 에셋 - 전선 기둥 Mk1~Mk3 도 등급마다 따로)");
             Assert.IsNotNull(world.Catalog.missilePrefab.GetComponent<Missile>(), "미사일 프리팹");
             Assert.AreNotSame(prefabs[1], world.Catalog.missilePrefab);
 

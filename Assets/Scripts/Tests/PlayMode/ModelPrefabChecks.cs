@@ -137,7 +137,10 @@ namespace ProjectMeteor.Tests
             return list;
         }
 
-        /// <summary>카탈로그의 건물 프리팹 전부 (추출기 Lv1~5 + 나머지 9종)</summary>
+        /// <summary>
+        /// 카탈로그의 건물 프리팹 전부 (추출기 Lv1~5 + 나머지 9종 = 14개). 3차 3단계의 전선 기둥 Mk1~Mk3 는 <b>일부러 넣지 않았다</b>: 세 프리팹이 같은 WirePole 모델이라
+        /// <see cref="AssertModelBuilding"/> 의 '다른 건물 프리팹과 모델 구성(Shape)이 다르다' 검사를 받을 수 없다 - 기둥은 <see cref="WirePolePrefabs"/> / <see cref="AssertWirePolePrefabs"/> 로 따로 본다.
+        /// </summary>
         public static List<GameObject> AllBuildingPrefabs(PrefabCatalog catalog)
         {
             var list = new List<GameObject>();
@@ -152,6 +155,142 @@ namespace ProjectMeteor.Tests
             list.Add(catalog.transmitterPrefab);
             list.Add(catalog.receiverPrefab);
             return list;
+        }
+
+        // ── 전선 기둥 (3차 3단계) ───────────────────────────────
+
+        /// <summary>카탈로그의 전선 기둥 프리팹 3종 (Mk1 / Mk2 / Mk3 순서). 같은 WirePole 모델이다 - <see cref="AllBuildingPrefabs"/> 에는 들어 있지 않다.</summary>
+        public static List<GameObject> WirePolePrefabs(PrefabCatalog catalog)
+        {
+            return new List<GameObject> { catalog.wirePoleMk1Prefab, catalog.wirePoleMk2Prefab, catalog.wirePoleMk3Prefab };
+        }
+
+        /// <summary>Accent 슬롯을 쓰는 공유 재질과 그 등급 변형의 이름 접두사 (Art_Accent / Art_Accent_Mk2 / Art_Accent_Mk3)</summary>
+        const string AccentMaterialPrefix = "Art_Accent";
+
+        /// <summary>그려지는 렌더러(합친 메시)의 (재질 이름 : 삼각형 수 : 정점 수 : 메시 경계) 목록, 정렬. accentAsOne 이면 Accent 계열 재질 이름을 하나('Art_Accent*')로 본다 (등급 사이를 견줄 때).</summary>
+        static List<string> DrawnSignature(GameObject prefab, bool accentAsOne)
+        {
+            var list = new List<string>();
+            foreach (MeshFilter mf in prefab.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var r = mf.GetComponent<MeshRenderer>();
+                if (r == null || !r.enabled || mf.sharedMesh == null || mf.name == BuildPreview.IgnoredPartName) continue;
+                Mesh mesh = mf.sharedMesh;
+                int triangles = 0;
+                for (int s = 0; s < mesh.subMeshCount; s++) triangles += (int)(mesh.GetSubMesh(s).indexCount / 3);
+                string material = r.sharedMaterial != null ? r.sharedMaterial.name : "(null)";
+                if (accentAsOne && material.StartsWith(AccentMaterialPrefix)) material = AccentMaterialPrefix + "*";
+                list.Add(material + ":" + triangles + "tri:" + mesh.vertexCount + "v:" + mesh.bounds.center.ToString("F3") + mesh.bounds.size.ToString("F3"));
+            }
+            list.Sort(string.CompareOrdinal);
+            return list;
+        }
+
+        /// <summary>프리팹의 모든 렌더러(꺼 둔 원래 부품 포함)가 쓰는 재질 중 Accent 계열 재질의 이름</summary>
+        static List<string> AccentMaterialNames(GameObject prefab)
+        {
+            var names = new List<string>();
+            foreach (Renderer r in prefab.GetComponentsInChildren<Renderer>(true))
+            {
+                foreach (Material m in r.sharedMaterials)
+                {
+                    if (m != null && m.name.StartsWith(AccentMaterialPrefix) && !names.Contains(m.name)) names.Add(m.name);
+                }
+            }
+            names.Sort(string.CompareOrdinal);
+            return names;
+        }
+
+        /// <summary>
+        /// 전선 기둥 프리팹 3종의 공통 검사 (3차 3단계). 세 등급이 같은 모델(WirePole.fbx)이라 <see cref="AssertModelBuilding"/> 의 '다른 건물과 모델 구성이 다르다' 검사는 맞지 않는다 - 대신:
+        /// 프리팹 3개가 서로 다른 에셋이고 건물 프리팹과도 다르며, WirePole 컴포넌트의 등급이 1 / 2 / 3 이고 종류와 연결 수(<see cref="WirePole.CapacityOf"/> 4 / 7 / 10)가 등급대로이며, 생산 · 소비가 0 이고,
+        /// 루트에 박스/캡슐 콜라이더 하나, 기본 도형 없음, 발광 피크 1.8 이하, 전선 고정점이 모델의 Socket_Wire (기둥 꼭대기 한가운데, 높이 약 2m)이고,
+        /// 모델 구성(그려지는 렌더러 · 삼각형 · 정점 · 경계 · 콜라이더)이 세 등급 모두 같고 <b>Accent 재질만</b> 다르다 (등급마다 다른 색). 모델 구성(<see cref="Shape"/>)을 돌려준다.
+        /// </summary>
+        public static string AssertWirePolePrefabs(PrefabCatalog catalog, WireConfig wire, IEnumerable<GameObject> buildingPrefabs)
+        {
+            List<GameObject> poles = WirePolePrefabs(catalog);
+            Assert.AreEqual(3, poles.Count);
+            int[] capacities = { 4, 7, 10 };
+            string[] accents = { "Art_Accent", "Art_Accent_Mk2", "Art_Accent_Mk3" };
+            string referenceShape = null;
+            List<string> referenceSignature = null;
+            var accentColors = new Color[3];
+            for (int i = 0; i < 3; i++)
+            {
+                int tier = i + 1;
+                GameObject prefab = poles[i];
+                string who = "전선 기둥 Mk" + tier;
+                Assert.IsNotNull(prefab, who + " 프리팹");
+                for (int j = 0; j < i; j++) Assert.AreNotSame(poles[j], prefab, who + ": 등급마다 프리팹이 분리돼 있다");
+                foreach (GameObject other in buildingPrefabs)
+                {
+                    if (other != null) Assert.AreNotSame(prefab, other, who + ": 다른 건물 프리팹(" + other.name + ")과 따로 있는 프리팹이다");
+                }
+
+                var pole = prefab.GetComponent<WirePole>();
+                Assert.IsNotNull(pole, who + ": WirePole 컴포넌트");
+                Assert.AreEqual(tier, pole.Tier, who + ": 등급");
+                Assert.AreEqual(WirePole.KindOfTier(tier), pole.Kind, who + ": 건물 종류");
+                Assert.IsTrue(WirePole.IsPoleKind(pole.Kind), who + ": 전선 기둥 종류");
+                Assert.AreEqual(capacities[i], WirePole.CapacityOf(tier, wire), who + ": 연결 수 (Mk1 4 / Mk2 7 / Mk3 10)");
+                Assert.AreEqual("전선 기둥 Mk" + tier, pole.DisplayName, who + ": 표시 이름");
+                Assert.AreEqual(0f, pole.Production, who + ": 생산 0 (순수 중계 노드)");
+                Assert.AreEqual(0f, pole.Consumption, who + ": 소비 0");
+
+                Assert.AreEqual(1, prefab.GetComponents<Collider>().Length, who + ": 조준용 콜라이더는 루트에 하나");
+                Assert.IsTrue(prefab.GetComponent<BoxCollider>() != null || prefab.GetComponent<CapsuleCollider>() != null, who + ": 모델 크기에 맞춘 박스/캡슐");
+                Assert.IsEmpty(prefab.GetComponentsInChildren<MeshCollider>(true), who + ": 메시 콜라이더 없음");
+                Assert.AreEqual(1, prefab.GetComponentsInChildren<Collider>(true).Length, who + ": 모델 아래에는 콜라이더가 없다");
+                AssertNoPrimitiveShapes(prefab);
+                AssertEmissionPeakAtMost(prefab, 1.8f);
+                Assert.IsNull(prefab.transform.Find("WirePole"), who + ": 기둥 안에 또 기둥은 없다");
+
+                // 전선 고정점: 모델의 Socket_Wire = 기둥 꼭대기 한가운데 (높이 약 2m). 소켓 없이 물러나는 값(루트 위 1.5m)이 아니다
+                Vector3 anchor = pole.WireAnchorPosition - prefab.transform.position;
+                Assert.AreEqual(2f, anchor.y, 0.05f, who + ": 전선 고정점 높이 = Socket_Wire 약 2m");
+                Assert.Less(new Vector2(anchor.x, anchor.z).magnitude, 0.05f, who + ": 전선 고정점은 기둥 꼭대기 한가운데");
+
+                // 같은 모델 · 같은 메시: 모델 구성(Shape)과 합친 메시의 (재질 : 삼각형 : 정점 : 경계) 목록이 세 등급 모두 같다 (Accent 재질 이름만 하나로 본다)
+                string shape = Shape(prefab);
+                List<string> signature = DrawnSignature(prefab, true);
+                Assert.Greater(signature.Count, 0, who + ": 그려지는 합친 메시가 있다");
+                if (referenceShape == null)
+                {
+                    referenceShape = shape;
+                    referenceSignature = signature;
+                }
+                else
+                {
+                    Assert.AreEqual(referenceShape, shape, who + ": Mk1 과 모델 구성이 같다 (같은 모델)");
+                    CollectionAssert.AreEqual(referenceSignature, signature, who + ": Mk1 과 합친 메시(삼각형 · 정점 · 경계)가 같다 - 다른 것은 Accent 재질뿐이다");
+                }
+
+                // Accent 재질: 이 등급의 것 하나뿐 (꺼 둔 원래 부품까지), 그려지는 Accent 메시도 그 재질
+                CollectionAssert.AreEqual(new[] { accents[i] }, AccentMaterialNames(prefab), who + ": 모든 렌더러가 이 등급의 Accent 재질만 쓴다");
+                Material drawnAccent = null;
+                foreach (MeshFilter mf in prefab.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    var r = mf.GetComponent<MeshRenderer>();
+                    if (r == null || !r.enabled || r.sharedMaterial == null || !r.sharedMaterial.name.StartsWith(AccentMaterialPrefix)) continue;
+                    Assert.IsNull(drawnAccent, who + ": 그려지는 Accent 메시는 하나");
+                    drawnAccent = r.sharedMaterial;
+                }
+                Assert.IsNotNull(drawnAccent, who + ": 그려지는 Accent 메시");
+                Assert.AreEqual(accents[i], drawnAccent.name, who + ": 그려지는 Accent 메시의 재질");
+                Assert.AreEqual(0f, drawnAccent.GetColor("_EmissionColor").maxColorComponent, 1e-6f, who + ": Accent 는 무광 (발광 없음)");
+                accentColors[i] = drawnAccent.GetColor("_BaseColor");
+            }
+            for (int a = 0; a < 3; a++)
+            {
+                for (int b = a + 1; b < 3; b++)
+                {
+                    float distance = Vector3.Distance(new Vector3(accentColors[a].r, accentColors[a].g, accentColors[a].b), new Vector3(accentColors[b].r, accentColors[b].g, accentColors[b].b));
+                    Assert.GreaterOrEqual(distance, 0.15f, "Mk" + (a + 1) + " 과 Mk" + (b + 1) + " 의 Accent 색이 구분된다 (화면 색 거리 " + distance.ToString("F2") + ")");
+                }
+            }
+            return referenceShape;
         }
     }
 }

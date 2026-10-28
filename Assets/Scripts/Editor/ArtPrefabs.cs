@@ -10,12 +10,11 @@ namespace ProjectMeteor.EditorTools
     /// 루트의 콜라이더, WireAnchor)는 그대로 둔다. 모델 안의 노드(회전 부품 · 소켓)는 이름으로 찾는다 (모델 파일을 같은 이름으로 교체해도 이어진다).
     /// 콜라이더는 메시 콜라이더가 아니라 모델 크기에 맞춘 박스/캡슐이다 (추출기는 지상 부분만: 지하 드릴은 지면 아래로 들어가 보이지 않는다).
     /// 3차 2단계: 우주선 건조소(<see cref="BuildLaunchPad"/>)의 콜라이더는 <b>갑판</b>만 감싸고(모델 전체가 아니다), 우주선(<see cref="BuildSpaceship"/>)은 건물이 아니며 <b>콜라이더가 없다</b>.
+    /// 3차 3단계: 건물 옆에 자동으로 서 있던 전선 기둥(예전의 <c>AddWirePole</c>)이 없어졌다 - 건물의 전선 고정점(<c>wireAnchor</c>)은 모델의 전원 단자 <c>Socket_Power</c> 다 (<see cref="PowerSocket"/>; 송전탑은 자기 <c>Socket_Wire</c>).
+    /// 전선 기둥은 플레이어가 짓는 별도 건물이다 (<see cref="BuildWirePole"/>: Mk1 / Mk2 / Mk3 세 프리팹이 같은 WirePole 모델에 Accent 재질만 다르다).
     /// </summary>
     public static class ArtPrefabs
     {
-        /// <summary>건물 옆에 세우는 전선 기둥과 모델 가장자리 사이의 간격 (m)</summary>
-        public const float PoleGap = 1.0f;
-
         /// <summary>모델 FBX 를 부모 아래에 놓는다 (프리팹 인스턴스로 연결 - 모델 파일을 교체하면 프리팹도 따라간다). 모델 루트의 회전은 건드리지 않는다.</summary>
         public static GameObject Instantiate(string modelName, Transform parent)
         {
@@ -87,19 +86,54 @@ namespace ProjectMeteor.EditorTools
             return col;
         }
 
-        // ── 전선 기둥 ────────────────────────────────────────
+        // ── 전선 고정점 · 전선 기둥 등급 색 (3차 3단계) ────────────
 
         /// <summary>
-        /// 건물 옆(모델 오른쪽 가장자리 + <see cref="PoleGap"/>)에 전선 기둥(WirePole 모델)을 세우고 그 Socket_Wire 를 돌려준다.
-        /// 전선(WireView) · 송전탑 연결선(PylonLinkView)은 건물의 WireAnchor 끼리 잇는데, 그 WireAnchor 가 이 소켓이다 ("전선은 Socket_Wire 사이에 연결").
+        /// 건물 모델의 전원 단자 <c>Socket_Power</c> (3차 3단계부터 건물의 전선 고정점 <c>Building.wireAnchor</c>). 모델 루트의 고정 자식이라 움직이는 노드(Yaw · Pitch · 접시)와 함께 돌지 않고,
+        /// 로컬 +Z(= socket.forward)가 건물 바깥이다. <see cref="ArtModels.PowerSocketModels"/> 의 13종에만 있다 (송전탑 · 전선 기둥은 자기 <c>Socket_Wire</c> 를 쓴다).
         /// </summary>
-        public static Transform AddWirePole(Transform root, Bounds buildingBounds)
+        public static Transform PowerSocket(GameObject modelInstance)
         {
-            var holder = new GameObject("WirePole");
-            holder.transform.SetParent(root, false);
-            holder.transform.localPosition = new Vector3(buildingBounds.max.x + PoleGap, 0f, 0f);
-            GameObject pole = Instantiate("WirePole", holder.transform);
-            return Node(pole, "Socket_Wire");
+            return Node(modelInstance, "Socket_Power");
+        }
+
+        /// <summary>
+        /// 전선 기둥 등급의 Accent 색 (Mk1 은 공유 <c>Art_Accent</c> 그대로): 모델 인스턴스의 렌더러 중 공유 Accent 재질을 쓰는 슬롯을 등급의 변형 재질(<see cref="ArtMaterials.LoadPoleAccent"/>)로 바꿔 끼운다.
+        /// 슬롯 번호가 아니라 <b>재질 에셋</b>으로 찾는다 (Unity 는 쓰지 않는 슬롯을 생략할 수 있어 번호가 렌더러마다 다르다). 프리팹 인스턴스의 재정의(override)로 저장되도록 SerializedObject 로 쓴다.
+        /// <see cref="ModelCombiner.Bake"/> 가 이 재질 그대로 묶으므로 합친 메시도 등급 색이고, 꺼 둔 원래 부품도 같은 재질이다 (합친 메시와 원래 부품을 화소로 비교하는 시험이 등급마다 맞는다).
+        /// 바꿀 슬롯이 하나도 없으면 예외다 (세 등급이 조용히 같은 색이 되지 않게).
+        /// </summary>
+        static void ApplyPoleAccent(GameObject modelInstance, int tier)
+        {
+            if (tier <= 1) return;
+            Material shared = ArtMaterials.Load("WirePole", "Accent");
+            Material variant = ArtMaterials.LoadPoleAccent(tier);
+            if (shared == null || variant == null)
+            {
+                throw new System.InvalidOperationException("전선 기둥 Accent 재질을 찾지 못했습니다 (공유 " + (shared != null) + " / Mk" + tier + " " + (variant != null) + "): ArtMaterials.EnsureAll 이 먼저 돌아야 한다");
+            }
+
+            int replaced = 0;
+            foreach (Renderer r in modelInstance.GetComponentsInChildren<Renderer>(true))
+            {
+                var so = new SerializedObject(r);
+                SerializedProperty slots = so.FindProperty("m_Materials");
+                if (slots == null) continue;
+                bool changed = false;
+                for (int i = 0; i < slots.arraySize; i++)
+                {
+                    SerializedProperty slot = slots.GetArrayElementAtIndex(i);
+                    if (slot.objectReferenceValue != shared) continue;
+                    slot.objectReferenceValue = variant;
+                    changed = true;
+                    replaced++;
+                }
+                if (changed) so.ApplyModifiedPropertiesWithoutUndo();
+            }
+            if (replaced == 0)
+            {
+                throw new System.InvalidOperationException("WirePole 모델에서 공유 Accent 재질(" + shared.name + ")을 쓰는 슬롯을 찾지 못했습니다 - 등급 색을 바꿀 수 없다");
+            }
         }
 
         // ── 건물 ─────────────────────────────────────────────
@@ -112,9 +146,8 @@ namespace ProjectMeteor.EditorTools
             GameObject instance = AddVisual(root.transform, model);
             Bounds b = BoundsOf(model);
             AddBox(root, b); // 지상 부분만 (지하 드릴 깊이 4/7/11/16/22m 는 지면 아래)
-            Transform anchor = AddWirePole(root.transform, b);
             PrefabFactory.SetInt(extractor, "level", level);
-            PrefabFactory.SetRef(extractor, "wireAnchor", anchor);
+            PrefabFactory.SetRef(extractor, "wireAnchor", PowerSocket(instance));   // 3차 3단계: 전선 고정점 = 모델의 전원 단자 (건물 옆 자동 전선 기둥은 없어졌다)
             AddExtractorMotion(root, instance, level);
             ModelCombiner.Bake(root, ExtractorMovingNodes(instance, level));
             return root;
@@ -160,13 +193,12 @@ namespace ProjectMeteor.EditorTools
             GameObject model = AddVisual(root.transform, "Turret");
             Bounds b = BoundsOf("Turret");
             AddCapsule(root, b);
-            Transform anchor = AddWirePole(root.transform, b);
 
             // 조준: 모델의 Yaw / Pitch 노드와 포구 소켓 두 개 (AimRig 가 노드의 실제 로컬 축으로 돌린다)
             PrefabFactory.SetRef(turret, "yawNode", Node(model, "Turret_Yaw"));
             PrefabFactory.SetRef(turret, "pitchNode", Node(model, "Turret_Pitch"));
             PrefabFactory.SetRefs(turret, "muzzles", new Object[] { Node(model, "Socket_Muzzle_01"), Node(model, "Socket_Muzzle_02") });
-            PrefabFactory.SetRef(turret, "wireAnchor", anchor);
+            PrefabFactory.SetRef(turret, "wireAnchor", PowerSocket(model));
             ModelCombiner.Bake(root, new[] { Node(model, "Turret_Yaw"), Node(model, "Turret_Pitch") });
             return root;
         }
@@ -178,7 +210,6 @@ namespace ProjectMeteor.EditorTools
             GameObject model = AddVisual(root.transform, "MissileLauncher");
             Bounds b = BoundsOf("MissileLauncher");
             AddCapsule(root, b);
-            Transform anchor = AddWirePole(root.transform, b);
 
             PrefabFactory.SetRef(launcher, "yawNode", Node(model, "MissileLauncher_Yaw"));
             PrefabFactory.SetRef(launcher, "pitchNode", Node(model, "MissileLauncher_Pitch"));
@@ -186,7 +217,7 @@ namespace ProjectMeteor.EditorTools
             {
                 Node(model, "Socket_Missile_01"), Node(model, "Socket_Missile_02"), Node(model, "Socket_Missile_03"), Node(model, "Socket_Missile_04"),
             });
-            PrefabFactory.SetRef(launcher, "wireAnchor", anchor);
+            PrefabFactory.SetRef(launcher, "wireAnchor", PowerSocket(model));
             ModelCombiner.Bake(root, new[] { Node(model, "MissileLauncher_Yaw"), Node(model, "MissileLauncher_Pitch") });
             return root;
         }
@@ -211,12 +242,11 @@ namespace ProjectMeteor.EditorTools
             beam.widthMultiplier = new LaserConfig().beamWidth;
             beam.enabled = false;
 
-            Transform anchor = AddWirePole(root.transform, b);
             PrefabFactory.SetRef(laser, "yawNode", Node(model, "Laser_Yaw"));
             PrefabFactory.SetRef(laser, "pitchNode", Node(model, "Laser_Pitch"));
             PrefabFactory.SetRef(laser, "beamSocket", Node(model, "Socket_Beam"));
             PrefabFactory.SetRef(laser, "beam", beam);
-            PrefabFactory.SetRef(laser, "wireAnchor", anchor);
+            PrefabFactory.SetRef(laser, "wireAnchor", PowerSocket(model));
             ModelCombiner.Bake(root, new[] { Node(model, "Laser_Yaw"), Node(model, "Laser_Pitch") });
             return root;
         }
@@ -225,7 +255,7 @@ namespace ProjectMeteor.EditorTools
         {
             var root = new GameObject("ShieldGenerator");
             var shield = root.AddComponent<ShieldGenerator>();
-            AddVisual(root.transform, "ShieldGenerator");
+            GameObject model = AddVisual(root.transform, "ShieldGenerator");
             Bounds b = BoundsOf("ShieldGenerator");
             AddCapsule(root, b);
 
@@ -235,9 +265,8 @@ namespace ProjectMeteor.EditorTools
             domeRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             domeRenderer.receiveShadows = false;
 
-            Transform anchor = AddWirePole(root.transform, b);
             PrefabFactory.SetRef(shield, "dome", dome.transform);
-            PrefabFactory.SetRef(shield, "wireAnchor", anchor);
+            PrefabFactory.SetRef(shield, "wireAnchor", PowerSocket(model));
             ModelCombiner.Bake(root, new Transform[0]);   // 돔(Dome)은 합치지 않는다
             return root;
         }
@@ -249,9 +278,8 @@ namespace ProjectMeteor.EditorTools
             GameObject model = AddVisual(root.transform, "Radar");
             Bounds b = BoundsOf("Radar");
             AddBox(root, b);
-            Transform anchor = AddWirePole(root.transform, b);
             PrefabFactory.SetRef(radar, "dish", Node(model, "Radar_Dish"));
-            PrefabFactory.SetRef(radar, "wireAnchor", anchor);
+            PrefabFactory.SetRef(radar, "wireAnchor", PowerSocket(model));
             ModelCombiner.Bake(root, new[] { Node(model, "Radar_Dish") });
             return root;
         }
@@ -269,6 +297,28 @@ namespace ProjectMeteor.EditorTools
         }
 
         /// <summary>
+        /// 전선 기둥 Mk1 / Mk2 / Mk3 (3차 3단계): 플레이어가 직접 세우는 전선 중계 건물. 루트(<c>WirePole</c> 컴포넌트, 직렬화 정수 <c>tier</c> = 등급, <b>콜라이더 하나</b>) > 'Visual'(회전 0) > WirePole 모델 (프리팹 인스턴스).
+        /// 세 등급이 <b>같은 모델</b>(WirePole.fbx)이고 Accent 재질만 다르다 (Mk1 = 공유 <c>Art_Accent</c>, Mk2 / Mk3 = 색만 다른 변형 <c>Art_Accent_Mk2</c> / <c>Art_Accent_Mk3</c>, <see cref="ApplyPoleAccent"/>).
+        /// 루트 이름이 등급마다 달라야 한다 (<c>WirePole_Mk{등급}</c>): <see cref="ModelCombiner.Bake"/> 가 합친 메시 에셋을 (루트 이름 + 덩어리 + 재질) 이름으로 저장해서, 이름이 같으면 세 등급이 서로의 메시를 덮어쓴다.
+        /// 전선 고정점(<c>Building.wireAnchor</c>)은 모델의 <c>Socket_Wire</c> (기둥 꼭대기, 높이 2m)다. 콜라이더는 다른 건물 프리팹과 똑같이 루트에 박스/캡슐 <b>하나</b>다 (조준 · 점유 겹침 시험이 루트 콜라이더 하나를 전제한다):
+        /// 모델 바닥이 거의 정사각형(0.70 x 0.68m)이라 캡슐보다 모델에 꼭 맞는 박스로 한다 (전선 도구가 이 콜라이더를 겨눈다 - 작은 기둥이라 넓게 맞는 쪽이 조준하기 쉽다). 움직이는 노드가 없다.
+        /// </summary>
+        public static GameObject BuildWirePole(int tier)
+        {
+            if (tier < 1 || tier > 3) throw new System.ArgumentOutOfRangeException(nameof(tier), tier, "전선 기둥 등급은 1~3 이다");
+            var root = new GameObject("WirePole_Mk" + tier);
+            var pole = root.AddComponent<WirePole>();
+            GameObject model = AddVisual(root.transform, "WirePole");
+            Bounds b = BoundsOf("WirePole");
+            AddBox(root, b);
+            ApplyPoleAccent(model, tier);   // 합치기 전에 바꿔야 합친 메시가 등급 색이다
+            PrefabFactory.SetInt(pole, "tier", tier);
+            PrefabFactory.SetRef(pole, "wireAnchor", Node(model, "Socket_Wire"));
+            ModelCombiner.Bake(root, new Transform[0]);
+            return root;
+        }
+
+        /// <summary>
         /// 우주선 건조소 (2차 8단계의 로켓 발사대). 콜라이더는 <b>갑판만</b> 감싼다: 모델 가로 · 세로(15m x 15m) x 갑판 높이(<c>spaceship.shipyardDeckHeight</c>, 1.1m)의 박스 하나.
         /// 예전에는 모델 전체(높이 3m)를 감쌌는데 그러면 플레이어가 갑판에 올라서거나 그 위에 앉은 우주선 옆에 설 수 없다. 모서리의 방출 탑 네 개(높이 3m)는 갑판보다 높아 <b>더는 단단하지 않다</b>
         /// (의도한 변경: 걸어서 지나갈 수 있고 사격 · 조준 광선도 통과한다). 점유 반경(<c>build.footprint.launchPad</c>)은 가로 · 세로가 그대로라 바뀌지 않는다.
@@ -277,11 +327,10 @@ namespace ProjectMeteor.EditorTools
         {
             var root = new GameObject("LaunchPad");
             var pad = root.AddComponent<LaunchPad>();
-            AddVisual(root.transform, "LaunchPad");
+            GameObject model = AddVisual(root.transform, "LaunchPad");
             Bounds b = BoundsOf("LaunchPad");
             AddDeckBox(root, b, deckHeight);   // 우주선이 앉는 높이(spaceship.shipyardDeckHeight)와 같은 값: 콜라이더가 설정과 어긋나지 않게 build 때 설정에서 받는다
-            Transform anchor = AddWirePole(root.transform, b);
-            PrefabFactory.SetRef(pad, "wireAnchor", anchor);
+            PrefabFactory.SetRef(pad, "wireAnchor", PowerSocket(model));
             ModelCombiner.Bake(root, new Transform[0]);
             return root;
         }
@@ -293,11 +342,10 @@ namespace ProjectMeteor.EditorTools
             GameObject model = AddVisual(root.transform, "InterplanetaryTransmitter");
             Bounds b = BoundsOf("InterplanetaryTransmitter");
             AddCapsule(root, b);
-            Transform anchor = AddWirePole(root.transform, b);
             PrefabFactory.SetRef(relay, "yawNode", Node(model, "InterplanetaryTransmitter_Yaw"));
             PrefabFactory.SetRef(relay, "dish", Node(model, "InterplanetaryTransmitter_Dish"));
             PrefabFactory.SetRef(relay, "beamSocket", Node(model, "Socket_Beam"));
-            PrefabFactory.SetRef(relay, "wireAnchor", anchor);
+            PrefabFactory.SetRef(relay, "wireAnchor", PowerSocket(model));
             ModelCombiner.Bake(root, new[] { Node(model, "InterplanetaryTransmitter_Yaw"), Node(model, "InterplanetaryTransmitter_Dish") });
             return root;
         }
@@ -309,11 +357,10 @@ namespace ProjectMeteor.EditorTools
             GameObject model = AddVisual(root.transform, "InterplanetaryReceiver");
             Bounds b = BoundsOf("InterplanetaryReceiver");
             AddCapsule(root, b);
-            Transform anchor = AddWirePole(root.transform, b);
             PrefabFactory.SetRef(relay, "yawNode", Node(model, "InterplanetaryReceiver_Yaw"));
             PrefabFactory.SetRef(relay, "dish", Node(model, "InterplanetaryReceiver_Dish"));
             PrefabFactory.SetRef(relay, "beamSocket", Node(model, "Socket_Beam"));
-            PrefabFactory.SetRef(relay, "wireAnchor", anchor);
+            PrefabFactory.SetRef(relay, "wireAnchor", PowerSocket(model));
             ModelCombiner.Bake(root, new[] { Node(model, "InterplanetaryReceiver_Yaw"), Node(model, "InterplanetaryReceiver_Dish") });
             return root;
         }

@@ -16,9 +16,13 @@ namespace ProjectMeteor.EditorTools
     /// 모델별 변형 (사용자 허용): 운석 균열 · 파편 광석은 모델이 Emissive/Accent 슬롯에 칠한 색이 모델마다 다르다(아트 스크립트 <c>stage1.py</c> 의 recolor: 운석 주황 (0.95, 0.115, 0.012),
     /// 파편 1 청록 (0.012, 0.61, 0.72) / 파편 2 주황 (0.98, 0.22, 0.018) / 파편 3 청록-초록 (0.08, 0.75, 0.56), 몸체는 어두운 청회색 암석). 플레이어의 Emissive 는 발광 청록이 아니라 어두운 반사 바이저(<c>player_cloth.py</c>).
     ///
+    /// 전선 기둥 등급 (3차 3단계): 전선 기둥 Mk1 / Mk2 / Mk3 은 같은 WirePole 모델이라 Accent 슬롯(꼭대기 접점 3개)의 색만 다르다. Mk1 은 공유 <c>Art_Accent</c> (주황빨강) 그대로이고, Mk2 는 <c>Art_Accent_Mk2</c> (호박/금색),
+    /// Mk3 은 <c>Art_Accent_Mk3</c> (파랑)다. 노출 배율 · 무광 · 발광 없음은 Art_Accent 와 같고 <see cref="AllPaths"/> 에 들어간다. 모델 파일의 재질 연결(슬롯 이름 -> 공유 재질)은 그대로이고,
+    /// 프리팹 빌더(ArtPrefabs.BuildWirePole)가 재질 에셋으로 찾아 바꿔 끼운다 (<see cref="PoleAccentFile"/> · <see cref="LoadPoleAccent"/>).
+    ///
     /// 우주선 재질 세트 "Ship" (3차 2단계): Spaceship 모델만 색 대신 PBR 텍스처 6장(<see cref="ArtTextures"/>)을 쓴다. 슬롯 이름은 그대로 Body / Mech / Accent / Emissive 라서 슬롯마다 URP Lit 재질 4종(Art_Ship_*)을 두되,
     /// 네 재질이 <b>같은 UV 아틀라스</b>(기본 색 · 노멀 · 금속성+매끄러움)를 모두 쓰고 기본 색은 <b>흰색</b>이다 (아틀라스에 슬롯 색을 다시 곱하면 의도보다 어두워진다). 발광 맵은 Emissive 에만 연결하고(발광 색 = 흰색 x 피크 1.45)
-    /// 나머지 셋은 발광을 끈다. 위의 공유/변형 15종(<see cref="AllPaths"/>)은 무광(금속성 0 · 스페큘러 끔)이지만 우주선 4종은 금속성 맵이 있어 스페큘러 · 환경 반사를 켜 둔다 (<see cref="ShipSpecularHighlights"/> ·
+    /// 나머지 셋은 발광을 끈다. 위의 공유/변형 17종(<see cref="AllPaths"/>)은 무광(금속성 0 · 스페큘러 끔)이지만 우주선 4종은 금속성 맵이 있어 스페큘러 · 환경 반사를 켜 둔다 (<see cref="ShipSpecularHighlights"/> ·
     /// <see cref="ShipEnvironmentReflections"/>): 이 장면은 하늘이 검어 환경 반사가 거의 없으므로 금속부가 어둡게 보이면 화면에서 보고 이 값을 조정한다.
     /// </summary>
     public static class ArtMaterials
@@ -78,6 +82,12 @@ namespace ProjectMeteor.EditorTools
             // 발광: 어두운 청록 베이스 + 청록 HDR 발광 (아트의 Emissive (0.025, 0.8, 1))
             yield return new Def { File = "Art_Emissive", Base = Linear(0.0025f, 0.08f, 0.10f), Emission = Emit(0.025f, 0.8f, 1f, EmissivePeak), Smoothness = 0.1f };
 
+            // 전선 기둥 등급 구분 (3차 3단계): 같은 WirePole 모델의 Accent 슬롯만 등급마다 색이 다르다. Mk1 은 위의 공유 Art_Accent (주황빨강, 색조 약 24도).
+            // Mk2 호박/금색 (색조 약 50도), Mk3 파랑 (색조 약 218도). Mk3 의 이전 마젠타는 정상 URP Lit 이어도 밝은 면이 셰이더 오류의 분홍색과 구별되지 않아 파랑으로 정했다.
+            // 노출 배율 · 무광 · 발광 없음은 Art_Accent 와 같다.
+            yield return new Def { File = PoleAccentFile(2), Base = Linear(0.95f, 0.68f, 0.03f, AccentExposure), Emission = Color.black, Smoothness = 0.15f };
+            yield return new Def { File = PoleAccentFile(3), Base = Linear(0.03f, 0.20f, 0.95f, AccentExposure), Emission = Color.black, Smoothness = 0.15f };
+
             // 암석 (운석 · 파편): 어두운 청회색 몸체/벽
             yield return new Def { File = "Art_Rock_Body", Base = Linear(0.115f, 0.135f, 0.155f, RockExposure), Emission = Color.black, Smoothness = 0.05f };
             yield return new Def { File = "Art_Rock_Mech", Base = Linear(0.05f, 0.065f, 0.08f, RockExposure), Emission = Color.black, Smoothness = 0.05f };
@@ -98,7 +108,7 @@ namespace ProjectMeteor.EditorTools
             yield return new Def { File = "Art_Player_Visor", Base = Linear(0.012f, 0.055f, 0.075f), Emission = new Color(0.03f, 0.24f, 0.32f), Smoothness = 0.3f };
         }
 
-        /// <summary>모든 공유/변형 재질(15종: 공유 4 + 변형 11)이 있는 에셋 경로 목록. 우주선 재질 4종은 따로 <see cref="ShipPaths"/> 에 있다 (무광이 아니라 PBR 이라 같은 점검에 묶지 않는다).</summary>
+        /// <summary>모든 공유/변형 재질(17종: 공유 4 + 변형 11 + 전선 기둥 등급 Accent 변형 2)이 있는 에셋 경로 목록. 우주선 재질 4종은 따로 <see cref="ShipPaths"/> 에 있다 (무광이 아니라 PBR 이라 같은 점검에 묶지 않는다).</summary>
         public static IEnumerable<string> AllPaths()
         {
             foreach (Def d in Defs()) yield return PathOfFile(d.File);
@@ -157,9 +167,26 @@ namespace ProjectMeteor.EditorTools
             return AssetDatabase.LoadAssetAtPath<Material>(PathOfFile(FileFor(SetOf(modelName), slot)));
         }
 
+        /// <summary>전선 기둥 등급(1~3)의 Accent 재질 파일 이름: Mk1 = 공유 <c>Art_Accent</c>, Mk2 = <c>Art_Accent_Mk2</c>, Mk3 = <c>Art_Accent_Mk3</c> (같은 WirePole 모델에 Accent 색만 다르다)</summary>
+        public static string PoleAccentFile(int tier)
+        {
+            switch (tier)
+            {
+                case 2: return "Art_Accent_Mk2";
+                case 3: return "Art_Accent_Mk3";
+                default: return "Art_Accent";
+            }
+        }
+
+        /// <summary>전선 기둥 등급(1~3)의 Accent 재질 에셋 (없으면 null)</summary>
+        public static Material LoadPoleAccent(int tier)
+        {
+            return AssetDatabase.LoadAssetAtPath<Material>(PathOfFile(PoleAccentFile(tier)));
+        }
+
         /// <summary>
         /// 재질을 만들거나 갱신한다 (이미 있으면 같은 에셋 - GUID 유지). 색을 고쳐도 모델 쪽 참조가 끊기지 않는다.
-        /// 공유/변형 15종과 우주선 PBR 4종(<see cref="EnsureShip"/>)을 같은 build 단계에서 만든다.
+        /// 공유/변형 17종과 우주선 PBR 4종(<see cref="EnsureShip"/>)을 같은 build 단계에서 만든다.
         /// </summary>
         public static void EnsureAll()
         {

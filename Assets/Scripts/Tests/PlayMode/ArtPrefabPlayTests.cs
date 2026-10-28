@@ -142,7 +142,8 @@ namespace ProjectMeteor.Tests
             Placement ok = svc.EvaluateAt(world.SurfacePoint(TestWorld.Dir(10f, 10f)), Vector3.forward, null, BuildingKind.Turret);
             Assert.IsTrue(ok.IsValid, ok.Result.ToString());
             int totalSlots = 0, models = 0;
-            foreach (GameObject prefab in ModelPrefabChecks.AllBuildingPrefabs(catalog))
+            // 3차 3단계: 전선 기둥 Mk1~Mk3 도 같은 건설 유령을 쓴다 (건물 14종 + 기둥 3종)
+            foreach (GameObject prefab in ModelPrefabChecks.AllBuildingPrefabs(catalog).Concat(ModelPrefabChecks.WirePolePrefabs(catalog)))
             {
                 var preview = new BuildPreview();
                 preview.Show(prefab, ok, catalog);
@@ -178,6 +179,67 @@ namespace ProjectMeteor.Tests
             Physics.SyncTransforms();
             Assert.IsTrue(Physics.Raycast(ray, out RaycastHit hit, 20f), "조준선이 포탑 콜라이더에 닿는다");
             Assert.AreSame(turret, hit.collider.GetComponentInParent<Building>());
+        }
+
+        // ── 3차 3단계: 전선 기둥 Mk1 · Mk2 · Mk3 ────────────────────
+
+        [Test]
+        public void TheWirePolePrefabs_AreThreeTiersOfTheSameModel_WithTheTierKindAndCapacity_AndAreWiredIntoTheCatalogCostAndFootprint()
+        {
+            // 세 등급이 같은 WirePole 모델이라 '다른 건물과 모델 구성이 다르다' 검사(AssertModelBuilding)를 받지 않는다 - 전용 검사: 같은 메시 · Accent 재질만 다름 · 등급 1/2/3 · 연결 수 4/7/10 · 전선 고정점 Socket_Wire 약 2m
+            PrefabCatalog catalog = world.Catalog;
+            string shape = ModelPrefabChecks.AssertWirePolePrefabs(catalog, world.Config.wire, ModelPrefabChecks.AllBuildingPrefabs(catalog));
+
+            BuildingService svc = world.Gm.Buildings;
+            List<GameObject> poles = ModelPrefabChecks.WirePolePrefabs(catalog);
+            BuildConfig build = world.Config.build;
+            var lines = new List<string>();
+            for (int tier = 1; tier <= 3; tier++)
+            {
+                BuildingKind kind = WirePole.KindOfTier(tier);
+                Assert.AreSame(poles[tier - 1], svc.PrefabOf(kind), kind + ": 건설 서비스가 등급의 프리팹을 준다");
+                Assert.AreSame(poles[tier - 1], catalog.GetBuildingPrefab(kind), kind + ": 카탈로그가 등급의 프리팹을 준다");
+                Assert.Greater(svc.CostOf(kind), 0, kind + ": 건설 비용");
+                Assert.AreEqual(build.footprint.wirePole, svc.FootprintOf(kind), 1e-4f, kind + ": 점유 반경은 설정의 전선 기둥 값");
+                lines.Add($"Mk{tier} 비용 {svc.CostOf(kind)}");
+            }
+            Assert.Less(svc.CostOf(BuildingKind.WirePoleMk1), svc.CostOf(BuildingKind.WirePoleMk2), "건설 비용 Mk1 < Mk2");
+            Assert.Less(svc.CostOf(BuildingKind.WirePoleMk2), svc.CostOf(BuildingKind.WirePoleMk3), "건설 비용 Mk2 < Mk3");
+            Metric.Log($"전선 기둥 프리팹 3종: 같은 WirePole 모델 · 같은 메시, Accent 재질만 다름 (Art_Accent / Art_Accent_Mk2 / Art_Accent_Mk3), 모델 구성 [{shape}], 등급 1/2/3 · 연결 수 4/7/10 · 전선 고정점 Socket_Wire 높이 약 2m, {string.Join(" < ", lines)}, 점유 반경 {build.footprint.wirePole}m");
+        }
+
+        [Test]
+        public void ABuiltWirePole_KnowsItsTierKindAndCapacity_HasNoPowerFlow_AndCanBeAimedAtFromTheWireAimRange()
+        {
+            int[] capacities = { 4, 7, 10 };
+            var lines = new List<string>();
+            for (int tier = 1; tier <= 3; tier++)
+            {
+                BuildingKind kind = WirePole.KindOfTier(tier);
+                Building built = world.SpawnBuilding(kind, TestWorld.Dir(30f + 50f * tier, 55f));
+                var pole = built as WirePole;
+                Assert.IsNotNull(pole, kind + ": WirePole 컴포넌트");
+                Assert.AreEqual(tier, pole.Tier, kind + ": 등급");
+                Assert.AreEqual(kind, pole.Kind);
+                Assert.AreEqual(capacities[tier - 1], pole.WireCapacity, kind + ": 연결 수 (Mk1 4 / Mk2 7 / Mk3 10)");
+                Assert.AreEqual(WirePole.CapacityOf(tier, world.Config.wire), pole.WireCapacity, kind + ": 연결 수는 게임 설정 값");
+                Assert.AreEqual(0f, pole.Production, kind + ": 생산 0");
+                Assert.AreEqual(0f, pole.Consumption, kind + ": 소비 0 (순수 중계 노드)");
+                Assert.AreEqual(world.Config.build.footprint.wirePole, pole.FootprintRadius, 1e-4f, kind + ": 건물이 설정의 점유 반경을 읽는다");
+                Assert.AreEqual(1, pole.GetComponents<Collider>().Length, kind + ": 조준용 콜라이더는 루트에 하나");
+                Assert.AreSame(world.Planet, pole.Body, kind + ": 행성의 자식");
+
+                // 조준: 전선 도구는 wire.aimRange(30m) 안의 건물을 겨눈다 - 폭 0.7m · 높이 2m 의 작은 기둥도 그 거리에서 콜라이더로 맞는다 (눈높이에서 기둥 한가운데를 향해)
+                Vector3 up = pole.transform.up;
+                float range = world.Config.wire.aimRange;
+                Vector3 eye = pole.transform.position + up * world.Config.player.eyeHeight + pole.transform.forward * (range - 1f);
+                Vector3 aim = pole.transform.position + up * 1.0f;
+                Assert.IsTrue(Hitscan.Cast(new Ray(eye, (aim - eye).normalized), range, null, out RaycastHit hit), kind + ": 조준선이 기둥 콜라이더에 닿는다");
+                Assert.AreSame(pole, hit.collider.GetComponentInParent<Building>(), kind + ": 조준한 건물");
+                Assert.LessOrEqual(hit.distance, range, kind + ": 조준 거리 안");
+                lines.Add($"{pole.DisplayName} 연결 {pole.WireCapacity} (맞은 거리 {hit.distance:F1}m)");
+            }
+            Metric.Log($"전선 기둥을 세운 모습: {string.Join(", ", lines)} - 생산 · 소비 0, 점유 반경 {world.Config.build.footprint.wirePole}m, 콜라이더 하나로 전선 조준 거리 {world.Config.wire.aimRange}m 에서 조준 가능");
         }
 
         [Test]

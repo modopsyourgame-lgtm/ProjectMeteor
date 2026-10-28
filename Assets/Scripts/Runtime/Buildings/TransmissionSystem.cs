@@ -21,7 +21,7 @@ namespace ProjectMeteor
     {
         /// <summary>잘못된 입력 (없는 건물, 파괴된 건물, 같은 건물)</summary>
         Invalid,
-        /// <summary>둘 다 송수신기가 아니다: 호출한 쪽이 기존 전선 규칙으로 처리한다</summary>
+        /// <summary>짝짓기 규칙의 대상이 아니다 (둘 다 일반 건물이거나 송수신기 + 일반 건물 · 전선 기둥 · 송전탑): 호출한 쪽이 일반 전선 규칙으로 처리한다 (3차 3단계: 송수신기도 전선을 하나 이을 수 있다)</summary>
         NotRelay,
         /// <summary>짝지었다 (기존 짝은 풀렸을 수 있다)</summary>
         Paired,
@@ -29,8 +29,6 @@ namespace ProjectMeteor
         Unpaired,
         /// <summary>송신기-송신기 또는 수신기-수신기: 거부</summary>
         RejectedSameKind,
-        /// <summary>송수신기-일반 건물: 거부</summary>
-        RejectedOrdinary,
     }
 
     /// <summary>
@@ -110,8 +108,8 @@ namespace ProjectMeteor
         // ── 짝짓기 ──────────────────────────────────────────────
 
         /// <summary>
-        /// 전선 도구로 first, second 를 차례로 클릭했을 때(순서 무관)의 송수신기 규칙 (<see cref="RelayRules"/>): 송신기-수신기면 짝짓기(이미 짝이면 해제), 같은 종류끼리 · 일반 건물과는 거부.
-        /// 둘 다 송수신기가 아니면 <see cref="PairResult.NotRelay"/> 를 돌려주고 아무것도 하지 않는다. message 는 알림 문구.
+        /// 전선 도구로 first, second 를 차례로 클릭했을 때(순서 무관)의 송수신기 규칙 (<see cref="RelayRules"/>): 송신기-수신기면 짝짓기(이미 짝이면 해제), 같은 종류끼리는 거부.
+        /// 둘 다 송수신기가 아니면(송수신기 + 일반 건물 · 전선 기둥 · 송전탑 포함 - 3차 3단계부터 일반 전선이다) <see cref="PairResult.NotRelay"/> 를 돌려주고 아무것도 하지 않는다. message 는 알림 문구.
         /// </summary>
         public PairResult ClickPair(Building first, Building second, out string message)
         {
@@ -122,9 +120,6 @@ namespace ProjectMeteor
             {
                 case RelayClick.NotRelay:
                     return PairResult.NotRelay;
-                case RelayClick.RejectOrdinary:
-                    message = RelayRules.RejectOrdinaryMessage;
-                    return PairResult.RejectedOrdinary;
                 case RelayClick.RejectSameKind:
                     message = RelayRules.RejectSameKindMessage;
                     return PairResult.RejectedSameKind;

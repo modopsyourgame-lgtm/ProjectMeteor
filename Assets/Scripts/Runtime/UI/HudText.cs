@@ -9,6 +9,7 @@ namespace ProjectMeteor
     /// 호출하는 쪽이 정수 키(미터 · 개수 · 초 · 10분의 1초)가 바뀐 것을 확인한 뒤에 부르므로, 정상 상태의 프레임에는 이 함수도 문자열 할당도 없다.
     /// 그래서 함수의 입력은 '화면에 보이는 정수'다 (실수를 받으면 같은 문구에 다른 입력이 생겨 키와 문구가 어긋난다).
     /// 3차 2단계: 로켓 목적지 선택 화면과 비행 중 줄의 문구는 없어졌고, 우주선 계기 패널(<see cref="HudShipPanel"/>)의 문구가 생겼다.
+    /// 3차 3단계: 전선 도구 안내(<see cref="WireHint"/>) · 전선 미리보기 정보 줄(<see cref="WirePreviewLine"/>, 정수 미터 키 <see cref="WireMeters"/>) · 조준 건물의 전선 줄(<see cref="WireUsage"/>)의 문구가 새 전선 규칙으로 바뀌거나 생겼다.
     /// </summary>
     public static class HudText
     {
@@ -230,17 +231,96 @@ namespace ProjectMeteor
         /// <summary>착륙해 있을 때만 보이는 하차 안내 줄</summary>
         public const string ShipDisembark = "[E] 하차";
 
-        // ── 건설 메뉴: 전선 도구 안내 ───────────────────────────
+        // ── 건설 메뉴: 전선 도구 안내 (3차 3단계에서 전선 규칙과 함께 바뀌었다) ───────────────
 
         /// <summary>
-        /// 전선 도구를 들었을 때 건설 메뉴 아래의 안내. 첫 건물을 아직 안 골랐으면 "좌클릭: 첫 번째 건물 선택", 일반 건물을 골랐으면 기존 "좌클릭: 두 번째 건물 선택 (이미 연결돼 있으면 끊김)",
-        /// 송신기/수신기를 골랐으면 짝짓기 안내(<see cref="RelayRules.PairingHint"/>). wrapPairing 이면 건설 메뉴 폭에 맞게 두 줄로 나눈 안내(<see cref="RelayRules.PairingHintWrapped"/>) - 화면은 이쪽을 쓴다.
+        /// 전선 도구를 들고 첫 건물을 아직 안 골랐을 때의 안내. 건설 메뉴 글자 폭(450px)에는 한 줄이 빠듯해(약 415px) 화면에는 ' · ' 에서 두 줄로 나눈 <see cref="WireHintStartWrapped"/> 를 쓴다.
         /// </summary>
-        public static string WireHint(bool hasFirst, BuildingKind firstKind, bool wrapPairing = false)
+        public const string WireHintStart = "좌클릭: 시작 건물 선택 · 우클릭: 전선 철거";
+
+        /// <summary><see cref="WireHintStart"/> 를 ' · ' 에서 두 줄로 나눈 것 (줄바꿈으로 이어진 하나의 문자열)</summary>
+        public const string WireHintStartWrapped = "좌클릭: 시작 건물 선택\n우클릭: 전선 철거";
+
+        /// <summary>
+        /// 전선 도구로 첫 건물을 골랐을 때의 안내: 다른 건물을 이을 수도, 빈 땅을 눌러 전선 기둥 Mk1 을 자동으로 세우며 이을 수도 있다. 한 줄은 약 530px 라 메뉴 폭을 넘어 화면에는 <see cref="WireHintNextWrapped"/> 를 쓴다.
+        /// </summary>
+        public const string WireHintNext = "좌클릭: 다른 건물 또는 빈 땅(기둥 자동 설치) · 우클릭: 선택 취소";
+
+        /// <summary><see cref="WireHintNext"/> 를 '(' 앞에서 두 줄로 나눈 것 (첫 줄 약 280px, 둘째 줄 약 350px)</summary>
+        public const string WireHintNextWrapped = "좌클릭: 다른 건물 또는 빈 땅\n(기둥 자동 설치) · 우클릭: 선택 취소";
+
+        /// <summary>
+        /// 전선 도구를 들었을 때 건설 메뉴 아래의 안내:
+        ///   첫 건물을 아직 안 골랐으면  "좌클릭: 시작 건물 선택 · 우클릭: 전선 철거"
+        ///   첫 건물을 골랐으면          "좌클릭: 다른 건물 또는 빈 땅(기둥 자동 설치) · 우클릭: 선택 취소"
+        ///   송신기/수신기를 골랐고 Shift 를 누르며 반대 종류 송수신기를 조준 중이면 짝짓기 안내 (<see cref="RelayRules.PairingHint"/>)
+        /// Shift 를 누르지 않으면 송수신기끼리도 일반 전선이다(연결 수 1). 반대 종류를 조준하지 않는 동안도 전선 안내다.
+        /// wrap 이면 건설 메뉴 폭에 맞게 두 줄로 나눈 안내를 돌려준다 (짝짓기 안내는 <see cref="RelayRules.PairingHintWrapped"/>) - 화면은 이쪽을 쓴다.
+        /// pairingAimed 는 송수신기를 골랐고 Shift 를 누르며 반대 종류를 조준 중인가(금빛 짝짓기 미리보기가 떠 있는가). 호출하는 HUD 가 현재 입력 상태를 전달한다.
+        /// </summary>
+        public static string WireHint(bool hasFirst, BuildingKind firstKind, bool wrap = false, bool pairingAimed = true)
         {
-            if (!hasFirst) return "좌클릭: 첫 번째 건물 선택";
-            if (RelayRules.IsRelay(firstKind)) return wrapPairing ? RelayRules.PairingHintWrapped(firstKind) : RelayRules.PairingHint(firstKind);
-            return "좌클릭: 두 번째 건물 선택 (이미 연결돼 있으면 끊김)";
+            if (!hasFirst) return wrap ? WireHintStartWrapped : WireHintStart;
+            if (pairingAimed && RelayRules.IsRelay(firstKind)) return wrap ? RelayRules.PairingHintWrapped(firstKind) : RelayRules.PairingHint(firstKind);
+            return wrap ? WireHintNextWrapped : WireHintNext;
+        }
+
+        /// <summary>
+        /// 전선 미리보기의 정수 미터 둘 (길이, 최대): 최대는 소수를 내리고(<see cref="Limit"/>) 길이는 반올림하되 판정과 어긋나지 않게 맞춘다 -
+        /// 너무 길면(<paramref name="tooLong"/>) 길이가 최대보다 크게 보이고(100.4m 가 '100m / 최대 100m' 로 보이지 않게), 그 밖에는 최대를 넘지 않는다. 미리보기 정보 줄의 키이자 문구의 입력이다.
+        /// </summary>
+        public static void WireMeters(double length, float maxLength, bool tooLong, out int lengthShown, out int maxShown)
+        {
+            maxShown = Limit(maxLength);
+            int rounded = Meters(length);
+            lengthShown = tooLong ? Math.Max(rounded, maxShown < int.MaxValue ? maxShown + 1 : maxShown) : Math.Min(rounded, maxShown);
+        }
+
+        /// <summary>
+        /// 전선 도구로 첫 건물을 고른 뒤 조준하는 곳까지의 미리보기 정보 줄 (판정 <see cref="WireCheck"/> 별). 입력은 <see cref="WireMeters"/> 가 구한 화면에 보이는 정수다.
+        ///   Ok (건물)      "길이 63m / 최대 100m · 비용 3"
+        ///   Ok (빈 땅)     "길이 63m / 최대 100m · 기둥 포함 비용 23"   (cost = 전선 비용 + 자동으로 세울 전선 기둥 Mk1 비용)
+        ///   TooLong        "너무 김 (123m / 최대 100m)"
+        ///   CapacityA / B  "시작 건물 연결 가득" / "대상 건물 연결 가득"
+        ///   Funds          "자원 부족 (필요 23)"
+        ///   DifferentBody  "다른 천체"    Duplicate  "이미 이어짐"    NoPlacement  "자리 없음"    RelayPair  "송수신기끼리는 전선 불가"
+        ///   Self           빈 문자열 (보여 줄 정보가 없다 - 첫 건물을 가리키는 중)
+        /// Ok 가 아닌 줄은 화면에서 경고색으로 쓴다.
+        /// </summary>
+        public static string WirePreviewLine(WireCheck check, int lengthMeters, int maxMeters, int cost, bool toGround)
+        {
+            switch (check)
+            {
+                case WireCheck.Ok:
+                    return "길이 " + lengthMeters.ToString(Inv) + "m / 최대 " + maxMeters.ToString(Inv) + "m · " + (toGround ? "기둥 포함 비용 " : "비용 ") + cost.ToString(Inv);
+                case WireCheck.TooLong:
+                    return "너무 김 (" + lengthMeters.ToString(Inv) + "m / 최대 " + maxMeters.ToString(Inv) + "m)";
+                case WireCheck.CapacityA:
+                    return "시작 건물 연결 가득";
+                case WireCheck.CapacityB:
+                    return "대상 건물 연결 가득";
+                case WireCheck.Funds:
+                    return "자원 부족 (필요 " + cost.ToString(Inv) + ")";
+                case WireCheck.DifferentBody:
+                    return "다른 천체";
+                case WireCheck.Duplicate:
+                    return "이미 이어짐";
+                case WireCheck.NoPlacement:
+                    return "자리 없음";
+                case WireCheck.RelayPair:
+                    return "송수신기끼리는 전선 불가";
+                default:
+                    return string.Empty;
+            }
+        }
+
+        /// <summary>
+        /// 조준 건물 정보 패널의 전선 줄: 이은 전선 수 / 이을 수 있는 수. 예: "전선 연결 1/1", "전선 연결 3/7".
+        /// 전선만 센다 - 송전탑의 근접 자동 연결과 송수신기의 짝은 세지 않는다 (<see cref="PowerNetwork.WireCountOf"/>, <see cref="Building.WireCapacity"/>).
+        /// </summary>
+        public static string WireUsage(int used, int capacity)
+        {
+            return "전선 연결 " + Math.Max(0, used).ToString(Inv) + "/" + Math.Max(0, capacity).ToString(Inv);
         }
     }
 }

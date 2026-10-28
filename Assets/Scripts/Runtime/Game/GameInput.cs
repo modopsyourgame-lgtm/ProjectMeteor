@@ -57,6 +57,9 @@ namespace ProjectMeteor
             }
             if (pressedThisFrame(Key.Digit0)) return 10;   // 건설 메뉴 10번째 도구 (송신기)
             if (pressedThisFrame(Key.Minus)) return 11;    // 건설 메뉴 11번째 도구 (수신기)
+            if (pressedThisFrame(Key.Equals)) return 12;   // 3차 3단계: 12번째 도구 (전선 기둥 Mk1) - 숫자 키 11개가 다 차서 = [ ] 를 쓴다
+            if (pressedThisFrame(Key.LeftBracket)) return 13;    // 13번째 도구 (전선 기둥 Mk2)
+            if (pressedThisFrame(Key.RightBracket)) return 14;   // 14번째 도구 (전선 기둥 Mk3)
             return 0;
         }
 

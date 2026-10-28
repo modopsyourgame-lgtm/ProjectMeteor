@@ -35,13 +35,9 @@ $log = Join-Path $outDir ($Tag + "_" + $Mode + ".log")
 $xml = Join-Path $outDir ($Tag + "_" + $Mode + "_results.xml")
 Remove-Item -LiteralPath $log, $xml -Force -ErrorAction SilentlyContinue
 
-$deadline = (Get-Date).AddMinutes(25)
-while ((Get-Date) -lt $deadline) {
-    $busy = Get-CimInstance Win32_Process -Filter "Name='Unity.exe'" |
-        Where-Object { $_.CommandLine -and $_.CommandLine -like ("*" + $project + "*") }
-    if (-not $busy) { break }
-    Start-Sleep -Seconds 5
-}
+$busy = Get-CimInstance Win32_Process -Filter "Name='Unity.exe'" -ErrorAction Stop |
+    Where-Object { $_.CommandLine -and $_.CommandLine -like ("*" + $project + "*") }
+if ($busy) { throw "This project is already open in Unity. Close it before running batch validation." }
 
 $unityArgs = @("-batchmode", "-projectPath", $project, "-logFile", $log)
 if ($NoGraphics) { $unityArgs += "-nographics" }
@@ -55,6 +51,8 @@ if ($Filter) { $unityArgs += @("-testFilter", $Filter) }
 if ($ShotDir) { New-Item -ItemType Directory -Force $ShotDir | Out-Null; $env:METEOR_SHOT_DIR = $ShotDir }
 
 $sw = [Diagnostics.Stopwatch]::StartNew()
-$p = Start-Process -FilePath $unity -ArgumentList $unityArgs -Wait -PassThru
+$p = Start-Process -FilePath $unity -ArgumentList $unityArgs -WindowStyle Hidden -PassThru
+# Wait for Unity itself, not compiler/licensing descendants that may outlive it.
+$p.WaitForExit()
 ("MODE={0} EXIT={1} elapsed={2}s log={3} xml={4}" -f $Mode, $p.ExitCode, [int]$sw.Elapsed.TotalSeconds, $log, $xml)
 exit $p.ExitCode

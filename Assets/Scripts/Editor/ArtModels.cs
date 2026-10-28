@@ -23,7 +23,7 @@ namespace ProjectMeteor.EditorTools
         /// <summary>추출기 피스톤 슬라이더의 행정 거리 (m): 아트 manifest 의 linear_actuators stroke_m (Lv1~5, 한 모델의 슬라이더는 모두 같다). 테스트가 manifest 와 맞는지 본다.</summary>
         public static readonly float[] ExtractorPistonStroke = { 0.47f, 0.69f, 0.91f, 1.13f, 1.35f };
 
-        /// <summary>전원 단자 <c>Socket_Power</c> 가 있는 건물 모델 13종 (3차 1단계: 아트 핸드오프 "전원 단자 13개"). 모델 루트의 고정 자식이고 로컬 +Z(= socket.forward)가 건물 바깥을 향한다. Player · PowerTower · WirePole 에는 없다.</summary>
+        /// <summary>전원 단자 <c>Socket_Power</c> 가 있는 건물 모델 13종 (3차 1단계: 아트 핸드오프 "전원 단자 13개"). 모델 루트의 고정 자식이고 로컬 +Z(= socket.forward)가 건물 바깥을 향한다. Player · PowerTower · WirePole 에는 없다. 3차 3단계부터 이 소켓이 건물 프리팹의 전선 고정점이다 (<see cref="ArtPrefabs.PowerSocket"/>; 송전탑 · 전선 기둥은 자기 <c>Socket_Wire</c>).</summary>
         public static readonly string[] PowerSocketModels =
         {
             "Extractor_Lv1", "Extractor_Lv2", "Extractor_Lv3", "Extractor_Lv4", "Extractor_Lv5",

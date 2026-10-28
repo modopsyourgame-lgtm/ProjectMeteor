@@ -46,6 +46,11 @@ namespace ProjectMeteor.EditorTools
             catalog.receiverPrefab = Save(ArtPrefabs.BuildReceiver(), "Receiver");
             catalog.transmissionLinkMaterial = m.TransmissionLink;
 
+            // 3차 3단계: 전선 기둥 Mk1 / Mk2 / Mk3 (같은 WirePole 모델에 Accent 재질만 다르다. 루트 이름이 등급마다 달라야 합친 메시 에셋 이름이 겹치지 않는다 - ArtPrefabs.BuildWirePole)
+            catalog.wirePoleMk1Prefab = Save(ArtPrefabs.BuildWirePole(1), "WirePole_Mk1");
+            catalog.wirePoleMk2Prefab = Save(ArtPrefabs.BuildWirePole(2), "WirePole_Mk2");
+            catalog.wirePoleMk3Prefab = Save(ArtPrefabs.BuildWirePole(3), "WirePole_Mk3");
+
             // 운석: 크기마다 프리팹 하나, 안에 모델 변형 3종 중 하나를 생성 때 무작위로 고른다. 모델 지름 2 / 5 / 10m (최대 경계 상자 길이)
             string[] meteorNames = { "Meteor_Small", "Meteor_Medium", "Meteor_Large" };
             string[] sizeNames = { "Small", "Medium", "Large" };
@@ -59,6 +64,7 @@ namespace ProjectMeteor.EditorTools
             catalog.planetMesh = MaterialFactory.EnsurePlanetMesh();
             catalog.planetMaterial = m.Planet;
             catalog.wireMaterial = m.Wire;
+            catalog.wireInvalidMaterial = m.WireInvalid;   // 3차 3단계: 전선 도구 미리보기의 거부(빨강) 선
             catalog.tracerMaterial = m.Tracer;
             catalog.sparkMaterial = m.Spark;
             catalog.impactMaterial = m.Impact;

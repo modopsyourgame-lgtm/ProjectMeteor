@@ -4,8 +4,11 @@ using UnityEngine;
 
 namespace ProjectMeteor
 {
-    /// <summary>건물 종류. 값은 뒤에 추가한다 (2차 4단계: 미사일 발사대 / 레이저 / 보호막 발생기, 5단계: 레이더, 6단계: 송전탑, 8단계: 로켓 발사대, 9단계: 송신기 / 수신기).</summary>
-    public enum BuildingKind { Extractor, Turret, MissileLauncher, Laser, ShieldGenerator, Radar, Pylon, LaunchPad, Transmitter, Receiver }
+    /// <summary>
+    /// 건물 종류. 값은 뒤에 추가한다 (2차 4단계: 미사일 발사대 / 레이저 / 보호막 발생기, 5단계: 레이더, 6단계: 송전탑, 8단계: 로켓 발사대(3차 2단계에서 우주선 건조소), 9단계: 송신기 / 수신기,
+    /// 3차 3단계: 전선 기둥 Mk1 / Mk2 / Mk3 - 같은 모델에 Accent 색만 다르고 연결 수 4 / 7 / 10).
+    /// </summary>
+    public enum BuildingKind { Extractor, Turret, MissileLauncher, Laser, ShieldGenerator, Radar, Pylon, LaunchPad, Transmitter, Receiver, WirePoleMk1, WirePoleMk2, WirePoleMk3 }
 
     /// <summary>지표에 세우는 시설의 공통 기반. 전력망의 노드이기도 하다.</summary>
     public abstract class Building : MonoBehaviour
@@ -44,8 +47,25 @@ namespace ProjectMeteor
 
         public int NodeId => GetInstanceID();
 
+        /// <summary>
+        /// 전선 고정점의 월드 위치. 3차 3단계부터 건물 모델의 전원 단자 <c>Socket_Power</c> (송전탑 · 전선 기둥은 <c>Socket_Wire</c>)다 - 건물 옆에 자동으로 서 있던 전선 기둥은 없어졌다.
+        /// 고정점이 없으면(프리팹에 연결되지 않은 시험용 건물) 건물 위쪽 1.5m.
+        /// </summary>
         public Vector3 WireAnchorPosition =>
             wireAnchor != null ? wireAnchor.position : transform.position + transform.up * 1.5f;
+
+        /// <summary>
+        /// 이 시설에 이을 수 있는 전선 수 (3차 3단계, 설정 <c>wire</c>): 일반 건물(송수신기 포함) 1, 송전탑 4, 전선 기둥 Mk1 / Mk2 / Mk3 = 4 / 7 / 10.
+        /// 전선 도구(<see cref="WireService"/>)가 이 한도를 지킨다. 송전탑의 근접 자동 연결과 송수신기 짝은 세지 않는다.
+        /// </summary>
+        public virtual int WireCapacity => WireSettings().buildingCapacity;
+
+        /// <summary>전선 설정 (게임이 없으면 코드 기본값)</summary>
+        protected static WireConfig WireSettings()
+        {
+            GameManager gm = GameManager.Instance;
+            return gm != null ? gm.Config.wire : new WireConfig();
+        }
 
         /// <summary>점유 반경에 쓰는 추출기 레벨 (추출기 말고는 1)</summary>
         protected virtual int FootprintLevel => 1;
@@ -153,7 +173,9 @@ namespace ProjectMeteor
             OnRemoved();
 
             GameManager gm = GameManager.Instance;
-            if (gm != null) gm.Power.MarkLinksDirty(); // 철거한 송전탑을 거치던 근접 연결이 즉시 사라지게 (Destroy 의 OnDisable 시점에 기대지 않는다)
+            // 붙은 전선도 함께 지우고 환불한다 (3차 3단계: 기둥이 철거되면 전선도 제거되고 지불액을 돌려준다. 업그레이드는 Replace 로 전선을 먼저 새 시설로 옮겨 여기서는 지울 전선이 없다).
+            // 철거한 송전탑을 거치던 근접 연결도 즉시 사라지게 다시 계산을 표시한다 (RemoveBuilding 이 MarkLinksDirty 를 부른다 - Destroy 의 OnDisable 시점에 기대지 않는다)
+            if (gm != null) gm.Power.RemoveBuilding(this);
             Destroy(gameObject);
         }
 

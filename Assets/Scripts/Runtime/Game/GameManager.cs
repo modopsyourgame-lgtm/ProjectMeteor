@@ -73,6 +73,8 @@ namespace ProjectMeteor
         public Wallet Wallet { get; private set; }
         public PowerNetwork Power { get; private set; }
         public BuildingService Buildings { get; private set; }
+        /// <summary>전선 규칙 서비스 (3차 3단계): 길이 · 연결 수 · 비용 판정, 지불 · 환불, 빈 땅 클릭 자동 기둥, 우클릭 철거 선택</summary>
+        public WireService Wiring { get; private set; }
         public WaveManager Waves { get; private set; }
         /// <summary>탐지 시스템 (2차 5단계): 레이더와 운석별 탐지 여부. <c>Meteor.IsTargetable</c> 이 이 결과를 쓴다.</summary>
         public DetectionSystem Detection { get; private set; }
@@ -176,9 +178,15 @@ namespace ProjectMeteor
             PlayTime = 0.0;
 
             Wallet = new Wallet(config.economy.startingResources);
-            Power = new PowerNetwork(() => config.pylon.radius); // 송전탑 연결 반경은 설정 값을 재계산 때마다 읽는다 (2차 6단계)
+            // 송전탑 연결 반경은 설정 값을 재계산 때마다 읽는다 (2차 6단계). 지불한 전선이 철거 · 건물 파괴로 사라지면 그 자원을 지갑에 돌려주고 알린다 (3차 3단계)
+            Power = new PowerNetwork(() => config.pylon.radius, refund =>
+            {
+                Wallet.Add(refund);
+                Toast("전선 환불 +" + refund);
+            });
             if (Building.All.Count > 0) Power.MarkLinksDirty();  // 게임보다 먼저 활성화된 건물(씬에 둔 건물)이 있으면 첫 질의 때 한 번 계산한다
             Buildings = new BuildingService(this);
+            Wiring = new WireService(this);
 
             Material surfaceMaterial = catalog != null ? catalog.planetMaterial : null;
             if (planet == null) planet = Planet.Create(config.planet, config.planetSurface, surfaceMaterial);

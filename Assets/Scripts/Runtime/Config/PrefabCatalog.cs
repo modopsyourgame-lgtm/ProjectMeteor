@@ -36,6 +36,12 @@ namespace ProjectMeteor
         public GameObject transmitterPrefab;
         [Tooltip("2차 9단계 수신기. 건물마다 프리팹을 분리해 둔다 (임시 기본 도형 조합 + 장밋빛 발광: 받침 + 기둥 + 위를 향한 납작한 원판 + 구 3개)")]
         public GameObject receiverPrefab;
+        [Tooltip("3차 3단계 전선 기둥 Mk1 (WirePole 컴포넌트 tier 1, 아트 모델 WirePole: 전선 고정점 Socket_Wire). 세 등급이 같은 모델이고 Accent 재질만 다르다")]
+        public GameObject wirePoleMk1Prefab;
+        [Tooltip("3차 3단계 전선 기둥 Mk2 (연결 7개, Accent 색이 Mk1 과 다르다)")]
+        public GameObject wirePoleMk2Prefab;
+        [Tooltip("3차 3단계 전선 기둥 Mk3 (연결 10개, Accent 색이 Mk1 · Mk2 와 다르다)")]
+        public GameObject wirePoleMk3Prefab;
 
         [Header("운석 / 파편")]
         [Tooltip("인덱스 = MeteorSize (0 소, 1 중, 2 대)")]
@@ -63,6 +69,8 @@ namespace ProjectMeteor
         public Material impactMaterial;
         public Material previewValidMaterial;
         public Material previewInvalidMaterial;
+        [Tooltip("3차 3단계 전선 도구 미리보기의 거부(빨강) 선 재질: 길이 초과 · 연결 수 초과 · 다른 천체 · 자원 부족이면 청록(wireMaterial) 대신 이 재질. 발광 피크 1.8 이하")]
+        public Material wireInvalidMaterial;
         public Material starMaterial;
 
         public GameObject GetExtractorPrefab(int level)
@@ -86,6 +94,9 @@ namespace ProjectMeteor
                 case BuildingKind.LaunchPad: return launchPadPrefab;
                 case BuildingKind.Transmitter: return transmitterPrefab;
                 case BuildingKind.Receiver: return receiverPrefab;
+                case BuildingKind.WirePoleMk1: return wirePoleMk1Prefab;
+                case BuildingKind.WirePoleMk2: return wirePoleMk2Prefab;
+                case BuildingKind.WirePoleMk3: return wirePoleMk3Prefab;
                 default: return null;
             }
         }

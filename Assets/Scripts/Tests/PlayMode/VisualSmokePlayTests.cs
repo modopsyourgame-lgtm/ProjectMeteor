@@ -1170,6 +1170,7 @@ namespace ProjectMeteor.Tests
             float[] saved = new float[3];
             for (int i = 0; i < 3; i++) saved[i] = gm.Config.meteors[i].fallSpeed;
             float savedRegen = gm.Config.shield.regenPerSecond;
+            IInputSource savedInput = GameInput.Source;
             try
             {
                 gm.Config.shield.regenPerSecond = 0f;   // 컷을 찍는 동안 보호막 체력이 회복되지 않게 (끝나면 되돌린다)
@@ -1271,18 +1272,19 @@ namespace ProjectMeteor.Tests
                 yield return new WaitForSeconds(0.5f);
                 Assert.AreEqual("현재 천체  행성", hud.Status.LocationContent, "행성 지표로 돌아오면 현재 천체가 행성");
 
-                // ── 58) 송신기를 첫 클릭한 전선 도구: 짝짓기 안내 + 금빛 미리보기 (정면 수신기를 가리키는 중) ──
+                // ── 58) 송신기를 첫 클릭한 전선 도구: Shift 를 누른 동안 짝짓기 안내 + 금빛 미리보기 ──
                 Vector3 aimUp = player.transform.up;
                 Vector3 aimLook = Vector3.ProjectOnPlane(cam.transform.forward, aimUp).normalized;
                 Receiver receiver = GameSceneDecor.Spawn<Receiver>(gm, gm.Catalog.receiverPrefab, Offset(planet, aimUp, 9f, aimLook));
                 Transmitter transmitter = GameSceneDecor.Spawn<Transmitter>(gm, gm.Catalog.transmitterPrefab, Offset(planet, aimUp, 11f, -aimLook + player.transform.right));
                 rig.SetPitch(8f);
+                GameInput.Source = new FakeInput { BoostHeld = true };
                 build.OpenMenu();
                 build.SelectTool(BuildTool.Wire);
                 build.HandleWireClick(transmitter);
                 yield return new WaitForSeconds(0.5f);
                 Assert.AreSame(receiver, aimer.AimedBuilding, "정면 9m 앞의 수신기를 바라보고 있다");
-                StringAssert.Contains("송수신기 짝짓기:\n짝으로 지을 반대 종류(수신기)를 클릭", hud.MenuContent);
+                StringAssert.Contains("송수신기 짝짓기:\nShift+클릭으로 수신기 선택", hud.MenuContent);
                 Assert.IsNotNull(gm.Wires.PairingPreviewLine);
                 Assert.IsTrue(gm.Wires.PairingPreviewLine.gameObject.activeSelf, "금빛 짝짓기 미리보기");
                 Assert.IsFalse(gm.Wires.PreviewLine != null && gm.Wires.PreviewLine.gameObject.activeSelf, "청록 전선 미리보기는 꺼짐");
@@ -1298,6 +1300,7 @@ namespace ProjectMeteor.Tests
                 Time.captureDeltaTime = 0f;
                 for (int i = 0; i < 3; i++) gm.Config.meteors[i].fallSpeed = saved[i];
                 gm.Config.shield.regenPerSecond = savedRegen;
+                GameInput.Source = savedInput;
             }
 #else
             yield break;

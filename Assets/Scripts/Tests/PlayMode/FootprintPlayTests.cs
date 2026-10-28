@@ -10,6 +10,8 @@ namespace ProjectMeteor.Tests
     /// <summary>
     /// 에셋 연결 3단계: 건물별 점유 반경. 건물 14종(추출기는 레벨마다)의 모든 쌍이 '두 반경의 합 + 여백' 미만이면 거절되고 그 이상이면 허용되는지,
     /// 그 거리에서 실제 콜라이더가 어느 방향으로 돌려 놓아도 겹치지 않는지, 추출기 업그레이드가 다음 레벨의 점유가 이웃과 겹치면 '공간 부족' 으로 거절되는지.
+    /// 3차 3단계: 건물 옆 자동 전선 기둥이 없어져 점유 반경이 모델 바닥 모서리만으로 줄었고(추출기 Lv1 5.0 · 미사일 발사대 2.1 · 레이저 2.3 · 보호막 2.1 · 송신기 2.3 · 수신기 2.5),
+    /// 전선 기둥 Mk1~Mk3 (반경 0.5)가 건물 종류로 더해져 변형이 17종(추출기 5 + 나머지 12)이다. 건물 종류를 모두 도는 검사라 기둥은 자동으로 들어간다.
     /// </summary>
     public class FootprintPlayTests
     {
@@ -71,7 +73,7 @@ namespace ProjectMeteor.Tests
                 Object.DestroyImmediate(existing.gameObject);   // 한 쌍씩만 본다 (DestroyImmediate 는 Building.All 에서도 바로 뺀다)
             }
             Assert.AreEqual(0, Building.All.Count);
-            Metric.Log($"점유 반경 쌍 검사: 기존 건물 14종 x 새 건물 10종 x 거리 4곳 = {checks}번, 필요한 중심 거리 {smallest:F1}m ~ {largest:F1}m (모두 '반경 합 + 여백 {f.gap}m' 미만 TooClose / 이상 Ok)");
+            Metric.Log($"점유 반경 쌍 검사: 기존 건물 17종(전선 기둥 3종 포함) x 새 건물 13종 x 거리 4곳 = {checks}번, 필요한 중심 거리 {smallest:F1}m ~ {largest:F1}m (모두 '반경 합 + 여백 {f.gap}m' 미만 TooClose / 이상 Ok)");
         }
 
         [Test]
@@ -85,8 +87,14 @@ namespace ProjectMeteor.Tests
             BuildingService svc = world.Gm.Buildings;
             PlaceResult At(float meters, BuildingKind kind) => svc.EvaluateAt(world.SurfacePoint(PointAtChord(baseDir, meters, Vector3.up)), Vector3.forward, null, kind).Result;
 
-            // 7m: 포탑 · 미사일 발사대 · 레이저 · 보호막 · 송전탑 · 송신기 · 수신기(필요 6.0~6.7m)는 되고, 추출기 Lv1(8.9m) · 레이더(9.0m) · 발사대(14.2m)는 안 된다
-            foreach (BuildingKind small in new[] { BuildingKind.Turret, BuildingKind.MissileLauncher, BuildingKind.Laser, BuildingKind.ShieldGenerator, BuildingKind.Pylon, BuildingKind.Transmitter, BuildingKind.Receiver })
+            // 7m: 포탑 · 미사일 발사대 · 레이저 · 보호막 · 송전탑 · 송신기 · 수신기 · 전선 기둥 Mk1~Mk3 (필요 4.1~6.8m)는 되고, 추출기 Lv1(8.6m) · 레이더(9.3m) · 발사대(14.3m)는 안 된다
+            // (3차 3단계: 자동 전선 기둥이 없어져 추출기 Lv1 · 미사일 발사대 · 레이저 · 보호막 · 송신기 · 수신기의 반경이 줄었다. 전선 기둥 3종은 반경 0.5)
+            var smalls = new[]
+            {
+                BuildingKind.Turret, BuildingKind.MissileLauncher, BuildingKind.Laser, BuildingKind.ShieldGenerator, BuildingKind.Pylon, BuildingKind.Transmitter, BuildingKind.Receiver,
+                BuildingKind.WirePoleMk1, BuildingKind.WirePoleMk2, BuildingKind.WirePoleMk3,
+            };
+            foreach (BuildingKind small in smalls)
             {
                 Assert.Less(f.turret + f.RadiusOf(small) + f.gap, 7f, small + " 필요 거리");
                 Assert.AreEqual(PlaceResult.Ok, At(7f, small), small + ": 포탑에서 7m");
@@ -96,12 +104,12 @@ namespace ProjectMeteor.Tests
                 Assert.Greater(f.turret + f.RadiusOf(big) + f.gap, 7f, big + " 필요 거리");
                 Assert.AreEqual(PlaceResult.TooClose, At(7f, big), big + ": 포탑에서 7m 는 너무 가깝다");
             }
-            // 9.5m: 발사대(14.2m)만 안 된다
+            // 9.5m: 발사대(14.3m)만 안 된다 (레이더는 9.3m 라 된다)
             foreach (BuildingKind kind in Enum.GetValues(typeof(BuildingKind)))
             {
                 Assert.AreEqual(kind == BuildingKind.LaunchPad ? PlaceResult.TooClose : PlaceResult.Ok, At(9.5f, kind), kind + ": 포탑에서 9.5m");
             }
-            Metric.Log($"같은 자리 판정: 포탑 옆 7m 에서 작은 건물 7종 Ok / 추출기 Lv1 · 레이더 · 발사대 TooClose, 9.5m 에서는 발사대만 TooClose (전역 8m 규칙에서는 모두 같은 결과였다)");
+            Metric.Log($"같은 자리 판정: 포탑 옆 7m 에서 작은 건물 {smalls.Length}종(전선 기둥 3종 포함) Ok / 추출기 Lv1 · 레이더 · 발사대 TooClose, 9.5m 에서는 발사대만 TooClose (전역 8m 규칙에서는 모두 같은 결과였다)");
         }
 
         [Test]
@@ -147,7 +155,7 @@ namespace ProjectMeteor.Tests
                     pairs++;
                 }
             }
-            Metric.Log($"콜라이더 겹침 검사: 건물 14종의 모든 쌍 {pairs}개 x 방위 8 x 방향 8 x 8 = {poses}가지 자세에서 필요한 거리(최소 {closest:F1}m)에 두면 겹침 0");
+            Metric.Log($"콜라이더 겹침 검사: 건물 {instances.Count}종(전선 기둥 3종 포함)의 모든 쌍 {pairs}개 x 방위 8 x 방향 8 x 8 = {poses}가지 자세에서 필요한 거리(최소 {closest:F1}m)에 두면 겹침 0");
         }
 
         [Test]
@@ -159,7 +167,7 @@ namespace ProjectMeteor.Tests
             Vector3 baseDir = TestWorld.Dir(20f, 30f);
             Extractor extractor = world.SpawnExtractor(baseDir, 1);
 
-            // 이웃 포탑: Lv1 점유와는 겹치지 않고(8.9m 이상) Lv2 점유(6.9 + 2.5 + 1.0 = 10.4m)와는 겹치는 거리
+            // 이웃 포탑: Lv1 점유와는 겹치지 않고(5.0 + 2.6 + 1.0 = 8.6m 이상) Lv2 점유(6.9 + 2.6 + 1.0 = 10.5m)와는 겹치는 거리
             float need1 = f.RadiusOf(BuildingKind.Extractor, 1) + f.turret + f.gap;
             float need2 = f.RadiusOf(BuildingKind.Extractor, 2) + f.turret + f.gap;
             Assert.Less(need1, need2);

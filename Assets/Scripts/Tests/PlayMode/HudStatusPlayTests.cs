@@ -11,6 +11,8 @@ namespace ProjectMeteor.Tests
     /// 전역 HUD 상태 패널 (2차 10단계) 통합 검증: 낙하 허용 구역 반경 = DropZone 값(PlayTime 0/30/60/90분) · 정수 m 이 바뀔 때만 갱신 /
     /// 탐지 운석 수 = 탐지 시스템의 수 / 보호막 요약 · 재가동 목록(0기 · 가동 · 재가동 · 혼합 · 무전력 · N 초과) · 재가동 600초 카운트다운이 HUD 에서 매초 줄어듦 /
     /// 현재 있는 천체 이름(EnterBody · 우주선 조종 중에는 우주선에서 가장 가까운 천체) / 송수신기 짝짓기 안내와 미리보기.
+    /// 3차 3단계 (전선 개편): 건설 메뉴 도구 14개(전선 기둥 키 [=] [[] []]) · 전선 도구 안내(새 규칙) · 전선 미리보기 정보 줄(길이 · 최대 · 비용 / 못 이을 때 이유, 건물과 빈 땅 모두, 송전탑끼리 최대 300m) ·
+    /// 조준 건물 정보 패널의 '전선 연결 n/m' 줄(모든 건물 종류, 패널 크기). 미리보기 값은 <see cref="BuildController"/> 의 <c>WirePreview*</c> 를 HUD 가 읽는다.
     /// 실제 플레이어가 있는 세계(withPlayer)에 HUD 를 붙여 실제 Update 루프와 같은 순서로 읽는다. 같은 프레임에 상태를 읽어야 하는 곳은 <c>hud.RefreshNow()</c> 를 직접 부른다.
     /// </summary>
     public class HudStatusPlayTests
@@ -461,13 +463,30 @@ namespace ProjectMeteor.Tests
             Metric.Log($"HUD 조종 중 현재 천체 줄: 걷는 동안 '현재 천체  행성' -> 소행성 L1 건조소에서 탑승 '{asteroidLine}' (플레이어 CurrentBody 는 null) -> 하차 '현재 천체  소행성 L1' -> 행성 '현재 천체  행성'");
         }
 
-        // ── 송수신기 짝짓기 안내 (9단계 리뷰 지적) ──────────────────
+        // ── 전선 도구 안내 · 송수신기 짝짓기 안내 (9단계 리뷰 지적, 3차 3단계에서 새 전선 규칙으로) ──────────────────
+
+        /// <summary>BuildController 가 지금 그리는 전선 미리보기에서 HUD 가 메뉴 맨 아래에 보여 줘야 하는 정보 줄 (순수 함수로 만든 기대값)</summary>
+        static string ExpectedWireInfo(BuildController build, float maxLength)
+        {
+            WireCheck check = build.WirePreviewCheck;
+            HudText.WireMeters(build.WirePreviewLength, maxLength, check == WireCheck.TooLong, out int length, out int max);
+            return HudView.WirePreviewInfoText(check, length, max, build.WirePreviewCost, build.WirePreviewToGround);
+        }
+
+        /// <summary>건설 메뉴 글자가 패널 안에 들어간다 (가로 여백 18, 세로 여백 14 - 실제 글자 크기를 잰다)</summary>
+        void AssertTheMenuTextFits(string label)
+        {
+            var menuLabel = Panel("BuildMenu").Find("MenuText").GetComponent<UnityEngine.UI.Text>();
+            Assert.LessOrEqual(18f + menuLabel.preferredWidth, Panel("BuildMenu").rect.width, label + ": 건설 메뉴 글자가 패널 가로 안에 들어간다");
+            Assert.LessOrEqual(14f + menuLabel.preferredHeight, Panel("BuildMenu").rect.height, label + ": 건설 메뉴 글자가 패널 세로 안에 들어간다");
+        }
 
         [UnityTest]
-        public IEnumerator ClickingARelayFirst_SwitchesTheHintAndThePreviewToPairing_ButAnOrdinaryBuildingKeepsTheWireText()
+        public IEnumerator ClickingARelayFirst_ShowsPairingOnlyWithShiftAndTheOtherKindAimed_ElseTheWireText()
         {
             yield return Setup(asteroids: false);
-            GameInput.Source = new FakeInput();   // 월드를 만들면 입력이 장치로 되돌려지므로 그 뒤에 꽂는다
+            var input = new FakeInput();
+            GameInput.Source = input;   // 월드를 만들면 입력이 장치로 되돌려지므로 그 뒤에 꽂는다
             world.CreateCamera();
             PlayerController player = Gm.Player;
             var build = player.GetComponent<BuildController>();
@@ -482,24 +501,38 @@ namespace ProjectMeteor.Tests
             yield return null;
             yield return null;
             Assert.AreSame(receiver, interactor.AimedBuilding, "구성: 십자선이 정면 8m 의 수신기를 가리킨다");
+            float maxLength = Gm.Config.wire.maxLength;
 
             build.SelectTool(BuildTool.Wire);
             yield return null;
             hud.RefreshNow();
-            StringAssert.Contains("좌클릭: 첫 번째 건물 선택", hud.MenuContent);
+            StringAssert.Contains(HudText.WireHintStartWrapped, hud.MenuContent, "첫 건물을 고르기 전: 시작 건물 선택 · 우클릭 전선 철거");
+            StringAssert.Contains("좌클릭: 시작 건물 선택\n우클릭: 전선 철거", hud.MenuContent);
+            StringAssert.DoesNotContain(HudView.MenuFooter, hud.MenuContent, "전선 도구는 안내 문구가 우클릭을 말하므로 우클릭 안내 줄이 따로 없다");
+            StringAssert.DoesNotContain("길이", hud.MenuContent, "고른 건물이 없으니 미리보기 정보 줄이 없다");
+            AssertTheMenuTextFits("전선 도구 (선택 전)");
 
-            // 일반 건물(포탑)을 첫 클릭: 기존 전선 안내 + 전선 미리보기
+            // 일반 건물(포탑)을 첫 클릭: 전선 안내 + 전선 미리보기 + 정면 수신기까지의 미리보기 정보 (송수신기도 일반 건물과는 전선으로 이을 수 있다: 연결 수 1)
             build.HandleWireClick(turret);
             yield return null;
             yield return null;
             hud.RefreshNow();
-            StringAssert.Contains("좌클릭: 두 번째 건물 선택 (이미 연결돼 있으면 끊김)", hud.MenuContent, "일반 건물을 첫 클릭하면 기존 문구");
+            StringAssert.Contains(HudText.WireHintNextWrapped, hud.MenuContent, "일반 건물을 첫 클릭하면 다른 건물 또는 빈 땅 안내");
+            StringAssert.Contains("좌클릭: 다른 건물 또는 빈 땅\n(기둥 자동 설치) · 우클릭: 선택 취소", hud.MenuContent);
             StringAssert.DoesNotContain("짝짓기", hud.MenuContent);
+            StringAssert.DoesNotContain("끊김", hud.MenuContent, "같은 쌍을 다시 클릭해도 끊기지 않는다 (끊는 것은 우클릭 철거)");
             Assert.IsNotNull(Gm.Wires.PreviewLine, "전선 미리보기가 그려진다");
             Assert.IsTrue(Gm.Wires.PreviewLine.gameObject.activeSelf, "일반 건물 첫 클릭: 전선 미리보기 켜짐");
             Assert.IsTrue(Gm.Wires.PairingPreviewLine == null || !Gm.Wires.PairingPreviewLine.gameObject.activeSelf, "짝짓기 미리보기는 꺼져 있다");
+            Assert.IsTrue(build.WirePreviewActive, "정면 수신기까지 전선 미리보기 정보가 있다");
+            Assert.IsFalse(build.WirePreviewToGround, "건물을 가리키는 중");
+            Assert.AreEqual(WireCheck.Ok, build.WirePreviewCheck, "포탑 - 수신기: 이을 수 있다");
+            string wireInfo = ExpectedWireInfo(build, maxLength);
+            StringAssert.EndsWith(wireInfo, hud.MenuContent, "메뉴 맨 아래가 전선 미리보기 정보 줄");
+            StringAssert.Contains("최대 100m · 비용 1", wireInfo);   // 약 16m = 25m 이하 = 자원 1
+            AssertTheMenuTextFits("포탑 첫 클릭");
 
-            // 클릭을 취소하고(같은 건물 다시 클릭) 송신기를 첫 클릭: 짝짓기 안내 + 금빛 짝짓기 미리보기(반대 종류를 가리키는 동안)
+            // 클릭을 취소하고 송신기를 첫 클릭: 수신기를 조준해도 Shift 를 누르지 않으면 일반 전선 미리보기다.
             build.HandleWireClick(turret);
             Assert.IsNull(build.WireFirst);
             build.HandleWireClick(transmitter);
@@ -507,14 +540,27 @@ namespace ProjectMeteor.Tests
             yield return null;
             yield return null;
             hud.RefreshNow();
-            string expectedHint = "송수신기 짝짓기:\n짝으로 지을 반대 종류(수신기)를 클릭";   // 건설 메뉴 폭에 맞게 콜론 뒤에서 두 줄
-            StringAssert.Contains(expectedHint, hud.MenuContent, "송신기를 첫 클릭: 반대 종류(수신기)를 클릭하라는 안내");
+            StringAssert.Contains(HudText.WireHintNextWrapped, hud.MenuContent);
+            StringAssert.DoesNotContain("짝짓기", hud.MenuContent, "Shift 없는 송수신기 조합은 전선 안내");
+            Assert.IsTrue(build.WirePreviewActive);
+            Assert.AreEqual(WireCheck.Ok, build.WirePreviewCheck);
+            Assert.IsTrue(Gm.Wires.PreviewLine.gameObject.activeSelf);
+            Assert.IsTrue(Gm.Wires.PairingPreviewLine == null || !Gm.Wires.PairingPreviewLine.gameObject.activeSelf);
+            AssertTheMenuTextFits("송신기 첫 클릭 (수신기 조준, Shift 없음)");
+
+            input.BoostHeld = true;
+            yield return null;
+            yield return null;
+            hud.RefreshNow();
+            string expectedHint = "송수신기 짝짓기:\nShift+클릭으로 수신기 선택";
+            StringAssert.Contains(expectedHint, hud.MenuContent, "Shift + 반대 종류 조준: 무선 짝짓기 안내");
+            AssertTheMenuTextFits("송신기 첫 클릭 (수신기 조준)");
             var menuLabel = Panel("BuildMenu").Find("MenuText").GetComponent<UnityEngine.UI.Text>();
-            Assert.LessOrEqual(18f + menuLabel.preferredWidth, Panel("BuildMenu").rect.width, "안내 문구가 건설 메뉴 가로 안에 들어간다");
-            Assert.LessOrEqual(14f + menuLabel.preferredHeight, Panel("BuildMenu").rect.height, "안내 문구가 건설 메뉴 세로 안에 들어간다");
-            StringAssert.DoesNotContain("두 번째 건물 선택", hud.MenuContent, "전선용 안내는 사라진다");
+            StringAssert.DoesNotContain("다른 건물 또는 빈 땅", hud.MenuContent, "전선용 안내는 사라진다");
+            StringAssert.DoesNotContain("길이", hud.MenuContent, "짝짓기 중에는 전선 미리보기 정보 줄이 없다");
+            StringAssert.EndsWith(HudView.MenuFooter, hud.MenuContent, "짝짓기 안내에는 예전처럼 우클릭 안내 줄이 붙는다");
             Assert.AreSame(receiver, interactor.AimedBuilding);
-            Assert.IsFalse(Gm.Wires.PreviewLine.gameObject.activeSelf, "송수신기 첫 클릭: 전선(청록) 미리보기는 꺼진다");
+            Assert.IsFalse(Gm.Wires.PreviewLine.gameObject.activeSelf, "송수신기 첫 클릭 + 반대 종류 조준: 전선(청록) 미리보기는 꺼진다");
             LineRenderer pairing = Gm.Wires.PairingPreviewLine;
             Assert.IsNotNull(pairing, "수신기를 가리키는 동안 짝짓기 미리보기가 켜진다");
             Assert.IsTrue(pairing.gameObject.activeSelf);
@@ -524,28 +570,425 @@ namespace ProjectMeteor.Tests
             Assert.AreSame(Gm.Catalog.transmissionLinkMaterial, pairing.sharedMaterial, "연결된 뒤의 선과 같은 금빛 재질");
             Assert.AreEqual(Gm.Config.transmission.linkWidth, pairing.widthMultiplier, 1e-6f);
 
-            // 클릭하면 짝지어지고 안내가 첫 번째 선택 문구로 돌아가며 짝짓기 미리보기가 꺼진다
-            build.HandleWireClick(receiver);
+            // Shift 를 놓으면 같은 두 건물 사이에도 청록 전선 미리보기로 돌아간다.
+            input.BoostHeld = false;
+            yield return null;
+            yield return null;
+            hud.RefreshNow();
+            StringAssert.Contains(HudText.WireHintNextWrapped, hud.MenuContent);
+            Assert.IsTrue(Gm.Wires.PreviewLine.gameObject.activeSelf);
+            Assert.IsFalse(pairing.gameObject.activeSelf);
+
+            // 다시 Shift+클릭하면 짝지어지고 안내가 첫 건물 선택 문구로 돌아간다.
+            input.BoostHeld = true;
+            input.FirePressed = true;
+            yield return null;
+            input.FirePressed = false;
             Assert.AreSame(receiver, transmitter.Partner);
             Assert.IsNull(build.WireFirst);
             yield return null;
             yield return null;
             hud.RefreshNow();
-            StringAssert.Contains("좌클릭: 첫 번째 건물 선택", hud.MenuContent);
+            StringAssert.Contains(HudText.WireHintStartWrapped, hud.MenuContent);
             Assert.IsFalse(Gm.Wires.PairingPreviewLine.gameObject.activeSelf, "짝지은 뒤에는 미리보기가 꺼진다");
 
-            // 수신기를 첫 클릭하면 반대 종류는 송신기, 같은 종류(수신기)를 가리키면 미리보기가 없다
+            // 수신기를 첫 클릭하고 자기 자신(같은 건물)을 가리키는 동안은 반대 종류를 조준하는 것이 아니다: 짝짓기 미리보기도 안내도 없고 전선 안내다
             build.HandleWireClick(receiver);
+            Assert.AreSame(receiver, build.WireFirst);
             yield return null;
             yield return null;
             hud.RefreshNow();
-            StringAssert.Contains("송수신기 짝짓기:\n짝으로 지을 반대 종류(송신기)를 클릭", hud.MenuContent, "수신기를 첫 클릭하면 반대 종류는 송신기");
             Assert.AreSame(receiver, interactor.AimedBuilding);
             Assert.IsFalse(Gm.Wires.PairingPreviewLine.gameObject.activeSelf, "자기 자신(같은 건물)을 가리키는 동안은 미리보기 없음");
+            StringAssert.Contains(HudText.WireHintNextWrapped, hud.MenuContent, "송수신기도 전선으로 이을 수 있으니, 반대 종류를 조준하지 않는 동안은 전선 안내");
+            StringAssert.DoesNotContain("짝짓기", hud.MenuContent);
+            AssertTheMenuTextFits("수신기 첫 클릭 (자기 자신 조준)");
+
+            // Shift 를 누른 상태로 반대 종류를 가리키면 짝짓기 안내로 바뀐다 (정면 5m 의 송신기가 수신기보다 가까워 십자선에 걸린다).
+            Transmitter nearTransmitter = world.SpawnTransmitter(world.Offset(playerDir, 5f, forward));
+            yield return null;
+            yield return null;
+            hud.RefreshNow();
+            Assert.AreSame(nearTransmitter, interactor.AimedBuilding, "구성: 십자선이 정면 5m 의 송신기를 가리킨다");
+            StringAssert.Contains("송수신기 짝짓기:\nShift+클릭으로 송신기 선택", hud.MenuContent, "수신기를 첫 클릭 + Shift + 송신기 조준: 반대 종류는 송신기");
+            StringAssert.DoesNotContain("다른 건물 또는 빈 땅", hud.MenuContent);
+            Assert.IsTrue(Gm.Wires.PairingPreviewLine.gameObject.activeSelf, "반대 종류를 가리키는 동안 금빛 짝짓기 미리보기");
+            AssertTheMenuTextFits("수신기 첫 클릭 (송신기 조준)");
             build.HandleWireClick(receiver);   // 선택 취소
+            input.BoostHeld = false;
             Assert.IsNull(build.WireFirst);
             Assert.IsNotNull(otherTransmitter);
-            Metric.Log($"송수신기 짝짓기 안내: 포탑 첫 클릭 → '좌클릭: 두 번째 건물 선택 (이미 연결돼 있으면 끊김)' + 전선 미리보기, 송신기 첫 클릭 → '{expectedHint.Replace("\n", " / ")}' (메뉴 글자 가로 {18f + menuLabel.preferredWidth:F1} <= {Panel("BuildMenu").rect.width:F0}) + 금빛 짝짓기 미리보기(안테나 {Vector3.Distance(pairing.GetPosition(0), pairing.GetPosition(1)):F2}m), 수신기 첫 클릭 → 반대 종류(송신기) 안내");
+            Metric.Log($"전선 도구 안내(3차 3단계): 선택 전 '{HudText.WireHintStartWrapped.Replace("\n", " / ")}', 포탑 첫 클릭 '{HudText.WireHintNextWrapped.Replace("\n", " / ")}' + 정보 줄 '{wireInfo}', 송신기 첫 클릭 + 수신기 조준 → '{expectedHint.Replace("\n", " / ")}' (메뉴 글자 가로 {18f + menuLabel.preferredWidth:F1} <= {Panel("BuildMenu").rect.width:F0}) + 금빛 짝짓기 미리보기(안테나 {Vector3.Distance(pairing.GetPosition(0), pairing.GetPosition(1)):F2}m), 수신기 첫 클릭 + 자기 자신 조준 → 전선 안내, + 송신기 조준 → 반대 종류(송신기) 짝짓기 안내");
+        }
+
+        [UnityTest]
+        public IEnumerator TheWireToolInfoLine_ShowsLengthMaxAndCostToABuilding_AndTheReasonWhenTheWireCannotBeMade()
+        {
+            yield return Setup(asteroids: false);
+            GameInput.Source = new FakeInput();
+            world.CreateCamera();
+            PlayerController player = Gm.Player;
+            var build = player.GetComponent<BuildController>();
+            var interactor = player.GetComponent<PlayerInteractor>();
+            Vector3 playerDir = (player.transform.position - world.Planet.Center).normalized;
+            Vector3 forward = player.transform.forward;
+            Turret target = world.SpawnTurret(world.Offset(playerDir, 8f, forward));                  // 정면 8m: 십자선이 가리킨다
+            Turret near = world.SpawnTurret(world.Offset(playerDir, 14f, player.transform.right));    // 오른쪽 14m: 가까운 시작 건물
+            Turret far = world.SpawnTurret(world.Offset(playerDir, 130f, -forward));                  // 등 뒤 130m: 너무 먼 시작 건물
+            Extractor helper = world.SpawnExtractor(world.Offset(playerDir, 60f, -player.transform.right));
+            yield return null;
+            yield return null;
+            Assert.AreSame(target, interactor.AimedBuilding, "구성: 십자선이 정면 8m 의 포탑을 가리킨다");
+            float maxLength = Gm.Config.wire.maxLength;
+            string warnTag = "<color=#" + UiKit.Hex(UiKit.Warn) + ">";
+
+            build.OpenMenu();
+            build.SelectTool(BuildTool.Wire);
+
+            // ① 이을 수 있다: 길이 · 최대 · 비용 (경고색 없음)
+            build.HandleWireClick(near);
+            yield return null;
+            yield return null;
+            hud.RefreshNow();
+            Assert.IsTrue(build.WirePreviewActive);
+            Assert.IsFalse(build.WirePreviewToGround);
+            Assert.AreEqual(WireCheck.Ok, build.WirePreviewCheck);
+            string ok = ExpectedWireInfo(build, maxLength);
+            StringAssert.EndsWith(ok, hud.MenuContent);
+            StringAssert.DoesNotContain(warnTag, ok, "이을 수 있으면 경고색이 아니다");
+            StringAssert.Contains("최대 100m · 비용 1", ok, "약 16m = 25m 이하 = 자원 1");
+            AssertTheMenuTextFits("정보 줄: 이을 수 있음");
+            int writesOk = hud.MenuWriteCount;
+            hud.RefreshNow();
+            hud.RefreshNow();
+            Assert.AreEqual(writesOk, hud.MenuWriteCount, "같은 상태로 다시 갱신해도 글자를 다시 만들지 않는다");
+
+            // ② 너무 길다: 시작 건물이 130m 뒤 (고정점 사이 약 138m) -> 이유를 경고색으로
+            build.HandleWireClick(near);   // 선택 취소
+            Assert.IsNull(build.WireFirst);
+            build.HandleWireClick(far);
+            Assert.AreSame(far, build.WireFirst);
+            yield return null;
+            yield return null;
+            hud.RefreshNow();
+            Assert.AreEqual(WireCheck.TooLong, build.WirePreviewCheck, "130m 뒤의 건물은 너무 멀다");
+            Assert.Greater(build.WirePreviewLength, maxLength);
+            string tooLong = ExpectedWireInfo(build, maxLength);
+            StringAssert.EndsWith(tooLong, hud.MenuContent);
+            StringAssert.Contains(warnTag + "너무 김 (", tooLong, "이유가 경고색");
+            StringAssert.Contains("m / 최대 100m)", tooLong);
+            AssertTheMenuTextFits("정보 줄: 너무 김");
+
+            // ③ 조준한 건물의 전선 연결이 가득 찼다 (포탑은 전선 1개): 다른 건물과 이미 이어 두었다
+            build.HandleWireClick(far);    // 선택 취소
+            Assert.IsTrue(Gm.Power.Connect(target, helper), "구성: 정면 포탑을 다른 건물과 이어 둔다");
+            build.HandleWireClick(near);
+            yield return null;
+            yield return null;
+            hud.RefreshNow();
+            Assert.AreEqual(WireCheck.CapacityB, build.WirePreviewCheck, "조준한 건물의 연결이 가득 찼다");
+            StringAssert.EndsWith(ExpectedWireInfo(build, maxLength), hud.MenuContent);
+            StringAssert.Contains(warnTag + "대상 건물 연결 가득", hud.MenuContent);
+
+            // ④ 자원이 모자란다 (비용 1): 지갑을 비운다
+            Assert.IsTrue(Gm.Power.Disconnect(target, helper));
+            Gm.Wallet.TrySpend(Gm.Wallet.Amount);
+            yield return null;
+            yield return null;
+            hud.RefreshNow();
+            Assert.AreEqual(WireCheck.Funds, build.WirePreviewCheck, "지갑이 비었다");
+            StringAssert.EndsWith(ExpectedWireInfo(build, maxLength), hud.MenuContent);
+            StringAssert.Contains(warnTag + "자원 부족 (필요 1)", hud.MenuContent);
+
+            // ⑤ 이미 전선으로 이어진 쌍을 다시 가리킨다
+            Gm.Wallet.Add(100);
+            Assert.IsTrue(Gm.Wiring.TryConnect(near, target, out WireCheck connected), "구성: 시작 건물과 정면 포탑을 이어 둔다 (" + connected + ")");
+            yield return null;
+            yield return null;
+            hud.RefreshNow();
+            Assert.AreEqual(WireCheck.Duplicate, build.WirePreviewCheck);
+            StringAssert.EndsWith(ExpectedWireInfo(build, maxLength), hud.MenuContent);
+            StringAssert.Contains(warnTag + "이미 이어짐", hud.MenuContent);
+            Metric.Log($"전선 미리보기 정보 줄(건물): 이을 수 있음 '{ok}' / 너무 김 '{tooLong}' / 대상 연결 가득 · 자원 부족 · 이미 이어짐 (경고색 {warnTag})");
+        }
+
+        [UnityTest]
+        public IEnumerator TheWireToolInfoLine_AimedAtTheGround_ShowsTheCostWithThePole_AndTheReasonWhenItCannotBeMade()
+        {
+            yield return Setup(asteroids: false);
+            GameInput.Source = new FakeInput();
+            world.CreateCamera();
+            PlayerController player = Gm.Player;
+            var build = player.GetComponent<BuildController>();
+            var rig = player.GetComponent<PlayerCameraRig>();
+            Vector3 playerDir = (player.transform.position - world.Planet.Center).normalized;
+            Vector3 forward = player.transform.forward;
+            Turret first = world.SpawnTurret(world.Offset(playerDir, 12f, -forward));     // 등 뒤 12m: 시작 건물
+            Turret far = world.SpawnTurret(world.Offset(playerDir, 130f, -forward));      // 등 뒤 130m: 너무 먼 시작 건물
+            Extractor helper = world.SpawnExtractor(world.Offset(playerDir, 90f, player.transform.right));
+            float maxLength = Gm.Config.wire.maxLength;
+            int poleCost = Gm.Buildings.CostOf(BuildingKind.WirePoleMk1);
+            string warnTag = "<color=#" + UiKit.Hex(UiKit.Warn) + ">";
+            Gm.Wallet.TrySpend(Gm.Wallet.Amount);
+            Gm.Wallet.Add(500);
+
+            build.OpenMenu();
+            build.SelectTool(BuildTool.Wire);
+            build.HandleWireClick(first);
+            rig.SetPitch(-30f);   // 발밑 앞의 땅을 본다 (약 2.8m 앞): 빈 땅 클릭 = 전선 기둥 Mk1 자동 설치
+            yield return null;
+            yield return null;
+            yield return null;
+            hud.RefreshNow();
+
+            // ① 빈 땅까지 이을 수 있다: 비용은 기둥 + 전선
+            Assert.IsTrue(build.WirePreviewActive, "빈 땅을 가리키는 동안 전선 미리보기 정보가 있다");
+            Assert.IsTrue(build.WirePreviewToGround);
+            Assert.AreEqual(WireCheck.Ok, build.WirePreviewCheck, "기둥 자리가 유효하고 자원이 충분하다");
+            Assert.AreEqual(poleCost + 1, build.WirePreviewCost, "기둥 Mk1 값 + 전선(25m 이하 = 1)");
+            string ok = ExpectedWireInfo(build, maxLength);
+            StringAssert.EndsWith(ok, hud.MenuContent);
+            StringAssert.Contains("기둥 포함 비용 " + (poleCost + 1), ok);
+            StringAssert.Contains("최대 100m", ok, "자동으로 세우는 기둥 Mk1 은 송전탑이 아니라 최대 100m");
+            AssertTheMenuTextFits("정보 줄: 빈 땅까지");
+
+            // ② 자원 부족: 기둥 + 전선 합계가 필요한 값으로 보인다
+            Gm.Wallet.TrySpend(Gm.Wallet.Amount);
+            Gm.Wallet.Add(5);
+            yield return null;
+            yield return null;
+            hud.RefreshNow();
+            Assert.AreEqual(WireCheck.Funds, build.WirePreviewCheck);
+            StringAssert.EndsWith(ExpectedWireInfo(build, maxLength), hud.MenuContent);
+            StringAssert.Contains(warnTag + "자원 부족 (필요 " + (poleCost + 1) + ")", hud.MenuContent);
+            Gm.Wallet.Add(500);
+
+            // ③ 너무 길다: 시작 건물이 130m 뒤
+            build.HandleWireClick(first);   // 선택 취소
+            build.HandleWireClick(far);
+            yield return null;
+            yield return null;
+            hud.RefreshNow();
+            Assert.AreEqual(WireCheck.TooLong, build.WirePreviewCheck);
+            StringAssert.EndsWith(ExpectedWireInfo(build, maxLength), hud.MenuContent);
+            StringAssert.Contains(warnTag + "너무 김 (", hud.MenuContent);
+
+            // ④ 시작 건물의 연결이 가득 찼다 (포탑은 전선 1개)
+            build.HandleWireClick(far);     // 선택 취소
+            Assert.IsTrue(Gm.Power.Connect(first, helper), "구성: 시작 건물을 다른 건물과 이어 둔다");
+            build.HandleWireClick(first);
+            yield return null;
+            yield return null;
+            hud.RefreshNow();
+            Assert.AreEqual(WireCheck.CapacityA, build.WirePreviewCheck);
+            StringAssert.Contains(warnTag + "시작 건물 연결 가득", hud.MenuContent);
+            Assert.IsTrue(Gm.Power.Disconnect(first, helper));
+
+            // ⑤ 기둥 자리가 막혔다: 가리킨 땅 곁(약 2m)에 건물이 있다
+            Turret blocker = world.SpawnTurret(world.Offset(playerDir, 5f, forward));
+            yield return null;
+            yield return null;
+            hud.RefreshNow();
+            Assert.IsTrue(build.WirePreviewActive);
+            Assert.IsTrue(build.WirePreviewToGround, "구성: 건물이 아니라 땅을 가리키고 있다");
+            Assert.AreEqual(WireCheck.NoPlacement, build.WirePreviewCheck, "다른 건물과 너무 가까워 기둥을 세울 수 없다");
+            StringAssert.Contains(warnTag + "자리 없음", hud.MenuContent);
+            Assert.IsNotNull(blocker);
+            Metric.Log($"전선 미리보기 정보 줄(빈 땅): 이을 수 있음 '{ok}' / 자원 부족 · 너무 김 · 시작 건물 연결 가득 · 자리 없음 (경고색), 기둥 Mk1 {poleCost} + 전선 1 = {poleCost + 1}");
+        }
+
+        [UnityTest]
+        public IEnumerator ThePylonPair_ShowsTheLongerMaximum_ButAPylonToAnOrdinaryBuildingDoesNot()
+        {
+            yield return Setup(asteroids: false);
+            GameInput.Source = new FakeInput();
+            world.CreateCamera();
+            PlayerController player = Gm.Player;
+            var build = player.GetComponent<BuildController>();
+            var interactor = player.GetComponent<PlayerInteractor>();
+            WireConfig wire = Gm.Config.wire;
+            Vector3 playerDir = (player.transform.position - world.Planet.Center).normalized;
+            Vector3 forward = player.transform.forward;
+            Pylon first = world.SpawnPylon(world.Offset(playerDir, 10f, -forward));      // 등 뒤 10m: 시작 송전탑
+            Pylon second = world.SpawnPylon(world.Offset(playerDir, 22f, forward));      // 정면 22m: 조준 정보 사거리(interactRange 14m) 밖, 전선 도구 조준 사거리(aimRange 30m) 안
+            yield return null;
+            yield return null;
+            Assert.IsNull(interactor.AimedBuilding, "구성: 22m 는 interactRange(" + Gm.Config.player.interactRange + "m) 밖이라 조준 건물 정보 대상이 아니다");
+            Assert.Less(22f, wire.aimRange, "구성: 22m 는 전선 도구 조준 사거리 안");
+
+            build.OpenMenu();
+            build.SelectTool(BuildTool.Wire);
+            build.HandleWireClick(first);
+            yield return null;
+            yield return null;
+            hud.RefreshNow();
+            Assert.IsTrue(build.WirePreviewActive, "정면 22m 의 송전탑까지 전선 미리보기 정보가 있다");
+            Assert.AreEqual(WireCheck.Ok, build.WirePreviewCheck, "송전탑 - 송전탑 약 32m");
+            StringAssert.Contains("/ 최대 " + Mathf.RoundToInt(wire.pylonMaxLength) + "m", hud.MenuContent, "양 끝이 송전탑이면 최대는 pylonMaxLength");
+            StringAssert.DoesNotContain("/ 최대 " + Mathf.RoundToInt(wire.maxLength) + "m", hud.MenuContent);
+            string pylonPair = hud.MenuContent.Substring(hud.MenuContent.LastIndexOf("길이", StringComparison.Ordinal));
+
+            // 같은 자리에 일반 건물(포탑)을 세우면 최대가 100m 로 돌아온다
+            second.Dismantle();
+            yield return null;
+            yield return null;
+            Turret turret = world.SpawnTurret(world.Offset(playerDir, 22f, forward));
+            yield return null;
+            yield return null;
+            hud.RefreshNow();
+            Assert.IsTrue(build.WirePreviewActive);
+            Assert.AreEqual(WireCheck.Ok, build.WirePreviewCheck, "송전탑 - 포탑 약 34m");
+            StringAssert.Contains("/ 최대 " + Mathf.RoundToInt(wire.maxLength) + "m", hud.MenuContent, "송전탑 - 일반 건물은 최대 maxLength");
+            StringAssert.DoesNotContain("/ 최대 " + Mathf.RoundToInt(wire.pylonMaxLength) + "m", hud.MenuContent);
+            Assert.IsNotNull(turret);
+            Metric.Log($"송전탑 전선 최대 길이 표시: 송전탑 - 송전탑 '{pylonPair.Replace("</size>", string.Empty)}' (최대 {wire.pylonMaxLength}m), 송전탑 - 포탑은 최대 {wire.maxLength}m");
+        }
+
+        [UnityTest]
+        public IEnumerator TheAimedBuildingPanel_ShowsTheWireUsage_ForEveryKindOfBuilding_AndIsBigEnoughForIt()
+        {
+            yield return Setup(asteroids: false);
+            GameInput.Source = new FakeInput();
+            world.CreateCamera();
+            PlayerController player = Gm.Player;
+            var interactor = player.GetComponent<PlayerInteractor>();
+            var rig = player.GetComponent<PlayerCameraRig>();
+            WireConfig wire = Gm.Config.wire;
+            Vector3 playerDir = (player.transform.position - world.Planet.Center).normalized;
+            Vector3 forward = player.transform.forward;
+            Extractor helper = world.SpawnExtractor(world.Offset(playerDir, 90f, -forward));   // 전선 한 줄을 이어 줄 먼 건물
+            var targetLabel = Panel("Target").Find("TargetText").GetComponent<UnityEngine.UI.Text>();
+
+            // 건물 종류, 이을 수 있는 전선 수 (설정), 큰 패널(540x188)을 쓰는가 (줄이 많고 긴 시설)
+            var cases = new (BuildingKind kind, int capacity, bool large)[]
+            {
+                (BuildingKind.Extractor, wire.buildingCapacity, false),
+                (BuildingKind.Turret, wire.buildingCapacity, true),
+                (BuildingKind.MissileLauncher, wire.buildingCapacity, true),
+                (BuildingKind.Laser, wire.buildingCapacity, true),
+                (BuildingKind.ShieldGenerator, wire.buildingCapacity, true),
+                (BuildingKind.Radar, wire.buildingCapacity, true),
+                (BuildingKind.Pylon, wire.pylonCapacity, true),
+                (BuildingKind.Transmitter, wire.buildingCapacity, true),
+                (BuildingKind.Receiver, wire.buildingCapacity, true),
+                (BuildingKind.WirePoleMk1, wire.poleCapacityMk1, false),
+                (BuildingKind.WirePoleMk2, wire.poleCapacityMk2, false),
+                (BuildingKind.WirePoleMk3, wire.poleCapacityMk3, false),
+            };
+            var report = new System.Text.StringBuilder();
+            foreach (var c in cases)
+            {
+                Building b = world.SpawnBuilding(c.kind, world.Offset(playerDir, 7f, forward));
+                yield return null;
+                yield return null;
+                Assert.AreSame(b, interactor.AimedBuilding, c.kind + ": 구성: 십자선이 정면 7m 의 건물을 가리킨다");
+                hud.RefreshNow();
+                Assert.IsTrue(Panel("Target").gameObject.activeSelf, c.kind + ": 조준 패널이 보인다");
+                StringAssert.Contains(b.DisplayName, targetLabel.text, c.kind + ": 이름");
+                StringAssert.Contains(HudText.WireUsage(0, c.capacity), targetLabel.text, c.kind + ": 이은 전선이 없다 -> 0/" + c.capacity);
+                Vector2 expected = c.large ? HudLayout.TargetSizeLarge : HudLayout.TargetSize;
+                Vector2 size = Panel("Target").sizeDelta;
+                Assert.AreEqual(expected.x, size.x, 1e-3f, c.kind + ": 패널 가로");
+                Assert.AreEqual(expected.y, size.y, 1e-3f, c.kind + ": 패널 세로 (전선 줄이 들어가는 크기)");
+                Assert.LessOrEqual(16f + targetLabel.preferredWidth, size.x, c.kind + ": 가장 긴 줄이 패널 가로 안에 들어간다");
+                Assert.LessOrEqual(10f + targetLabel.preferredHeight, size.y, c.kind + ": 모든 줄(전선 줄 포함)이 패널 세로 안에 들어간다");
+
+                Assert.IsTrue(Gm.Power.Connect(b, helper), c.kind + ": 구성: 먼 건물과 전선 한 줄을 잇는다");
+                hud.RefreshNow();
+                StringAssert.Contains(HudText.WireUsage(1, c.capacity), targetLabel.text, c.kind + ": 전선 한 줄을 이으면 1/" + c.capacity);
+                report.Append(c.kind).Append(" ").Append(HudText.WireUsage(1, c.capacity).Substring("전선 연결 ".Length)).Append(" (패널 ").Append(size.x.ToString("F0")).Append('x').Append(size.y.ToString("F0"))
+                      .Append(" 글자 ").Append((16f + targetLabel.preferredWidth).ToString("F0")).Append('x').Append((10f + targetLabel.preferredHeight).ToString("F0")).Append("); ");
+                b.Dismantle();
+                yield return null;
+                yield return null;
+            }
+
+            // 우주선 건조소: 충돌체가 낮아 시선을 아래로 숙여 가며 찾는다
+            LaunchPad pad = world.SpawnLaunchPad(world.Offset(playerDir, 14f, forward));
+            yield return AimAtBuilding(pad, rig, interactor);
+            hud.RefreshNow();
+            Assert.AreEqual("<b>우주선 건조소</b>  /  소비전력 없음\n" + HudText.WireUsage(0, wire.buildingCapacity), targetLabel.text, "건조소: 이름 한 줄 + 전선 줄");
+            Assert.AreEqual(HudLayout.TargetSize.y, Panel("Target").sizeDelta.y, 1e-3f);
+            Metric.Log($"조준 건물 정보 패널의 전선 줄(전선 1개를 이은 뒤 n/m): {report}건조소 '{targetLabel.text.Replace("\n", " | ")}'; 한도: 일반 {wire.buildingCapacity} / 송전탑 {wire.pylonCapacity} / 기둥 Mk1~3 {wire.poleCapacityMk1}·{wire.poleCapacityMk2}·{wire.poleCapacityMk3}");
+        }
+
+        /// <summary>십자선이 target 을 가리킬 때까지 시선을 위아래로 바꿔 본다 (건조소 충돌체가 낮아 수평으로는 위를 지나칠 수 있다). 못 가리키면 시험 구성 실패</summary>
+        IEnumerator AimAtBuilding(Building target, PlayerCameraRig rig, PlayerInteractor interactor)
+        {
+            foreach (float pitch in new[] { 0f, -2f, -4f, -6f, -8f, -10f, -12f })
+            {
+                rig.SetPitch(pitch);
+                yield return null;
+                yield return null;
+                if (interactor.AimedBuilding == target) yield break;
+            }
+            Assert.Fail("구성: 십자선이 " + target.DisplayName + " 를 가리키지 못했다 (조준 대상 " + (interactor.AimedBuilding != null ? interactor.AimedBuilding.DisplayName : "없음") + ")");
+        }
+
+        [UnityTest]
+        public IEnumerator TheBuildMenu_ListsFourteenTools_TheLastThreeBeingTheWirePolesOnTheKeysEqualsAndTheBrackets()
+        {
+            yield return Setup(asteroids: false);
+            GameInput.Source = new FakeInput();
+            world.CreateCamera();
+            var build = Gm.Player.GetComponent<BuildController>();
+            BuildConfig cost = Gm.Config.build;
+            string warnTag = "<color=#" + UiKit.Hex(UiKit.Warn) + ">";
+            build.OpenMenu();
+            yield return null;
+            yield return null;
+            hud.RefreshNow();
+
+            // 머리 1 + 도구 14 + 빈 줄 1 + 안내 1 + 우클릭 안내 1
+            string[] lines = hud.MenuContent.Split('\n');
+            Assert.AreEqual(1 + HudLayout.BuildMenuToolCount + 1 + 1 + 1, lines.Length, "건설 메뉴 줄 수: " + lines.Length);
+            StringAssert.Contains("건설 메뉴", lines[0]);
+            string[] keys = { "[1]", "[2]", "[3]", "[4]", "[5]", "[6]", "[7]", "[8]", "[9]", "[0]", "[-]", "[=]", "[[]", "[]]" };
+            string[] names = { "추출기", "기관총 포탑", "전선", "미사일 발사대", "레이저", "보호막 발생기", "레이더", "송전탑", "우주선 건조소", "송신기", "수신기", "전선 기둥 Mk1", "전선 기둥 Mk2", "전선 기둥 Mk3" };
+            Assert.AreEqual(HudLayout.BuildMenuToolCount, keys.Length);
+            for (int i = 0; i < keys.Length; i++)
+            {
+                StringAssert.Contains(keys[i], lines[1 + i], (i + 1) + "번째 도구 줄의 키");
+                StringAssert.Contains(names[i], lines[1 + i], (i + 1) + "번째 도구 줄의 이름");
+            }
+            Assert.AreEqual("  [3]  전선 연결 / 철거 (우클릭)", lines[3], "전선 줄: 좌클릭으로 잇고 우클릭으로 철거한다 (예전의 '끊기'가 아니다)");
+            // 전선 기둥 세 줄: 비용은 BuildingService.CostOf (설정 build.wirePoleMk1~3Cost), Mk1 < Mk2 < Mk3
+            Assert.AreEqual("  [=]  전선 기둥 Mk1  비용 " + Gm.Buildings.CostOf(BuildingKind.WirePoleMk1), lines[12]);
+            Assert.AreEqual("  [[]  전선 기둥 Mk2  비용 " + Gm.Buildings.CostOf(BuildingKind.WirePoleMk2), lines[13]);
+            Assert.AreEqual("  []]  전선 기둥 Mk3  비용 " + Gm.Buildings.CostOf(BuildingKind.WirePoleMk3), lines[14]);
+            Assert.AreEqual(cost.wirePoleMk1Cost, Gm.Buildings.CostOf(BuildingKind.WirePoleMk1));
+            Assert.Less(cost.wirePoleMk1Cost, cost.wirePoleMk2Cost, "Mk1 < Mk2");
+            Assert.Less(cost.wirePoleMk2Cost, cost.wirePoleMk3Cost, "Mk2 < Mk3");
+            Assert.AreEqual(string.Empty, lines[15], "도구 줄과 안내 사이의 빈 줄");
+            Assert.AreEqual(HudView.MenuSelectHint, lines[16], "도구를 안 든 상태의 안내");
+            Assert.AreEqual(HudView.MenuFooter, lines[17], "마지막 줄: 우클릭 안내");
+            AssertTheMenuTextFits("도구 14개 (선택 없음)");
+
+            // 선택 표시: 전선 기둥 도구를 들면 그 줄에 '>' 가 붙는다
+            foreach (var pair in new[] { (BuildTool.WirePoleMk1, 12), (BuildTool.WirePoleMk2, 13), (BuildTool.WirePoleMk3, 14), (BuildTool.Wire, 3) })
+            {
+                build.SelectTool(pair.Item1);
+                hud.RefreshNow();
+                string[] selected = hud.MenuContent.Split('\n');
+                Assert.IsTrue(selected[pair.Item2].StartsWith(">"), pair.Item1 + " 를 들면 " + pair.Item2 + "번째 줄에 선택 표시: '" + selected[pair.Item2] + "'");
+                for (int i = 1; i <= HudLayout.BuildMenuToolCount; i++)
+                {
+                    if (i != pair.Item2) Assert.IsFalse(selected[i].StartsWith(">"), pair.Item1 + " 를 들었을 때 " + i + "번째 줄에는 선택 표시가 없다");
+                }
+            }
+
+            // 살 수 있는 도구 비트 마스크가 14비트까지 간다: 기둥 Mk1 값만 있으면 Mk1 만 살 수 있고 Mk2 · Mk3 비용은 경고색이다
+            build.SelectTool(BuildTool.None);
+            Gm.Wallet.TrySpend(Gm.Wallet.Amount);
+            Gm.Wallet.Add(cost.wirePoleMk1Cost);
+            hud.RefreshNow();
+            lines = hud.MenuContent.Split('\n');
+            StringAssert.DoesNotContain(warnTag, lines[12], "Mk1 은 살 수 있다");
+            StringAssert.Contains(warnTag, lines[13], "Mk2 는 살 수 없다");
+            StringAssert.Contains(warnTag, lines[14], "Mk3 는 살 수 없다");
+            StringAssert.Contains(warnTag + cost.wirePoleMk3Cost + "</color>", lines[14], "경고색은 비용 숫자에만 쓴다");
+            StringAssert.DoesNotContain(warnTag, lines[3], "전선 줄은 고정 비용이 없어 언제나 살 수 있다");
+            Metric.Log($"건설 메뉴 14줄: '{string.Join(" | ", lines)}' (선택 없음, 자원 {Gm.Wallet.Amount})");
         }
 
         [UnityTest]

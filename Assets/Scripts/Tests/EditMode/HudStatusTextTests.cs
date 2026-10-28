@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using UnityEngine;
 
 namespace ProjectMeteor.Tests
 {
@@ -162,30 +163,196 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(3 + 1 + HudConfig.ShieldListLimit + 1, HudLayout.StatusMaxRows(hud), "한계를 넘으면 한계로 잘린다");
         }
 
-        // ── 전선 도구 안내 (송수신기 짝짓기) ───────────────────────
+        // ── 전선 도구 안내 (3차 3단계: 새 전선 규칙 + 송수신기 짝짓기) ───────────────────────
+
+        /// <summary>
+        /// 글자 줄의 대략적인 너비 (px, 글자 22 맑은 고딕): 한글 22 · 공백 6.6 · 숫자 12.4 · 영문 11.5 · 그 밖의 기호 7.5. 건설 메뉴 글자 폭(450px)에 들어가는지 가늠하는 용도다
+        /// (실제 글자 너비는 PlayMode <c>HudStatusPlayTests</c> 가 <c>Text.preferredWidth</c> 로 잰다. 측정값과 5% 안팎으로 맞는다: 'HUD 컷 58' 짝짓기 안내 둘째 줄 추정 370 / 실측 353).
+        /// </summary>
+        static float EstimatedWidth(string line)
+        {
+            float width = 0f;
+            foreach (char c in line)
+            {
+                if (c >= '가' && c <= '힣') width += 22f;
+                else if (c == ' ') width += 6.6f;
+                else if (c >= '0' && c <= '9') width += 12.4f;
+                else if (char.IsLetter(c)) width += 11.5f;
+                else width += 7.5f;
+            }
+            return width;
+        }
+
+        const float MenuTextWidth = 450f;
 
         [Test]
-        public void TheWireToolHint_SwitchesToPairing_WhenARelayIsClickedFirst()
+        public void TheWireToolHint_FollowsTheNewRules_BeforeAndAfterTheFirstClick()
         {
-            Assert.AreEqual("좌클릭: 첫 번째 건물 선택", HudText.WireHint(false, BuildingKind.Extractor));
-            Assert.AreEqual("좌클릭: 첫 번째 건물 선택", HudText.WireHint(false, BuildingKind.Transmitter), "첫 클릭 전에는 종류와 무관");
-            // 일반 건물을 첫 클릭: 기존 문구 그대로
-            foreach (BuildingKind kind in new[] { BuildingKind.Extractor, BuildingKind.Turret, BuildingKind.MissileLauncher, BuildingKind.Laser, BuildingKind.ShieldGenerator, BuildingKind.Radar, BuildingKind.Pylon, BuildingKind.LaunchPad })
+            // 첫 건물을 고르기 전: 좌클릭 = 시작 건물 선택, 우클릭 = 전선 철거 (종류와 무관)
+            Assert.AreEqual("좌클릭: 시작 건물 선택 · 우클릭: 전선 철거", HudText.WireHint(false, BuildingKind.Extractor));
+            Assert.AreEqual("좌클릭: 시작 건물 선택 · 우클릭: 전선 철거", HudText.WireHint(false, BuildingKind.Transmitter), "첫 클릭 전에는 종류와 무관");
+            Assert.AreEqual(HudText.WireHintStart, HudText.WireHint(false, BuildingKind.Pylon));
+            // 첫 건물을 고른 뒤: 다른 건물 또는 빈 땅 (기둥 자동 설치), 우클릭 = 선택 취소. 일반 건물 · 송전탑 · 전선 기둥이 모두 같다
+            foreach (BuildingKind kind in new[] { BuildingKind.Extractor, BuildingKind.Turret, BuildingKind.MissileLauncher, BuildingKind.Laser, BuildingKind.ShieldGenerator, BuildingKind.Radar, BuildingKind.Pylon, BuildingKind.LaunchPad,
+                BuildingKind.WirePoleMk1, BuildingKind.WirePoleMk2, BuildingKind.WirePoleMk3 })
             {
-                Assert.AreEqual("좌클릭: 두 번째 건물 선택 (이미 연결돼 있으면 끊김)", HudText.WireHint(true, kind), kind + " 를 첫 클릭");
+                Assert.AreEqual("좌클릭: 다른 건물 또는 빈 땅(기둥 자동 설치) · 우클릭: 선택 취소", HudText.WireHint(true, kind), kind + " 를 첫 클릭");
             }
-            // 송신기/수신기를 첫 클릭: 짝짓기 안내
-            Assert.AreEqual("송수신기 짝짓기: 짝으로 지을 반대 종류(수신기)를 클릭", HudText.WireHint(true, BuildingKind.Transmitter));
-            Assert.AreEqual("송수신기 짝짓기: 짝으로 지을 반대 종류(송신기)를 클릭", HudText.WireHint(true, BuildingKind.Receiver));
+            Assert.AreEqual(HudText.WireHintNext, HudText.WireHint(true, BuildingKind.Turret));
+            // 예전 문구('이미 연결돼 있으면 끊김')는 없어졌다: 같은 쌍을 다시 클릭해도 끊기지 않고 거부되며, 끊는 것은 우클릭 철거뿐이다
+            foreach (string text in new[] { HudText.WireHintStart, HudText.WireHintNext, HudText.WireHintStartWrapped, HudText.WireHintNextWrapped })
+            {
+                StringAssert.DoesNotContain("끊김", text);
+                StringAssert.DoesNotContain("첫 번째 건물", text);
+                StringAssert.DoesNotContain("두 번째 건물", text);
+            }
+            // 건설 메뉴(글자 폭 450px)에 맞게 나눈 문구: 글자는 같고 줄바꿈만 다르다
+            Assert.AreEqual("좌클릭: 시작 건물 선택\n우클릭: 전선 철거", HudText.WireHint(false, BuildingKind.Extractor, true));
+            Assert.AreEqual("좌클릭: 다른 건물 또는 빈 땅\n(기둥 자동 설치) · 우클릭: 선택 취소", HudText.WireHint(true, BuildingKind.Turret, true));
+            Assert.AreEqual(HudText.WireHintStart.Replace(" · ", "\n"), HudText.WireHintStartWrapped, "' · ' 에서 나눈다");
+            Assert.AreEqual(HudText.WireHintNext.Replace("(", "\n("), HudText.WireHintNextWrapped, "'(' 앞에서 나눈다");
+            Assert.AreEqual(HudText.WireHintNext, HudText.WireHintNextWrapped.Replace("\n(", "("), "나눈 것을 되돌리면 한 줄 문구");
+            Assert.AreEqual(HudText.WireHintStartWrapped, HudText.WireHint(false, BuildingKind.Transmitter, true));
+            // 나눈 줄은 모두 메뉴 글자 폭 안이고, 한 줄로는 안 들어가는 문구(다음 건물 선택)도 있다
+            float widest = 0f;
+            foreach (string wrapped in new[] { HudText.WireHintStartWrapped, HudText.WireHintNextWrapped, RelayRules.PairingHintWrapped(BuildingKind.Transmitter), RelayRules.PairingHintWrapped(BuildingKind.Receiver) })
+            {
+                foreach (string line in wrapped.Split('\n'))
+                {
+                    float w = EstimatedWidth(line);
+                    widest = Mathf.Max(widest, w);
+                    Assert.LessOrEqual(w, MenuTextWidth * 0.85f, "나눈 줄 '" + line + "' 은 메뉴 글자 폭 450px 안에 여유 있게 들어간다 (추정 " + w.ToString("F0") + "px)");
+                }
+            }
+            Assert.Greater(EstimatedWidth(HudText.WireHintNext), MenuTextWidth, "한 줄로는 메뉴 폭을 넘는 문구라 나눠서 쓴다 (추정 " + EstimatedWidth(HudText.WireHintNext).ToString("F0") + "px)");
+            Metric.Log($"전선 도구 안내(3차 3단계): 첫 클릭 전 '{HudText.WireHintStart}' / 첫 건물 선택 뒤 '{HudText.WireHintNext}' / 화면에는 나눈 줄 {HudText.WireHintStartWrapped.Replace("\n", " | ")} · {HudText.WireHintNextWrapped.Replace("\n", " | ")} (추정 폭 가장 긴 줄 {widest:F0}px <= 메뉴 글자 {MenuTextWidth}px)");
+        }
+
+        [Test]
+        public void TheWireToolHint_SwitchesToPairing_OnlyWhenShiftAndTheOtherRelayKindAreSelected()
+        {
+            // 송신기/수신기를 첫 클릭하고 Shift 를 누른 채 반대 종류를 조준할 때만 짝짓기 안내다.
+            Assert.AreEqual("송수신기 짝짓기: Shift+클릭으로 수신기 선택", HudText.WireHint(true, BuildingKind.Transmitter, false, true));
+            Assert.AreEqual("송수신기 짝짓기: Shift+클릭으로 송신기 선택", HudText.WireHint(true, BuildingKind.Receiver, false, true));
             Assert.AreEqual(string.Empty, RelayRules.PairingHint(BuildingKind.Turret), "송수신기가 아니면 짝짓기 문구 없음");
             // 건설 메뉴(글자 폭 450px)에 그대로 넣으면 한 줄이 약 540px 라 패널 밖으로 나간다 -> 화면에는 콜론 뒤에서 두 줄로 나눈 것을 쓴다
-            Assert.AreEqual("송수신기 짝짓기:\n짝으로 지을 반대 종류(수신기)를 클릭", RelayRules.PairingHintWrapped(BuildingKind.Transmitter));
-            Assert.AreEqual("송수신기 짝짓기:\n짝으로 지을 반대 종류(송신기)를 클릭", HudText.WireHint(true, BuildingKind.Receiver, true));
-            Assert.AreEqual(RelayRules.PairingHint(BuildingKind.Transmitter).Replace(": ", ":\n"), HudText.WireHint(true, BuildingKind.Transmitter, true), "두 줄로 나눠도 글자는 같다");
-            Assert.AreEqual("좌클릭: 두 번째 건물 선택 (이미 연결돼 있으면 끊김)", HudText.WireHint(true, BuildingKind.Turret, true), "일반 건물 문구는 나누지 않는다");
-            Assert.AreEqual("좌클릭: 첫 번째 건물 선택", HudText.WireHint(false, BuildingKind.Transmitter, true));
-            Assert.AreEqual(RelayRules.PairingHint(BuildingKind.Transmitter), HudText.WireHint(true, BuildingKind.Transmitter));
-            Metric.Log($"전선 도구 안내: 첫 클릭 전 '{HudText.WireHint(false, BuildingKind.Extractor)}' / 일반 건물 '{HudText.WireHint(true, BuildingKind.Turret)}' / 송신기 '{HudText.WireHint(true, BuildingKind.Transmitter)}' / 수신기 '{HudText.WireHint(true, BuildingKind.Receiver)}'");
+            Assert.AreEqual("송수신기 짝짓기:\nShift+클릭으로 수신기 선택", RelayRules.PairingHintWrapped(BuildingKind.Transmitter));
+            Assert.AreEqual("송수신기 짝짓기:\nShift+클릭으로 송신기 선택", HudText.WireHint(true, BuildingKind.Receiver, true, true));
+            Assert.AreEqual(RelayRules.PairingHint(BuildingKind.Transmitter).Replace(": ", ":\n"), HudText.WireHint(true, BuildingKind.Transmitter, true, true), "두 줄로 나눠도 글자는 같다");
+            Assert.AreEqual(RelayRules.PairingHint(BuildingKind.Transmitter), HudText.WireHint(true, BuildingKind.Transmitter, false, true));
+
+            // Shift 를 누르지 않거나 반대 종류를 조준하지 않으면 일반 전선 안내다. 같은 천체의 송수신기끼리도 전선으로 이을 수 있다.
+            Assert.AreEqual(HudText.WireHintNext, HudText.WireHint(true, BuildingKind.Transmitter, false, false));
+            Assert.AreEqual(HudText.WireHintNext, HudText.WireHint(true, BuildingKind.Receiver, false, false));
+            Assert.AreEqual(HudText.WireHintNextWrapped, HudText.WireHint(true, BuildingKind.Receiver, true, false));
+            StringAssert.DoesNotContain("짝짓기", HudText.WireHint(true, BuildingKind.Transmitter, true, false));
+
+            // 일반 건물을 첫 클릭했을 때는 조준 여부가 안내를 바꾸지 않는다
+            Assert.AreEqual(HudText.WireHintNext, HudText.WireHint(true, BuildingKind.Turret, false, true));
+            Assert.AreEqual(HudText.WireHintNext, HudText.WireHint(true, BuildingKind.Turret, false, false));
+            // 첫 클릭 전에는 조준 여부와 무관
+            Assert.AreEqual(HudText.WireHintStart, HudText.WireHint(false, BuildingKind.Transmitter, false, true));
+            Assert.AreEqual(HudText.WireHintStart, HudText.WireHint(false, BuildingKind.Transmitter, false, false));
+            Metric.Log($"전선 도구 안내: 송신기 첫 클릭 + Shift + 수신기 조준 '{HudText.WireHint(true, BuildingKind.Transmitter, false, true)}' / 수신기 첫 클릭 + Shift + 송신기 조준 '{HudText.WireHint(true, BuildingKind.Receiver, false, true)}' / Shift 없음 또는 그 밖을 조준 '{HudText.WireHint(true, BuildingKind.Transmitter, false, false)}'");
+        }
+
+        // ── 전선 미리보기 정보 줄 / 조준 건물의 전선 줄 (3차 3단계) ───────────────────────
+
+        [Test]
+        public void TheWirePreviewLine_ShowsLengthMaxAndCost_WhenTheWireCanBeMade()
+        {
+            Assert.AreEqual("길이 63m / 최대 100m · 비용 3", HudText.WirePreviewLine(WireCheck.Ok, 63, 100, 3, false), "건물까지: 명세 예시 그대로");
+            Assert.AreEqual("길이 63m / 최대 100m · 기둥 포함 비용 23", HudText.WirePreviewLine(WireCheck.Ok, 63, 100, 23, true), "빈 땅까지: 자동으로 세울 기둥 값이 비용에 들어 있다");
+            Assert.AreEqual("길이 250m / 최대 300m · 비용 10", HudText.WirePreviewLine(WireCheck.Ok, 250, 300, 10, false), "송전탑끼리는 최대 300m");
+            Assert.AreEqual("길이 0m / 최대 100m · 비용 0", HudText.WirePreviewLine(WireCheck.Ok, 0, 100, 0, false));
+            Assert.AreEqual("길이 100m / 최대 100m · 비용 4", HudText.WirePreviewLine(WireCheck.Ok, 100, 100, 4, false), "경계 100m 는 이을 수 있다");
+            // 가장 긴 문구도 메뉴 글자 폭 안: 화면에서는 글자 20 (메뉴 글자 22 의 약 91%) 으로 그린다
+            string longest = HudText.WirePreviewLine(WireCheck.Ok, 100, 100, 24, true);
+            Assert.AreEqual("길이 100m / 최대 100m · 기둥 포함 비용 24", longest);
+            Assert.LessOrEqual(EstimatedWidth(longest) * 20f / 22f, MenuTextWidth * 0.95f, "글자 20 으로 그리면 메뉴 글자 폭 450px 안에 들어간다 (추정 " + (EstimatedWidth(longest) * 20f / 22f).ToString("F0") + "px)");
+        }
+
+        [Test]
+        public void TheWirePreviewLine_NamesTheReason_WhenTheWireCannotBeMade()
+        {
+            Assert.AreEqual("너무 김 (123m / 최대 100m)", HudText.WirePreviewLine(WireCheck.TooLong, 123, 100, 5, false), "명세 예시 그대로");
+            Assert.AreEqual("너무 김 (320m / 최대 300m)", HudText.WirePreviewLine(WireCheck.TooLong, 320, 300, 13, false));
+            Assert.AreEqual("시작 건물 연결 가득", HudText.WirePreviewLine(WireCheck.CapacityA, 40, 100, 2, false), "첫 번째로 고른 건물의 연결 수가 찼다");
+            Assert.AreEqual("대상 건물 연결 가득", HudText.WirePreviewLine(WireCheck.CapacityB, 40, 100, 2, false), "조준한 건물의 연결 수가 찼다");
+            Assert.AreEqual("자원 부족 (필요 3)", HudText.WirePreviewLine(WireCheck.Funds, 63, 100, 3, false));
+            Assert.AreEqual("자원 부족 (필요 23)", HudText.WirePreviewLine(WireCheck.Funds, 63, 100, 23, true), "빈 땅까지: 필요한 값은 기둥 + 전선 합계");
+            Assert.AreEqual("다른 천체", HudText.WirePreviewLine(WireCheck.DifferentBody, 0, 100, 0, false));
+            Assert.AreEqual("이미 이어짐", HudText.WirePreviewLine(WireCheck.Duplicate, 0, 100, 0, false));
+            Assert.AreEqual("자리 없음", HudText.WirePreviewLine(WireCheck.NoPlacement, 20, 100, 0, true));
+            Assert.AreEqual("송수신기끼리는 전선 불가", HudText.WirePreviewLine(WireCheck.RelayPair, 0, 100, 0, false));
+            Assert.AreEqual(string.Empty, HudText.WirePreviewLine(WireCheck.Self, 0, 100, 0, false), "첫 건물을 가리키는 중: 보여 줄 정보가 없다");
+            foreach (WireCheck check in System.Enum.GetValues(typeof(WireCheck)))
+            {
+                string line = HudText.WirePreviewLine(check, 50, 100, 2, false);
+                if (check == WireCheck.Self) Assert.IsEmpty(line);
+                else Assert.IsNotEmpty(line, check + " 은 보여 줄 문구가 있다");
+                if (check != WireCheck.Ok) StringAssert.DoesNotContain("길이", line, check + ": 못 이을 때는 길이/최대 요약이 아니라 이유");
+            }
+            Assert.AreEqual(10, System.Enum.GetValues(typeof(WireCheck)).Length, "판정 10가지(Ok 포함)가 모두 문구를 가진다 - 새 판정을 더하면 문구도 정한다");
+            Metric.Log($"전선 미리보기 정보 줄: 이을 수 있음 '{HudText.WirePreviewLine(WireCheck.Ok, 63, 100, 3, false)}' / 빈 땅 '{HudText.WirePreviewLine(WireCheck.Ok, 63, 100, 23, true)}' / 너무 김 '{HudText.WirePreviewLine(WireCheck.TooLong, 123, 100, 5, false)}' / 연결 가득 '{HudText.WirePreviewLine(WireCheck.CapacityB, 0, 100, 0, false)}' / 자원 부족 '{HudText.WirePreviewLine(WireCheck.Funds, 63, 100, 23, true)}'");
+        }
+
+        [Test]
+        public void TheWireMeters_RoundTheLength_AndNeverContradictTheVerdict()
+        {
+            int length, max;
+            HudText.WireMeters(63.4, 100f, false, out length, out max);
+            Assert.AreEqual(63, length);
+            Assert.AreEqual(100, max);
+            HudText.WireMeters(63.5, 100f, false, out length, out max);
+            Assert.AreEqual(64, length, "반올림");
+            HudText.WireMeters(0.0, 100f, false, out length, out max);
+            Assert.AreEqual(0, length);
+            HudText.WireMeters(-3.0, 100f, false, out length, out _);
+            Assert.AreEqual(0, length, "음수는 0");
+            HudText.WireMeters(250.2, 300f, false, out length, out max);
+            Assert.AreEqual(250, length);
+            Assert.AreEqual(300, max, "송전탑끼리는 300");
+
+            // 이을 수 있는 길이(경계 포함)는 '최대' 를 넘어 보이지 않고, 너무 긴 길이는 '최대' 보다 크게 보인다: 100.4m 는 반올림하면 100 이지만 '100m / 최대 100m' 로 보이면 안 된다
+            HudText.WireMeters(99.6, 100f, false, out length, out max);
+            Assert.AreEqual(100, length, "99.6m 는 이을 수 있고 100m 로 보인다");
+            HudText.WireMeters(100.0, 100f, false, out length, out max);
+            Assert.AreEqual(100, length, "경계 100m 는 이을 수 있다");
+            HudText.WireMeters(100.4, 100f, true, out length, out max);
+            Assert.AreEqual(101, length, "100.4m 는 너무 길다: 반올림한 100 이 아니라 최대보다 큰 101 로 보인다");
+            Assert.AreEqual(100, max);
+            HudText.WireMeters(123.0, 100f, true, out length, out max);
+            Assert.AreEqual(123, length);
+            HudText.WireMeters(300.4, 300f, true, out length, out max);
+            Assert.AreEqual(301, length);
+            // 최대가 정수가 아닌 설정: 최대는 내리고, 이을 수 있는 길이는 그 값을 넘어 보이지 않는다
+            HudText.WireMeters(100.7, 100.9f, false, out length, out max);
+            Assert.AreEqual(100, max, "최대 100.9 -> 100");
+            Assert.AreEqual(100, length, "이을 수 있는 100.7m 가 '101m / 최대 100m' 로 보이지 않는다");
+            HudText.WireMeters(100.95, 100.9f, true, out length, out max);
+            Assert.AreEqual(101, length, "너무 긴 100.95m 는 101");
+
+            // 0 ~ 400m 를 0.1m 씩: 판정(길이 <= 최대)과 화면 정수가 항상 맞는다
+            for (int tenth = 0; tenth <= 4000; tenth++)
+            {
+                double meters = tenth / 10.0;
+                bool tooLong = meters > 100.0;
+                HudText.WireMeters(meters, 100f, tooLong, out length, out max);
+                if (tooLong) Assert.Greater(length, max, meters + "m 는 너무 길다 -> 길이가 최대보다 크게 보인다");
+                else Assert.LessOrEqual(length, max, meters + "m 는 이을 수 있다 -> 길이가 최대를 넘어 보이지 않는다");
+            }
+        }
+
+        [Test]
+        public void TheWireUsageLine_ShowsTheWiresInUseAgainstTheCapacity()
+        {
+            Assert.AreEqual("전선 연결 0/1", HudText.WireUsage(0, 1), "일반 건물 (송수신기 포함) 은 전선 1개");
+            Assert.AreEqual("전선 연결 1/1", HudText.WireUsage(1, 1));
+            Assert.AreEqual("전선 연결 3/4", HudText.WireUsage(3, 4), "송전탑 · 전선 기둥 Mk1 은 4개");
+            Assert.AreEqual("전선 연결 3/7", HudText.WireUsage(3, 7), "전선 기둥 Mk2 는 7개");
+            Assert.AreEqual("전선 연결 10/10", HudText.WireUsage(10, 10), "전선 기둥 Mk3 는 10개");
+            Assert.AreEqual("전선 연결 0/0", HudText.WireUsage(-2, -1), "음수는 0");
         }
     }
 }

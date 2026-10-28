@@ -9,6 +9,8 @@ namespace ProjectMeteor.EditorTools
     public sealed class MeteorMaterials
     {
         public Material Planet, Wire, Tracer, Spark, Impact, PreviewValid, PreviewInvalid, Star;
+        // 3차 3단계: 전선 도구 미리보기의 거부(빨강) 선. 청록 Wire 와 같은 구성(Lit + 발광)의 빨강
+        public Material WireInvalid;
         public Material PlayerBody, PlayerAccent, PlayerGun;
         public Material ExtractorBase;
         public readonly Material[] ExtractorLevel = new Material[5];
@@ -91,6 +93,9 @@ namespace ProjectMeteor.EditorTools
             EditorUtility.SetDirty(m.Planet);
 
             m.Wire = Lit("Wire", Color.black, Glow(new Color(0.35f, 0.95f, 1.4f), 1.7f), 0f);
+            // 거부(빨강) 전선 (3차 3단계): 길이 초과 · 연결 수 초과 · 다른 천체 · 자원 부족이면 전선 도구 미리보기가 청록 대신 이 재질이다. 청록 Wire 와 같은 구성(검은 베이스 + HDR 발광)이고 발광 피크 1.6 (1.8 이하, 톤맵 없음).
+            // 초록 · 파랑 성분을 거의 0 으로 둔다: 발광 선형 0.2 는 화면(sRGB)에서 0.48 이라 분홍빛이 되지만 1.6 x 0.03 = 0.048 은 0.24 라서 붉은색이 남는다.
+            m.WireInvalid = Lit("WireInvalid", Color.black, Glow(new Color(1f, 0.03f, 0.02f), 1.6f), 0f);
             m.Tracer = Lit("Tracer", Color.black, Glow(new Color(1f, 0.85f, 0.4f), 1.8f), 0f);
             m.Spark = Lit("Spark", Color.black, Glow(new Color(1f, 0.55f, 0.2f), 1.8f), 0f);
             m.Star = Lit("Star", Color.black, Glow(new Color(0.8f, 0.85f, 1.1f), 1.2f), 0f);

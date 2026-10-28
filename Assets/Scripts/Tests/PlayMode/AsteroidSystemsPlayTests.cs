@@ -304,12 +304,15 @@ namespace ProjectMeteor.Tests
             PlayerController player = world.SpawnPlayer(Vector3.up);
             var build = player.GetComponent<BuildController>();
             build.SelectTool(BuildTool.Wire);
+            int walletBefore = world.Gm.Wallet.Amount;
             build.HandleWireClick(onPlanet);
             build.HandleWireClick(first);
             Assert.AreEqual(PowerNetwork.DifferentBodyMessage, world.Gm.ToastText, "전선 도구: 다른 천체는 거부 + 알림");
             Assert.AreEqual(1, world.Gm.Power.Links.Count, "전선은 늘지 않았다");
-            Assert.IsNull(build.WireFirst, "거부된 뒤 선택은 해제된다");
+            Assert.AreEqual(walletBefore, world.Gm.Wallet.Amount, "거부는 지출 0 (3차 3단계: 전선에 비용이 생겼지만 거부된 전선은 값을 치르지 않는다)");
+            Assert.AreSame(onPlanet, build.WireFirst, "3차 3단계: 거부된 뒤에도 선택은 남는다 (다른 건물을 다시 조준해 시도)");
             build.CloseMenu();
+            Assert.IsNull(build.WireFirst, "도구를 닫으면 선택이 풀린다");
 
             var probeObject = new GameObject("WireProbe");
             world.Track(probeObject);
@@ -328,7 +331,7 @@ namespace ProjectMeteor.Tests
             Assert.GreaterOrEqual(probe.Frames, 38, "프레임 끝(LateUpdate 순서 1000)에서 잰 프레임 수");
             Assert.Greater(travel, 300f, "소행성 위 고정점은 20초 동안 월드에서 이만큼 움직였다");
             Assert.Less(probe.Worst, 5e-3f, "매 프레임 끝에서 전선 끝점이 같은 프레임의 건물 전선 고정점과 5mm 이내");
-            Metric.Log($"실제 Update 루프(프레임 0.5초 고정)의 소행성 위 전선: {probe.Frames}프레임 동안 매 프레임 끝의 전선 끝점-건물 전선 고정점 거리 최대 {probe.Worst:E2}m (고정점 이동 {travel:F0}m), 전선 도구의 다른 천체 클릭은 거부 알림 '{PowerNetwork.DifferentBodyMessage}'");
+            Metric.Log($"실제 Update 루프(프레임 0.5초 고정)의 소행성 위 전선: {probe.Frames}프레임 동안 매 프레임 끝의 전선 끝점-건물 전선 고정점 거리 최대 {probe.Worst:E2}m (고정점 이동 {travel:F0}m), 전선 도구의 다른 천체 클릭은 거부 알림 '{PowerNetwork.DifferentBodyMessage}' (지출 0, 선택 유지)");
         }
 
         // ── 송전탑 ───────────────────────────────────────────────

@@ -20,10 +20,17 @@ namespace ProjectMeteor
             public Building A;
             public Building B;
 
-            public Link(Building a, Building b)
+            /// <summary>
+            /// 이 전선에 지불한 자원 (3차 3단계: 25m 당 1, 올림). 전선 도구(<see cref="WireService"/>)가 이을 때 저장해 두므로 나중에 설정이 바뀌어도 철거 환불이 정확하다.
+            /// 규칙 없이 직접 <see cref="PowerNetwork.Connect"/> 로 이은 전선(시험 · 근접 간선 · 송수신기 쌍)은 0 이라 환불도 0.
+            /// </summary>
+            public int Cost;
+
+            public Link(Building a, Building b, int cost = 0)
             {
                 A = a;
                 B = b;
+                Cost = cost;
             }
 
             public bool Involves(Building b) => A == b || B == b;
@@ -51,10 +58,15 @@ namespace ProjectMeteor
         readonly List<Link> transmissionLinks = new List<Link>();
         int transmissionRecomputeCount;
 
+        // 전선 환불 (3차 3단계): 지불한 전선(Link.Cost > 0)이 철거 · 건물 파괴로 사라질 때 그 합계를 이 통로로 돌려준다 (게임에서는 지갑에 더하고 알린다).
+        readonly Action<int> refundSink;
+
         /// <param name="pylonRadiusSource">송전탑 연결 반경(m)을 돌려주는 함수 (게임에서는 설정의 pylon.radius). null 이면 코드 기본값</param>
-        public PowerNetwork(Func<float> pylonRadiusSource = null)
+        /// <param name="refund">지불한 전선이 사라질 때 환불 자원을 받는 통로 (게임에서는 GameManager 가 지갑에 더한다). null 이면 환불하지 않는다</param>
+        public PowerNetwork(Func<float> pylonRadiusSource = null, Action<int> refund = null)
         {
             pylonRadius = pylonRadiusSource;
+            refundSink = refund;
         }
 
         /// <summary>전선 구조가 바뀔 때(연결/해제/건물 제거/교체)</summary>
@@ -169,13 +181,13 @@ namespace ProjectMeteor
         }
 
         /// <summary>
-        /// 두 건물을 전선으로 이을 수 있는가 (2차 9단계 규칙): 같은 천체 위의 건물끼리만, 송신기/수신기가 아닌 건물끼리만.
-        /// 천체가 다른 건물 사이에는 전선이 없다(송신기/수신기가 그 일을 한다). 송수신기는 짝짓기로만 이어진다.
+        /// 두 건물을 전선으로 이을 수 있는가: 송수신기를 포함해 같은 천체 위의 건물끼리만 가능하다.
+        /// 3차 3단계: 송수신기도 일반 건물 · 전선 기둥 · 송전탑과 전선으로 이을 수 있다 (연결 수 1). 길이 · 연결 수 · 비용은 <see cref="WireService"/> 가 본다.
+        /// 천체가 다른 건물 사이에는 전선이 없다(송신기/수신기가 그 일을 한다).
         /// </summary>
         public static bool CanWire(Building a, Building b)
         {
             if (a == null || b == null) return false;
-            if (a is RelayNode || b is RelayNode) return false;
             return a.Body == b.Body;
         }
 
@@ -183,9 +195,22 @@ namespace ProjectMeteor
         public static string WireRefusal(Building a, Building b)
         {
             if (a == null || b == null) return string.Empty;
-            if (a is RelayNode || b is RelayNode) return RelayRules.RejectOrdinaryMessage;
             return a.Body == b.Body ? string.Empty : DifferentBodyMessage;
         }
+
+        /// <summary>그 건물에 이어진 <b>전선</b> 수 (3차 3단계: 연결 수 한도 판정. 송전탑 근접 자동 연결과 송수신기 짝은 세지 않는다)</summary>
+        public int WireCountOf(Building b)
+        {
+            int count = 0;
+            for (int i = 0; i < links.Count; i++)
+            {
+                if (links[i].Involves(b)) count++;
+            }
+            return count;
+        }
+
+        /// <summary>두 건물을 잇는 전선 (없으면 null)</summary>
+        public Link LinkBetween(Building a, Building b) => FindLink(a, b);
 
         /// <summary>천체가 다른 건물 사이에 전선을 이으려 할 때의 알림 문구</summary>
         public const string DifferentBodyMessage = "다른 천체의 건물과는 전선으로 이을 수 없습니다 (송신기/수신기를 쓰세요)";
@@ -219,35 +244,60 @@ namespace ProjectMeteor
             }
         }
 
-        /// <summary>두 시설을 전선으로 잇는다. 이미 이어졌거나 잘못된 입력이면 false. 천체가 다른 건물 사이와 송신기/수신기에는 전선을 이을 수 없다(<see cref="CanWire"/>, 2차 9단계).</summary>
-        public bool Connect(Building a, Building b)
+        /// <summary>
+        /// 두 시설을 전선으로 잇는다 (<b>규칙 없는 원시 연산</b>: 길이 · 연결 수 · 비용을 보지 않는다 - 테스트 픽스처가 수 km 떨어진 건물과 허브형 다중 연결을 이 함수로 만든다.
+        /// 플레이어의 전선 도구는 규칙을 지키는 <see cref="WireService.TryConnect"/> 를 쓴다). 이미 이어졌거나 잘못된 입력이면 false. 천체가 다른 건물 사이와 송수신기끼리는 이을 수 없다(<see cref="CanWire"/>).
+        /// <paramref name="cost"/> 는 이 전선에 지불한 자원이다 (철거 · 파괴 때 돌려준다). 기본 0.
+        /// </summary>
+        public bool Connect(Building a, Building b, int cost = 0)
         {
             if (a == null || b == null || a == b || a.IsDestroyed || b.IsDestroyed) return false;
             if (!CanWire(a, b)) return false;
             if (FindLink(a, b) != null) return false;
-            links.Add(new Link(a, b));
+            links.Add(new Link(a, b, Mathf.Max(0, cost)));
             MarkDirty();
             Changed?.Invoke();
             return true;
         }
 
-        /// <summary>전선을 끊는다. 이어져 있지 않았으면 false.</summary>
+        /// <summary>전선을 끊는다. 이어져 있지 않았으면 false. 지불한 전선이면 그 자원을 환불한다 (<see cref="Disconnect(Building, Building, out int)"/>).</summary>
         public bool Disconnect(Building a, Building b)
         {
+            return Disconnect(a, b, out _);
+        }
+
+        /// <summary>전선을 끊는다 (3차 3단계: 우클릭 철거). 이어져 있지 않았으면 false. 지불한 자원(<see cref="Link.Cost"/>)은 <paramref name="refund"/> 로 돌려주고 환불 통로로 지갑에 더한다.</summary>
+        public bool Disconnect(Building a, Building b, out int refund)
+        {
+            refund = 0;
             Link link = FindLink(a, b);
             if (link == null) return false;
             links.Remove(link);
+            refund = link.Cost;
             MarkDirty();
             Changed?.Invoke();
+            if (refund > 0 && refundSink != null) refundSink(refund);
             return true;
         }
 
-        /// <summary>시설이 사라질 때 그 시설에 붙은 전선을 모두 제거한다 (송전탑 근접 간선도 다시 계산하게 표시한다). 제거한 전선 수를 반환.</summary>
+        /// <summary>
+        /// 시설이 사라질 때 그 시설에 붙은 전선을 모두 제거한다 (송전탑 근접 간선도 다시 계산하게 표시한다). 지불한 전선(<see cref="Link.Cost"/> > 0)은 합계를 한 번에 환불한다 (3차 3단계:
+        /// 기둥이나 건물이 파괴 · 철거되면 붙은 전선도 제거되고 지불액을 돌려준다. 시설 자체의 건설 비용은 돌려주지 않는다). 제거한 전선 수를 반환.
+        /// </summary>
         public int RemoveBuilding(Building b)
         {
-            int removed = links.RemoveAll(l => l.Involves(b));
+            int refund = 0;
+            int removed = 0;
+            for (int i = links.Count - 1; i >= 0; i--)
+            {
+                if (!links[i].Involves(b)) continue;
+                refund += links[i].Cost;
+                links.RemoveAt(i);
+                removed++;
+            }
             MarkLinksDirty();
             if (removed > 0) Changed?.Invoke();
+            if (refund > 0 && refundSink != null) refundSink(refund);
             return removed;
         }
 

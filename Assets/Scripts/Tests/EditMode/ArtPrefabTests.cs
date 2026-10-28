@@ -11,6 +11,7 @@ namespace ProjectMeteor.Tests
     /// 에셋 연결 2단계: 게임 프리팹의 임시 도형 시각부가 아트 모델로 바뀌었는지 (회전 0 인 부모 > 가져온 모델, 모델 루트 회전 유지, 메시 콜라이더 없음,
     /// 기본 도형 없음, 공유 재질만, 전선 고정점 = Socket_Wire, 운석/파편 변형 3종).
     /// 3차 2단계: 우주선 프리팹(콜라이더 없음 · 전용 PBR 재질 · 다리 셋은 따로 합친 움직이는 덩어리 · 배기 파티클)과 갑판만 감싸는 건조소 콜라이더.
+    /// 3차 3단계: 건물 옆 자동 전선 기둥이 없어졌다 - 전선 고정점은 건물 13종의 모델 <c>Socket_Power</c> / 송전탑 · 전선 기둥의 <c>Socket_Wire</c> 이고, 전선 기둥 Mk1 · Mk2 · Mk3 프리팹 3종(같은 모델, Accent 재질만 다르다)이 더해졌다 (프리팹 14 -> 17).
     /// </summary>
     public sealed class ArtPrefabTests
     {
@@ -36,6 +37,9 @@ namespace ProjectMeteor.Tests
             yield return ("LaunchPad", catalog.launchPadPrefab, "LaunchPad");
             yield return ("Transmitter", catalog.transmitterPrefab, "InterplanetaryTransmitter");
             yield return ("Receiver", catalog.receiverPrefab, "InterplanetaryReceiver");
+            yield return ("WirePole_Mk1", catalog.wirePoleMk1Prefab, "WirePole");   // 3차 3단계: 전선 기둥 3종은 같은 WirePole 모델 (Accent 재질만 다르다)
+            yield return ("WirePole_Mk2", catalog.wirePoleMk2Prefab, "WirePole");
+            yield return ("WirePole_Mk3", catalog.wirePoleMk3Prefab, "WirePole");
             yield return ("Missile", catalog.missilePrefab, "Missile");
         }
 
@@ -150,35 +154,53 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void TheWireAnchors_AreTheWireSocketsOfTheWirePoles_AndOfThePowerTower()
+        public void TheWireAnchors_AreThePowerSocketsOfTheThirteenBuildings_AndTheWireSocketsOfThePylonAndThePoles_WithNoWirePoleLeftOnAnyBuilding()
         {
-            int poles = 0;
+            // 3차 3단계: 건물 옆에 자동으로 서 있던 전선 기둥은 없다. 전선 고정점(wireAnchor)은 건물 13종의 모델 전원 단자 Socket_Power, 송전탑과 전선 기둥(Mk1~Mk3)은 자기 Socket_Wire.
+            // 소켓은 모델 루트의 고정 자식이라 Yaw / Pitch / 접시가 돌아도 움직이지 않고, 프리팹의 고정점은 모델 에셋의 같은 소켓과 같은 자리다.
+            int power = 0, wire = 0;
+            float lowest = float.MaxValue, highest = 0f;
             foreach ((string name, GameObject prefab, string model) in Replaced().Where(r => r.name != "Missile"))
             {
                 var building = prefab.GetComponent<Building>();
                 Assert.IsNotNull(building, name);
                 Transform anchor = AnchorOf(building);
                 Assert.IsNotNull(anchor, name + ": wireAnchor");
-                Assert.AreEqual("Socket_Wire", anchor.name, name + ": 전선은 Socket_Wire 사이에 연결");
-                if (name == "Pylon")
+                Assert.IsNull(prefab.transform.Find("WirePole"), name + ": 건물 옆에 자동으로 서 있던 'WirePole' 자식은 없다 (3차 3단계)");
+                Assert.IsTrue(anchor.IsChildOf(prefab.transform.Find("Visual")), name + ": 전선 고정점은 모델 안의 소켓이다");
+                Assert.AreEqual(model + "_Root", anchor.parent.name, name + ": 소켓은 모델 루트의 고정 자식 (움직이는 노드의 자식이 아니다)");
+
+                bool hasPowerSocket = ArtModels.PowerSocketModels.Contains(model);
+                string socketName = hasPowerSocket ? "Socket_Power" : "Socket_Wire";
+                Assert.AreEqual(socketName, anchor.name, name + (hasPowerSocket ? ": 건물의 전선 고정점은 모델의 전원 단자" : ": 송전탑 · 전선 기둥은 자기 Socket_Wire"));
+
+                Transform assetSocket = ArtModelInspector.FindNode(ArtModelInspector.Load(model).transform, socketName);
+                Assert.IsNotNull(assetSocket, model + " 에 " + socketName);
+                Vector3 local = prefab.transform.InverseTransformPoint(anchor.position);
+                Assert.AreEqual(0f, Vector3.Distance(assetSocket.position, local), 0.01f, name + ": 프리팹의 고정점은 모델 에셋의 같은 소켓 자리 (프리팹 " + local + " / 모델 " + assetSocket.position + ")");
+
+                if (hasPowerSocket)
                 {
-                    Assert.IsTrue(anchor.IsChildOf(prefab.transform.Find("Visual")), "송전탑은 자기 모델의 꼭대기 소켓이다");
-                    Assert.AreEqual(12f, prefab.transform.InverseTransformPoint(anchor.position).y, 0.01f, "송전탑 Socket_Wire 높이 12m");
+                    Assert.That(local.y, Is.InRange(1.5f, 2.5f), name + ": 전원 단자 높이");
+                    lowest = Mathf.Min(lowest, local.y);
+                    highest = Mathf.Max(highest, local.y);
+                    power++;
+                }
+                else if (name == "Pylon")
+                {
+                    Assert.AreEqual(12f, local.y, 0.01f, "송전탑 Socket_Wire 높이 12m");
+                    wire++;
                 }
                 else
                 {
-                    Transform holder = prefab.transform.Find("WirePole");
-                    Assert.IsNotNull(holder, name + ": 건물 옆 전선 기둥");
-                    Assert.IsTrue(anchor.IsChildOf(holder), name + ": 전선 고정점은 기둥의 소켓");
-                    Bounds b = ArtModelInspector.Inspect(model).Bounds;
-                    Vector3 local = prefab.transform.InverseTransformPoint(anchor.position);
-                    Assert.AreEqual(b.max.x + ArtPrefabs.PoleGap, local.x, 0.01f, name + ": 기둥은 모델 오른쪽 가장자리 + 간격");
-                    Assert.AreEqual(2f, local.y, 0.01f, name + ": 전선 기둥 높이 2m");
-                    Assert.AreEqual(ArtModels.PathOf("WirePole"), SourceModelPath(holder.GetChild(0).gameObject), name + ": 기둥은 WirePole 모델");
-                    poles++;
+                    Assert.AreEqual(2f, local.y, 0.01f, name + ": 전선 기둥 Socket_Wire 높이 2m");
+                    Assert.Less(new Vector2(local.x, local.z).magnitude, 0.02f, name + ": 기둥 꼭대기 한가운데");
+                    wire++;
                 }
             }
-            Metric.Log("전선 고정점: 건물 프리팹 " + poles + "개는 건물 옆 WirePole 의 Socket_Wire(높이 2m), 송전탑은 PowerTower 꼭대기 Socket_Wire(12m)");
+            Assert.AreEqual(13, power, "전원 단자를 쓰는 건물 프리팹 13개");
+            Assert.AreEqual(4, wire, "자기 Socket_Wire 를 쓰는 프리팹: 송전탑 1 + 전선 기둥 3");
+            Metric.Log("전선 고정점: 건물 프리팹 " + power + "개는 모델의 Socket_Power (높이 " + lowest.ToString("F3") + "~" + highest.ToString("F3") + "m, 건물 옆 전선 기둥 없음), 송전탑은 PowerTower 꼭대기 Socket_Wire(12m), 전선 기둥 Mk1~Mk3 는 WirePole 꼭대기 Socket_Wire(2m)");
         }
 
         static Transform AnchorOf(Building building)
@@ -188,10 +210,10 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void EveryBuildingKind_HasItsOwnPrefabAsset_FourteenInAll()
+        public void EveryBuildingKind_HasItsOwnPrefabAsset_SeventeenInAll()
         {
             var assets = Replaced().Where(r => r.name != "Missile").Select(r => r.prefab).ToList();
-            Assert.AreEqual(14, assets.Count, "추출기 5 + 포탑 · 미사일 발사대 · 레이저 · 보호막 · 레이더 · 송전탑 · 발사대 · 송신기 · 수신기");
+            Assert.AreEqual(17, assets.Count, "추출기 5 + 포탑 · 미사일 발사대 · 레이저 · 보호막 · 레이더 · 송전탑 · 발사대 · 송신기 · 수신기 + 전선 기둥 Mk1 · Mk2 · Mk3 (3차 3단계)");
             Assert.AreEqual(assets.Count, assets.Distinct().Count(), "건물마다 프리팹 분리");
             Assert.AreEqual(assets.Count, assets.Select(AssetDatabase.GetAssetPath).Distinct().Count());
         }
@@ -503,7 +525,7 @@ namespace ProjectMeteor.Tests
                 }
                 lines.Add(name + " 그려지는 렌더러 " + drawn + "개 (원래 부품 포함 " + renderers.Count + "개) / " + tris + "삼각형");
             }
-            Metric.Log("프리팹 렌더러/삼각형(전선 기둥 포함): " + string.Join(", ", lines));
+            Metric.Log("프리팹 렌더러/삼각형(전선 기둥 Mk1~Mk3 프리팹 포함, 건물에는 더는 전선 기둥이 붙지 않는다): " + string.Join(", ", lines));
         }
 
         [Test]
@@ -514,6 +536,7 @@ namespace ProjectMeteor.Tests
             {
                 catalog.playerPrefab, catalog.turretPrefab, catalog.missileLauncherPrefab, catalog.laserPrefab, catalog.shieldGeneratorPrefab, catalog.missilePrefab, catalog.radarPrefab,
                 catalog.impactMarkerPrefab, catalog.pylonPrefab, catalog.launchPadPrefab, catalog.spaceshipPrefab, catalog.transmitterPrefab, catalog.receiverPrefab, catalog.debrisPrefab, catalog.asteroidPrefab,
+                catalog.wirePoleMk1Prefab, catalog.wirePoleMk2Prefab, catalog.wirePoleMk3Prefab,   // 3차 3단계: 전선 기둥 3종
             };
             for (int level = 1; level <= 5; level++) prefabs.Add(catalog.GetExtractorPrefab(level));
             prefabs.AddRange(catalog.meteorPrefabs);
@@ -539,13 +562,13 @@ namespace ProjectMeteor.Tests
                     renderers++;
                 }
             }
-            foreach (Material m in new[] { catalog.planetMaterial, catalog.wireMaterial, catalog.pylonLinkMaterial, catalog.transmissionLinkMaterial, catalog.tracerMaterial, catalog.sparkMaterial, catalog.impactMaterial, catalog.previewValidMaterial, catalog.previewInvalidMaterial, catalog.starMaterial })
+            foreach (Material m in new[] { catalog.planetMaterial, catalog.wireMaterial, catalog.wireInvalidMaterial, catalog.pylonLinkMaterial, catalog.transmissionLinkMaterial, catalog.tracerMaterial, catalog.sparkMaterial, catalog.impactMaterial, catalog.previewValidMaterial, catalog.previewInvalidMaterial, catalog.starMaterial })
             {
                 Assert.IsNotNull(m, "카탈로그의 재질이 비어 있다");
                 Assert.AreNotEqual("Hidden/InternalErrorShader", m.shader.name, m.name);
                 Assert.IsTrue(m.shader.isSupported, m.name);
             }
-            Metric.Log($"분홍색 정적 검사: 프리팹 {prefabs.Count}종(우주선 포함, 로켓은 없다)의 렌더러 {renderers}개 / 재질 슬롯 {slots}개 모두 재질이 있고 셰이더 오류 · 미지원 셰이더 0, 카탈로그 재질 10종도 같다 (프리팹마다 렌더러 1개 이상)");
+            Metric.Log($"분홍색 정적 검사: 프리팹 {prefabs.Count}종(우주선 포함, 로켓은 없다)의 렌더러 {renderers}개 / 재질 슬롯 {slots}개 모두 재질이 있고 셰이더 오류 · 미지원 셰이더 0, 카탈로그 재질 11종(빨강 전선 포함)도 같다 (프리팹마다 렌더러 1개 이상)");
         }
 
         // ── 3차 2단계: 우주선 건조소 갑판 콜라이더 · 우주선 프리팹 ────────────────────────
@@ -846,6 +869,144 @@ namespace ProjectMeteor.Tests
             Assert.LessOrEqual(m.GetColor("_EmissionColor").maxColorComponent, 1.8f + 1e-4f, "발광 피크 1.8 이하");
             Assert.IsNotNull(m.GetTexture("_BaseMap"), "부드러운 점 스프라이트");
             Metric.Log("배기 재질 ShipExhaust: URP 파티클 Unlit / 투명 더하기 / 깊이 쓰기 끔 / 기본 색 피크 " + baseColor.maxColorComponent.ToString("F2") + " (1.8 이하)");
+        }
+
+        // ── 3차 3단계: 전선 기둥 Mk1 · Mk2 · Mk3 (같은 모델, Accent 재질만 다르다) · 거부(빨강) 전선 재질 ────────────────
+
+        IEnumerable<(int tier, GameObject prefab)> Poles()
+        {
+            yield return (1, catalog.wirePoleMk1Prefab);
+            yield return (2, catalog.wirePoleMk2Prefab);
+            yield return (3, catalog.wirePoleMk3Prefab);
+        }
+
+        /// <summary>프리팹 안 모든 렌더러(꺼 둔 원래 부품 포함)가 쓰는 재질 중 이름이 Art_Accent 로 시작하는 것 (전선 기둥 등급 색을 가르는 재질)</summary>
+        static SortedSet<string> AccentMaterialsUsedBy(GameObject prefab)
+        {
+            var names = new SortedSet<string>();
+            foreach (Renderer r in prefab.GetComponentsInChildren<Renderer>(true))
+            {
+                foreach (Material m in r.sharedMaterials)
+                {
+                    if (m != null && m.name.StartsWith("Art_Accent")) names.Add(m.name);
+                }
+            }
+            return names;
+        }
+
+        [Test]
+        public void TheThreeWirePolePrefabs_AreOneModelInThreeTiers_WithOnlyTheAccentMaterialDifferent_AndTheirOwnCombinedMeshAssets()
+        {
+            string[] expectedAccent = { "Art_Accent", "Art_Accent_Mk2", "Art_Accent_Mk3" };
+            var shared = new Dictionary<string, Material>();
+            foreach (string slot in ArtMaterials.Slots) shared[slot] = ArtMaterials.Load("WirePole", slot);
+
+            List<string> reference = null;       // Mk1 의 (정규화한 재질 : 삼각형 : 정점 : 메시 경계) 목록
+            var meshPaths = new List<string>();
+            var lines = new List<string>();
+            foreach ((int tier, GameObject prefab) in Poles())
+            {
+                string who = "WirePole_Mk" + tier;
+                Assert.IsNotNull(prefab, who + " 프리팹");
+                Assert.AreEqual(who, prefab.name, "루트 이름이 등급마다 달라야 합친 메시 에셋 이름이 겹치지 않는다");
+                Assert.AreEqual(PrefabFactory.PrefabDir + "/" + who + ".prefab", AssetDatabase.GetAssetPath(prefab), who + ": 저장 경로");
+
+                // 컴포넌트: WirePole + 직렬화된 등급
+                var pole = prefab.GetComponent<WirePole>();
+                Assert.IsNotNull(pole, who + ": WirePole 컴포넌트");
+                Assert.AreEqual(tier, new SerializedObject(pole).FindProperty("tier").intValue, who + ": 직렬화된 tier");
+                Assert.AreEqual(tier, pole.Tier, who);
+                Assert.AreEqual(WirePole.KindOfTier(tier), pole.Kind, who + ": 종류");
+
+                // 구조: 루트 > Visual(회전 0) > 같은 WirePole 모델의 프리팹 인스턴스, 콜라이더는 루트에 하나
+                Transform visual = prefab.transform.Find("Visual");
+                Assert.IsNotNull(visual, who + ": Visual");
+                Assert.AreEqual(Quaternion.identity, visual.localRotation, who + ": 부모 회전 0");
+                Assert.AreEqual(1, visual.childCount, who + ": 부모 아래 모델 하나");
+                Assert.AreEqual(ArtModels.PathOf("WirePole"), SourceModelPath(visual.GetChild(0).gameObject), who + ": 세 등급이 같은 WirePole 모델이다");
+                Assert.AreEqual(1, prefab.GetComponents<Collider>().Length, who + ": 조준용 콜라이더는 루트에 하나");
+                Assert.AreEqual(1, prefab.GetComponentsInChildren<Collider>(true).Length, who + ": 모델 아래에는 콜라이더가 없다");
+
+                // 재질: 이 등급의 Accent 만 쓴다 (꺼 둔 원래 부품까지 - 다른 등급의 Accent 는 하나도 없다)
+                Material accent = ArtMaterials.LoadPoleAccent(tier);
+                Assert.IsNotNull(accent, who + ": Accent 재질 에셋 " + ArtMaterials.PoleAccentFile(tier));
+                Assert.AreEqual(expectedAccent[tier - 1], accent.name, who + ": Accent 재질 이름");
+                CollectionAssert.AreEqual(new[] { expectedAccent[tier - 1] }, AccentMaterialsUsedBy(prefab).ToArray(), who + ": 모든 렌더러(꺼 둔 원래 부품 포함)가 이 등급의 Accent 만 쓴다");
+
+                // 합친 메시: 움직이는 노드가 없어 재질마다 하나, 루트의 직계 자식이고 메시 에셋 이름에 루트 이름이 들어 있다
+                var all = prefab.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.GetComponent<MeshFilter>() != null).ToList();
+                var drawn = all.Where(r => r.enabled).ToList();
+                var parts = all.Where(r => !r.enabled).ToList();
+                Assert.IsTrue(drawn.All(r => r.name.StartsWith(ModelCombiner.CombinedPrefix)), who + ": 그려지는 것은 합친 메시뿐");
+                var usedMaterials = new HashSet<Material>();   // 원래 부품의 서브메시가 실제로 쓰는 재질 (ModelCombiner.Bake 가 묶는 단위)
+                foreach (MeshRenderer part in parts)
+                {
+                    Mesh partMesh = part.GetComponent<MeshFilter>().sharedMesh;
+                    Material[] slots = part.sharedMaterials;
+                    for (int sub = 0; sub < partMesh.subMeshCount && sub < slots.Length; sub++)
+                    {
+                        if (slots[sub] != null) usedMaterials.Add(slots[sub]);
+                    }
+                }
+                Assert.AreEqual(usedMaterials.Count, drawn.Count, who + ": 정적 덩어리 하나라 재질마다 합친 메시 하나");
+                Assert.Less(drawn.Count * 4, parts.Count, who + ": 부품 수보다 훨씬 적게 그린다 (" + parts.Count + " -> " + drawn.Count + ")");
+
+                var signature = new List<string>();
+                int accentRenderers = 0;
+                foreach (MeshRenderer r in drawn)
+                {
+                    Assert.AreSame(prefab.transform, r.transform.parent, who + "/" + r.name + ": 정적 덩어리의 합친 메시는 루트의 직계 자식");
+                    Material m = r.sharedMaterial;
+                    Assert.IsNotNull(m, who + "/" + r.name + ": 재질");
+                    string normalized = m.name;
+                    if (m.name.StartsWith("Art_Accent"))
+                    {
+                        Assert.AreSame(accent, m, who + ": 합친 Accent 메시의 재질은 이 등급의 Accent");
+                        normalized = "Art_Accent*";
+                        accentRenderers++;
+                    }
+                    else
+                    {
+                        Assert.IsTrue(shared.ContainsValue(m), who + "/" + r.name + ": Accent 말고는 공유 Body / Mech / Emissive 재질 그대로 (" + m.name + ")");
+                    }
+                    Mesh mesh = r.GetComponent<MeshFilter>().sharedMesh;
+                    string meshPath = AssetDatabase.GetAssetPath(mesh);
+                    Assert.AreEqual(ModelCombiner.MeshDir + "/" + who + "__Static__" + m.name + ".asset", meshPath, who + ": 합친 메시 에셋 이름 = 루트 이름 + 덩어리 + 재질");
+                    meshPaths.Add(meshPath);
+                    signature.Add(normalized + ":" + Triangles(r.GetComponent<MeshFilter>()) + "tri:" + mesh.vertexCount + "v:" + mesh.bounds.center.ToString("F3") + mesh.bounds.size.ToString("F3"));
+                }
+                Assert.AreEqual(1, accentRenderers, who + ": Accent 합친 메시는 하나");
+                signature.Sort(string.CompareOrdinal);
+                if (reference == null) reference = signature;
+                else CollectionAssert.AreEqual(reference, signature, who + ": Mk1 과 메시(삼각형 · 정점 · 경계)가 같고 Accent 재질만 다르다");
+                lines.Add(who + " Accent " + accent.name + " (렌더러 " + parts.Count + " -> " + drawn.Count + ")");
+            }
+            Assert.AreEqual(meshPaths.Count, meshPaths.Distinct().Count(), "세 등급의 합친 메시 에셋은 서로 다른 파일이다 (한 등급이 다른 등급의 메시를 덮어쓰지 않는다)");
+            Metric.Log("전선 기둥 프리팹 3종: 같은 WirePole 모델 · 같은 메시(삼각형 · 정점 · 경계)에 Accent 재질만 다르다 - " + string.Join(", ", lines) + ", 합친 메시 에셋 " + meshPaths.Count + "개가 모두 다른 파일 (루트 이름 WirePole_Mk1~3)");
+        }
+
+        [Test]
+        public void TheRejectedWireMaterial_IsARedGlowingLitMaterial_UnderTheEmissionPeakRule_AndDiffersFromTheTealWire()
+        {
+            Material red = catalog.wireInvalidMaterial, teal = catalog.wireMaterial;
+            Assert.IsNotNull(red, "카탈로그에 거부(빨강) 전선 재질");
+            Assert.AreNotSame(teal, red);
+            Assert.AreEqual(MaterialFactory.MaterialDir + "/WireInvalid.mat", AssetDatabase.GetAssetPath(red), "재질 경로");
+            Assert.AreEqual("Universal Render Pipeline/Lit", red.shader.name, "셰이더 (분홍색 방지)");
+            Assert.AreEqual(teal.shader.name, red.shader.name, "청록 전선과 같은 구성 (Lit + 발광)");
+            Assert.AreEqual(0f, red.GetFloat("_Metallic"), "금속성 0");
+            Assert.AreEqual(0f, red.GetFloat("_SpecularHighlights"), "스페큘러 끔");
+            Assert.AreEqual(0f, red.GetColor("_BaseColor").maxColorComponent, 1e-4f, "기본 색은 검정 (청록 전선처럼 발광이 전부다)");
+            Assert.IsTrue(red.IsKeywordEnabled("_EMISSION"), "발광 켬");
+            Color glow = red.GetColor("_EmissionColor");
+            Assert.LessOrEqual(glow.maxColorComponent, 1.8f + 1e-4f, "발광 피크 1.8 이하 (톤맵 없음)");
+            Assert.Greater(glow.maxColorComponent, 1f, "블룸을 일으키는 밝기 (1 위)");
+            Assert.Greater(glow.r, glow.g * 4f, "빨강이 지배적 (초록 성분이 낮다)");
+            Assert.Greater(glow.r, glow.b * 4f, "빨강이 지배적 (파랑 성분이 낮다)");
+            Color tealGlow = teal.GetColor("_EmissionColor");
+            Assert.Greater(Vector4.Distance(glow, tealGlow), 1f, "청록 전선과 색이 멀다");
+            Metric.Log("거부(빨강) 전선 재질: Assets/Materials/WireInvalid.mat URP Lit + 발광 (" + glow.r.ToString("F2") + ", " + glow.g.ToString("F2") + ", " + glow.b.ToString("F2") + ") 피크 " + glow.maxColorComponent.ToString("F2")
+                + " (1.8 이하), 청록 전선 (" + tealGlow.r.ToString("F2") + ", " + tealGlow.g.ToString("F2") + ", " + tealGlow.b.ToString("F2") + ") 과 색 거리 " + Vector4.Distance(glow, tealGlow).ToString("F2"));
         }
     }
 }

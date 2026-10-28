@@ -8,7 +8,7 @@ using UnityEngine.TestTools;
 namespace ProjectMeteor.Tests
 {
     /// <summary>
-    /// 송신기/수신기의 건설 연동 (2차 9단계, 검증 (h)): 건설 메뉴 숫자 키 0(10번째) / 마이너스(11번째) (키 매핑 자체는 EditMode <c>RelayRulesAndTextTests</c> 의 <c>GameInput.NumberFromKeys</c> 시험) · 비용 200 · 간격 · 프리팹 분리(8 -> 10종)와 색 거리 0.5 이상 · 피크 1.8 이하 ·
+    /// 송신기/수신기의 건설 연동 (2차 9단계, 검증 (h)): 건설 메뉴 숫자 키 0(10번째) / 마이너스(11번째) (키 매핑 자체는 EditMode <c>RelayRulesAndTextTests</c> 의 <c>GameInput.NumberFromKeys</c> 시험) · 비용 200 · 간격 · 프리팹 분리(8 -> 10종, 3차 3단계에서 전선 기둥 3종이 더해져 13종)와 색 거리 0.5 이상 · 피크 1.8 이하 ·
     /// 형태 구분 · 연결선 재질 · 미리보기 · 조준 가능 · 소비전력 없음. 도구 휠 순환(12칸)은 <see cref="DefenseBuildPlayTests"/>, 소행성 위 건설은 <see cref="AsteroidBuildRulesPlayTests"/> 가 본다.
     /// </summary>
     public class TransmissionBuildPlayTests
@@ -22,7 +22,7 @@ namespace ProjectMeteor.Tests
         public void TearDown() => world.Dispose();
 
         [UnityTest]
-        public IEnumerator Keyboard_B_Then_0_And_Minus_SelectTheTransmitterAndReceiverTools_AClickBuildsThem_AndTheWireToolPairsThem()
+        public IEnumerator Keyboard_B_Then_0_And_Minus_SelectTheTransmitterAndReceiverTools_AClickBuildsThem_AndShiftClickPairsThem()
         {
             var input = new FakeInput();
             GameInput.Source = input;
@@ -83,20 +83,22 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(1, Transmitter.Transmitters.Count);
             Assert.AreEqual(1, Receiver.Receivers.Count);
 
-            // 전선 도구(키 3)로 둘을 차례로 클릭하면 짝지어진다
+            // 전선 도구(키 3)의 두 번째 클릭에 Shift 를 함께 눌러야 무선 짝짓기다 (일반 클릭은 유료 전선).
             input.NumberPressed = 3;
             yield return null;
             input.NumberPressed = 0;
             Assert.AreEqual(BuildTool.Wire, build.Tool);
             build.HandleWireClick(placedBuildings[1]);
-            build.HandleWireClick(placedBuildings[0]);
+            input.BoostHeld = true;
+            build.HandleWireClick(placedBuildings[0], pairRelays: GameInput.BoostHeld);
+            input.BoostHeld = false;
             var t = (Transmitter)placedBuildings[0];
             var r = (Receiver)placedBuildings[1];
             Assert.AreSame(r, t.Partner);
             Assert.AreSame(t, r.Partner);
             Assert.AreEqual(TransmissionState.Blocked, t.State, "서로 60도 떨어진 지표: 행성이 시야를 가린다");
             StringAssert.Contains("행성에 가림", world.Gm.ToastText);
-            Metric.Log($"건설 메뉴 0 / -: 송신기 비용 {costs[0]} / 수신기 비용 {costs[1]} (자원 2150 시작 -> {world.Gm.Wallet.Amount}), 번호 키 0(=10) · 마이너스(=11) -> 유령 초록 -> 좌클릭 설치(행성의 자식) -> 우클릭 취소, 전선 도구로 두 건물을 차례로 클릭하면 짝지어짐 (상태 '{TransmissionMath.Label(t.State)}', 알림 '{world.Gm.ToastText}')");
+            Metric.Log($"건설 메뉴 0 / -: 송신기 비용 {costs[0]} / 수신기 비용 {costs[1]} (자원 2150 시작 -> {world.Gm.Wallet.Amount}), 번호 키 0(=10) · 마이너스(=11) -> 유령 초록 -> 좌클릭 설치(행성의 자식) -> 우클릭 취소, 전선 도구로 첫 건물 선택 후 Shift+두 번째 클릭하면 짝지어짐 (상태 '{TransmissionMath.Label(t.State)}', 알림 '{world.Gm.ToastText}')");
         }
 
         [Test]
@@ -170,10 +172,10 @@ namespace ProjectMeteor.Tests
             Assert.AreSame(receiver, catalog.GetBuildingPrefab(BuildingKind.Receiver));
             Assert.AreNotSame(transmitter, receiver, "송신기와 수신기는 프리팹이 따로");
 
-            // 건물 종류 10개 모두 서로 다른 프리팹
+            // 건물 종류 13개 모두 서로 다른 프리팹 (3차 3단계: 전선 기둥 Mk1 · Mk2 · Mk3 가 더해졌다. 기둥 셋은 같은 모델이지만 프리팹 에셋은 따로다)
             var all = System.Enum.GetValues(typeof(BuildingKind)).Cast<BuildingKind>().Select(k => world.Gm.Buildings.PrefabOf(k)).ToList();
-            Assert.AreEqual(10, all.Count);
-            Assert.AreEqual(10, all.Distinct().Count(), "건물 종류 10개가 서로 다른 프리팹 에셋 (8단계의 8종 -> 10종)");
+            Assert.AreEqual(13, all.Count);
+            Assert.AreEqual(13, all.Distinct().Count(), "건물 종류 13개가 서로 다른 프리팹 에셋 (8단계의 8종 -> 10종 -> 3차 3단계 13종)");
 
             // 에셋 연결 2단계: 임시 도형 → 송신기/수신기 모델. 발광색 구분은 모델 구성(렌더러 · 삼각형 수 · 콜라이더 크기) 구분으로 바뀌었다 (송신기와 수신기도 서로 다르다).
             string shapeT = ModelPrefabChecks.AssertModelBuilding(transmitter, BuildingKind.Transmitter, ModelPrefabChecks.OthersOf(catalog, transmitter));
@@ -200,7 +202,7 @@ namespace ProjectMeteor.Tests
             Assert.GreaterOrEqual(linkToWire, 0.5f, "연결선은 전선(청록)과 다른 색");
             Assert.GreaterOrEqual(linkToPylon, 0.5f, "연결선은 송전탑 연결선(마젠타)과 다른 색");
 
-            // 구조: 루트 > Visual(회전 0) > 모델 + 전선 기둥. 안테나 지점(설정 antennaHeight)은 모델 높이 안에 있다.
+            // 구조: 루트 > Visual(회전 0) > 모델. 건물 옆 자동 전선 기둥은 없고 전선 고정점은 모델의 전원 단자 Socket_Power 다 (3차 3단계, 송수신기도 전선 1개). 안테나 지점(설정 antennaHeight)은 모델 높이 안에 있다.
             // (모델 높이는 8m, 설정 안테나 높이는 6m: 연결선은 마스트 중간의 접시 높이에서 나간다. 접시가 상대를 보게 하는 것은 4단계.)
             float antenna = world.Config.transmission.antennaHeight;
             var lines = new List<string>();
@@ -209,14 +211,17 @@ namespace ProjectMeteor.Tests
                 Transform visual = prefab.transform.Find("Visual");
                 Assert.IsNotNull(visual, prefab.name + ": 회전 0 인 부모(Visual) 아래에 모델");
                 Assert.AreEqual(Quaternion.identity, visual.localRotation);
-                Assert.IsNotNull(prefab.transform.Find("WirePole"), prefab.name + ": 건물 옆 전선 기둥");
+                Assert.IsNull(prefab.transform.Find("WirePole"), prefab.name + ": 건물 옆에 자동으로 서 있던 전선 기둥은 없어졌다 (3차 3단계)");
+                Vector3 anchor = prefab.GetComponent<Building>().WireAnchorPosition - prefab.transform.position;
+                Assert.AreEqual(1.755f, anchor.y, 0.05f, prefab.name + ": 전선 고정점 = 모델의 전원 단자 Socket_Power (높이 1.755m)");
+                Assert.Less(new Vector2(anchor.x, anchor.z).magnitude, prefab.GetComponent<Building>().FootprintRadius, prefab.name + ": 전선 고정점이 점유 반경 안");
                 var cap = prefab.GetComponent<CapsuleCollider>();
                 Assert.IsNotNull(cap, prefab.name + ": 캡슐 콜라이더");
                 Assert.Greater(antenna, 0f);
                 Assert.LessOrEqual(antenna, cap.height, prefab.name + ": 안테나 높이(" + antenna + "m)가 모델 높이(" + cap.height + "m) 안");
                 lines.Add($"{prefab.name} 캡슐 지름 {cap.radius * 2f:F2} x 높이 {cap.height:F2}m");
             }
-            Metric.Log($"송신기/수신기 프리팹: 모델 송신기 [{shapeT}] / 수신기 [{shapeR}], {string.Join(", ", lines)}, 안테나 높이 설정 {antenna}m, 연결선 ({link.r:F2}, {link.g:F2}, {link.b:F2}) 은 전선 ({wire.r:F2}, {wire.g:F2}, {wire.b:F2}) 과 거리 {linkToWire:F2} · 송전탑 연결선 ({pylonLink.r:F2}, {pylonLink.g:F2}, {pylonLink.b:F2}) 과 거리 {linkToPylon:F2} (연결선 채도 {linkSaturation:F2}, 두 번째 채널 {linkMid:F2} < 1: 블룸에서 흰색으로 날아가지 않음, 굵기 {world.Config.transmission.linkWidth}m), 모든 발광 피크 1.8 이하, 프리팹 10종 모두 다른 에셋");
+            Metric.Log($"송신기/수신기 프리팹: 모델 송신기 [{shapeT}] / 수신기 [{shapeR}], {string.Join(", ", lines)}, 안테나 높이 설정 {antenna}m, 연결선 ({link.r:F2}, {link.g:F2}, {link.b:F2}) 은 전선 ({wire.r:F2}, {wire.g:F2}, {wire.b:F2}) 과 거리 {linkToWire:F2} · 송전탑 연결선 ({pylonLink.r:F2}, {pylonLink.g:F2}, {pylonLink.b:F2}) 과 거리 {linkToPylon:F2} (연결선 채도 {linkSaturation:F2}, 두 번째 채널 {linkMid:F2} < 1: 블룸에서 흰색으로 날아가지 않음, 굵기 {world.Config.transmission.linkWidth}m), 모든 발광 피크 1.8 이하, 프리팹 13종 모두 다른 에셋");
         }
 
         [Test]

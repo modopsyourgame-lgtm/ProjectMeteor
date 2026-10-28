@@ -60,11 +60,12 @@ namespace ProjectMeteor.Tests
             Rect cross = HudLayout.Crosshair.ToRect(canvas);
             Assert.AreEqual(960f, cross.center.x, 1e-4f);
             Assert.AreEqual(540f, cross.center.y, 1e-4f);
-            // 건설 메뉴: 좌측 중앙, 세로 506
+            // 건설 메뉴: 좌측 중앙, 세로 602 (3차 3단계: 도구 14개 = 154 + 32 x 14)
             Rect menu = HudLayout.BuildMenu.ToRect(canvas);
             Assert.AreEqual(24f, menu.xMin, 1e-4f);
             Assert.AreEqual(540f, menu.center.y, 1e-4f);
-            Assert.AreEqual(506f, menu.height, 1e-4f);
+            Assert.AreEqual(602f, menu.height, 1e-4f);
+            Assert.AreEqual(480f, menu.width, 1e-4f);
             // 조준 패널: 십자선 오른쪽 46px, 세로 가운데
             Rect target = HudLayout.Target(HudLayout.TargetSizeLarge).ToRect(canvas);
             Assert.AreEqual(960f + 46f, target.xMin, 1e-4f);
@@ -188,7 +189,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void TheShieldListLimit_IsTheLargestLengthThatStillFitsAboveTheAimedPanel_At1080p()
         {
-            // 한계 5 는 임의 값이 아니다: 1920x1080 캔버스에서 5줄은 조준 패널(위 끝 460) 위에 들어가고 6줄부터는 같은 x 구간에서 겹친다.
+            // 한계 5 는 임의 값이 아니다: 1920x1080 캔버스에서 5줄은 조준 패널(위 끝 446: 3차 3단계에서 전선 줄이 생겨 460 -> 446) 위에 들어가고 6줄부터는 같은 x 구간에서 겹친다.
             var canvas = new Vector2(1920f, 1080f);
             Rect target = HudLayout.Target(HudLayout.TargetSizeLarge).ToRect(canvas);
             var hud = new HudConfig();
@@ -245,6 +246,106 @@ namespace ProjectMeteor.Tests
             hud.statusSidePadding = new HudConfig().statusSidePadding;
             Assert.AreEqual(Mathf.Ceil(600f + 32f), HudLayout.StatusWidth(hud, 600f), "오차 여유 0 이면 글자 너비 + 여백 32");
             hud.statusWidthSlack = new HudConfig().statusWidthSlack;
+        }
+
+        // ── 건설 메뉴 도구 14개 · 조준 패널의 전선 줄 (3차 3단계) ─────────────────
+
+        /// <summary>해상도 목록 밖의 아주 넓은 화면 (21:9). 건설 메뉴 하나만 본다 - 아래 TheBuildMenu_... 시험의 설명 참고</summary>
+        static readonly Vector2Int[] UltraWideResolutions = { new Vector2Int(2560, 1080), new Vector2Int(3440, 1440) };
+
+        [Test]
+        public void TheBuildMenuHeight_IsTheToolRowsPlusTheFrame_AndTheLongestTextStillFits()
+        {
+            Assert.AreEqual(14, HudLayout.BuildMenuToolCount, "도구 14개 (전선 기둥 Mk1~Mk3 가 더해졌다)");
+            Assert.AreEqual(32f, HudLayout.BuildMenuRowHeight, "도구 한 줄에 32px");
+            Assert.AreEqual(154f, HudLayout.BuildMenuFrameHeight);
+            Assert.AreEqual(602f, HudLayout.BuildMenuHeight(14), 1e-4f, "154 + 32 x 14");
+            Assert.AreEqual(602f, HudLayout.BuildMenu.Size.y, 1e-4f, "패널 세로도 같은 식");
+            Assert.AreEqual(480f, HudLayout.BuildMenu.Size.x, 1e-4f, "가로는 그대로 (안내 줄 · 알림 줄과 6px 떨어진 폭)");
+            // 이전 단계의 높이도 같은 식이다 (4단계 6개 346 -> 5단계 7개 378 -> 6단계 8개 410 -> 8단계 9개 442 -> 9단계 11개 506)
+            Assert.AreEqual(346f, HudLayout.BuildMenuHeight(6), 1e-4f);
+            Assert.AreEqual(378f, HudLayout.BuildMenuHeight(7), 1e-4f);
+            Assert.AreEqual(410f, HudLayout.BuildMenuHeight(8), 1e-4f);
+            Assert.AreEqual(442f, HudLayout.BuildMenuHeight(9), 1e-4f);
+            Assert.AreEqual(506f, HudLayout.BuildMenuHeight(11), 1e-4f);
+
+            // 가장 긴 글자는 머리 1 + 도구 14 + 빈 줄 1 + 안내 2 + 마지막 줄 1 = 19줄 (전선 도구로 첫 건물을 고른 뒤의 안내 2줄 + 정보 1줄, 또는 송수신기 짝짓기 안내 2줄 + 우클릭 안내 1줄).
+            // 글자 22 의 실측 줄 높이는 28.1px (예전 11개 메뉴 15줄 = 421.5px, VisualSmokePlayTests 로그) 라 위 여백 14 를 더해도 한 줄 더 있는 20줄까지 들어간다.
+            // 실제 글자 높이는 PlayMode HudStatusPlayTests / HudLayoutPlayTests 가 Text.preferredHeight 로 잰다.
+            const float measuredLine = 28.1f;
+            int longest = 1 + HudLayout.BuildMenuToolCount + 1 + 2 + 1;
+            Assert.AreEqual(19, longest);
+            Assert.LessOrEqual(14f + longest * measuredLine, HudLayout.BuildMenu.Size.y, "가장 긴 상태 19줄이 패널 안에 들어간다");
+            Assert.LessOrEqual(14f + (longest + 1) * measuredLine, HudLayout.BuildMenu.Size.y, "한 줄 더 있어도 들어간다 (여유)");
+            Metric.Log($"건설 메뉴 세로: 도구 {HudLayout.BuildMenuToolCount}개 x {HudLayout.BuildMenuRowHeight}px + 틀 {HudLayout.BuildMenuFrameHeight}px = {HudLayout.BuildMenu.Size.y}px (예전 11개 506px); 가장 긴 글자 {longest}줄 x 28.1 + 14 = {14f + longest * measuredLine:F1}px");
+        }
+
+        [Test]
+        public void TheAimedPanels_GrewByOneWireLine_AndTheLargerOneStillClearsTheLongestStatusPanel()
+        {
+            // 모든 건물의 조준 패널에 '전선 연결 n/m' 줄이 생겨 한 줄(약 28px)씩 커졌다: 보통 470x132 -> 470x160, 줄이 많은 시설 540x160 -> 540x188
+            Assert.AreEqual(470f, HudLayout.TargetSize.x, 1e-4f);
+            Assert.AreEqual(160f, HudLayout.TargetSize.y, 1e-4f);
+            Assert.AreEqual(540f, HudLayout.TargetSizeLarge.x, 1e-4f);
+            Assert.AreEqual(188f, HudLayout.TargetSizeLarge.y, 1e-4f);
+            Assert.AreEqual(132f + 28f, HudLayout.TargetSize.y, 1e-4f);
+            Assert.AreEqual(160f + 28f, HudLayout.TargetSizeLarge.y, 1e-4f);
+            // 글자 21 의 실측 줄 높이는 약 27.5px (5줄 + 위 여백 10 = 147.7px) 라 보통 패널은 5줄(추출기), 큰 패널은 6줄(방어시설 · 송수신기)이 들어간다
+            const float measuredLine = 27.6f;
+            Assert.LessOrEqual(10f + 5 * measuredLine, HudLayout.TargetSize.y, "보통 패널 5줄");
+            Assert.LessOrEqual(10f + 6 * measuredLine, HudLayout.TargetSizeLarge.y, "큰 패널 6줄");
+
+            // 큰 패널의 위 끝(1080p 에서 446)은 상태 패널 최대 줄(보호막 목록 한계 5줄 = 10줄, 아래 끝 440) 아래에 있다 -> 보호막 목록 한계 5 는 그대로다
+            var canvas = new Vector2(1920f, 1080f);
+            var worst = new HudConfig { shieldListMaxLines = HudConfig.ShieldListLimit };
+            Rect target = HudLayout.Target(HudLayout.TargetSizeLarge).ToRect(canvas);
+            Rect status = HudLayout.Status(worst, HudLayout.StatusMaxRows(worst)).ToRect(canvas);
+            Assert.AreEqual(446f, target.yMin, 1e-4f, "540 - 188 / 2");
+            Assert.AreEqual(634f, target.yMax, 1e-4f);
+            Assert.AreEqual(440f, status.yMax, 1e-4f, "124 + 16 + 10줄 x 30");
+            Assert.Less(status.yMax, target.yMin);
+            Assert.IsFalse(HudLayout.Overlaps(status, target));
+            // 우주선 계기 패널(위 끝 654)과도 떨어져 있다
+            Rect ship = HudLayout.ShipPanel(worst, HudLayout.ShipPanelRows).ToRect(canvas);
+            Assert.Less(target.yMax, ship.yMin, "조준 패널 아래 끝 < 계기 패널 위 끝 (1080p: " + target.yMax + " < " + ship.yMin + ")");
+            Metric.Log($"조준 패널(1080p): 큰 패널 {target.xMin:F0}~{target.xMax:F0} x {target.yMin:F0}~{target.yMax:F0} (예전 460~620) / 상태 패널 최대 줄 아래 끝 {status.yMax:F0} (여유 {target.yMin - status.yMax:F0}px) / 계기 패널 위 끝 {ship.yMin:F0}");
+        }
+
+        [Test]
+        public void TheBuildMenu_IsInsideTheScreen_AndClearOfEveryOtherPanel_AtTheUltraWideResolutionsToo()
+        {
+            // 도구가 14개가 되어 602px 가 된 건설 메뉴가 4개 해상도 말고 21:9 (2560x1080, 3440x1440: 캔버스 높이 약 935 / 932) 에서도 화면 안이고 다른 패널과 안 겹친다.
+            // 메뉴는 세로 가운데에 있어 위 끝 = (캔버스 높이 - 602) / 2 가 좌상단 패널 아래 끝(148) 이하여야 하므로 캔버스 높이는 898 이상이 필요하다.
+            // 전체 패널의 겹침(EveryPanel_IsInsideTheScreen...)을 이 해상도로 넓히지 않은 이유: 21:9 에서는 상태 패널(최대 줄)과 조준 패널(큰 것)이 건설 메뉴와 상관없이 원래 겹친다 (아래 Metric 참고).
+            var hud = new HudConfig();
+            var all = new List<Vector2Int>(Resolutions);
+            all.AddRange(UltraWideResolutions);
+            var report = new StringBuilder();
+            float topLeftBottom = HudLayout.TopLeft.ToRect(new Vector2(1920f, 1080f)).yMax;   // 148 (위쪽 패널이라 캔버스 크기와 무관)
+            float neededHeight = 2f * topLeftBottom + HudLayout.BuildMenu.Size.y;
+            Assert.AreEqual(898f, neededHeight, 1e-4f, "좌상단 패널 아래 끝 148 x 2 + 메뉴 602");
+            foreach (Vector2Int res in all)
+            {
+                Vector2 canvas = HudLayout.CanvasSize(res.x, res.y);
+                Rect menu = HudLayout.BuildMenu.ToRect(canvas);
+                Assert.IsTrue(HudLayout.Inside(menu, canvas), res + " 건설 메뉴 " + menu + " 이(가) 캔버스 " + canvas + " 밖");
+                Assert.GreaterOrEqual(canvas.y, neededHeight - 1e-3f, res + " 캔버스 높이가 메뉴 + 좌상단 패널에 모자라지 않다");
+                foreach (NamedRect p in HudLayout.Panels(canvas, hud))
+                {
+                    if (p.Name == "BuildMenu") continue;
+                    Assert.IsFalse(HudLayout.Overlaps(menu, p.Rect), res + " 건설 메뉴 " + menu + " 와(과) " + p.Name + " " + p.Rect + " 이(가) 겹친다");
+                }
+                report.Append(res.x).Append('x').Append(res.y).Append(": 캔버스 ").Append(canvas.x.ToString("F0")).Append('x').Append(canvas.y.ToString("F0")).Append(" 메뉴 y ")
+                      .Append(menu.yMin.ToString("F0")).Append('~').Append(menu.yMax.ToString("F0")).Append(" (좌상단 패널 아래 끝 148, 좌하단 위 끝 ").Append(HudLayout.BottomLeft.ToRect(canvas).yMin.ToString("F0")).Append("); ");
+            }
+            Metric.Log("건설 메뉴 602px 가 6개 해상도에서 화면 안 · 겹침 0: " + report);
+
+            // 정보: 21:9 의 원래 겹침. 건설 메뉴와 무관하고 3차 3단계 전(조준 패널 큰 것 540x160)에도 같다 - 단정하지 않고 기록만 한다
+            Vector2 wide = HudLayout.CanvasSize(2560f, 1080f);
+            Rect statusWide = HudLayout.Status(hud, HudLayout.StatusMaxRows(hud)).ToRect(wide);
+            Rect targetWide = HudLayout.Target(HudLayout.TargetSizeLarge).ToRect(wide);
+            Rect targetBefore = HudLayout.Target(new Vector2(540f, 160f)).ToRect(wide);
+            Metric.Log($"21:9 원래 겹침(정보): 2560x1080 캔버스 {wide} 에서 상태 패널 최대 줄 {statusWide} 와 조준 패널(큰 것) {targetWide} 겹침 = {HudLayout.Overlaps(statusWide, targetWide)} (3차 3단계 전 크기 540x160: {HudLayout.Overlaps(statusWide, targetBefore)}) - 상태 패널 아래 끝 {statusWide.yMax:F0} > 조준 패널 위 끝 {targetWide.yMin:F0}");
         }
 
         // ── 우주선 계기 패널 (3차 2단계) ─────────────────────────

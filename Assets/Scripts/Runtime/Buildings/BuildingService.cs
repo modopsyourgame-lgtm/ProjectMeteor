@@ -53,6 +53,9 @@ namespace ProjectMeteor
                 case BuildingKind.LaunchPad: return cfg.launchPadCost;
                 case BuildingKind.Transmitter: return cfg.transmitterCost;
                 case BuildingKind.Receiver: return cfg.receiverCost;
+                case BuildingKind.WirePoleMk1: return cfg.wirePoleMk1Cost;
+                case BuildingKind.WirePoleMk2: return cfg.wirePoleMk2Cost;
+                case BuildingKind.WirePoleMk3: return cfg.wirePoleMk3Cost;
                 default: return cfg.turretCost;
             }
         }

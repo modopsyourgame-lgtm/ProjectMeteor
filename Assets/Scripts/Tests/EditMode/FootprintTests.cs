@@ -9,10 +9,12 @@ namespace ProjectMeteor.Tests
     /// <summary>
     /// 에셋 연결 3단계: 건물별 점유 반경 (전역 최소 간격 8m 를 대신한다). 반경은 모델 바닥 크기에서 정한 설정값이고,
     /// 새 건물을 지으려면 기존 건물과의 중심 거리가 '두 반경의 합 + 여백' 이상이어야 한다.
+    /// 3차 3단계: 건물 옆 자동 전선 기둥이 없어져 반경 규칙은 <b>모델 바닥 모서리까지의 거리를 0.1m 올림</b> 하나뿐이다 (예전에는 기둥 끝과 비교해 큰 값을 썼다).
+    /// 전선 기둥 Mk1 · Mk2 · Mk3 (같은 모델)가 건물 종류로 더해졌다.
     /// </summary>
     public sealed class FootprintTests
     {
-        /// <summary>점유 반경이 정해지는 건물 14종 (추출기는 레벨마다)과 그 모델</summary>
+        /// <summary>점유 반경이 정해지는 건물 17종 (추출기는 레벨마다, 전선 기둥 3종은 같은 모델)과 그 모델</summary>
         static readonly (BuildingKind kind, int level, string model)[] Buildings =
         {
             (BuildingKind.Extractor, 1, "Extractor_Lv1"), (BuildingKind.Extractor, 2, "Extractor_Lv2"), (BuildingKind.Extractor, 3, "Extractor_Lv3"),
@@ -20,28 +22,72 @@ namespace ProjectMeteor.Tests
             (BuildingKind.Turret, 1, "Turret"), (BuildingKind.MissileLauncher, 1, "MissileLauncher"), (BuildingKind.Laser, 1, "Laser"),
             (BuildingKind.ShieldGenerator, 1, "ShieldGenerator"), (BuildingKind.Radar, 1, "Radar"), (BuildingKind.Pylon, 1, "PowerTower"),
             (BuildingKind.LaunchPad, 1, "LaunchPad"), (BuildingKind.Transmitter, 1, "InterplanetaryTransmitter"), (BuildingKind.Receiver, 1, "InterplanetaryReceiver"),
+            (BuildingKind.WirePoleMk1, 1, "WirePole"), (BuildingKind.WirePoleMk2, 1, "WirePole"), (BuildingKind.WirePoleMk3, 1, "WirePole"),
         };
 
         static float Hypot(float x, float y) => Mathf.Sqrt(x * x + y * y);
 
         [Test]
-        public void EveryRadius_CoversTheModelBaseAndTheWirePole_RoundedUpToATenthOfAMeter()
+        public void EveryRadius_IsTheModelBaseCornerDistance_RoundedUpToATenthOfAMeter_WithNoWirePoleTerm()
         {
             var footprint = new FootprintConfig();
-            float poleHalfWidth = ArtModelInspector.Inspect("WirePole").Bounds.max.x;
             var lines = new List<string>();
             foreach ((BuildingKind kind, int level, string model) in Buildings)
             {
                 Bounds b = ArtModelInspector.Inspect(model).Bounds;
                 float halfDiagonal = Mathf.Max(Mathf.Max(Hypot(b.min.x, b.min.z), Hypot(b.min.x, b.max.z)), Mathf.Max(Hypot(b.max.x, b.min.z), Hypot(b.max.x, b.max.z)));   // 모델 원점에서 바닥 네 모서리까지의 가장 먼 거리
-                float poleTip = kind == BuildingKind.Pylon ? 0f : b.max.x + ArtPrefabs.PoleGap + poleHalfWidth;     // 건물 옆 전선 기둥의 끝 (송전탑은 기둥이 없다)
-                float need = Mathf.Max(halfDiagonal, poleTip);
                 float radius = footprint.RadiusOf(kind, level);
-                Assert.GreaterOrEqual(radius, need - 1e-3f, kind + " Lv" + level + ": 반경 " + radius + "m 가 모델 바닥 모서리 " + halfDiagonal + "m / 전선 기둥 끝 " + poleTip + "m 를 덮는다");
-                Assert.LessOrEqual(radius, need + 0.1f + 1e-3f, kind + " Lv" + level + ": 0.1m 단위로 올린 값 (필요 " + need + "m)");
-                lines.Add(kind + (kind == BuildingKind.Extractor ? " Lv" + level : "") + " " + radius.ToString("F1") + "m (바닥 " + b.size.x.ToString("F2") + "x" + b.size.z.ToString("F2") + ", 모서리 " + halfDiagonal.ToString("F2") + ", 기둥 끝 " + poleTip.ToString("F2") + ")");
+                Assert.GreaterOrEqual(radius, halfDiagonal - 1e-3f, kind + " Lv" + level + ": 반경 " + radius + "m 가 모델 바닥 모서리 " + halfDiagonal + "m 를 덮는다");
+                Assert.LessOrEqual(radius, halfDiagonal + 0.1f + 1e-3f, kind + " Lv" + level + ": 0.1m 단위로 올린 값 (모서리 " + halfDiagonal + "m)");
+                lines.Add(kind + (kind == BuildingKind.Extractor ? " Lv" + level : "") + " " + radius.ToString("F1") + "m (바닥 " + b.size.x.ToString("F2") + "x" + b.size.z.ToString("F2") + ", 모서리 " + halfDiagonal.ToString("F2") + ")");
             }
-            Metric.Log("점유 반경 (모델 원점에서 바닥 모서리까지와 전선 기둥 끝 중 큰 값을 0.1m 올림): " + string.Join(" / ", lines));
+            Metric.Log("점유 반경 (모델 원점에서 바닥 모서리까지를 0.1m 올림, 전선 기둥 끝 항 없음): " + string.Join(" / ", lines));
+        }
+
+        [Test]
+        public void TheRadii_AreTheDocumentedValues_AfterTheAutomaticWirePoleWasRemoved_AndThePoleKindsShareOneRadius()
+        {
+            // 3차 3단계 설정 기본값: 기둥이 서 있던 여섯 종류(추출기 Lv1 / 미사일 발사대 / 레이저 / 보호막 / 송신기 / 수신기)만 줄고 나머지는 그대로 (포탑 2.6 은 3차 1단계 값)
+            var f = new FootprintConfig();
+            CollectionAssert.AreEqual(new[] { 5.0f, 6.9f, 8.8f, 11.2f, 15.0f }, f.extractorByLevel, "추출기 Lv1~5 (Lv1 만 5.4 -> 5.0)");
+            Assert.AreEqual(2.6f, f.turret, "포탑 (그대로)");
+            Assert.AreEqual(2.1f, f.missileLauncher, "미사일 발사대 (2.5 -> 2.1)");
+            Assert.AreEqual(2.3f, f.laser, "레이저 (2.7 -> 2.3)");
+            Assert.AreEqual(2.1f, f.shieldGenerator, "보호막 발생기 (2.8 -> 2.1)");
+            Assert.AreEqual(5.7f, f.radar, "레이더 (그대로)");
+            Assert.AreEqual(3.2f, f.pylon, "송전탑 (그대로)");
+            Assert.AreEqual(10.7f, f.launchPad, "우주선 건조소 (그대로)");
+            Assert.AreEqual(2.3f, f.transmitter, "송신기 (3.0 -> 2.3)");
+            Assert.AreEqual(2.5f, f.receiver, "수신기 (3.2 -> 2.5)");
+            Assert.AreEqual(0.5f, f.wirePole, "전선 기둥 (새 값: 모델 모서리 0.49 올림)");
+            Assert.AreEqual(1.0f, f.gap, "여백 (그대로)");
+            foreach (BuildingKind pole in new[] { BuildingKind.WirePoleMk1, BuildingKind.WirePoleMk2, BuildingKind.WirePoleMk3 })
+            {
+                Assert.AreEqual(f.wirePole, f.RadiusOf(pole), pole + ": 세 등급이 같은 모델이라 점유 반경 하나");
+            }
+            Metric.Log("점유 반경 기본값: 추출기 Lv1~5 5.0/6.9/8.8/11.2/15.0, 포탑 2.6, 미사일 발사대 2.1, 레이저 2.3, 보호막 2.1, 레이더 5.7, 송전탑 3.2, 건조소 10.7, 송신기 2.3, 수신기 2.5, 전선 기둥 Mk1~Mk3 0.5 (여백 1.0)");
+        }
+
+        [Test]
+        public void EveryPowerSocket_IsInsideItsBuildingsFootprint_SoTheWireStartsOverTheBuilding()
+        {
+            // 3차 3단계: 전선은 건물 모델의 Socket_Power 에서 시작한다. 건물 옆 기둥과 달리 소켓은 모델 위에 있으므로 원점에서 소켓까지의 수평 거리가 점유 반경 안이다.
+            var footprint = new FootprintConfig();
+            var lines = new List<string>();
+            int checkedModels = 0;
+            foreach ((BuildingKind kind, int level, string model) in Buildings)
+            {
+                if (System.Array.IndexOf(ArtModels.PowerSocketModels, model) < 0) continue;
+                Transform socket = ArtModelInspector.FindNode(ArtModelInspector.Load(model).transform, "Socket_Power");
+                Assert.IsNotNull(socket, model + " 에 Socket_Power");
+                float horizontal = Hypot(socket.position.x, socket.position.z);
+                float radius = footprint.RadiusOf(kind, level);
+                Assert.Less(horizontal, radius, kind + " Lv" + level + ": 전원 단자의 수평 거리 " + horizontal + "m 가 점유 반경 " + radius + "m 안");
+                lines.Add(kind + (kind == BuildingKind.Extractor ? " Lv" + level : "") + " " + horizontal.ToString("F2") + " < " + radius.ToString("F1"));
+                checkedModels++;
+            }
+            Assert.AreEqual(ArtModels.PowerSocketModels.Length, checkedModels, "전원 단자가 있는 13종을 모두 봤다");
+            Metric.Log("전원 단자 수평 거리 < 점유 반경 (m): " + string.Join(" / ", lines));
         }
 
         [Test]
@@ -112,7 +158,7 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void TheBuildingColliders_AndTheirWirePoles_FitInsideTheirFootprint()
+        public void TheBuildingColliders_AndWireAnchors_FitInsideTheirFootprint_WithNoAutomaticWirePoleBesideAnyBuilding()
         {
             var catalog = AssetDatabase.LoadAssetAtPath<PrefabCatalog>(PrototypeBuilder.CatalogPath);
             Assert.IsNotNull(catalog);
@@ -120,6 +166,7 @@ namespace ProjectMeteor.Tests
             foreach ((BuildingKind kind, int level, string model) in Buildings)
             {
                 GameObject prefab = kind == BuildingKind.Extractor ? catalog.GetExtractorPrefab(level) : catalog.GetBuildingPrefab(kind);
+                Assert.IsNotNull(prefab, kind + " Lv" + level + " 프리팹");
                 float radius = footprint.RadiusOf(kind, level);
                 Collider col = prefab.GetComponent<Collider>();
                 Assert.IsNotNull(col, prefab.name);
@@ -134,15 +181,13 @@ namespace ProjectMeteor.Tests
                     reach = capsule.radius + new Vector2(capsule.center.x, capsule.center.z).magnitude;
                 }
                 Assert.LessOrEqual(reach, radius + 1e-3f, prefab.name + ": 콜라이더(모서리까지 " + reach + "m)가 점유 반경 " + radius + "m 안");
-                Transform holder = prefab.transform.Find("WirePole");
-                if (kind == BuildingKind.Pylon)
-                {
-                    Assert.IsNull(holder, "송전탑에는 전선 기둥이 없다");
-                    continue;
-                }
-                Assert.IsNotNull(holder, prefab.name);
-                float poleTip = new Vector2(holder.localPosition.x, holder.localPosition.z).magnitude + ArtModelInspector.Inspect("WirePole").Bounds.max.x;
-                Assert.LessOrEqual(poleTip, radius + 1e-3f, prefab.name + ": 전선 기둥 끝(" + poleTip + "m)이 점유 반경 안");
+
+                // 3차 3단계: 건물 옆에 자동으로 서 있던 전선 기둥은 없다 - 점유 반경에 넣을 기둥 끝이 없고, 전선 고정점(모델의 소켓)은 반경 안에 있다
+                Assert.IsNull(prefab.transform.Find("WirePole"), prefab.name + ": 건물 옆 자동 전선 기둥은 없다");
+                var anchor = (Transform)new SerializedObject(prefab.GetComponent<Building>()).FindProperty("wireAnchor").objectReferenceValue;
+                Assert.IsNotNull(anchor, prefab.name + ": wireAnchor");
+                Vector3 local = prefab.transform.InverseTransformPoint(anchor.position);
+                Assert.Less(Hypot(local.x, local.z), radius, prefab.name + ": 전선 고정점(" + anchor.name + ")의 수평 거리가 점유 반경 " + radius + "m 안");
             }
         }
     }

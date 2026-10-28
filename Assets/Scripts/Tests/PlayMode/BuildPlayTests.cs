@@ -222,33 +222,80 @@ namespace ProjectMeteor.Tests
             Assert.IsFalse(build.Preview.IsVisible);
         }
 
-        [Test]
-        public void WireTool_FirstClickSelects_SecondClickConnects_ThenClickingAgainCuts()
+        /// <summary>두 건물을 잇는 전선의 가운데 근처를 똑바로 바라보는 시선 광선 (우클릭 철거용). 선 옆 약 8m 떨어진 눈 높이 위치에서 곡선 위의 점 하나를 향한다.</summary>
+        Ray RayAtTheMiddleOf(Building a, Building b)
         {
+            var curve = new WireCurve(world.Planet, a.WireAnchorPosition, b.WireAnchorPosition, false, world.Config.wire, world.Config.fx.wireSegmentLength);
+            Vector3 mid = curve.Point(curve.Segments / 2);
+            Vector3 along = (b.WireAnchorPosition - a.WireAnchorPosition).normalized;
+            Vector3 up = world.Planet.UpAt(mid);
+            Vector3 side = Vector3.Cross(up, along).normalized;
+            Vector3 eye = mid + up * 1.6f - along * 6f + side * 5f;
+            return new Ray(eye, (mid - eye).normalized);
+        }
+
+        [Test]
+        public void WireTool_FirstClickSelects_SecondClickConnects_ThenClickingAgainIsRefused_AndRightClickRemovesWithARefund()
+        {
+            // 3차 3단계: 전선은 길이 100m 이하 · 비용 25m 당 1 (올림) 이고, 이미 이어진 쌍을 다시 클릭해도 끊기지 않는다 (거부). 끊는 것은 우클릭 철거이고 지불액을 돌려준다.
+            // (예전 시험은 2000m 이상 떨어진 쌍을 무료로 잇고 다시 클릭해 끊었다.)
             PlayerController player = world.SpawnPlayer(Vector3.up);
             var build = player.GetComponent<BuildController>();
             Extractor a = world.SpawnExtractor(TestWorld.Dir(40f, 60f), 1);
-            Turret b = world.SpawnTurret(TestWorld.Dir(80f, 60f));
+            Turret b = world.SpawnTurret(world.Offset(TestWorld.Dir(40f, 60f), 60f, Vector3.right));
             PowerNetwork net = world.Gm.Power;
+            Wallet wallet = world.Gm.Wallet;
+            int start = wallet.Amount;
+
+            WireCheck expected = world.Gm.Wiring.Check(a, b, out double length, out int cost);
+            Assert.AreEqual(WireCheck.Ok, expected, "구성: 60m 안팎 거리는 이을 수 있다");
+            Assert.That(length, Is.InRange(50.0, 75.0), "구성: 두 전선 고정점 사이 약 60m");
+            Assert.AreEqual(3, cost, "50m 초과 75m 이하 = 자원 3");
 
             build.SelectTool(BuildTool.Wire);
             build.HandleWireClick(a);
             Assert.AreSame(a, build.WireFirst);
             Assert.IsFalse(net.IsLinked(a, b));
+            Assert.AreEqual(start, wallet.Amount, "선택만으로는 지출이 없다");
 
             build.HandleWireClick(b);
-            Assert.IsNull(build.WireFirst);
+            Assert.IsNull(build.WireFirst, "연결하면 선택이 풀린다");
             Assert.IsTrue(net.IsLinked(a, b), "두 건물을 클릭하면 연결");
             Assert.AreSame(a.Grid, b.Grid);
+            Assert.AreEqual(start - cost, wallet.Amount, "전선 비용을 낸다");
+            Assert.AreEqual(cost, net.LinkBetween(a, b).Cost, "지불액은 전선에 저장된다");
+            StringAssert.StartsWith("전선을 연결했습니다", world.Gm.ToastText);
+            StringAssert.Contains("-" + cost, world.Gm.ToastText, "알림에 비용이 보인다");
 
+            // 이미 이어진 쌍을 다시 클릭: 끊기지 않고 거부 (선택은 그대로 둔다)
             build.HandleWireClick(a);
             build.HandleWireClick(b);
-            Assert.IsFalse(net.IsLinked(a, b), "이미 연결된 쌍을 다시 클릭하면 끊김");
-            Assert.AreNotSame(a.Grid, b.Grid);
+            Assert.IsTrue(net.IsLinked(a, b), "다시 클릭해도 끊기지 않는다");
+            Assert.AreEqual(1, net.Links.Count);
+            Assert.AreEqual(start - cost, wallet.Amount, "거부는 지출 0");
+            StringAssert.Contains("이미 전선으로 이어져 있습니다", world.Gm.ToastText);
+            Assert.AreSame(a, build.WireFirst, "거부되면 선택은 유지된다 (다른 건물을 다시 조준해 시도)");
+
+            // 우클릭 (1): 선택 중이면 선택만 취소한다 - 전선은 그대로
+            Ray onTheWire = RayAtTheMiddleOf(a, b);
+            Assert.IsTrue(build.HandleWireCancel(onTheWire));
+            Assert.IsNull(build.WireFirst);
+            Assert.IsTrue(net.IsLinked(a, b), "첫 우클릭은 선택 취소뿐");
+
+            // 우클릭 (2): 선택이 없고 전선을 가리키면 철거 + 환불
+            Assert.IsTrue(build.HandleWireCancel(onTheWire));
+            Assert.IsFalse(net.IsLinked(a, b), "가리킨 전선이 철거됐다");
+            Assert.AreEqual(start, wallet.Amount, "지불액을 전액 돌려받는다");
+            Assert.AreNotSame(a.Grid, b.Grid, "전선을 끊으면 망이 갈라진다");
+            StringAssert.Contains("전선 환불 +" + cost, world.Gm.ToastText);
+
+            // 우클릭 (3): 가리키는 전선이 없으면 아무 일도 없다 (호출한 쪽이 도구를 취소한다)
+            Assert.IsFalse(build.HandleWireCancel(onTheWire));
 
             build.HandleWireClick(a);
             build.HandleWireClick(a);
             Assert.IsNull(build.WireFirst, "같은 건물을 두 번 클릭하면 선택 취소");
+            Metric.Log($"전선 도구: 추출기 - 포탑 {length:F1}m 연결 비용 {cost} (자원 {start} -> {start - cost}), 같은 쌍 재클릭은 거부(끊기지 않음), 우클릭 1번 선택 취소 / 2번 철거 + 환불 ({start - cost} -> {wallet.Amount}) / 3번 아무 일 없음");
         }
 
         [UnityTest]

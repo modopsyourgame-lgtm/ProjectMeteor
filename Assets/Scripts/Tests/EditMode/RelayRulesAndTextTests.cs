@@ -16,7 +16,8 @@ namespace ProjectMeteor.Tests
         [Test]
         public void TheClickRule_CoversEveryPairOfKinds()
         {
-            int pair = 0, sameKind = 0, ordinary = 0, notRelay = 0, total = 0;
+            // 3차 3단계: 송신기-수신기 사이만 짝짓기이고, 송수신기 + 일반 건물 · 전선 기둥 · 송전탑은 거부(RejectOrdinary)가 아니라 일반 전선 규칙(NotRelay)으로 넘어간다
+            int pair = 0, sameKind = 0, relayWithOrdinary = 0, ordinaryOnly = 0, total = 0;
             foreach (BuildingKind first in Enum.GetValues(typeof(BuildingKind)))
             {
                 foreach (BuildingKind second in Enum.GetValues(typeof(BuildingKind)))
@@ -26,44 +27,49 @@ namespace ProjectMeteor.Tests
                     bool a = first == BuildingKind.Transmitter || first == BuildingKind.Receiver;
                     bool b = second == BuildingKind.Transmitter || second == BuildingKind.Receiver;
                     RelayClick expected;
-                    if (!a && !b) expected = RelayClick.NotRelay;
-                    else if (!a || !b) expected = RelayClick.RejectOrdinary;
-                    else expected = first == second ? RelayClick.RejectSameKind : RelayClick.Pair;
+                    if (a && b) expected = first == second ? RelayClick.RejectSameKind : RelayClick.Pair;
+                    else expected = RelayClick.NotRelay;
                     Assert.AreEqual(expected, click, first + " -> " + second);
                     switch (click)
                     {
                         case RelayClick.Pair: pair++; break;
                         case RelayClick.RejectSameKind: sameKind++; break;
-                        case RelayClick.RejectOrdinary: ordinary++; break;
-                        default: notRelay++; break;
+                        default:
+                            if (a || b) relayWithOrdinary++;
+                            else ordinaryOnly++;
+                            break;
                     }
                 }
             }
-            // 종류 10개: 송신기-수신기 2가지 순서 = 짝짓기 2, 송신기-송신기 · 수신기-수신기 = 같은 종류 거부 2, 송수신기 2종 x 일반 8종 x 2가지 순서 = 일반 건물 거부 32, 일반 8종끼리 64 = 전선 규칙
-            Assert.AreEqual(100, total);
+            // 종류 13개: 송신기-수신기 2가지 순서 = 짝짓기 2, 송신기-송신기 · 수신기-수신기 = 같은 종류 거부 2, 송수신기 2종 x 나머지 11종 x 2가지 순서 = 일반 전선 44, 나머지 11종끼리 121 = 일반 전선
+            Assert.AreEqual(169, total);
             Assert.AreEqual(2, pair);
             Assert.AreEqual(2, sameKind);
-            Assert.AreEqual(32, ordinary);
-            Assert.AreEqual(64, notRelay);
+            Assert.AreEqual(44, relayWithOrdinary);
+            Assert.AreEqual(121, ordinaryOnly);
             Assert.AreEqual(RelayClick.Pair, RelayRules.Classify(BuildingKind.Transmitter, BuildingKind.Receiver));
             Assert.AreEqual(RelayClick.Pair, RelayRules.Classify(BuildingKind.Receiver, BuildingKind.Transmitter), "클릭 순서 무관");
             Assert.AreEqual(RelayClick.RejectSameKind, RelayRules.Classify(BuildingKind.Transmitter, BuildingKind.Transmitter));
             Assert.AreEqual(RelayClick.RejectSameKind, RelayRules.Classify(BuildingKind.Receiver, BuildingKind.Receiver));
-            Assert.AreEqual(RelayClick.RejectOrdinary, RelayRules.Classify(BuildingKind.Transmitter, BuildingKind.Extractor));
-            Assert.AreEqual(RelayClick.RejectOrdinary, RelayRules.Classify(BuildingKind.Pylon, BuildingKind.Receiver));
+            Assert.AreEqual(RelayClick.NotRelay, RelayRules.Classify(BuildingKind.Transmitter, BuildingKind.Extractor), "송신기 + 일반 건물 = 일반 전선 (연결 수 1)");
+            Assert.AreEqual(RelayClick.NotRelay, RelayRules.Classify(BuildingKind.Extractor, BuildingKind.Transmitter), "순서 무관");
+            Assert.AreEqual(RelayClick.NotRelay, RelayRules.Classify(BuildingKind.Pylon, BuildingKind.Receiver), "수신기 + 송전탑 = 일반 전선");
+            Assert.AreEqual(RelayClick.NotRelay, RelayRules.Classify(BuildingKind.WirePoleMk2, BuildingKind.Transmitter), "송신기 + 전선 기둥 = 일반 전선");
+            Assert.AreEqual(RelayClick.NotRelay, RelayRules.Classify(BuildingKind.Receiver, BuildingKind.WirePoleMk1));
             Assert.AreEqual(RelayClick.NotRelay, RelayRules.Classify(BuildingKind.Extractor, BuildingKind.Turret));
-            Metric.Log($"짝짓기 클릭 규칙: 종류 쌍 {total}개 = 짝짓기 {pair} / 같은 종류 거부 {sameKind} / 송수신기-일반 건물 거부 {ordinary} / 일반 건물끼리(기존 전선 규칙) {notRelay}");
+            Assert.AreEqual(RelayClick.NotRelay, RelayRules.Classify(BuildingKind.WirePoleMk1, BuildingKind.WirePoleMk3), "기둥끼리도 일반 전선");
+            Metric.Log($"짝짓기 클릭 규칙: 종류 쌍 {total}개 = 짝짓기 {pair} / 같은 종류 거부 {sameKind} / 송수신기 + 일반 건물(3차 3단계부터 일반 전선) {relayWithOrdinary} / 일반 건물끼리(일반 전선) {ordinaryOnly}");
         }
 
         [Test]
         public void TheRelayMessages_TellWhyAClickWasRefused_AndHowThePairingWent()
         {
             Assert.AreEqual("송신기끼리 / 수신기끼리는 짝지을 수 없습니다", RelayRules.RejectSameKindMessage);
-            StringAssert.Contains("서로만 짝지을 수", RelayRules.RejectOrdinaryMessage);
-            StringAssert.Contains("전선", RelayRules.RejectOrdinaryMessage);
+            StringAssert.Contains("전선이 아니라", RelayRules.RejectOrdinaryMessage);   // 이전 거부 코드의 호환 문구: 일반 전선 경로에서는 더 이상 쓰지 않는다.
+            StringAssert.Contains("짝지어", RelayRules.RejectOrdinaryMessage);
             Assert.AreEqual("짝을 풀었습니다", RelayRules.UnpairedMessage);
-            Assert.AreEqual("짝지을 수신기를 클릭하세요", RelayRules.FirstClickHint(BuildingKind.Transmitter));
-            Assert.AreEqual("짝지을 송신기를 클릭하세요", RelayRules.FirstClickHint(BuildingKind.Receiver));
+            Assert.AreEqual("연결할 건물 클릭 / Shift+클릭: 수신기와 짝짓기", RelayRules.FirstClickHint(BuildingKind.Transmitter));
+            Assert.AreEqual("연결할 건물 클릭 / Shift+클릭: 송신기와 짝짓기", RelayRules.FirstClickHint(BuildingKind.Receiver));
             Assert.AreEqual("짝지었습니다: 연결됨", RelayRules.PairedMessage(TransmissionState.Connected, false));
             Assert.AreEqual("짝지었습니다: 끊김: 거리 초과 (기존 짝은 풀림)", RelayRules.PairedMessage(TransmissionState.OutOfRange, true));
             Assert.AreEqual("짝지었습니다: 끊김: 행성에 가림", RelayRules.PairedMessage(TransmissionState.Blocked, false));
@@ -111,20 +117,31 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(7, (int)BuildingKind.LaunchPad, "기존 번호는 그대로");
             Assert.AreEqual(9, (int)BuildTool.LaunchPad);
             Assert.AreEqual(0, (int)BuildTool.None);
-            Assert.AreEqual(12, Enum.GetValues(typeof(BuildTool)).Length, "도구 11개 + 없음");
-            Assert.AreEqual(10, Enum.GetValues(typeof(BuildingKind)).Length);
+            // 3차 3단계: 전선 기둥 Mk1 / Mk2 / Mk3 가 더해져 도구 14개 + 없음 = 휠 순환 15칸, 건물 종류 13개 (기존 번호는 그대로, 새 번호는 뒤에: BuildingKind 10~12, BuildTool 12~14)
+            Assert.AreEqual(15, Enum.GetValues(typeof(BuildTool)).Length, "도구 14개 + 없음");
+            Assert.AreEqual(13, Enum.GetValues(typeof(BuildingKind)).Length);
+            Assert.AreEqual(10, (int)BuildingKind.WirePoleMk1, "3차 3단계: BuildingKind 10~12 = 전선 기둥 Mk1~Mk3 (수신기 9 뒤)");
+            Assert.AreEqual(12, (int)BuildingKind.WirePoleMk3);
+            Assert.AreEqual(12, (int)BuildTool.WirePoleMk1, "BuildTool 12~14 = 전선 기둥 Mk1~Mk3 (= [ ] 키)");
+            Assert.AreEqual(14, (int)BuildTool.WirePoleMk3);
+            Assert.IsTrue(BuildController.TryKindOf(BuildTool.WirePoleMk1, out BuildingKind m1));
+            Assert.AreEqual(BuildingKind.WirePoleMk1, m1);
+            Assert.IsTrue(BuildController.TryKindOf(BuildTool.WirePoleMk2, out BuildingKind m2));
+            Assert.AreEqual(BuildingKind.WirePoleMk2, m2);
+            Assert.IsTrue(BuildController.TryKindOf(BuildTool.WirePoleMk3, out BuildingKind m3));
+            Assert.AreEqual(BuildingKind.WirePoleMk3, m3);
             Assert.IsTrue(BuildController.TryKindOf(BuildTool.Transmitter, out BuildingKind t));
             Assert.AreEqual(BuildingKind.Transmitter, t);
             Assert.IsTrue(BuildController.TryKindOf(BuildTool.Receiver, out BuildingKind r));
             Assert.AreEqual(BuildingKind.Receiver, r);
             Assert.IsFalse(BuildController.TryKindOf(BuildTool.Wire, out _), "전선 도구는 설치 도구가 아니다 (짝짓기도 전선 도구로)");
-            Assert.AreEqual("1 ~ 9, 0, - 키로 도구 선택", HudView.MenuSelectHint);
+            StringAssert.Contains("1 ~ 9", HudView.MenuSelectHint);   // 3차 3단계: 기둥 도구 키(= [ ])가 더해질 수 있어 앞쪽 키 안내만 본다
             Assert.AreEqual(BuildingRules.NotAllowedMessage, BuildController.Describe(PlaceResult.NotAllowedOnBody));
             foreach (BuildingKind kind in Enum.GetValues(typeof(BuildingKind)))
             {
                 Assert.IsTrue(BuildingRules.AllowedOn(kind, null), kind + ": 9단계 모든 건물 허용");
             }
-            Metric.Log($"9단계 열거 번호: BuildingKind.Transmitter = {(int)BuildingKind.Transmitter}, Receiver = {(int)BuildingKind.Receiver}; BuildTool.Transmitter = {(int)BuildTool.Transmitter} (키 0), Receiver = {(int)BuildTool.Receiver} (키 -), 건설 도구 {Enum.GetValues(typeof(BuildTool)).Length - 1}개 + 없음");
+            Metric.Log($"9단계 열거 번호: BuildingKind.Transmitter = {(int)BuildingKind.Transmitter}, Receiver = {(int)BuildingKind.Receiver}; BuildTool.Transmitter = {(int)BuildTool.Transmitter} (키 0), Receiver = {(int)BuildTool.Receiver} (키 -); 3차 3단계 BuildTool.WirePoleMk1~3 = {(int)BuildTool.WirePoleMk1}~{(int)BuildTool.WirePoleMk3} (키 = [ ]), 건설 도구 {Enum.GetValues(typeof(BuildTool)).Length - 1}개 + 없음");
         }
 
         [Test]
@@ -145,10 +162,18 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(11, GameInput.NumberFromKeys(k => k == UnityEngine.InputSystem.Key.Minus), "마이너스 키 = 11번째 도구 (수신기)");
             Assert.AreEqual(0, GameInput.NumberFromKeys(k => false), "아무 키도 없으면 0");
             Assert.AreEqual(0, GameInput.NumberFromKeys(k => k == UnityEngine.InputSystem.Key.A), "숫자가 아닌 키는 0");
-            Assert.AreEqual(0, GameInput.NumberFromKeys(k => k == UnityEngine.InputSystem.Key.Equals), "마이너스 옆의 = 키는 쓰지 않는다");
+            // 3차 3단계: 숫자 키 11개가 다 차서 전선 기둥 도구는 마이너스 옆의 = 와 그 옆의 [ ] 키다
+            Assert.AreEqual(12, GameInput.NumberFromKeys(k => k == UnityEngine.InputSystem.Key.Equals), "= 키 = 12번째 도구 (전선 기둥 Mk1)");
+            Assert.AreEqual(13, GameInput.NumberFromKeys(k => k == UnityEngine.InputSystem.Key.LeftBracket), "[ 키 = 13번째 도구 (전선 기둥 Mk2)");
+            Assert.AreEqual(14, GameInput.NumberFromKeys(k => k == UnityEngine.InputSystem.Key.RightBracket), "] 키 = 14번째 도구 (전선 기둥 Mk3)");
+            Assert.AreEqual(0, GameInput.NumberFromKeys(k => k == UnityEngine.InputSystem.Key.Backslash), "] 옆의 다른 키는 쓰지 않는다");
             Assert.AreEqual(3, GameInput.NumberFromKeys(k => k == UnityEngine.InputSystem.Key.Digit3 || k == UnityEngine.InputSystem.Key.Digit0), "동시에 눌리면 작은 숫자 먼저");
             Assert.AreEqual(10, GameInput.NumberFromKeys(k => k == UnityEngine.InputSystem.Key.Digit0 || k == UnityEngine.InputSystem.Key.Minus), "0 이 마이너스보다 먼저");
-            Metric.Log("숫자 키 매핑(순수 함수): 1~9 -> 1~9 (기존 그대로), 0 -> 10, 마이너스 -> 11, 없음 -> 0, 동시에 눌리면 작은 쪽 먼저");
+            Assert.AreEqual(11, GameInput.NumberFromKeys(k => k == UnityEngine.InputSystem.Key.Minus || k == UnityEngine.InputSystem.Key.Equals), "마이너스가 = 보다 먼저");
+            Assert.AreEqual(12, GameInput.NumberFromKeys(k => k == UnityEngine.InputSystem.Key.Equals || k == UnityEngine.InputSystem.Key.LeftBracket), "= 가 [ 보다 먼저");
+            Assert.AreEqual(13, GameInput.NumberFromKeys(k => k == UnityEngine.InputSystem.Key.LeftBracket || k == UnityEngine.InputSystem.Key.RightBracket), "[ 가 ] 보다 먼저");
+            Assert.AreEqual(1, GameInput.NumberFromKeys(k => k == UnityEngine.InputSystem.Key.RightBracket || k == UnityEngine.InputSystem.Key.Digit1), "숫자 키가 기둥 키보다 먼저");
+            Metric.Log("숫자 키 매핑(순수 함수): 1~9 -> 1~9 (기존 그대로), 0 -> 10, 마이너스 -> 11, = -> 12, [ -> 13, ] -> 14, 없음 -> 0, 동시에 눌리면 작은 쪽 먼저");
         }
 
         // ── 실행 순서 ───────────────────────────────────────────

@@ -139,12 +139,13 @@ namespace ProjectMeteor.Tests
             // 에셋 연결 2단계: 임시 도형 → 건조소 모델
             string shapePad = ModelPrefabChecks.AssertModelBuilding(pad, BuildingKind.LaunchPad, ModelPrefabChecks.OthersOf(catalog, pad));
 
-            // 구조: 루트 > Visual(회전 0) > 건조소 모델, 그리고 전선 기둥. 콜라이더는 갑판만 감싸는 박스 하나 (3차 2단계: 모델 전체 3m 가 아니라 갑판 높이)
+            // 구조: 루트 > Visual(회전 0) > 건조소 모델. 건물 옆 자동 전선 기둥은 없다 (3차 3단계: 전선 고정점은 모델의 전원 단자 Socket_Power).
+            // 콜라이더는 갑판만 감싸는 박스 하나 (3차 2단계: 모델 전체 3m 가 아니라 갑판 높이)
             Transform visual = pad.transform.Find("Visual");
             Assert.IsNotNull(visual, "회전 0 인 부모(Visual) 아래에 모델");
             Assert.AreEqual(Quaternion.identity, visual.localRotation);
             Assert.AreEqual(1, visual.childCount, "Visual 아래에는 가져온 모델 하나");
-            Assert.IsNotNull(pad.transform.Find("WirePole"), "건물 옆 전선 기둥");
+            Assert.IsNull(pad.transform.Find("WirePole"), "건물 옆에 자동으로 서 있던 전선 기둥은 없어졌다 (3차 3단계)");
             var box = pad.GetComponent<BoxCollider>();
             Assert.IsNotNull(box, "박스 콜라이더");
             float deck = new SpaceshipConfig().shipyardDeckHeight;
@@ -152,8 +153,10 @@ namespace ProjectMeteor.Tests
             Assert.Greater(box.size.z, 4f, "갑판은 넓다 (" + box.size.z + "m)");
             Assert.AreEqual(deck, box.size.y, 1e-4f, "콜라이더 높이 = 갑판 높이 (" + box.size.y + "m) - 플레이어가 점프로 올라서 우주선 옆에 설 수 있다");
             Assert.AreEqual(deck * 0.5f, box.center.y, 1e-4f, "박스의 바닥은 지면");
-            float anchorY = pad.GetComponent<LaunchPad>().WireAnchorPosition.y - pad.transform.position.y;
-            Assert.Greater(anchorY, 1f, "전선 고정점(전선 기둥의 Socket_Wire)은 땅 위");
+            Vector3 anchor = pad.GetComponent<LaunchPad>().WireAnchorPosition - pad.transform.position;
+            float anchorY = anchor.y;
+            Assert.AreEqual(2.005f, anchorY, 0.05f, "전선 고정점 = 모델의 전원 단자 Socket_Power (높이 2.005m, 땅 위)");
+            Assert.Less(new Vector2(anchor.x, anchor.z).magnitude, world.Config.build.footprint.launchPad, "전선 고정점이 건조소 점유 반경 안 (건물 위에서 시작한다)");
             Metric.Log($"건조소 프리팹: 모델 [{shapePad}], 콜라이더는 갑판만 박스 {box.size.x:F1} x {box.size.y:F1} x {box.size.z:F1} m, 전선 고정점 높이 {anchorY:F2}m, 우주선 프리팹은 콜라이더 없는 모델 (콜라이더 · 리지드바디 · 건물 컴포넌트 0, 기본 도형 0, 발광 피크 1.8 이하)");
         }
 

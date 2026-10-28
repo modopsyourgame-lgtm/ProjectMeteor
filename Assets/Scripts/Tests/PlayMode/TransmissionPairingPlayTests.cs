@@ -7,7 +7,8 @@ namespace ProjectMeteor.Tests
 {
     /// <summary>
     /// 송신기/수신기 짝짓기 규칙 (2차 9단계): 송신기-수신기 클릭(순서 무관, 거리 무관) · 1:1 · 새 상대와 짝지으면 기존 짝 해제 · 같은 짝 다시 클릭하면 해제 ·
-    /// 송신기-송신기 / 수신기-수신기 / 송수신기-일반 건물 거부 + 알림 · 건물이 파괴되면 짝 소멸 · 전선 도구 경로(BuildController)와 일반 전선 규칙(같은 천체만).
+    /// 송신기-송신기 / 수신기-수신기 거부 + 알림 · 건물이 파괴되면 짝 소멸 · 전선 도구 경로(BuildController)와 일반 전선 규칙(같은 천체만, 길이 100m, 연결 수 1).
+    /// 3차 3단계: 일반 클릭은 송수신기끼리도 일반 전선이며, Shift+두 번째 클릭만 무선 짝짓기다. 송수신기도 전선을 하나 이을 수 있다.
     /// </summary>
     public class TransmissionPairingPlayTests
     {
@@ -167,101 +168,161 @@ namespace ProjectMeteor.Tests
             Receiver r2 = world.SpawnReceiver(world.Offset(TestWorld.Dir(90f, 20f), 150f, Vector3.right));
             Building extractor = world.SpawnExtractor(world.Offset(TestWorld.Dir(90f, 20f), 200f, Vector3.right), 3);
             Building pylon = world.SpawnPylon(world.Offset(TestWorld.Dir(90f, 20f), 250f, Vector3.right));
+            Building pole = world.SpawnWirePole(world.Offset(TestWorld.Dir(90f, 20f), 300f, Vector3.right), 2);
             Assert.AreEqual(PairResult.Paired, Sys.ClickPair(t1, r1, out _));
             int recompute = world.Gm.Power.TransmissionRecomputeCount;
 
             var log = new List<string>();
-            void Rejected(Building a, Building b, PairResult expected, string message)
+            void Click(Building a, Building b, PairResult expected, string message)
             {
                 PairResult result = Sys.ClickPair(a, b, out string text);
                 Assert.AreEqual(expected, result, a.DisplayName + " -> " + b.DisplayName);
                 Assert.AreEqual(message, text, a.DisplayName + " -> " + b.DisplayName + " 알림");
                 log.Add(a.DisplayName + "-" + b.DisplayName + " " + result);
             }
-            Rejected(t1, t2, PairResult.RejectedSameKind, RelayRules.RejectSameKindMessage);
-            Rejected(r1, r2, PairResult.RejectedSameKind, RelayRules.RejectSameKindMessage);
-            Rejected(t2, extractor, PairResult.RejectedOrdinary, RelayRules.RejectOrdinaryMessage);
-            Rejected(extractor, t2, PairResult.RejectedOrdinary, RelayRules.RejectOrdinaryMessage);
-            Rejected(r2, pylon, PairResult.RejectedOrdinary, RelayRules.RejectOrdinaryMessage);
-            Rejected(pylon, r1, PairResult.RejectedOrdinary, RelayRules.RejectOrdinaryMessage);
+            Click(t1, t2, PairResult.RejectedSameKind, RelayRules.RejectSameKindMessage);
+            Click(r1, r2, PairResult.RejectedSameKind, RelayRules.RejectSameKindMessage);
+            // 3차 3단계: 송수신기 + 일반 건물 · 송전탑 · 전선 기둥은 짝짓기 규칙의 대상이 아니다 (거부가 아니라 일반 전선 규칙으로 넘어간다): NotRelay + 알림 없음 + 아무것도 안 바뀐다
+            Click(t2, extractor, PairResult.NotRelay, string.Empty);
+            Click(extractor, t2, PairResult.NotRelay, string.Empty);
+            Click(r2, pylon, PairResult.NotRelay, string.Empty);
+            Click(pylon, r1, PairResult.NotRelay, string.Empty);
+            Click(pole, t2, PairResult.NotRelay, string.Empty);
+            Click(r2, pole, PairResult.NotRelay, string.Empty);
 
-            Assert.AreSame(r1, t1.Partner, "거부는 기존 짝을 건드리지 않는다");
+            Assert.AreSame(r1, t1.Partner, "거부 · 통과는 기존 짝을 건드리지 않는다");
             Assert.AreSame(t1, r1.Partner);
             Assert.IsNull(t2.Partner);
             Assert.IsNull(r2.Partner);
             Assert.AreEqual(1, PairedTransmitterCount());
             Assert.AreEqual(recompute, world.Gm.Power.TransmissionRecomputeCount, "거부는 전력망을 다시 풀지 않는다");
 
-            // 일반 건물끼리는 이 규칙의 대상이 아니다 (기존 전선 규칙)
+            // 일반 건물끼리는 이 규칙의 대상이 아니다 (일반 전선 규칙)
             Assert.AreEqual(PairResult.NotRelay, Sys.ClickPair(extractor, pylon, out string none));
             Assert.AreEqual(string.Empty, none);
             // 잘못된 입력
             Assert.AreEqual(PairResult.Invalid, Sys.ClickPair(null, r1, out _));
             Assert.AreEqual(PairResult.Invalid, Sys.ClickPair(t1, t1, out _), "같은 건물");
 
-            // 어떤 경로로든 송수신기에는 전선을 이을 수 없다 (PowerNetwork.Connect 도 거부)
-            Assert.IsFalse(world.Gm.Power.Connect(t2, extractor));
-            Assert.IsFalse(world.Gm.Power.Connect(extractor, r2));
-            Assert.IsFalse(world.Gm.Power.Connect(t2, r2));
-            Assert.AreEqual(0, world.Gm.Power.Links.Count);
-            Metric.Log("짝짓기 거부 조합(바꿔 클릭하는 순서 포함): " + string.Join(", ", log) + " - 기존 짝 · 전력망 재계산 횟수 그대로, 일반 건물끼리는 NotRelay, 송수신기에는 Power.Connect 도 거부");
+            // 같은 천체의 송수신기끼리도 일반 전선으로 이을 수 있다. 무선 짝과 전선은 별개이며, 중복 선은 추가하지 않는다.
+            Assert.IsTrue(world.Gm.Power.Connect(t2, r2));
+            Assert.IsFalse(world.Gm.Power.Connect(r2, t2));
+            Assert.AreEqual(1, world.Gm.Power.Links.Count);
+            Assert.IsNull(t2.Partner, "전선 연결로 무선 짝이 생기지는 않는다");
+            Assert.IsTrue(PowerNetwork.CanWire(t2, extractor), "송신기 + 일반 건물은 전선을 이을 수 있다");
+            Assert.IsTrue(PowerNetwork.CanWire(pole, r2), "전선 기둥 + 수신기도");
+            Assert.IsTrue(PowerNetwork.CanWire(t2, r2), "같은 천체의 송신기-수신기도 일반 전선 허용");
+            Assert.AreEqual(string.Empty, PowerNetwork.WireRefusal(t2, r2));
+            Assert.AreEqual(string.Empty, PowerNetwork.WireRefusal(t2, extractor));
+            Assert.IsTrue(world.Gm.Power.Disconnect(t2, r2));
+            Assert.IsTrue(world.Gm.Power.Connect(t2, extractor));
+            Assert.AreEqual(1, world.Gm.Power.Links.Count);
+            Metric.Log("짝짓기 클릭 조합(바꿔 클릭하는 순서 포함): " + string.Join(", ", log) + " - 무선 짝짓기는 같은 종류 거부, 송수신기 + 일반 건물 · 송전탑 · 전선 기둥은 NotRelay, 일반 전선은 같은 천체의 송수신기끼리도 허용하고 무선 짝은 바꾸지 않음");
         }
 
         // ── 전선 도구 경로 ──────────────────────────────────────
 
         [Test]
-        public void TheWireTool_PairsAndUnpairs_RefusesTheBadCombinations_AndKeepsTheOrdinaryWireRules()
+        public void TheWireTool_ShiftPairsAndUnpairs_RefusesSameKinds_AndOrdinaryClicksWireAnyBuildings()
         {
             world.CreateCamera();
             PlayerController player = world.SpawnPlayer(Vector3.up);
             var build = player.GetComponent<BuildController>();
             build.SelectTool(BuildTool.Wire);
             (Transmitter t, Receiver r) = PlanetPair(4);
-            Transmitter t2 = world.SpawnTransmitter(world.Offset(TestWorld.Dir(120f, 20f), 100f, Vector3.right));
-            Building turret = world.SpawnTurret(world.Offset(TestWorld.Dir(120f, 20f), 200f, Vector3.right));
-            Building extractor = world.SpawnExtractor(world.Offset(TestWorld.Dir(120f, 20f), 230f, Vector3.right), 2);
+            Vector3 home = TestWorld.Dir(120f, 20f);
+            Transmitter t2 = world.SpawnTransmitter(world.Offset(home, 100f, Vector3.right));
+            Building near = world.SpawnTurret(world.Offset(home, 80f, Vector3.right));          // 수신기 r(50m)에서 30m
+            Building near2 = world.SpawnTurret(world.Offset(home, 20f, Vector3.right));         // 송신기 t(0m)에서 20m, 수신기 r(50m)에서 30m
+            Building turret = world.SpawnTurret(world.Offset(home, 200f, Vector3.right));
+            Building extractor = world.SpawnExtractor(world.Offset(home, 230f, Vector3.right), 2);   // turret 에서 30m
+            int start = world.Gm.Wallet.Amount;
 
-            // 첫 클릭의 안내: 송신기를 고르면 수신기를, 수신기를 고르면 송신기를 누르라고
+            // 일반 클릭은 전선, Shift+두 번째 클릭은 무선 짝짓기임을 첫 클릭 안내에서 구분한다.
             build.HandleWireClick(t);
             Assert.AreSame(t, build.WireFirst);
-            Assert.AreEqual("짝지을 수신기를 클릭하세요", world.Gm.ToastText);
-            build.HandleWireClick(r);
+            Assert.AreEqual("연결할 건물 클릭 / Shift+클릭: 수신기와 짝짓기", world.Gm.ToastText);
+            build.HandleWireClick(r, pairRelays: true);
             Assert.IsNull(build.WireFirst, "두 번째 클릭 뒤 선택 해제");
             Assert.AreSame(r, t.Partner, "전선 도구로 짝지어졌다");
             StringAssert.Contains("짝지었습니다", world.Gm.ToastText);
             Assert.AreEqual(0, world.Gm.Power.Links.Count, "짝짓기는 전선을 만들지 않는다");
+            Assert.AreEqual(start, world.Gm.Wallet.Amount, "짝짓기는 자원을 쓰지 않는다");
 
             // 수신기부터 클릭하면 안내가 다르고, 같은 짝을 다시 누르면 해제
             build.HandleWireClick(r);
-            Assert.AreEqual("짝지을 송신기를 클릭하세요", world.Gm.ToastText);
-            build.HandleWireClick(t);
+            Assert.AreEqual("연결할 건물 클릭 / Shift+클릭: 송신기와 짝짓기", world.Gm.ToastText);
+            build.HandleWireClick(t, pairRelays: true);
             Assert.AreEqual(RelayRules.UnpairedMessage, world.Gm.ToastText);
             Assert.IsNull(t.Partner);
 
-            // 거부 조합: 알림이 뜨고 아무것도 안 바뀐다
+            // 거부 조합(송신기-송신기): 알림이 뜨고 아무것도 안 바뀐다 (짝짓기 거부는 선택도 푼다)
             build.HandleWireClick(t);
-            build.HandleWireClick(t2);
+            build.HandleWireClick(t2, pairRelays: true);
             Assert.AreEqual(RelayRules.RejectSameKindMessage, world.Gm.ToastText, "송신기-송신기");
-            build.HandleWireClick(r);
-            build.HandleWireClick(turret);
-            Assert.AreEqual(RelayRules.RejectOrdinaryMessage, world.Gm.ToastText, "수신기-일반 건물");
-            build.HandleWireClick(turret);
-            build.HandleWireClick(t);
-            Assert.AreEqual(RelayRules.RejectOrdinaryMessage, world.Gm.ToastText, "일반 건물-송신기 (순서 무관)");
+            Assert.IsNull(build.WireFirst);
             Assert.AreEqual(0, PairedTransmitterCount());
             Assert.AreEqual(0, world.Gm.Power.Links.Count);
 
-            // 일반 건물끼리의 전선은 그대로 (연결 -> 다시 클릭하면 끊김)
+            // 같은 송수신기 쌍을 Shift 없이 클릭하면 비용을 내는 전선이다. 무선 짝은 생기지 않는다.
+            build.HandleWireClick(t);
+            build.HandleWireClick(r);
+            Assert.IsTrue(world.Gm.Power.IsLinked(t, r));
+            Assert.IsNull(t.Partner);
+            Assert.IsNull(r.Partner);
+            Assert.Less(world.Gm.Wallet.Amount, start);
+            Assert.IsTrue(world.Gm.Wiring.TryRemove(t, r, out int relayWireRefund));
+            Assert.Greater(relayWireRefund, 0);
+            Assert.AreEqual(start, world.Gm.Wallet.Amount, "전선 철거 뒤 비용 전액 환불");
+
+            // 3차 3단계: 수신기 + 일반 건물은 거부가 아니라 일반 전선이다 (연결 수 1, 길이 · 비용 규칙)
+            build.HandleWireClick(r);
+            build.HandleWireClick(near);
+            StringAssert.StartsWith("전선을 연결했습니다", world.Gm.ToastText, "수신기 + 포탑 30m");
+            Assert.IsTrue(world.Gm.Power.IsLinked(r, near));
+            Assert.IsNull(build.WireFirst);
+            Assert.AreEqual(0, PairedTransmitterCount(), "전선이지 짝짓기가 아니다");
+            int afterFirstWire = world.Gm.Wallet.Amount;
+            Assert.Less(afterFirstWire, start, "전선 비용을 냈다");
+
+            // 수신기는 전선을 하나만 이을 수 있다: 두 번째는 거부 (지출 0, 선택은 그대로)
+            build.HandleWireClick(r);
+            build.HandleWireClick(near2);
+            StringAssert.Contains("가득", world.Gm.ToastText);
+            Assert.IsFalse(world.Gm.Power.IsLinked(r, near2));
+            Assert.AreEqual(afterFirstWire, world.Gm.Wallet.Amount);
+            Assert.AreSame(r, build.WireFirst, "거부되면 선택이 남는다");
+            build.HandleWireClick(r);
+            Assert.IsNull(build.WireFirst, "같은 건물을 다시 클릭하면 선택 취소");
+
+            // 일반 건물 -> 송신기 (순서 무관)
+            build.HandleWireClick(near2);
+            build.HandleWireClick(t);
+            StringAssert.StartsWith("전선을 연결했습니다", world.Gm.ToastText, "일반 건물 -> 송신기 (순서 무관)");
+            Assert.IsTrue(world.Gm.Power.IsLinked(near2, t));
+            Assert.AreEqual(2, world.Gm.Power.Links.Count);
+
+            // 전선이 붙어 있어도 송신기-수신기는 짝지어진다
+            build.HandleWireClick(t);
+            build.HandleWireClick(r, pairRelays: true);
+            StringAssert.Contains("짝지었습니다", world.Gm.ToastText);
+            Assert.AreSame(r, t.Partner);
+            Assert.AreEqual(2, world.Gm.Power.Links.Count, "짝짓기는 전선 수를 바꾸지 않는다");
+
+            // 일반 건물끼리의 전선: 연결 -> 다시 클릭하면 거부 (끊기는 것은 우클릭 철거뿐)
             build.HandleWireClick(turret);
             build.HandleWireClick(extractor);
-            Assert.AreEqual("전선을 연결했습니다", world.Gm.ToastText);
-            Assert.AreEqual(1, world.Gm.Power.Links.Count);
+            StringAssert.StartsWith("전선을 연결했습니다", world.Gm.ToastText);
+            Assert.AreEqual(3, world.Gm.Power.Links.Count);
             build.HandleWireClick(turret);
             build.HandleWireClick(extractor);
-            Assert.AreEqual("전선을 끊었습니다", world.Gm.ToastText);
-            Assert.AreEqual(0, world.Gm.Power.Links.Count);
+            StringAssert.Contains("이미 전선으로 이어져 있습니다", world.Gm.ToastText);
+            Assert.AreEqual(3, world.Gm.Power.Links.Count, "다시 클릭해도 끊기지 않는다");
+            Assert.IsTrue(world.Gm.Wiring.TryRemove(turret, extractor, out int refund), "끊기는 것은 철거(우클릭)뿐");
+            Assert.Greater(refund, 0);
+            Assert.AreEqual(2, world.Gm.Power.Links.Count);
             build.CloseMenu();
-            Metric.Log("전선 도구 경로: 송신기->수신기 짝짓기(전선 0개) / 수신기->송신기 다시 클릭 해제 / 송신기-송신기 · 수신기-일반 건물 · 일반 건물-송신기 거부 알림, 일반 건물끼리는 연결 -> 끊기 그대로");
+            Metric.Log("전선 도구 경로: Shift+클릭 송신기->수신기 짝짓기 / Shift+클릭 수신기->송신기 해제 / Shift+클릭 송신기-송신기 거부, Shift 없는 송수신기 쌍은 유료 전선(철거 환불), 일반 건물처럼 연결 수 1, 전선이 붙어도 무선 짝짓기 가능");
         }
 
         [Test]
@@ -277,18 +338,45 @@ namespace ProjectMeteor.Tests
             Building onAsteroid = world.SpawnBuildingLocal(a, BuildingKind.Extractor, Vector3.up, 3);
             Vector3 twentyMetersAway = Quaternion.AngleAxis(20f / a.Radius * Mathf.Rad2Deg, Vector3.right) * Vector3.up;
             Building second = world.SpawnBuildingLocal(a, BuildingKind.Turret, twentyMetersAway);
+            int start = world.Gm.Wallet.Amount;
 
             build.HandleWireClick(onPlanet);
             build.HandleWireClick(onAsteroid);
             Assert.AreEqual(PowerNetwork.DifferentBodyMessage, world.Gm.ToastText, "다른 천체: 거부 + 알림");
             Assert.AreEqual(0, world.Gm.Power.Links.Count);
-            Assert.IsNull(build.WireFirst);
+            Assert.AreEqual(start, world.Gm.Wallet.Amount, "거부는 지출 0");
+            Assert.AreSame(onPlanet, build.WireFirst, "3차 3단계: 거부되면 선택이 남는다 (다른 건물을 다시 조준해 시도)");
+            build.HandleWireClick(onPlanet);
+            Assert.IsNull(build.WireFirst, "같은 건물을 다시 클릭해 선택을 취소한다");
             build.HandleWireClick(onAsteroid);
             build.HandleWireClick(second);
-            Assert.AreEqual("전선을 연결했습니다", world.Gm.ToastText, "같은 소행성 위 건물끼리는 이어진다");
+            StringAssert.StartsWith("전선을 연결했습니다", world.Gm.ToastText, "같은 소행성 위 건물끼리는 이어진다");
             Assert.AreEqual(1, world.Gm.Power.Links.Count);
             build.CloseMenu();
-            Metric.Log($"전선 도구의 다른 천체 거부: 행성 포탑 -> 소행성 L2 추출기 클릭 = 알림 '{PowerNetwork.DifferentBodyMessage}' (전선 0개), 같은 소행성 위 두 건물은 전선 1개");
+            Metric.Log($"전선 도구의 다른 천체 거부: 행성 포탑 -> 소행성 L2 추출기 클릭 = 알림 '{PowerNetwork.DifferentBodyMessage}' (전선 0개, 선택 유지), 같은 소행성 위 두 건물은 전선 1개 (자원 {start} -> {world.Gm.Wallet.Amount})");
+        }
+
+        [TestCase(BuildingKind.Transmitter)]
+        [TestCase(BuildingKind.Receiver)]
+        public void OrdinaryClicks_WireTwoRelaysOfTheSameKind_WithoutCreatingAWirelessPair(BuildingKind kind)
+        {
+            world.CreateCamera();
+            var build = world.SpawnPlayer(Vector3.up).GetComponent<BuildController>();
+            build.SelectTool(BuildTool.Wire);
+            var first = (RelayNode)world.SpawnBuilding(kind, Vector3.up);
+            var second = (RelayNode)world.SpawnBuilding(kind, world.Offset(Vector3.up, 20f, Vector3.right));
+            int before = world.Gm.Wallet.Amount;
+
+            build.HandleWireClick(first);
+            build.HandleWireClick(second);
+
+            Assert.IsTrue(world.Gm.Power.IsLinked(first, second), "같은 종류여도 일반 전선은 허용");
+            Assert.IsNull(first.Partner);
+            Assert.IsNull(second.Partner);
+            Assert.IsNull(build.WireFirst);
+            Assert.Less(world.Gm.Wallet.Amount, before, "일반 전선 비용을 지불한다");
+            Assert.AreEqual(1, world.Gm.Power.WireCountOf(first));
+            Assert.AreEqual(1, first.WireCapacity);
         }
 
         // ── 파괴 ────────────────────────────────────────────────

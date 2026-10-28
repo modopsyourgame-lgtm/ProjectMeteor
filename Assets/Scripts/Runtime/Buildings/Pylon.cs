@@ -15,6 +15,9 @@ namespace ProjectMeteor
 
         public override string DisplayName => "송전탑";
 
+        /// <summary>이을 수 있는 전선 수 (3차 3단계, 설정 wire.pylonCapacity 4). 근접 자동 연결(반경 60m)은 세지 않는다. 송전탑끼리는 전선을 300m 까지 이을 수 있다 (wire.pylonMaxLength)</summary>
+        public override int WireCapacity => WireSettings().pylonCapacity;
+
         /// <summary>연결 반경 (m, 설정). 게임이 없으면 코드 기본값</summary>
         public float Radius
         {

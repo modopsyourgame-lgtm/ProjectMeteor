@@ -31,6 +31,9 @@ MonoBehaviour:
   spaceshipPrefab: {fileID: 8270569605008156999, guid: af88f7a2698216841a1b6a16427fa6dd, type: 3}
   transmitterPrefab: {fileID: 4756160759615140728, guid: f64fe8b4e4d76cc42938227fc93d7627, type: 3}
   receiverPrefab: {fileID: 5512387899034672283, guid: 920798422c4b195498f1cded8861041e, type: 3}
+  wirePoleMk1Prefab: {fileID: 1321378236948747465, guid: 6a394aba33805ed4498590a369b70627, type: 3}
+  wirePoleMk2Prefab: {fileID: 6339304919993811101, guid: cc9028a0099b8764eafb4176d8a5e5f6, type: 3}
+  wirePoleMk3Prefab: {fileID: 8710645953479216257, guid: 5cc3ef3162fbe294aa4c89c6434e1dba, type: 3}
   meteorPrefabs:
   - {fileID: 821796366220483005, guid: 828879f86abbc2546bd96da89319ca7a, type: 3}
   - {fileID: 5954937016850081, guid: aad77eaa74aba07448a1c868a55e9ea2, type: 3}
@@ -47,4 +50,5 @@ MonoBehaviour:
   impactMaterial: {fileID: 2100000, guid: 8fb2dfb26ed511f4c9603e8da56c33d2, type: 2}
   previewValidMaterial: {fileID: 2100000, guid: 9ab8c483f05eb51409811d41eb1ba289, type: 2}
   previewInvalidMaterial: {fileID: 2100000, guid: 6ac422bc25aeef841b3fb7738d085a46, type: 2}
+  wireInvalidMaterial: {fileID: 2100000, guid: d9d0d1087db04834db569989b51d9854, type: 2}
   starMaterial: {fileID: 2100000, guid: 586329e7d673a4c4e8a1932facba2af6, type: 2}

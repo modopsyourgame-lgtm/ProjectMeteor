@@ -739,7 +739,10 @@ namespace ProjectMeteor.Tests
 
             float ra = rock.transform.InverseTransformPoint(a.WireAnchorPosition).magnitude;
             float rb = rock.transform.InverseTransformPoint(b.WireAnchorPosition).magnitude;
-            float lo = Mathf.Min(ra, rb) - 0.01f, hi = Mathf.Max(ra, rb) + 0.01f;
+            // 3차 3단계: 전선은 처진 곡선이다 - 지표를 따라 휘는 호에서 가운데를 sag 만큼 낮춘다. 모든 점의 반지름은 (고정점 반지름 - 처짐) 이상, 고정점 반지름 이하다.
+            float sag = new WireCurve(rock, a.WireAnchorPosition, b.WireAnchorPosition, false, world.Config.wire, world.Config.fx.wireSegmentLength).Sag;
+            Assert.Greater(sag, 0.1f, "구성: 처짐이 눈에 보일 만큼 크다");
+            float lo = Mathf.Min(ra, rb) - sag - 0.01f, hi = Mathf.Max(ra, rb) + 0.01f;
 
             var local0 = new Vector3[lr.positionCount];
             lr.GetPositions(local0);
@@ -749,8 +752,9 @@ namespace ProjectMeteor.Tests
             float endBBefore = Vector3.Distance(LineWorldPoint(lr, lr.positionCount - 1), b.WireAnchorPosition);
             Assert.Less(endABefore, 1e-3f, "선의 한 끝이 건물 A 의 전선 고정점");
             Assert.Less(endBBefore, 1e-3f, "다른 끝이 건물 B 의 전선 고정점");
-            Assert.GreaterOrEqual(rangeBefore.min, lo, "천체 중심 쪽으로 파고드는 직선(현)이 아니라 지표를 따라 휜다");
+            Assert.GreaterOrEqual(rangeBefore.min, lo, "천체 중심 쪽으로 파고드는 직선(현)이 아니라 지표를 따라 휜다 (처짐만큼만 낮다)");
             Assert.LessOrEqual(rangeBefore.max, hi);
+            Assert.Less(rangeBefore.min, Mathf.Min(ra, rb) - sag * 0.5f, "가운데가 처져 있다 (고정점보다 낮은 늘어진 곡선)");
 
             for (int i = 0; i < 180; i++) rock.Step(Dt); // 3초: 공전 15°, 자전 120°
 
@@ -770,7 +774,7 @@ namespace ProjectMeteor.Tests
             Assert.Less(endBAfter, 1e-3f);
             Assert.GreaterOrEqual(rangeAfter.min, lo);
             Assert.LessOrEqual(rangeAfter.max, hi);
-            Metric.Log($"이동 천체 위 전선: 부모 = 그 천체, 로컬 좌표 선(점 {lr.positionCount}개). 천체 3초 이동(고정점 월드 이동 {anchorTravel:F2}m) 뒤 선 끝과 고정점 거리 {endAAfter:F6}m / {endBAfter:F6}m (이동 전 {endABefore:F6}m / {endBBefore:F6}m), 선 점의 로컬 변화 {localDrift:F6}m, 천체 중심에서의 거리 {rangeAfter.min:F3}~{rangeAfter.max:F3}m (고정점 {ra:F3}/{rb:F3}m: 호이므로 이 범위를 벗어나지 않는다)");
+            Metric.Log($"이동 천체 위 전선: 부모 = 그 천체, 로컬 좌표 선(점 {lr.positionCount}개). 천체 3초 이동(고정점 월드 이동 {anchorTravel:F2}m) 뒤 선 끝과 고정점 거리 {endAAfter:F6}m / {endBAfter:F6}m (이동 전 {endABefore:F6}m / {endBBefore:F6}m), 선 점의 로컬 변화 {localDrift:F6}m, 천체 중심에서의 거리 {rangeAfter.min:F3}~{rangeAfter.max:F3}m (고정점 {ra:F3}/{rb:F3}m, 처짐 {sag:F3}m: 호에서 가운데만 낮아지므로 {lo:F3}~{hi:F3}m 를 벗어나지 않는다)");
         }
 
         [Test]
@@ -834,7 +838,7 @@ namespace ProjectMeteor.Tests
             Vector3 fromRock = rock.Center + new Vector3(1f, 0.25f, 0.1f).normalized * (rock.Radius + h);
             Vector3 toRock = rock.Center + new Vector3(1f, -0.3f, 0.35f).normalized * (rock.Radius + h);
             Assert.AreSame(rock, CelestialBody.Nearest(fromRock));
-            wires.ShowPreview(fromRock, toRock);
+            wires.ShowPreview(fromRock, toRock, true);
             LineRenderer preview = wires.PreviewLine;
             Assert.IsNotNull(preview);
             Assert.IsTrue(preview.gameObject.activeSelf);
@@ -844,8 +848,11 @@ namespace ProjectMeteor.Tests
             (float min, float max) onRock = RadialRange(preview, rock.Center);
             float rockEndA = Vector3.Distance(preview.GetPosition(0), fromRock);
             float rockEndB = Vector3.Distance(preview.GetPosition(preview.positionCount - 1), toRock);
-            Assert.That(onRock.min, Is.EqualTo(rock.Radius + h).Within(0.01f), "점들이 바위 중심에서 바위 반지름 + 높이 근처 (행성 기준이었다면 크게 어긋난다)");
-            Assert.That(onRock.max, Is.EqualTo(rock.Radius + h).Within(0.01f));
+            // 3차 3단계: 미리보기도 처진 곡선이다 - 끝점이 가장 높고 (바위 반지름 + 높이) 가운데만 처짐만큼 낮다. 행성 기준이었다면 크게 어긋난다.
+            float rockSag = new WireCurve(rock, fromRock, toRock, false, world.Config.wire, world.Config.fx.wireSegmentLength).Sag;
+            Assert.Greater(rockSag, 0.1f, "구성: 처짐이 보인다");
+            Assert.That(onRock.max, Is.EqualTo(rock.Radius + h).Within(0.01f), "끝점의 높이가 가장 높다: 바위 중심에서 바위 반지름 + 높이");
+            Assert.That(onRock.min, Is.InRange(rock.Radius + h - rockSag - 0.01f, rock.Radius + h - rockSag * 0.5f), "가운데는 처짐만큼 낮다 (그래도 바위 중심 기준이다)");
             Assert.Less(rockEndA, 1e-3f);
             Assert.Less(rockEndB, 1e-3f);
 
@@ -856,12 +863,13 @@ namespace ProjectMeteor.Tests
             wires.ShowPreview(fromPlanet, toPlanet);
             Assert.AreSame(preview, wires.PreviewLine);
             (float min, float max) onPlanet = RadialRange(preview, planet.Center);
-            Assert.That(onPlanet.min, Is.EqualTo(planet.Radius + h).Within(0.01f));
+            float planetSag = new WireCurve(planet, fromPlanet, toPlanet, false, world.Config.wire, world.Config.fx.wireSegmentLength).Sag;
             Assert.That(onPlanet.max, Is.EqualTo(planet.Radius + h).Within(0.01f));
+            Assert.That(onPlanet.min, Is.InRange(planet.Radius + h - planetSag - 0.01f, planet.Radius + h - planetSag * 0.5f));
 
             wires.HidePreview();
             Assert.IsFalse(preview.gameObject.activeSelf);
-            Metric.Log($"전선 미리보기 기준 천체: 바위에서 시작하면 바위 중심 거리 {onRock.min:F4}~{onRock.max:F4}m (바위 반지름 {rock.Radius}m + {h}m), 행성에서 시작하면 행성 중심 거리 {onPlanet.min:F4}~{onPlanet.max:F4}m (행성 반지름 {planet.Radius}m + {h}m), 끝점 오차 {rockEndA:F6}m / {rockEndB:F6}m");
+            Metric.Log($"전선 미리보기 기준 천체: 바위에서 시작하면 바위 중심 거리 {onRock.min:F4}~{onRock.max:F4}m (바위 반지름 {rock.Radius}m + {h}m, 처짐 {rockSag:F3}m), 행성에서 시작하면 행성 중심 거리 {onPlanet.min:F4}~{onPlanet.max:F4}m (행성 반지름 {planet.Radius}m + {h}m, 처짐 {planetSag:F3}m), 끝점 오차 {rockEndA:F6}m / {rockEndB:F6}m");
         }
 
         [UnityTest]
@@ -889,24 +897,40 @@ namespace ProjectMeteor.Tests
             yield return null;
             yield return null; // 카메라 배치 -> 조준 광선 -> 미리보기 갱신
 
+            // 3차 3단계: 첫 건물을 고른 뒤 빈 땅을 가리키면 그 자리에 Mk1 기둥 유령이 서고, 미리보기 선은 첫 건물의 전선 고정점에서 새 기둥의 전선 고정점까지의 처진 곡선이다.
+            // (예전에는 조준한 지표 점 + 전선 높이 1.4m 에서 끝났다.) 기준 천체는 조준 광선이 닿은 바위여야 한다 (행성이 아니다).
             LineRenderer preview = world.Gm.Wires.PreviewLine;
             Assert.IsNotNull(preview, "첫 건물을 고른 뒤에는 미리보기 선이 있다");
             Assert.IsTrue(preview.gameObject.activeSelf);
-            float h = world.Config.fx.wireHeight;
+            Assert.IsTrue(build.WirePreviewActive, "건물이 아닌 땅을 가리키는 동안 판정이 켜진다");
+            Assert.IsTrue(build.WirePreviewToGround, "빈 땅 조준");
+            Assert.AreEqual(WireCheck.Ok, build.WirePreviewCheck, "25m 앞의 빈 땅: 기둥 + 전선을 이을 수 있다");
+            Assert.AreEqual(world.Gm.Buildings.CostOf(BuildingKind.WirePoleMk1) + world.Gm.Wiring.CostOf(build.WirePreviewLength), build.WirePreviewCost, "빈 땅이면 비용 = 기둥 + 전선");
+            Assert.That(build.WirePreviewLength, Is.InRange(20.0, 30.0), "첫 건물에서 새 기둥까지 약 25m");
+            Assert.IsTrue(build.Preview.IsVisible, "Mk1 기둥 유령");
+            Assert.AreSame(world.Catalog.previewValidMaterial, build.Preview.CurrentMaterial, "유령: 초록");
+            Assert.AreSame(world.Catalog.wireMaterial, preview.sharedMaterial, "이을 수 있으면 청록 전선");
+
+            Placement spot = world.Gm.Buildings.Evaluate(rig.AimRay, player.transform.position, player.transform.forward, BuildingKind.WirePoleMk1);
+            Assert.AreSame(rock, spot.Body, "조준 광선이 닿은 천체는 바위");
+            Vector3 poleAnchor = world.Gm.Wiring.PoleAnchorAt(spot, BuildingKind.WirePoleMk1);
             Vector3 end = preview.GetPosition(preview.positionCount - 1);
             float endHeight = (end - rock.Center).magnitude - rock.Radius;
             float endFromPlayer = Vector3.Distance(end, player.transform.position);
+            float endError = Vector3.Distance(end, poleAnchor);
             float startError = Vector3.Distance(preview.GetPosition(0), first.WireAnchorPosition);
             (float min, float max) range = RadialRange(preview, rock.Center);
             float ra = (first.WireAnchorPosition - rock.Center).magnitude;
-            float rb = rock.Radius + h;
+            float rb = (poleAnchor - rock.Center).magnitude;
+            float sag = new WireCurve(rock, first.WireAnchorPosition, poleAnchor, false, world.Config.wire, world.Config.fx.wireSegmentLength).Sag;
 
-            Assert.That(endHeight, Is.EqualTo(h).Within(0.05f), "조준 광선이 바위 표면에 닿은 점 + 전선 높이 (바위의 위쪽 기준)");
-            Assert.Less(endFromPlayer, 6f, "허공 20m 앞이 아니라 발밑 가까운 지표");
+            Assert.Less(endError, 0.01f, "끝 = 새 기둥의 전선 고정점 (조준한 바위 표면 위)");
+            Assert.That(endHeight, Is.EqualTo((poleAnchor - rock.Center).magnitude - rock.Radius).Within(0.05f), "끝의 높이는 바위 표면 기준 (행성 기준이었다면 크게 어긋난다)");
+            Assert.Less(endFromPlayer, 8f, "허공 20m 앞이 아니라 발밑 가까운 지표에 선 기둥");
             Assert.Less(startError, 1e-3f, "시작은 첫 건물의 전선 고정점");
-            Assert.GreaterOrEqual(range.min, Mathf.Min(ra, rb) - 0.05f, "바위 중심 기준으로 휜다");
+            Assert.GreaterOrEqual(range.min, Mathf.Min(ra, rb) - sag - 0.05f, "바위 중심 기준으로 휜다 (처짐만큼만 낮다)");
             Assert.LessOrEqual(range.max, Mathf.Max(ra, rb) + 0.05f);
-            Metric.Log($"전선 도구 미리보기 끝점: 바위 표면 위 {endHeight:F4}m (전선 높이 {h}m), 플레이어와 {endFromPlayer:F2}m, 시작점과 첫 건물 고정점 차이 {startError:F6}m, 바위 중심 거리 {range.min:F3}~{range.max:F3}m");
+            Metric.Log($"전선 도구 미리보기 끝점: 새 기둥 전선 고정점 = 바위 표면 위 {endHeight:F4}m (조준 오차 {endError:F6}m), 플레이어와 {endFromPlayer:F2}m, 시작점과 첫 건물 고정점 차이 {startError:F6}m, 바위 중심 거리 {range.min:F3}~{range.max:F3}m (처짐 {sag:F3}m), 판정 길이 {build.WirePreviewLength:F1}m 비용 {build.WirePreviewCost}");
         }
     }
 }

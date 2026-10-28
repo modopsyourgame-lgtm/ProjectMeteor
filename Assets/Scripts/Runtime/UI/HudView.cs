@@ -13,6 +13,9 @@ namespace ProjectMeteor
     /// 화면 배치는 <see cref="HudLayout"/> 의 숫자 한 벌이다 (배치 표는 DevNotes 3장).
     /// 3차 2단계: 로켓 목적지 선택 화면(모달)이 없어지고 직접 모는 우주선의 <b>계기 패널</b>(<see cref="HudShipPanel"/>, 우하단)이 생겼다. 조종 중에는 십자선 · 조준 건물 정보 · 건설 메뉴 · 상호작용 안내가 숨고
     /// 상태 패널의 현재 천체 줄은 우주선에서 가장 가까운 천체를 보여 준다. 하단 안내 줄은 우주선 탑승 · 건조 · 호출을 안내한다.
+    /// 3차 3단계 (전선 개편): 건설 메뉴가 도구 14개가 됐다 (전선 기둥 Mk1 · Mk2 · Mk3 = <c>[=]</c> <c>[[]</c> <c>[]]</c> 키). 전선 도구는 안내 문구가 새 규칙(좌클릭 연결 · 우클릭 철거 / 선택 취소)을 말하고,
+    /// 첫 건물을 고르면 메뉴 맨 아래에 미리보기 정보 한 줄(길이 · 최대 · 비용, 못 이으면 이유를 경고색으로)을 보여 준다 - 값은 <see cref="BuildController"/> 의 <c>WirePreview*</c> 를 읽는다.
+    /// 조준 건물 정보 패널에는 모든 건물에 '전선 연결 n/m' 줄이 생겼다.
     /// 모든 글자는 <b>내용이 바뀔 때만</b> 새로 만든다 (정수로 보이는 값의 키 비교) - 정상 상태의 프레임에는 문자열 할당이 없다.
     /// 건설 메뉴도 같다(수정 라운드 11: 도구 · 안내 문구를 정하는 값 · 도구별 비용 · 살 수 있는지가 키). 예외는 조준 건물 정보 패널(<c>Target</c>) 하나뿐이다 - 시설마다 줄과 값이 달라 매 프레임 문자열을 만든다 (측정만 한다).
     /// 실행 순서 30: 탐지 시스템(5)이 이번 프레임에 만든 탐지 목록과 운석의 이동이 끝난 뒤에 읽는다.
@@ -25,7 +28,7 @@ namespace ProjectMeteor
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-        // 조준 건물 정보 패널 · 건설 메뉴 크기는 HudLayout 으로 옮겼다 (2차 10단계. 값은 그대로: 보통 470x132, 포탑 등 한 줄 더 있는 시설 540x160, 건설 메뉴 도구 11개 480x506)
+        // 조준 건물 정보 패널 · 건설 메뉴 크기는 HudLayout 으로 옮겼다 (2차 10단계). 3차 3단계: 전선 줄이 더해져 보통 470x160, 포탑 등 줄이 많은 시설 540x188, 건설 메뉴 도구 14개 480x602
         static readonly Vector2 TargetPanelSize = HudLayout.TargetSize;
         static readonly Vector2 TurretPanelSize = HudLayout.TargetSizeLarge;
 
@@ -62,11 +65,21 @@ namespace ProjectMeteor
         int lastGameOverWave = -1, lastGameOverShot = -1, lastGameOverImpacts = -1, lastGameOverDestroyed = -1;
 
         // 건설 메뉴의 값 캐시 (2차 10단계 수정 라운드 11): 메뉴를 열어 두고 짓는 것이 가장 흔한 상태다.
-        // 키 = [도구, 설치 판정 결과(설치 도구일 때, 아니면 -1), 전선 도구의 첫 건물 종류(없으면 -1), 도구별 비용 x 11, 살 수 없는 도구의 비트 마스크]
-        const int MenuToolCount = 11;
-        const int MenuKeyLength = 3 + MenuToolCount + 1;
+        // 키 = [도구, 설치 판정 결과(설치 도구일 때, 아니면 -1), 전선 도구의 첫 건물 종류(없으면 -1), 도구별 비용 x 14, 살 수 없는 도구의 비트 마스크,
+        //       (3차 3단계) 짝짓기 안내 중인가 0/1, 전선 미리보기 정보 줄: 판정(정보 줄이 없으면 -1) · 빈 땅이면 1 · 정수 미터 길이 · 정수 미터 최대 · 비용]
+        // 글자를 정하는 값이 하나도 안 바뀌면 문자열을 새로 만들지 않는다. 전선 미리보기는 조준점이 움직여도 정수 미터와 판정이 그대로이면 같은 키다.
+        const int MenuToolCount = HudLayout.BuildMenuToolCount;
+        const int MenuKeyTool = 0, MenuKeyPlacement = 1, MenuKeyWireFirst = 2, MenuKeyCosts = 3;
+        const int MenuKeyAfford = MenuKeyCosts + MenuToolCount;
+        const int MenuKeyPairing = MenuKeyAfford + 1;
+        const int MenuKeyInfo = MenuKeyPairing + 1, MenuKeyGround = MenuKeyInfo + 1, MenuKeyMeters = MenuKeyGround + 1, MenuKeyMax = MenuKeyMeters + 1, MenuKeyWireCost = MenuKeyMax + 1;
+        const int MenuKeyLength = MenuKeyWireCost + 1;
         int[] menuKey = new int[MenuKeyLength], menuLastKey = new int[MenuKeyLength];
         bool menuKeyValid;
+
+        // 조준 건물 정보 패널의 '전선 연결 n/m' 줄 캐시: 두 정수가 그대로이면 같은 문자열을 다시 쓴다
+        int wireUsedKey = -1, wireCapacityKey = -1;
+        string wireUsageText = string.Empty;
 
         // 탐지된 운석 마커 (2차 5단계): 운석 위치에 작은 마름모 + 짧은 라벨. 풀링한다.
         sealed class MeteorMarker
@@ -216,7 +229,7 @@ namespace ProjectMeteor
                 "ToastText", 28, TextAnchor.MiddleCenter, UiKit.Good, 0, 0, toastBox.Size.x, toastBox.Size.y);
 
             // 좌측 중앙: 건설 메뉴
-            RectTransform mp = UiKit.Panel(root, "BuildMenu", HudLayout.BuildMenu, UiKit.PanelColor); // 도구 11개 (2차 4단계에서 3개 -> 6개, 5단계에서 7개, 6단계에서 8개, 8단계에서 9개, 9단계에서 11개)
+            RectTransform mp = UiKit.Panel(root, "BuildMenu", HudLayout.BuildMenu, UiKit.PanelColor); // 도구 14개 (2차 4단계에서 3개 -> 6개, 5단계에서 7개, 6단계에서 8개, 8단계에서 9개, 9단계에서 11개, 3차 3단계에서 14개)
             menuPanel = mp.gameObject;
             menuText = UiKit.Label(mp, "MenuText", 22, TextAnchor.UpperLeft, UiKit.TextMain, 18, 14, 450, HudLayout.BuildMenu.Size.y - 24f);
 
@@ -366,10 +379,11 @@ namespace ProjectMeteor
             targetPanel.SetActive(b != null);
             if (b == null) return;
 
-            bool defense = b is Turret || b is MissileLauncher || b is Laser || b is ShieldGenerator || b is Radar || b is Pylon || b is RelayNode; // 줄이 하나 더 있는 시설 패널 (레이더 · 송전탑 · 송수신기 포함)
+            bool defense = b is Turret || b is MissileLauncher || b is Laser || b is ShieldGenerator || b is Radar || b is Pylon || b is RelayNode; // 줄이 많고 긴 시설 패널 (레이더 · 송전탑 · 송수신기 포함, 전선 줄까지 최대 6줄)
             targetPanelRect.sizeDelta = defense ? TurretPanelSize : TargetPanelSize;
             PowerGrid g = b.Grid;
             string grid = g != null ? "전력망  생산 " + F(g.Production) + " / 소비 " + F(g.Consumption) : "전력망 없음";
+            string wires = WireUsageLine(b);   // 3차 3단계: 모든 건물에 '전선 연결 n/m' 줄 (전선만 센다). 정수 둘이 그대로이면 같은 문자열
 
             var extractor = b as Extractor;
             if (extractor != null)
@@ -378,6 +392,7 @@ namespace ProjectMeteor
                 targetText.text = "<b>" + extractor.DisplayName + "</b>  /  최대 Lv." + e.maxLevel
                     + "\n" + ExtractorOutputText(extractor.OnAsteroid, extractor.Production, extractor.BaseOutput, gm.Planet.LifeRatio, extractor.AsteroidMultiplier)
                     + "\n" + grid
+                    + "\n" + wires
                     + "\n" + ExtractorUpgradeLine(extractor.IsMaxLevel, extractor.NextUpgradeCost, gm.Buildings.UpgradeBlocker(extractor) != null);
                 return;
             }
@@ -388,6 +403,7 @@ namespace ProjectMeteor
                 targetText.text = "<b>" + turret.DisplayName + "</b>"
                     + "\n소비  " + F(turret.Consumption) + "   효율  " + (turret.Efficiency * 100f).ToString("0", Inv) + "%"
                     + "\n" + grid
+                    + "\n" + wires
                     + "\n" + TurretTargetModeText(turret.TargetMode)
                     + "\n표적  " + (turret.Target != null ? "조준 중" : "없음");
                 return;
@@ -399,6 +415,7 @@ namespace ProjectMeteor
                 targetText.text = "<b>" + missile.DisplayName + "</b>"
                     + "\n소비  " + F(missile.Consumption) + "   효율  " + (missile.Efficiency * 100f).ToString("0", Inv) + "%"
                     + "\n" + grid
+                    + "\n" + wires
                     + "\n" + MissileReloadText(missile.ReloadRemaining, missile.Efficiency)
                     + "\n표적  " + (missile.Target != null ? "조준 중" : "없음");
                 return;
@@ -410,6 +427,7 @@ namespace ProjectMeteor
                 targetText.text = "<b>" + laser.DisplayName + "</b>"
                     + "\n소비  " + F(laser.Consumption) + "   효율  " + (laser.Efficiency * 100f).ToString("0", Inv) + "%"
                     + "\n" + grid
+                    + "\n" + wires
                     + "\n" + LaserBeamText(laser.IsEngaging, laser.BeamActive, gm.Config.laser.damagePerSecond, laser.Efficiency)
                     + "\n표적  " + (laser.Target != null ? "조준 중" : "없음");
                 return;
@@ -422,6 +440,7 @@ namespace ProjectMeteor
                 targetText.text = "<b>" + shield.DisplayName + "</b>"
                     + "\n소비  " + F(sc.energyConsumption) + "   효율  " + (shield.Efficiency * 100f).ToString("0", Inv) + "%"
                     + "\n" + grid
+                    + "\n" + wires
                     + "\n" + ShieldHealthText(shield.Health, shield.MaxHealth, shield.IsOffline, shield.RestartRemaining, shield.Efficiency)
                     + "\n" + ShieldStateText(shield.State, Mathf.Max(0f, sc.regenDelaySeconds - shield.SecondsSinceLastHit), sc.regenPerSecond * shield.Efficiency);
                 return;
@@ -434,6 +453,7 @@ namespace ProjectMeteor
                 targetText.text = "<b>" + radar.DisplayName + "</b>"
                     + "\n소비  " + F(radar.Consumption) + "   효율  " + (radar.Efficiency * 100f).ToString("0", Inv) + "%"
                     + "\n" + grid
+                    + "\n" + wires
                     + "\n" + RadarZoneText(radar.ZoneRadius, radar.CurrentContribution)
                     + "\n" + RadarAltitudeText(here, gm.Config.detection.maxAltitude);
                 return;
@@ -445,6 +465,7 @@ namespace ProjectMeteor
                 pylon.CountLinks(out int linkedBuildings, out int linkedPylons);
                 targetText.text = "<b>" + pylon.DisplayName + "</b>  /  중계 전용 (발전 · 소비 없음)"
                     + "\n" + PylonLinkText(pylon.Radius, linkedBuildings, linkedPylons)
+                    + "\n" + wires
                     + "\n" + grid
                     + "\n" + PylonGridText(g != null ? g.Satisfaction : 0f, g != null ? g.NodeIds.Count : 0);
                 return;
@@ -457,6 +478,17 @@ namespace ProjectMeteor
                     + "\n" + RelayPartnerText(partner != null ? partner.DisplayName : null, partner != null && partner.Body != null ? partner.Body.DisplayName : null,
                         relay.PartnerDistance, gm.Config.transmission.maxDistance)
                     + "\n" + RelayStateText(relay.State)
+                    + "\n" + wires
+                    + "\n" + grid
+                    + "\n" + PylonGridText(g != null ? g.Satisfaction : 0f, g != null ? g.NodeIds.Count : 0);
+                return;
+            }
+            var pole = b as WirePole;
+            if (pole != null)
+            {
+                // 전선 기둥 Mk1~Mk3 (3차 3단계): 이름에 등급이 들어 있다. 연결 수 한도가 등급마다 다르다 (4 / 7 / 10)
+                targetText.text = "<b>" + pole.DisplayName + "</b>  /  중계 전용"
+                    + "\n" + wires
                     + "\n" + grid
                     + "\n" + PylonGridText(g != null ? g.Satisfaction : 0f, g != null ? g.NodeIds.Count : 0);
                 return;
@@ -464,10 +496,27 @@ namespace ProjectMeteor
             var launchPad = b as LaunchPad;
             if (launchPad != null)
             {
-                targetText.text = "<b>" + launchPad.DisplayName + "</b>  /  소비전력 없음"; // 우주선 건조소 (3차 2단계: 건조 · 호출 · 탑승 안내는 하단 안내 줄이 한다)
+                targetText.text = "<b>" + launchPad.DisplayName + "</b>  /  소비전력 없음" + "\n" + wires; // 우주선 건조소 (3차 2단계: 건조 · 호출 · 탑승 안내는 하단 안내 줄이 한다)
                 return;
             }
-            targetText.text = b.DisplayName;
+            targetText.text = b.DisplayName + "\n" + wires;
+        }
+
+        /// <summary>
+        /// 조준 건물의 '전선 연결 n/m' 줄 (3차 3단계): n = 이어진 전선 수 (<see cref="PowerNetwork.WireCountOf"/>, 송전탑의 근접 자동 연결과 송수신기 짝은 세지 않는다), m = 이을 수 있는 수 (<see cref="Building.WireCapacity"/>).
+        /// 두 정수가 지난번과 같으면 같은 문자열을 돌려준다 (이 줄은 새 문자열을 만들지 않는다 - 조준 패널은 다른 줄 때문에 매 프레임 문자열을 만든다).
+        /// </summary>
+        string WireUsageLine(Building b)
+        {
+            int used = gm.Power.WireCountOf(b);
+            int capacity = b.WireCapacity;
+            if (used != wireUsedKey || capacity != wireCapacityKey)
+            {
+                wireUsedKey = used;
+                wireCapacityKey = capacity;
+                wireUsageText = HudText.WireUsage(used, capacity);
+            }
+            return wireUsageText;
         }
 
         /// <summary>레이더 위치(담당 구역 중심)의 지금 탐지 고도 (m)</summary>
@@ -769,23 +818,43 @@ namespace ProjectMeteor
             menuPanel.SetActive(open);
             if (!open) return;
 
-            BuildConfig b = gm.Config.build;
             BuildTool tool = build.Tool;
             bool placementTool = BuildController.TryKindOf(tool, out _);
             Building wireFirst = tool == BuildTool.Wire ? build.WireFirst : null;
 
+            // 송신기/수신기를 첫 클릭하고 반대 종류 송수신기를 조준하고 있으면(금빛 짝짓기 미리보기가 떠 있으면) 전선 안내 대신 짝짓기 안내다.
+            // 그 밖에는 송수신기도 일반 건물처럼 전선으로 잇는 중이다 (3차 3단계: 송수신기 연결 수 1 - 일반 건물 · 기둥 · 송전탑과 전선으로 이을 수 있다)
+            bool pairing = wireFirst != null && wireFirst is RelayNode && PairingPreviewShown();
+
+            // 전선 미리보기 정보 줄: 첫 건물을 골랐고 짝짓기 중이 아니며 BuildController 가 미리보기를 그리는 동안만 (조준한 건물 또는 빈 땅까지의 길이 · 비용 · 이을 수 있는가)
+            bool info = wireFirst != null && !pairing && build.WirePreviewActive;
+            WireCheck check = info ? build.WirePreviewCheck : WireCheck.Ok;
+            bool toGround = info && build.WirePreviewToGround;
+            int lengthShown = 0, maxShown = 0, wireCost = 0;
+            if (info)
+            {
+                HudText.WireMeters(build.WirePreviewLength, WirePreviewMax(wireFirst, toGround), check == WireCheck.TooLong, out lengthShown, out maxShown);
+                wireCost = build.WirePreviewCost;
+            }
+
             // 글자를 정하는 값이 모두 그대로이면 문자열을 새로 만들지 않는다 (할당 0)
-            menuKey[0] = (int)tool;
-            menuKey[1] = placementTool ? (int)build.LastPlacement.Result : -1;
-            menuKey[2] = wireFirst != null ? (int)wireFirst.Kind : -1;
+            menuKey[MenuKeyTool] = (int)tool;
+            menuKey[MenuKeyPlacement] = placementTool ? (int)build.LastPlacement.Result : -1;
+            menuKey[MenuKeyWireFirst] = wireFirst != null ? (int)wireFirst.Kind : -1;
             int cannotAfford = 0;
             for (int i = 0; i < MenuToolCount; i++)
             {
-                int cost = MenuCost(b, i);
-                menuKey[3 + i] = cost;
+                int cost = MenuCost(i);
+                menuKey[MenuKeyCosts + i] = cost;
                 if (!gm.Wallet.CanAfford(cost)) cannotAfford |= 1 << i;
             }
-            menuKey[3 + MenuToolCount] = cannotAfford;
+            menuKey[MenuKeyAfford] = cannotAfford;
+            menuKey[MenuKeyPairing] = pairing ? 1 : 0;
+            menuKey[MenuKeyInfo] = info ? (int)check : -1;
+            menuKey[MenuKeyGround] = toGround ? 1 : 0;
+            menuKey[MenuKeyMeters] = lengthShown;
+            menuKey[MenuKeyMax] = maxShown;
+            menuKey[MenuKeyWireCost] = wireCost;
             if (menuKeyValid && SameKey(menuKey, menuLastKey)) return;
             int[] swap = menuLastKey;
             menuLastKey = menuKey;
@@ -793,15 +862,18 @@ namespace ProjectMeteor
             menuKeyValid = true;
             MenuWriteCount++;
 
+            // 안내(hint)와 마지막 줄(last): 설치 도구와 도구 없음은 우클릭 안내가 마지막 줄이다. 전선 도구의 안내 문구는 우클릭이 하는 일을 이미 말하므로 (철거 · 선택 취소)
+            // 우클릭 안내 줄 대신 전선 미리보기 정보를 마지막 줄에 둔다 - 짝짓기 안내만 예전처럼 우클릭 안내가 붙는다.
             string hint;
+            string last = MenuFooter;
             if (placementTool)
             {
                 hint = build.LastPlacement.IsValid ? "좌클릭: 설치" : BuildController.Describe(build.LastPlacement.Result);
             }
             else if (tool == BuildTool.Wire)
             {
-                // 송신기/수신기를 첫 클릭했으면 전선용 안내 대신 짝짓기 안내 (2차 10단계, 9단계 리뷰 지적)
-                hint = HudText.WireHint(wireFirst != null, wireFirst != null ? wireFirst.Kind : BuildingKind.Extractor, true);
+                hint = HudText.WireHint(wireFirst != null, wireFirst != null ? wireFirst.Kind : BuildingKind.Extractor, true, pairing);
+                if (!pairing) last = info ? WirePreviewInfoText(check, lengthShown, maxShown, wireCost, toGround) : string.Empty;
             }
             else
             {
@@ -809,37 +881,50 @@ namespace ProjectMeteor
             }
 
             menuText.text = "<b><color=#" + UiKit.Hex(UiKit.Accent) + ">건설 메뉴</color></b>   [B] 닫기"
-                + "\n" + MenuLine(tool == BuildTool.Extractor, "1", "추출기      ", b.extractorCost)
-                + "\n" + MenuLine(tool == BuildTool.Turret, "2", "기관총 포탑  ", b.turretCost)
-                + "\n" + Mark(tool == BuildTool.Wire) + " [3]  전선 연결 / 끊기"
-                + "\n" + MenuLine(tool == BuildTool.MissileLauncher, "4", "미사일 발사대", b.missileLauncherCost)
-                + "\n" + MenuLine(tool == BuildTool.Laser, "5", "레이저      ", b.laserCost)
-                + "\n" + MenuLine(tool == BuildTool.ShieldGenerator, "6", "보호막 발생기", b.shieldGeneratorCost)
-                + "\n" + MenuLine(tool == BuildTool.Radar, "7", "레이더      ", b.radarCost)
-                + "\n" + MenuLine(tool == BuildTool.Pylon, "8", "송전탑      ", b.pylonCost)
-                + "\n" + MenuLine(tool == BuildTool.LaunchPad, "9", "우주선 건조소", b.launchPadCost)
-                + "\n" + MenuLine(tool == BuildTool.Transmitter, "0", "송신기      ", b.transmitterCost)
-                + "\n" + MenuLine(tool == BuildTool.Receiver, "-", "수신기      ", b.receiverCost)
+                + "\n" + MenuLine(tool == BuildTool.Extractor, "1", "추출기      ", BuildingKind.Extractor)
+                + "\n" + MenuLine(tool == BuildTool.Turret, "2", "기관총 포탑  ", BuildingKind.Turret)
+                + "\n" + Mark(tool == BuildTool.Wire) + " [3]  전선 연결 / 철거 (우클릭)"
+                + "\n" + MenuLine(tool == BuildTool.MissileLauncher, "4", "미사일 발사대", BuildingKind.MissileLauncher)
+                + "\n" + MenuLine(tool == BuildTool.Laser, "5", "레이저      ", BuildingKind.Laser)
+                + "\n" + MenuLine(tool == BuildTool.ShieldGenerator, "6", "보호막 발생기", BuildingKind.ShieldGenerator)
+                + "\n" + MenuLine(tool == BuildTool.Radar, "7", "레이더      ", BuildingKind.Radar)
+                + "\n" + MenuLine(tool == BuildTool.Pylon, "8", "송전탑      ", BuildingKind.Pylon)
+                + "\n" + MenuLine(tool == BuildTool.LaunchPad, "9", "우주선 건조소", BuildingKind.LaunchPad)
+                + "\n" + MenuLine(tool == BuildTool.Transmitter, "0", "송신기      ", BuildingKind.Transmitter)
+                + "\n" + MenuLine(tool == BuildTool.Receiver, "-", "수신기      ", BuildingKind.Receiver)
+                + "\n" + MenuLine(tool == BuildTool.WirePoleMk1, "=", "전선 기둥 Mk1", BuildingKind.WirePoleMk1)
+                + "\n" + MenuLine(tool == BuildTool.WirePoleMk2, "[", "전선 기둥 Mk2", BuildingKind.WirePoleMk2)
+                + "\n" + MenuLine(tool == BuildTool.WirePoleMk3, "]", "전선 기둥 Mk3", BuildingKind.WirePoleMk3)
                 + "\n\n" + hint
-                + "\n<color=#8aa4b3>우클릭: 취소</color>";
+                + (last.Length > 0 ? "\n" + last : string.Empty);
         }
 
-        /// <summary>건설 메뉴 i 번째 줄(0 부터: 추출기, 포탑, 전선(비용 없음 -> 0), 미사일 발사대, ... 수신기)의 비용</summary>
-        static int MenuCost(BuildConfig b, int index)
+        /// <summary>건설 메뉴의 마지막 줄 (우클릭 안내): 설치 도구 · 짝짓기 안내 · 도구를 안 든 상태. 전선 도구는 안내 문구가 우클릭을 말하므로 쓰지 않는다.</summary>
+        public const string MenuFooter = "<color=#8aa4b3>우클릭: 취소</color>";
+
+        /// <summary>
+        /// 건설 메뉴 i 번째 줄(0 부터: 추출기, 포탑, 전선(비용 없음 -> 0), 미사일 발사대, 레이저, 보호막 발생기, 레이더, 송전탑, 우주선 건조소, 송신기, 수신기, 전선 기둥 Mk1, Mk2, Mk3)의 비용.
+        /// 건설 비용은 한 곳, <see cref="BuildingService.CostOf"/> 가 정한다.
+        /// </summary>
+        int MenuCost(int index)
         {
+            BuildingService service = gm.Buildings;
             switch (index)
             {
-                case 0: return b.extractorCost;
-                case 1: return b.turretCost;
-                case 2: return 0;   // 전선 도구: 비용 없음 (줄에 비용이 안 보이고 살 수 있는지도 보지 않는다)
-                case 3: return b.missileLauncherCost;
-                case 4: return b.laserCost;
-                case 5: return b.shieldGeneratorCost;
-                case 6: return b.radarCost;
-                case 7: return b.pylonCost;
-                case 8: return b.launchPadCost;
-                case 9: return b.transmitterCost;
-                default: return b.receiverCost;
+                case 0: return service.CostOf(BuildingKind.Extractor);
+                case 1: return service.CostOf(BuildingKind.Turret);
+                case 2: return 0;   // 전선 도구: 고정 비용이 없다 (길이마다 다르다) - 줄에 비용이 안 보이고 살 수 있는지도 보지 않는다
+                case 3: return service.CostOf(BuildingKind.MissileLauncher);
+                case 4: return service.CostOf(BuildingKind.Laser);
+                case 5: return service.CostOf(BuildingKind.ShieldGenerator);
+                case 6: return service.CostOf(BuildingKind.Radar);
+                case 7: return service.CostOf(BuildingKind.Pylon);
+                case 8: return service.CostOf(BuildingKind.LaunchPad);
+                case 9: return service.CostOf(BuildingKind.Transmitter);
+                case 10: return service.CostOf(BuildingKind.Receiver);
+                case 11: return service.CostOf(BuildingKind.WirePoleMk1);
+                case 12: return service.CostOf(BuildingKind.WirePoleMk2);
+                default: return service.CostOf(BuildingKind.WirePoleMk3);
             }
         }
 
@@ -852,16 +937,52 @@ namespace ProjectMeteor
             return true;
         }
 
-        /// <summary>도구를 아무것도 들지 않았을 때의 건설 메뉴 안내 (숫자 키 1~9, 0, 마이너스)</summary>
+        /// <summary>도구를 아무것도 들지 않았을 때의 건설 메뉴 안내 (숫자 키 1~9, 0, 마이너스. 전선 기둥 도구의 = [ ] 키는 각 줄에 보인다)</summary>
         public const string MenuSelectHint = "1 ~ 9, 0, - 키로 도구 선택";
 
-        /// <summary>건설 메뉴 한 줄: 선택 표시 + 번호 키 + 이름 + 비용 (자원이 모자라면 비용을 경고색으로). 10번째 도구의 키는 0, 11번째는 마이너스(-)</summary>
-        string MenuLine(bool selected, string key, string paddedName, int cost)
+        /// <summary>건설 메뉴 한 줄: 선택 표시 + 키 + 이름 + 비용 (자원이 모자라면 비용을 경고색으로). 10번째 도구의 키는 0, 11번째는 마이너스(-), 12~14번째 전선 기둥은 = [ ]</summary>
+        string MenuLine(bool selected, string key, string paddedName, BuildingKind kind)
         {
+            int cost = gm.Buildings.CostOf(kind);
             bool affordable = gm.Wallet.CanAfford(cost);
             string open = affordable ? "" : "<color=#" + UiKit.Hex(UiKit.Warn) + ">";
             string close = affordable ? "" : "</color>";
             return Mark(selected) + " [" + key + "]  " + paddedName + "  비용 " + open + cost + close;
+        }
+
+        // ── 전선 도구 미리보기 정보 (3차 3단계) ─────────────────────
+
+        /// <summary>
+        /// 건설 메뉴 마지막 줄의 전선 미리보기 정보 (순수 함수, 문구는 <see cref="HudText.WirePreviewLine"/>): 이을 수 있으면 보통 글자, 이을 수 없으면 이유를 경고색으로.
+        /// 글자 크기 20 (메뉴 글자 22 보다 작다) - 가장 긴 줄('길이 100m / 최대 100m · 기둥 포함 비용 24', 약 440px)이 메뉴 글자 폭(450px) 안에 여유 있게 들어가게 한다. 보여 줄 정보가 없으면 빈 문자열.
+        /// </summary>
+        public static string WirePreviewInfoText(WireCheck check, int lengthMeters, int maxMeters, int cost, bool toGround)
+        {
+            string line = HudText.WirePreviewLine(check, lengthMeters, maxMeters, cost, toGround);
+            if (line.Length == 0) return string.Empty;
+            if (check != WireCheck.Ok) line = "<color=#" + UiKit.Hex(UiKit.Warn) + ">" + line + "</color>";
+            return "<size=20>" + line + "</size>";
+        }
+
+        /// <summary>Shift 를 누르며 반대 종류 송수신기를 조준해 금빛 짝짓기 미리보기가 떠 있는가 (일반 클릭은 송수신기끼리도 전선이다).</summary>
+        bool PairingPreviewShown()
+        {
+            WireView wires = gm.Wires;
+            LineRenderer line = wires != null ? wires.PairingPreviewLine : null;
+            return GameInput.BoostHeld && line != null && line.gameObject.activeSelf;
+        }
+
+        /// <summary>
+        /// 지금 미리보기 전선의 최대 길이 (m): 양 끝이 모두 송전탑이면 wire.pylonMaxLength, 아니면 wire.maxLength (<see cref="WireService.MaxLengthOf"/>). 빈 땅에 자동으로 세우는 기둥 Mk1 은 송전탑이 아니므로 항상 maxLength 다.
+        /// 시작 건물이 송전탑일 때만 둘째 건물이 필요하다: 그때만 BuildController 와 같은 광선(십자선, 사거리 wire.aimRange)으로 둘째 건물을 찾는다 (물리 질의 1번, 할당 없음).
+        /// </summary>
+        float WirePreviewMax(Building first, bool toGround)
+        {
+            WireConfig wire = gm.Config.wire;
+            if (toGround || first == null || first.Kind != BuildingKind.Pylon || rig == null || gm.Player == null) return wire.maxLength;
+            Building second = null;
+            if (Hitscan.Cast(rig.AimRay, wire.aimRange, gm.Player.transform, out RaycastHit hit)) second = hit.collider.GetComponentInParent<Building>();
+            return gm.Wiring.MaxLengthOf(first, second);
         }
 
         void RefreshGameOver()

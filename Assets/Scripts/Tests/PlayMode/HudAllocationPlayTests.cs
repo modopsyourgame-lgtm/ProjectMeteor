@@ -17,6 +17,8 @@ namespace ProjectMeteor.Tests
     /// 건설 메뉴가 열려 있는 상태(건설은 정상 플레이 중 가장 자주 있는 상태)도 같다: 도구 · 안내 문구를 정하는 값 · 도구별 비용 · 살 수 있는지가 그대로이면 0 바이트이고 바뀌는 때만 다시 만든다 (수정 라운드 11).
     /// 조준 건물 정보 패널(시설마다 줄이 다른 패널) 하나만 매 프레임 문자열을 만든다 - 10단계에서 바꾸지 않았고 측정값만 [METRIC] 으로 남긴다 (할당이 있어야 한다는 단정은 두지 않는다: 나중에 줄이면 이 테스트가 깨지지 않게).
     /// 3차 2단계: 우주선 옆의 탑승 안내 · 조종 중(착륙해 있음 / 날고 있음)의 우주선 계기 패널도 같은 정상 상태는 0 바이트다 (로켓 목적지 선택 화면 · 비행 중 구간은 없어졌다).
+    /// 3차 3단계: 건설 메뉴가 도구 14개(전선 기둥 줄 3개 더)가 되었고, 전선 도구로 첫 건물을 고르면 메뉴 맨 아래에 미리보기 정보 줄(길이 · 최대 · 비용 / 이유)이 뜬다 - 정수 키(판정 · 정수 미터 · 최대 · 비용 · 빈 땅 여부)가
+    /// 그대로이면 이 상태도 0 바이트다. 조준 건물 정보 패널의 '전선 연결 n/m' 줄도 정수 둘이 그대로이면 같은 문자열을 쓰지만, 패널 전체가 위의 예외라 단정 없이 측정만 한다.
     /// </summary>
     public class HudAllocationPlayTests
     {
@@ -303,12 +305,12 @@ namespace ProjectMeteor.Tests
             hud.RefreshNow();
             Assert.AreEqual(++expected, hud.MenuWriteCount, "지갑 0: 살 수 있는 도구가 바뀌었다");
             StringAssert.Contains(warnTag, hud.MenuContent);
-            Gm.Wallet.Add(cost.pylonCost);   // 송전탑 값만큼: 송전탑(70)과 추출기(60)만 살 수 있다
+            Gm.Wallet.Add(cost.pylonCost);   // 송전탑 값만큼(70): 추출기(60) · 송전탑(70) · 전선 기둥 Mk1~Mk3(20 / 40 / 70)와 값이 없는 전선 도구만 살 수 있다
             hud.RefreshNow();
             Assert.AreEqual(++expected, hud.MenuWriteCount);
             StringAssert.DoesNotContain(warnTag, LineWith(hud.MenuContent, "[8]"), "송전탑은 살 수 있다");
             StringAssert.Contains(warnTag, LineWith(hud.MenuContent, "[2]"), "포탑(80)은 살 수 없다");
-            Gm.Wallet.Add(1);                // 71: 살 수 있는 도구는 그대로
+            Gm.Wallet.Add(1);                // 71: 살 수 있는 도구는 그대로 (어느 도구의 값도 71 이 아니다)
             hud.RefreshNow();
             Assert.AreEqual(expected, hud.MenuWriteCount, "지갑 액수만 바뀌고 살 수 있는 도구가 그대로이면 안 만든다");
 
@@ -322,11 +324,21 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(++expected, hud.MenuWriteCount, "비용 설정 바뀜");
             StringAssert.EndsWith("비용 " + cost.pylonCost, LineWith(hud.MenuContent, "[8]"), "새 비용이 보인다 (살 수 있으니 경고색 없음)");
 
-            // ⑤ 전선 도구: 안내 문구가 바뀐다
+            // ④-2 전선 기둥 줄(12~14번째 도구, 키 = [ ] ): 비용 설정이 바뀌면 그 줄만 다시 만든다 (살 수 있는 도구 비트 마스크는 14비트까지 간다)
+            cost.wirePoleMk2Cost += 1;
+            hud.RefreshNow();
+            Assert.AreEqual(++expected, hud.MenuWriteCount, "전선 기둥 Mk2 비용 설정 바뀜");
+            StringAssert.EndsWith("비용 " + cost.wirePoleMk2Cost, LineWith(hud.MenuContent, "[[]"), "새 비용이 보인다");
+            StringAssert.Contains("전선 기둥 Mk2", LineWith(hud.MenuContent, "[[]"));
+            hud.RefreshNow();
+            Assert.AreEqual(expected, hud.MenuWriteCount, "같은 상태로 다시 갱신하면 안 만든다");
+
+            // ⑤ 전선 도구: 안내 문구가 바뀐다 (3차 3단계: 시작 건물 선택 · 우클릭 전선 철거. 전선 도구는 우클릭 안내 줄이 따로 없다)
             build.SelectTool(BuildTool.Wire);
             hud.RefreshNow();
             Assert.AreEqual(++expected, hud.MenuWriteCount);
-            StringAssert.Contains("좌클릭: 첫 번째 건물 선택", hud.MenuContent);
+            StringAssert.Contains(HudText.WireHintStartWrapped, hud.MenuContent);
+            StringAssert.DoesNotContain(HudView.MenuFooter, hud.MenuContent);
 
             // ⑥ 정상 상태로 돌아오면 다시 0 바이트
             Warm();
@@ -339,7 +351,92 @@ namespace ProjectMeteor.Tests
             build.CloseMenu();
             hud.RefreshNow();
             Assert.AreEqual(expected, hud.MenuWriteCount, "메뉴가 닫혀 있으면 글자를 만들지 않는다");
-            Metric.Log($"HUD 건설 메뉴 열림 할당(같은 프레임에서 갱신 {Iterations}번, GetTotalMemory 차이): 포탑 도구 {steady}바이트 / 전선 도구 {steadyWire}바이트 (메뉴 글자를 새로 만든 횟수 0); 값이 바뀔 때 다시 만든 횟수: 도구 바꿈 1 · 지갑으로 살 수 있는 도구가 바뀜 3 · 액수만 바뀜 0 · 비용 설정 바뀜 1 · 전선 도구 1 (합계 {expected - writes})");
+            Metric.Log($"HUD 건설 메뉴 열림 할당(같은 프레임에서 갱신 {Iterations}번, GetTotalMemory 차이): 포탑 도구 {steady}바이트 / 전선 도구 {steadyWire}바이트 (메뉴 글자를 새로 만든 횟수 0); 값이 바뀔 때 다시 만든 횟수: 도구 바꿈 1 · 지갑으로 살 수 있는 도구가 바뀜 3 · 액수만 바뀜 0 · 비용 설정 바뀜 1 · 전선 기둥 비용 설정 바뀜 1 · 전선 도구 1 (합계 {expected - writes})");
+        }
+
+        [UnityTest]
+        public IEnumerator WithAWireSelected_TheInfoLineIsRebuiltOnlyWhenItsKeyChanges_AndTheSteadyFrameAllocatesNothing()
+        {
+            // 3차 3단계: 전선 도구로 첫 건물을 고르면 건설 메뉴 맨 아래에 길이 · 최대 · 비용 정보 줄이 뜬다. 정수 미터 · 판정 · 비용이 그대로이면 같은 키라 문자열을 새로 만들지 않는다.
+            // 빈 땅을 가리키며 잰다: 조준한 건물이 없어 조준 건물 정보 패널이 꺼져 있다 (그 패널은 매 프레임 문자열을 만드는 예외라 섞이면 이 단정이 의미가 없다).
+            yield return Setup();
+            PlayerController player = Gm.Player;
+            var build = player.GetComponent<BuildController>();
+            var rig = player.GetComponent<PlayerCameraRig>();
+            var interactor = player.GetComponent<PlayerInteractor>();
+            Vector3 playerDir = (player.transform.position - world.Planet.Center).normalized;
+            Vector3 forward = player.transform.forward;
+            Turret first = world.SpawnTurret(world.Offset(playerDir, 12f, -forward));    // 등 뒤 12m: 시작 건물
+            Turret far = world.SpawnTurret(world.Offset(playerDir, 130f, -forward));     // 등 뒤 130m: 너무 먼 시작 건물
+            Gm.Wallet.TrySpend(Gm.Wallet.Amount);
+            Gm.Wallet.Add(500);
+            build.OpenMenu();
+            build.SelectTool(BuildTool.Wire);
+            build.HandleWireClick(first);
+            rig.SetPitch(-30f);   // 발밑 앞의 땅을 본다: 빈 땅 클릭 미리보기 (기둥 Mk1 자동 설치)
+            yield return null;
+            yield return null;
+            yield return null;
+            Warm();
+            Assert.IsNull(interactor.AimedBuilding, "구성: 조준한 건물이 없다");
+            Assert.IsTrue(build.WirePreviewActive, "구성: 빈 땅까지 전선 미리보기가 있다");
+            Assert.IsTrue(build.WirePreviewToGround);
+            Assert.AreEqual(WireCheck.Ok, build.WirePreviewCheck, "구성: 이을 수 있다");
+            StringAssert.Contains("기둥 포함 비용 " + (Gm.Buildings.CostOf(BuildingKind.WirePoleMk1) + 1), hud.MenuContent, "구성: 정보 줄이 떠 있다");
+
+            // ① 정상 상태: 정보 줄이 떠 있고 아무것도 안 바뀐 프레임은 0 바이트, 글자를 새로 만든 횟수도 0
+            int writes = hud.MenuWriteCount;
+            long steady = MeasureMinBytes(Iterations, RefreshBoth);
+            Assert.AreEqual(0L, steady, "전선 미리보기 정보 줄이 떠 있어도 내용이 그대로인 프레임은 할당 0바이트 (키 비교)");
+            Assert.AreEqual(writes, hud.MenuWriteCount, "메뉴 글자를 새로 만든 횟수도 0");
+
+            // ② 판정이 바뀌면 (자원 부족: 경고색 이유) 다시 만들고, 그 상태도 정상 상태에서는 0 바이트
+            Gm.Wallet.TrySpend(Gm.Wallet.Amount);
+            Gm.Wallet.Add(5);
+            yield return null;
+            yield return null;
+            Warm();
+            Assert.AreEqual(WireCheck.Funds, build.WirePreviewCheck, "구성: 자원이 모자란다");
+            Assert.Greater(hud.MenuWriteCount, writes, "판정이 바뀌어 메뉴 글자를 다시 만들었다");
+            StringAssert.Contains("자원 부족 (필요 " + (Gm.Buildings.CostOf(BuildingKind.WirePoleMk1) + 1) + ")", hud.MenuContent);
+            writes = hud.MenuWriteCount;
+            long funds = MeasureMinBytes(Iterations, RefreshBoth);
+            Assert.AreEqual(0L, funds, "자원 부족 이유가 떠 있어도 정상 상태는 할당 0바이트");
+            Assert.AreEqual(writes, hud.MenuWriteCount);
+
+            // ③ 너무 길다 (시작 건물이 130m 뒤)
+            Gm.Wallet.Add(500);
+            build.HandleWireClick(first);   // 선택 취소
+            build.HandleWireClick(far);
+            yield return null;
+            yield return null;
+            Warm();
+            Assert.AreEqual(WireCheck.TooLong, build.WirePreviewCheck, "구성: 너무 길다");
+            StringAssert.Contains("너무 김 (", hud.MenuContent);
+            writes = hud.MenuWriteCount;
+            long tooLong = MeasureMinBytes(Iterations, RefreshBoth);
+            Assert.AreEqual(0L, tooLong, "너무 김 이유가 떠 있어도 정상 상태는 할당 0바이트");
+            Assert.AreEqual(writes, hud.MenuWriteCount);
+
+            // ④ 시작 건물이 송전탑이고 정면 22m(조준 건물 정보 사거리 밖)의 송전탑을 가리킨다: 최대 길이를 알려고 HUD 가 십자선 광선을 한 번 더 쏜다 - 할당은 측정만 한다
+            Pylon pylonA = world.SpawnPylon(world.Offset(playerDir, 20f, player.transform.right));   // 오른쪽 20m: 시작 송전탑
+            Pylon pylonB = world.SpawnPylon(world.Offset(playerDir, 22f, forward));
+            build.HandleWireClick(far);     // 선택 취소
+            build.HandleWireClick(pylonA);
+            rig.SetPitch(0f);
+            yield return null;
+            yield return null;
+            yield return null;
+            Warm();
+            Assert.IsNull(interactor.AimedBuilding, "구성: 22m 는 조준 건물 정보 사거리 밖");
+            Assert.IsFalse(build.WirePreviewToGround);
+            StringAssert.Contains("/ 최대 300m", hud.MenuContent, "구성: 송전탑끼리는 최대 300m");
+            writes = hud.MenuWriteCount;
+            long pylonPath = MeasureMinBytes(Iterations, RefreshBoth);
+            Assert.AreEqual(writes, hud.MenuWriteCount, "송전탑 경로도 글자를 다시 만들지 않는다");
+            Assert.IsNotNull(pylonB);
+
+            Metric.Log($"HUD 전선 미리보기 정보 줄 할당(같은 프레임에서 갱신 {Iterations}번, GetTotalMemory 차이): 빈 땅까지 {steady}바이트 / 자원 부족 {funds}바이트 / 너무 김 {tooLong}바이트 (모두 메뉴 글자를 새로 만든 횟수 0); 시작 건물이 송전탑일 때 십자선 광선을 쏘는 경로 {pylonPath}바이트 (단정 없이 측정만)");
         }
 
         static string LineWith(string text, string token)

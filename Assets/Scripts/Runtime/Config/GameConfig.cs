@@ -55,6 +55,7 @@ namespace ProjectMeteor
         public HudConfig hud = new HudConfig();
         [Tooltip("기계 부품(추출기 드릴 · 기어 · 피스톤, 레이더 접시)의 움직임 속도 (에셋 연결 4단계)")] public MotionConfig motion = new MotionConfig();
         [Tooltip("플레이어 모델의 자세와 권총 위치 (에셋 연결 5단계)")] public AvatarConfig avatar = new AvatarConfig();
+        [Tooltip("전선 (3차 3단계, 새티스팩토리식): 최대 길이 · 길이당 비용 · 연결 수 한도 · 처짐 · 철거 선택. 전선 기둥 건설 비용은 build.wirePoleMk1Cost 등")] public WireConfig wire = new WireConfig();
 
         public MeteorConfig GetMeteor(MeteorSize size) => meteors[(int)size];
 
@@ -376,6 +377,29 @@ namespace ProjectMeteor
     /// 직선거리가 maxDistance 이하(경계 포함)이고 두 지점 사이 선분이 행성 구를 지나지 않을 때만 '연결됨'이 되어 두 건물이 속한 전력망이 하나로 합쳐진다. 아니면 자동으로 끊긴다.
     /// 행성만 시야를 가리는 물체로 본다. 순수 계산은 <see cref="TransmissionMath"/>. 건설 비용은 <see cref="BuildConfig.transmitterCost"/> / <see cref="BuildConfig.receiverCost"/>.
     /// </summary>
+    /// <summary>
+    /// 전선 (3차 3단계, 새티스팩토리식 개편). 건물의 전선 고정점은 모델의 전원 단자(<c>Socket_Power</c>), 송전탑 · 전선 기둥은 <c>Socket_Wire</c> 이다.
+    /// 두 고정점 사이 직선거리(곡선 길이가 아니다)가 <see cref="maxLength"/> 이하(경계 포함)여야 이을 수 있고, 비용은 <see cref="metersPerCost"/> 마다 자원 1 (올림: 25m 이하 1, 26m 2, 100m 4).
+    /// 양 끝이 모두 송전탑이면 <see cref="pylonMaxLength"/>. 연결 수는 그 건물에 이은 <b>전선</b> 수 (송전탑의 근접 자동 연결과 송수신기 짝은 세지 않는다).
+    /// 순수 규칙은 <see cref="WireMath"/>, 연결 판정 · 지불 · 환불은 <see cref="WireService"/>.
+    /// </summary>
+    [Serializable]
+    public class WireConfig
+    {
+        [Tooltip("전선 최대 길이 (m): 두 전선 고정점 사이 직선거리, 경계 포함 (100m 는 되고 100.1m 는 안 된다). 양 끝이 모두 송전탑이면 pylonMaxLength")] [Min(0f)] public float maxLength = 100f;
+        [Tooltip("송전탑 - 송전탑 전선의 최대 길이 (m)")] [Min(0f)] public float pylonMaxLength = 300f;
+        [Tooltip("전선 비용: 이 길이(m)마다 자원 1, 올림 (25m 이하 1 / 26m 2 / 50m 2 / 100m 4)")] [Min(1f)] public float metersPerCost = 25f;
+        [Tooltip("일반 건물(송수신기 포함)에 이을 수 있는 전선 수")] [Min(0)] public int buildingCapacity = 1;
+        [Tooltip("송전탑에 이을 수 있는 전선 수 (근접 자동 연결은 세지 않는다)")] [Min(0)] public int pylonCapacity = 4;
+        [Tooltip("전선 기둥 Mk1 에 이을 수 있는 전선 수")] [Min(0)] public int poleCapacityMk1 = 4;
+        [Tooltip("전선 기둥 Mk2 에 이을 수 있는 전선 수")] [Min(0)] public int poleCapacityMk2 = 7;
+        [Tooltip("전선 기둥 Mk3 에 이을 수 있는 전선 수")] [Min(0)] public int poleCapacityMk3 = 10;
+        [Tooltip("처짐 비율 (제안값): 처짐(m) = 길이 x 이 값. 단 낮은 쪽 고정점 높이 - groundClearance 를 넘지 않는다 (지표를 뚫지 않는다)")] [Min(0f)] public float sagRatio = 0.03f;
+        [Tooltip("전선이 지표 위로 남겨 두는 최소 높이 (m, 제안값)")] [Min(0f)] public float groundClearance = 0.3f;
+        [Tooltip("우클릭 철거 선택 거리 (m, 제안값): 시선이 전선 곡선과 이 거리 안이면 그 전선을 고른다")] [Min(0f)] public float pickRadius = 0.6f;
+        [Tooltip("전선 도구의 건물 조준 · 빈 땅 클릭 가능 거리 (m, 제안값). 건설 거리(build.buildRange 30m)와 같다")] [Min(0f)] public float aimRange = 30f;
+    }
+
     [Serializable]
     public class TransmissionConfig
     {
@@ -460,6 +484,9 @@ namespace ProjectMeteor
         [Tooltip("우주선 건조소(예전의 로켓 발사대) 건설 비용 (2차 8단계). 레이저(100)와 같은 수준. 우주선을 건조하는 비용은 spaceship.buildCost")] public int launchPadCost = 100;
         [Tooltip("송신기 건설 비용 (2차 9단계). 송전탑(70)보다 비싸게 200")] public int transmitterCost = 200;
         [Tooltip("수신기 건설 비용 (2차 9단계). 송전탑(70)보다 비싸게 200")] public int receiverCost = 200;
+        [Tooltip("전선 기둥 Mk1 건설 비용 (3차 3단계, 제안값 - 사람이 정한다). 연결 4개. Mk1 < Mk2 < Mk3. 전선 비용은 길이 25m 당 1")] public int wirePoleMk1Cost = 20;
+        [Tooltip("전선 기둥 Mk2 건설 비용 (3차 3단계, 제안값). 연결 7개")] public int wirePoleMk2Cost = 40;
+        [Tooltip("전선 기둥 Mk3 건설 비용 (3차 3단계, 제안값). 연결 10개")] public int wirePoleMk3Cost = 70;
     }
 
     /// <summary>
@@ -493,24 +520,25 @@ namespace ProjectMeteor
 
     /// <summary>
     /// 건물별 점유 반경 (에셋 연결 3단계). 건물 모델이 커져서(발사대 15m x 15m, 추출기 Lv5 24m x 17.8m) 전역 최소 간격 8m 로는 모델끼리 겹치므로, 건물마다 반경을 둔다.
-    /// 반경 = 건물 위치(모델 원점)에서 건물이 땅에 차지하는 가장 먼 곳까지의 거리: 모델 바닥 네 모서리까지의 거리와 건물 옆 전선 기둥의 끝(모델 오른쪽 가장자리 + 1m + 기둥 반폭 0.35m) 중 큰 값을 0.1m 단위로 올렸다.
-    /// 그래서 건물을 어느 방향으로 돌려 놓아도 모델과 전선 기둥이 이 원 안에 든다.
+    /// 반경 = 건물 위치(모델 원점)에서 모델 바닥 네 모서리까지의 거리를 0.1m 단위로 올린 값이다 (3차 3단계: 예전에는 건물 옆 자동 전선 기둥의 끝과 비교해 큰 값을 썼는데 자동 기둥이 없어졌다).
+    /// 그래서 건물을 어느 방향으로 돌려 놓아도 모델이 이 원 안에 든다.
     /// 새 건물을 지으려면 기존 건물과의 중심 거리가 '두 반경의 합 + <see cref="gap"/>' 이상이어야 하고, 추출기를 올리면 다음 레벨의 반경으로 같은 검사를 한다.
     /// </summary>
     [Serializable]
     public class FootprintConfig
     {
         [Tooltip("두 건물의 점유 원 사이에 두는 여백 (m). 플레이어(지름 0.8m)가 건물 사이를 지나다닐 틈이다")] [Min(0f)] public float gap = 1.0f;
-        [Tooltip("추출기 레벨 1~5 의 점유 반경 (m). 모델 바닥 8x5.92 / 11x8.14 / 14x10.36 / 18x13.32 / 24x17.76. Lv1 은 전선 기둥 끝(5.35m)이 모델 모서리(4.98m)보다 멀다")] public float[] extractorByLevel = { 5.4f, 6.9f, 8.8f, 11.2f, 15.0f };
-        [Tooltip("포탑 (모델 바닥 2.88x3.01 - 전원 단자 지주가 붙어 넓어졌다, 원점에서 모서리까지 2.58m, 전선 기둥 끝 2.47m)")] [Min(0f)] public float turret = 2.6f;
-        [Tooltip("미사일 발사대 (2.89x2.23, 전선 기둥 끝 2.48m)")] [Min(0f)] public float missileLauncher = 2.5f;
-        [Tooltip("레이저 (3.14x2.56, 전선 기둥 끝 2.63m)")] [Min(0f)] public float laser = 2.7f;
-        [Tooltip("보호막 발생기 (2.9x2.9, 전선 기둥 끝 2.8m)")] [Min(0f)] public float shieldGenerator = 2.8f;
+        [Tooltip("추출기 레벨 1~5 의 점유 반경 (m, 3차 3단계에서 자동 전선 기둥이 없어져 모델 바닥 모서리만 본다). 모델 바닥 8x5.92 / 11x8.14 / 14x10.36 / 18x13.32 / 24x17.76: 원점에서 모서리까지 4.98 / 6.84 / 8.71 / 11.20 / 14.93m")] public float[] extractorByLevel = { 5.0f, 6.9f, 8.8f, 11.2f, 15.0f };
+        [Tooltip("포탑 (모델 바닥 2.88x3.01 - 전원 단자 지주가 붙어 넓어졌다, 원점에서 모서리까지 2.58m)")] [Min(0f)] public float turret = 2.6f;
+        [Tooltip("미사일 발사대 (2.89x2.23, 원점에서 모서리까지 2.08m)")] [Min(0f)] public float missileLauncher = 2.1f;
+        [Tooltip("레이저 (3.14x2.56, 원점에서 모서리까지 2.26m)")] [Min(0f)] public float laser = 2.3f;
+        [Tooltip("보호막 발생기 (2.9x2.9, 원점에서 모서리까지 2.05m)")] [Min(0f)] public float shieldGenerator = 2.1f;
         [Tooltip("레이더 (8.12x7.36, 원점에서 모서리까지 5.65m - 모델이 앞뒤로 치우쳐 있다)")] [Min(0f)] public float radar = 5.7f;
-        [Tooltip("송전탑 (5.5x3.12, 전선 기둥 없음)")] [Min(0f)] public float pylon = 3.2f;
+        [Tooltip("송전탑 (5.5x3.12, 원점에서 모서리까지 3.16m)")] [Min(0f)] public float pylon = 3.2f;
         [Tooltip("우주선 건조소 (15x15, 모서리 10.6m)")] [Min(0f)] public float launchPad = 10.7f;
-        [Tooltip("송신기 (3.24x3.24, 전선 기둥 끝 2.97m)")] [Min(0f)] public float transmitter = 3.0f;
-        [Tooltip("수신기 (3.56x3.24, 전선 기둥 끝 3.13m)")] [Min(0f)] public float receiver = 3.2f;
+        [Tooltip("송신기 (3.24x3.24, 원점에서 모서리까지 2.29m)")] [Min(0f)] public float transmitter = 2.3f;
+        [Tooltip("수신기 (3.56x3.24, 원점에서 모서리까지 2.41m)")] [Min(0f)] public float receiver = 2.5f;
+        [Tooltip("전선 기둥 Mk1~Mk3 (3차 3단계, 같은 모델 0.70x0.68m, 원점에서 모서리까지 0.49m)")] [Min(0f)] public float wirePole = 0.5f;
 
         /// <summary>건물 종류(와 추출기 레벨)의 점유 반경. 추출기 레벨은 1~5 로 맞춘다.</summary>
         public float RadiusOf(BuildingKind kind, int extractorLevel = 1)
@@ -529,6 +557,9 @@ namespace ProjectMeteor
                 case BuildingKind.LaunchPad: return launchPad;
                 case BuildingKind.Transmitter: return transmitter;
                 case BuildingKind.Receiver: return receiver;
+                case BuildingKind.WirePoleMk1:
+                case BuildingKind.WirePoleMk2:
+                case BuildingKind.WirePoleMk3: return wirePole;
                 default: return turret;
             }
         }

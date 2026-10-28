@@ -18,6 +18,7 @@ namespace ProjectMeteor.Tests
     ///  - S2: 건물 14종 가까이 (건물마다 한 장, 앞쪽 옆 3/4 시점)
     ///  - S3: 추출기 Lv1~5 나란히 + 플레이어 (크기 비교)
     ///  - S4: 3인칭 플레이어 (앞 · 뒤 · 옆, 차렷 자세와 오른손의 권총) + 1인칭 권총
+    ///  - S5: 전선 기둥 Mk1 · Mk2 · Mk3 나란히 (3차 3단계: 같은 WirePole 모델에 꼭대기 접점의 Accent 색만 다르다 - 기지 건물 14종과 별개)
     /// 모든 컷에서 분홍색(재질 누락 / 셰이더 오류) 화소가 0 이고 흰색으로 날아간 화소가 거의 없는지 센다. 그래픽 장치가 있어야 한다.
     /// 저장 위치: 환경변수 METEOR_SHOT_DIR (없으면 TestResults/screenshots).
     /// </summary>
@@ -190,7 +191,7 @@ namespace ProjectMeteor.Tests
             float backCenter = (backX.First() + backX.Last()) * 0.5f;
             for (int level = 1; level <= 5; level++) spawned["Extractor_L" + level] = Spawn(catalog.GetExtractorPrefab(level), Dir(80f, backX[level - 1] - backCenter));
             spawned["LaunchPad"] = Spawn(catalog.launchPadPrefab, Dir(45f, frontX.Last() - frontCenter + f.receiver + f.launchPad + f.gap + 8f));
-            Assert.AreEqual(14, spawned.Count, "건물 14종");
+            Assert.AreEqual(14, spawned.Count, "기지의 건물 14종 (추출기 Lv1~5 포함, 전선 기둥 3종은 S5 컷에서 따로)");
 
             // 서 있는 플레이어 (3인칭 모습): 앞줄 앞 14m, 가운데에서 약간 왼쪽
             GameObject MakePlayer(Vector3 dir, Quaternion rotation)
@@ -264,6 +265,26 @@ namespace ProjectMeteor.Tests
             foreach (GameObject g in spawned.Values) g.SetActive(true);
             avatarP.Apply(false, cam.transform);
             yield return Shot(cam, "S4e_first_person_pistol");
+
+            // ── S5: 전선 기둥 Mk1 · Mk2 · Mk3 나란히 (3차 3단계: 같은 WirePole 모델, 꼭대기 접점의 Accent 색만 다르다) ──
+            foreach (GameObject g in spawned.Values) g.SetActive(false);   // 기지 건물은 배경에서 뺀다 (기둥 뒤가 지표와 하늘뿐이어야 접점 색이 읽힌다)
+            playerModel.SetActive(false);
+            GameObject[] poleTiers = { catalog.wirePoleMk1Prefab, catalog.wirePoleMk2Prefab, catalog.wirePoleMk3Prefab };
+            var poles = new List<GameObject>();
+            for (int tier = 0; tier < poleTiers.Length; tier++) poles.Add(Spawn(poleTiers[tier], Dir(30f, (tier - 1) * 1.6f)));
+            var poleAccents = new List<string>();
+            foreach (GameObject pole in poles)
+            {
+                MeshRenderer accentMesh = pole.GetComponentsInChildren<MeshRenderer>().FirstOrDefault(r => r.enabled && r.sharedMaterial != null && r.sharedMaterial.name.StartsWith("Art_Accent"));
+                Assert.IsNotNull(accentMesh, pole.name + ": 그려지는 Accent 합친 메시");
+                poleAccents.Add(accentMesh.sharedMaterial.name);
+            }
+            Assert.AreEqual(3, poleAccents.Distinct().Count(), "전선 기둥 세 등급의 Accent 재질이 모두 다르다: " + string.Join(", ", poleAccents));
+            Bounds poleBounds = BoundsOf(poles[0]);
+            foreach (GameObject g in poles) poleBounds.Encapsulate(BoundsOf(g));
+            Vector3 upPole = (poles[1].transform.position - planet.Center).normalized;
+            yield return FrameAndShot(cam, poleBounds, upPole, Vector3.ProjectOnPlane(forward, upPole).normalized, "S5_wire_poles_mk1_mk2_mk3", 1.15f, 28f, 14f, 36f);
+            foreach (GameObject g in poles) Object.Destroy(g);
 
             Metric.Log($"스크린샷 일괄 촬영: {report.Count}장 모두 분홍색 화소 0 (합계 {totalPink}), 흰색으로 날아간 화소 최대 {100f * worstWhite:F2}% - " + string.Join(" / ", report));
             Assert.AreEqual(0, totalPink, "분홍색(재질 누락) 화소 합계");

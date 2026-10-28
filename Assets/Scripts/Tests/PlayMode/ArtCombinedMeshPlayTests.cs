@@ -149,6 +149,10 @@ namespace ProjectMeteor.Tests
                     r.YawNode.Rotate(r.YawNode.TransformDirection(Vector3.forward), -80f, Space.World);
                     r.Dish.Rotate(r.Dish.TransformDirection(Vector3.right), 25f, Space.World);
                 }),
+                // 전선 기둥 (3차 3단계): 움직이는 노드가 없다. 등급마다 Accent 재질이 달라서, 꺼 둔 원래 부품과 합친 메시가 같은 등급 색으로 그려지는지도 이 비교가 본다
+                ("WirePole_Mk1", catalog.wirePoleMk1Prefab, null),
+                ("WirePole_Mk2", catalog.wirePoleMk2Prefab, null),
+                ("WirePole_Mk3", catalog.wirePoleMk3Prefab, null),
             };
 
             var lines = new List<string>();

@@ -12,6 +12,7 @@ namespace ProjectMeteor.Tests
     /// 에셋 연결 1단계(3차 2단계에서 우주선이 더해져 31종): 아트(MeteorArt) 모델 31종의 가져오기 규칙 검증 (Scale Factor 1 / Bake Axis Conversion OFF / 애니메이션 OFF / Player 만 Humanoid / 공유 재질 4종 자동 연결 / 크기 / 노드 / 소켓).
     /// 크기와 노드 목록은 아트 쪽 manifest(<c>C:\Unity\MeteorArt\manifests</c>)의 값을 옮겨 적은 것이다 (테스트가 프로젝트 밖 폴더를 읽지 않게).
     /// 3차 2단계: Spaceship 이 31번째 모델로 들어왔다 - 이 모델만 탄젠트를 계산하고 PBR 텍스처 6장(가져오기 규칙)과 전용 재질 4종(Art_Ship_*)을 쓴다. Rocket 은 연결하지 않는다.
+    /// 3차 3단계: 전선 기둥 등급을 가르는 Accent 변형 재질 2종(Art_Accent_Mk2 · Art_Accent_Mk3)이 공유/변형 재질 목록에 더해졌다 (15 -> 17종). 모델 파일의 재질 연결(슬롯 이름 -> 공유 재질)은 그대로다.
     /// </summary>
     public sealed class ArtModelImportTests
     {
@@ -175,8 +176,55 @@ namespace ProjectMeteor.Tests
                 Assert.LessOrEqual(e.maxColorComponent, 1.8f + 1e-4f, path + " 발광 피크 1.8 이하 (톤맵 없음)");
                 count++;
             }
-            Assert.AreEqual(15, count);
-            Metric.Log("공유 재질: " + count + "종(공유 4 + 변형 11) 모두 URP Lit / 금속성 0 / 스페큘러 끔 / 발광 피크 1.8 이하");
+            Assert.AreEqual(17, count, "공유 4 + 변형 11 + 전선 기둥 등급 Accent 변형 2 (3차 3단계: Art_Accent_Mk2 · Art_Accent_Mk3)");
+            Metric.Log("공유 재질: " + count + "종(공유 4 + 변형 11 + 전선 기둥 Accent 변형 2) 모두 URP Lit / 금속성 0 / 스페큘러 끔 / 발광 피크 1.8 이하");
+        }
+
+        [Test]
+        public void ThePoleAccentVariants_AreMatteLitMaterialsInAmberAndBlue_DistinctFromTheOrangeAccent_AndKeepTheExposureStyleAndTheEmissionRule()
+        {
+            // 3차 3단계: 전선 기둥 Mk1 / Mk2 / Mk3 는 같은 WirePole 모델이라 Accent 슬롯(꼭대기 접점)의 색만 다르다. Mk1 = 공유 Art_Accent (주황빨강), Mk2 = 호박/금색, Mk3 = 파랑.
+            Assert.AreEqual("Art_Accent", ArtMaterials.PoleAccentFile(1), "Mk1 은 공유 Accent 그대로");
+            Assert.AreEqual("Art_Accent_Mk2", ArtMaterials.PoleAccentFile(2));
+            Assert.AreEqual("Art_Accent_Mk3", ArtMaterials.PoleAccentFile(3));
+            var all = new HashSet<string>(ArtMaterials.AllPaths());
+            var hsv = new Vector3[3];
+            var gamma = new Color[3];
+            float linearPeak = 0f;
+            for (int tier = 1; tier <= 3; tier++)
+            {
+                string path = ArtMaterials.PathOfFile(ArtMaterials.PoleAccentFile(tier));
+                Assert.IsTrue(all.Contains(path), path + ": 공유/변형 재질 목록(AllPaths)에 들어 있다 (EnsureAll 이 만든다)");
+                var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+                Assert.IsNotNull(m, path);
+                Assert.AreSame(m, ArtMaterials.LoadPoleAccent(tier), "등급 " + tier + " 의 Accent 재질 에셋");
+                Assert.AreEqual("Universal Render Pipeline/Lit", m.shader.name, path + " 셰이더 (분홍색 방지)");
+                Assert.AreEqual(0f, m.GetFloat("_Metallic"), path + " 금속성 0");
+                Assert.AreEqual(0f, m.GetFloat("_SpecularHighlights"), path + " 스페큘러 끔");
+                Assert.AreEqual(0f, m.GetColor("_EmissionColor").maxColorComponent, 1e-6f, path + ": Art_Accent 처럼 발광 없음");
+                Assert.LessOrEqual(m.GetColor("_EmissionColor").maxColorComponent, 1.8f + 1e-4f, path + " 발광 피크 1.8 이하 (톤맵 없음)");
+                gamma[tier - 1] = m.GetColor("_BaseColor");
+                Color.RGBToHSV(gamma[tier - 1], out float h, out float s, out float v);
+                hsv[tier - 1] = new Vector3(h * 360f, s, v);
+                Assert.GreaterOrEqual(s, 0.5f, path + ": 채도가 높다 (읽히는 색)");
+                Assert.GreaterOrEqual(v, 0.4f, path + ": 너무 어둡지 않다");
+                if (tier == 1) linearPeak = gamma[0].linear.maxColorComponent;
+                else Assert.AreEqual(linearPeak, gamma[tier - 1].linear.maxColorComponent, 0.01f, path + ": Art_Accent 와 같은 노출 배율 (선형 최대 채널이 같다)");
+            }
+            Assert.That(hsv[1].x, Is.InRange(35f, 60f), "Mk2 호박/금색 색조 " + hsv[1].x);
+            Assert.That(hsv[2].x, Is.InRange(200f, 235f), "Mk3 파랑 색조 (셰이더 오류의 마젠타와 구분) " + hsv[2].x);
+            Assert.That(hsv[0].x, Is.InRange(5f, 30f), "Mk1(공유 Accent) 주황빨강 색조 " + hsv[0].x);
+            Assert.GreaterOrEqual(hsv[1].x - hsv[0].x, 15f, "Mk1 과 Mk2 의 색조 차이");
+            for (int a = 0; a < 3; a++)
+            {
+                for (int b = a + 1; b < 3; b++)
+                {
+                    float distance = Vector3.Distance(new Vector3(gamma[a].r, gamma[a].g, gamma[a].b), new Vector3(gamma[b].r, gamma[b].g, gamma[b].b));
+                    Assert.GreaterOrEqual(distance, 0.15f, "Mk" + (a + 1) + " 과 Mk" + (b + 1) + " 의 화면 색 거리");
+                }
+            }
+            Metric.Log("전선 기둥 Accent 색: Mk1 Art_Accent 색조 " + hsv[0].x.ToString("F0") + "도 / Mk2 Art_Accent_Mk2 호박·금색 " + hsv[1].x.ToString("F0") + "도 / Mk3 Art_Accent_Mk3 파랑 " + hsv[2].x.ToString("F0")
+                + "도 (채도 " + hsv[0].y.ToString("F2") + "/" + hsv[1].y.ToString("F2") + "/" + hsv[2].y.ToString("F2") + "), 모두 URP Lit 무광 + 발광 없음, 선형 최대 채널 " + linearPeak.ToString("F3") + " 로 노출 배율이 같다");
         }
 
         [Test]
@@ -564,12 +612,12 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual("Art_Ship_" + slot, ArtMaterials.FileFor(ArtMaterials.SetOf("Spaceship"), slot), "슬롯 " + slot + " -> Art_Ship_" + slot);
             }
             var matte = new HashSet<string>(ArtMaterials.AllPaths());
-            Assert.AreEqual(15, matte.Count, "공유/변형 무광 재질 15종은 그대로다");
+            Assert.AreEqual(17, matte.Count, "공유/변형 무광 재질 17종(15종 + 3차 3단계의 전선 기둥 Accent 변형 2종)은 우주선 재질과 따로다");
 
             string emissivePath = ArtMaterials.PathOfFile("Art_Ship_Emissive");
             foreach (string path in paths)
             {
-                Assert.IsFalse(matte.Contains(path), path + ": 공유/변형 15종과 따로 있다");
+                Assert.IsFalse(matte.Contains(path), path + ": 공유/변형 17종과 따로 있다");
                 var m = AssetDatabase.LoadAssetAtPath<Material>(path);
                 Assert.IsNotNull(m, path);
                 Assert.AreEqual("Universal Render Pipeline/Lit", m.shader.name, path + " 셰이더 (분홍색 방지)");
