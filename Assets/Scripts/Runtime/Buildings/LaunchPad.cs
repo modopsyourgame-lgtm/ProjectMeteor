@@ -4,10 +4,11 @@ using UnityEngine;
 namespace ProjectMeteor
 {
     /// <summary>
-    /// 로켓 발사대 (2차 8단계). 행성과 소행성 어디에나 세울 수 있다 (<see cref="BuildingRules.AllowedOn"/>: 8단계에는 소행성에 지을 수 있는 유일한 건물이었고 9단계부터는 모든 건물을 소행성에도 지을 수 있다). 소비전력도 생산도 없다(전력망과 무관: 가장 단순).
-    /// 발사대를 바라보고(<c>player.interactRange</c> 안) E 키를 누르면 목적지 선택 패널이 열리고(<see cref="RocketSystem"/>), 목적지를 고르면 로켓이 발사된다.
-    /// 천체의 자식이라 자전/공전하는 천체와 함께 움직인다. 정적 목록 <see cref="Pads"/> 는 <b>지은 순서</b>(활성화된 순서)이고 파괴/철거 즉시 빠진다 -
-    /// 목적지 천체의 도착 지점은 그 천체에 살아 있는 발사대 중 가장 먼저 지은 것의 위치다.
+    /// 우주선 건조소 (2차 8단계의 로켓 발사대를 3차 2단계에서 바꿨다. 클래스 · 건설 종류 · 프리팹 슬롯 이름은 직렬화 이름과 번호(건설 메뉴 9번)가 에셋과 테스트에 묶여 있어 그대로 두고 표시 이름과 역할만 바꿨다).
+    /// 행성과 소행성 어디에나 세울 수 있다 (<see cref="BuildingRules.AllowedOn"/>). 소비전력도 생산도 없다(전력망과 무관: 가장 단순).
+    /// 건조소를 바라보고(<c>player.interactRange</c> 안) E 키를 누르면 우주선이 없을 때는 우주선을 건조하고(<c>spaceship.buildCost</c>), 있을 때는 이 건조소의 갑판 위로 호출한다 (<see cref="SpaceshipSystem"/>).
+    /// 갑판: 모델의 평평한 윗면(<c>spaceship.shipyardDeckHeight</c>, 1.1m) 위에 우주선이 앉는다. 갑판의 가로 · 세로는 모델(15m x 15m)이고 그 안에서는 우주선의 착륙 높이가 갑판 높이가 된다 (<see cref="Covers"/>).
+    /// 천체의 자식이라 자전/공전하는 천체와 함께 움직인다. 정적 목록 <see cref="Pads"/> 는 <b>지은 순서</b>(활성화된 순서)이고 파괴/철거 즉시 빠진다.
     /// </summary>
     public sealed class LaunchPad : Building
     {
@@ -18,14 +19,27 @@ namespace ProjectMeteor
 
         public override BuildingKind Kind => BuildingKind.LaunchPad;
 
-        public override string DisplayName => "발사대";
+        public override string DisplayName => "우주선 건조소";
+
+        /// <summary>갑판의 한 변의 절반 (m): 모델 바닥 15m x 15m</summary>
+        public const float DeckHalfSize = 7.5f;
+
+        /// <summary>
+        /// 월드 점이 갑판 위(가로 · 세로 범위 안)에 있는가. 갑판 위 어느 높이든 참이다 (우주선이 착륙할 때 갑판 높이를 지면으로 쓸지 정한다). 다만 갑판 아래 1m 보다 아래는 아니다:
+        /// 건조소의 위쪽 축은 천체 중심을 지나므로 높이를 아예 안 보면 천체 반대편(대척점)의 15m x 15m 도 갑판으로 취급한다.
+        /// </summary>
+        public bool Covers(Vector3 worldPoint)
+        {
+            Vector3 local = transform.InverseTransformPoint(worldPoint);
+            return local.y > -1f && Mathf.Abs(local.x) <= DeckHalfSize && Mathf.Abs(local.z) <= DeckHalfSize;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => PadList.Clear();
 
         /// <summary>
         /// 이 발사대의 위치를 그 천체 로컬 단위 방향(천체 중심 -> 발사대)으로 돌려준다. 발사대는 천체의 자식이라 로컬 좌표는 천체가 자전/공전해도 일정하다.
-        /// 로켓은 이 방향을 '착륙 지점'으로 기록해 두므로 발사대가 도중에 파괴돼도 그 지점에 내린다.
+        /// (2차 8단계의 로켓이 '착륙 지점'으로 기록하던 값이다. 3차 2단계에서 로켓이 없어져 지금은 쓰는 곳이 없다.)
         /// </summary>
         public Vector3 LocalDirection
         {
@@ -79,6 +93,8 @@ namespace ProjectMeteor
         protected override void OnRemoved()
         {
             PadList.Remove(this);
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.Ships != null) gm.Ships.OnShipyardRemoved();   // 갑판 위에 앉아 있던 우주선은 지표로 내려앉는다
         }
     }
 }

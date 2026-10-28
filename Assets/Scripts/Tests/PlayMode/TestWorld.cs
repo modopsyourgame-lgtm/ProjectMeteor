@@ -24,6 +24,15 @@ namespace ProjectMeteor.Tests
         public bool UnlockCursorPressed { get; set; }
         public int NumberPressed { get; set; }
         public float Scroll { get; set; }
+
+        // 우주선 조종 (3차 2단계). 누르고 있는 동안(Held) 켜 두는 값과 한 프레임만 켜는 값(Pressed)이 있고, 끄는 것은 호출한 쪽이다 (위의 Pressed 들과 같다).
+        public bool AscendHeld { get; set; }
+        public bool DescendHeld { get; set; }
+        public bool BoostHeld { get; set; }
+        public bool RollLeftHeld { get; set; }
+        public bool RollRightHeld { get; set; }
+        public bool AssistTogglePressed { get; set; }
+        public bool LevelTogglePressed { get; set; }
     }
 
     /// <summary>
@@ -135,15 +144,14 @@ namespace ProjectMeteor.Tests
         }
 
         /// <summary>
-        /// 게임의 한 프레임을 실행 순서대로 재현한다 (2차 8단계): GameManager.Update(게임 진행 시간 +dt, -200) -> 행성 자전(-100) -> 소행성 공전(-50) -> 로켓 비행(RocketSystem.Step, -40).
-        /// 로켓이 두 천체의 '이번 프레임' 위치로 움직이도록 하늘이 먼저 움직인다.
+        /// 게임의 한 프레임 중 하늘이 움직이는 부분을 실행 순서대로 재현한다 (2차 8단계): GameManager.Update(게임 진행 시간 +dt, -200) -> 행성 자전(-100) -> 소행성 공전(-50).
+        /// 이 뒤에 도는 것(우주선 시스템 -40, 플레이어 · 운석 0)이 두 천체의 '이번 프레임' 위치를 보도록 하늘이 먼저 움직인다. 우주선 스텝은 여기 들어 있지 않다 (3차 2단계에서 로켓 비행이 없어졌다).
         /// </summary>
         public void StepFrame(float dt)
         {
             Gm.AdvancePlayTime(dt);
             if (Planet.RotationSpeedDeg != 0f) Planet.Rotate(Planet.RotationSpeedDeg * dt);
             UpdateAsteroids();
-            if (Gm.Rockets != null) Gm.Rockets.Step(dt);
         }
 
         void UpdateAsteroids()
@@ -229,14 +237,14 @@ namespace ProjectMeteor.Tests
 
         public Pylon SpawnPylon(Vector3 direction) => (Pylon)SpawnBuilding(BuildingKind.Pylon, direction);
 
-        /// <summary>행성 지표(행성 로컬 방향 = 월드 방향, 행성이 아직 돌지 않았을 때)에 로켓 발사대를 바로 세운다 (2차 8단계)</summary>
+        /// <summary>행성 지표(행성 로컬 방향 = 월드 방향, 행성이 아직 돌지 않았을 때)에 우주선 건조소(예전의 로켓 발사대, 2차 8단계)를 바로 세운다</summary>
         public LaunchPad SpawnLaunchPad(Vector3 direction) => (LaunchPad)SpawnBuilding(BuildingKind.LaunchPad, direction);
 
-        /// <summary>천체 body 의 지표(그 천체 로컬 방향 localDirection)에 로켓 발사대를 바로 세운다. 부모는 그 천체 (천체가 돌고 있어도 로컬 방향 그대로)</summary>
+        /// <summary>천체 body 의 지표(그 천체 로컬 방향 localDirection)에 우주선 건조소를 바로 세운다. 부모는 그 천체 (천체가 돌고 있어도 로컬 방향 그대로)</summary>
         public LaunchPad SpawnLaunchPad(CelestialBody body, Vector3 localDirection)
         {
             GameObject prefab = Catalog.launchPadPrefab;
-            Assert.IsNotNull(prefab, "발사대 프리팹이 카탈로그에 없습니다. 먼저 build 모드를 실행하세요.");
+            Assert.IsNotNull(prefab, "우주선 건조소(발사대) 프리팹이 카탈로그에 없습니다. 먼저 build 모드를 실행하세요.");
             Vector3 up = localDirection.normalized;
             Vector3 worldUp = body.transform.rotation * up;
             GameObject go = Object.Instantiate(prefab, body.Center + worldUp * body.Radius, SphereMath.SurfaceRotation(worldUp, Vector3.forward), body.transform);
@@ -328,6 +336,7 @@ namespace ProjectMeteor.Tests
 
             if (Gm != null)
             {
+                if (Gm.Ships != null && Gm.Ships.Ship != null) Object.DestroyImmediate(Gm.Ships.Ship.gameObject); // 날고 있는 우주선은 부모가 없어 천체와 함께 지워지지 않는다 (착륙해 있으면 천체의 자식이라 함께 지워진다)
                 if (Gm.Player != null) Object.DestroyImmediate(Gm.Player.gameObject); // withPlayer 로 스폰된 플레이어
                 GameObject planetGo = Gm.Planet != null ? Gm.Planet.gameObject : null;
                 Object.DestroyImmediate(Gm.gameObject);

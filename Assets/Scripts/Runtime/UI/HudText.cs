@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
@@ -9,14 +8,15 @@ namespace ProjectMeteor
     /// 전역 HUD 의 문구 (2차 10단계, 순수 함수 - Unity 객체를 모른다). 화면 갱신은 <b>내용이 바뀔 때만</b> 이 함수로 문자열을 새로 만든다:
     /// 호출하는 쪽이 정수 키(미터 · 개수 · 초 · 10분의 1초)가 바뀐 것을 확인한 뒤에 부르므로, 정상 상태의 프레임에는 이 함수도 문자열 할당도 없다.
     /// 그래서 함수의 입력은 '화면에 보이는 정수'다 (실수를 받으면 같은 문구에 다른 입력이 생겨 키와 문구가 어긋난다).
+    /// 3차 2단계: 로켓 목적지 선택 화면과 비행 중 줄의 문구는 없어졌고, 우주선 계기 패널(<see cref="HudShipPanel"/>)의 문구가 생겼다.
     /// </summary>
     public static class HudText
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-        // ── 현재 있는 천체 / 비행 중 ───────────────────────────
+        // ── 현재 있는 천체 ──────────────────────────────────────
 
-        /// <summary>천체 이름이 없을 때(비행 중이 아닌데 서 있는 천체가 없음 · 플레이어 없음) 쓰는 표시</summary>
+        /// <summary>천체 이름이 없을 때(서 있는 천체가 없음 · 플레이어 없음 · 우주선에서 가까운 천체를 아직 모름) 쓰는 표시</summary>
         public const string NoBodyName = "-";
 
         /// <summary>현재 있는 천체 줄. 예: "현재 천체  행성", "현재 천체  소행성 L1"</summary>
@@ -25,17 +25,10 @@ namespace ProjectMeteor
             return "현재 천체  " + (string.IsNullOrEmpty(bodyName) ? NoBodyName : bodyName);
         }
 
-        /// <summary>초를 10분의 1초 정수로 (반올림, 음수는 0). 비행 중 줄의 키이자 문구의 입력이다.</summary>
+        /// <summary>초를 10분의 1초 정수로 (반올림, 음수는 0). 웨이브 패널의 '다음 웨이브까지' 줄의 키이자 문구의 입력이다.</summary>
         public static int Tenths(float seconds)
         {
             return (int)Math.Floor(Math.Max(0.0, seconds) * 10.0 + 0.5);
-        }
-
-        /// <summary>비행 중 줄. 예: "비행 중 → 소행성 L1 (12.3s)". 8단계의 하단 한 줄('비행 중: 목적지  12.3s')을 이 줄이 대신한다.</summary>
-        public static string Flight(string destinationName, int tenths)
-        {
-            int t = Math.Max(0, tenths);
-            return "비행 중 → " + destinationName + " (" + (t / 10).ToString(Inv) + "." + (t % 10).ToString(Inv) + "s)";
         }
 
         // ── 낙하 허용 구역 ──────────────────────────────────────
@@ -128,66 +121,114 @@ namespace ProjectMeteor
             return "  · 외 " + more.ToString(Inv) + "기";
         }
 
-        // ── 로켓 목적지 선택 화면 ───────────────────────────────
+        // ── 우주선 계기 패널 (3차 2단계) ────────────────────────
 
-        /// <summary>패널 머리의 현재 천체 · 보유 자원 줄. 예: "현재 천체  행성   보유 자원 500" (앞부분은 8단계의 현재 천체 줄 그대로)</summary>
-        public static string RocketHeader(string currentBodyName, int wallet)
+        /// <summary>
+        /// 실수 값(속도 m/s · 고도 m · 경사 도)을 화면에 보이는 정수로 (반올림, 음수 · NaN 은 0). 계기 패널 줄의 키이자 문구의 입력이다.
+        /// </summary>
+        public static int Whole(float value)
         {
-            return Location(currentBodyName) + "   보유 자원 " + wallet.ToString(Inv);
+            if (float.IsNaN(value)) return 0;
+            double rounded = Math.Floor(Math.Max(0.0, value) + 0.5);
+            return rounded >= int.MaxValue ? int.MaxValue : (int)rounded;
         }
 
-        /// <summary>목적지 줄의 비용 칸. 낼 수 있으면 "비용 150", 모자라면 모자란 양까지 "비용 150  부족 30" (모자란 양을 모르면 0 -> "비용 150  부족")</summary>
-        public static string RocketCostCell(int cost, bool affordable, int shortage)
+        /// <summary>속도 줄. 예: "속도  123 m/s" (가장 가까운 천체의 지표 기준 상대 속도, 정수 m/s)</summary>
+        public static string ShipSpeed(int metersPerSecond)
         {
-            if (affordable) return "비용 " + cost.ToString(Inv);
-            return "비용 " + cost.ToString(Inv) + "  부족" + (shortage > 0 ? " " + shortage.ToString(Inv) : string.Empty);
+            return "속도  " + Math.Max(0, metersPerSecond).ToString(Inv) + " m/s";
         }
 
         /// <summary>
-        /// 목적지 한 줄의 네 칸: [번호 + 천체 이름, 발사대 유무, 비행 시간, 비용(모자라면 부족분)]. 자원이 모자라면 줄 전체를 회색으로 한다 (선택할 수 없다).
-        /// 예: ["[1]  행성", "발사대 있음", "20초", "비용 150"] / 모자랄 때 ["[4]  소행성 H1", "발사대 없음", "20초", "비용 150  부족 30"] (모두 회색)
+        /// 가장 가까운 천체와 고도 줄. 예: "행성  고도 432 m", "소행성 L1  고도 85 m".
+        /// 가까운 천체를 모르면 줄 전체가 "-" 이다 (고도는 그 천체의 지표로부터 잰 값이라 천체 없이는 뜻이 없다).
         /// </summary>
-        public static string[] RocketRowCells(int number, string bodyName, bool hasPad, float flightSeconds, int cost, bool affordable, int shortage)
+        public static string ShipAltitude(string bodyName, int altitudeMeters)
         {
-            string[] cells =
-            {
-                "[" + number.ToString(Inv) + "]  " + bodyName,
-                hasPad ? "발사대 있음" : "발사대 없음",
-                flightSeconds.ToString("0.#", Inv) + "초",
-                RocketCostCell(cost, affordable, shortage),
-            };
-            if (!affordable)
-            {
-                for (int i = 0; i < cells.Length; i++) cells[i] = "<color=#6f7a83>" + cells[i] + "</color>";
-            }
-            return cells;
+            if (string.IsNullOrEmpty(bodyName)) return NoBodyName;
+            return bodyName + "  고도 " + Math.Max(0, altitudeMeters).ToString(Inv) + " m";
+        }
+
+        /// <summary>착륙 한계(경사 도 · 속도 m/s)의 표시 정수: 소수는 내린다 (25.9도 -> 25). 0 이하 · NaN 은 0</summary>
+        public static int Limit(float limit)
+        {
+            if (float.IsNaN(limit) || limit <= 0f) return 0;
+            double floored = Math.Floor((double)limit);
+            return floored >= int.MaxValue ? int.MaxValue : (int)floored;
         }
 
         /// <summary>
-        /// 지금 선택할 수 있는(자원이 되는) 번호 범위 줄. 번호는 1부터. 예: "지금 선택 가능  [1]~[5]", 한 줄만이면 "[3]", 띄엄띄엄이면 "[1]~[2], [4]",
-        /// 하나도 없으면 "지금 선택 가능  없음 (자원 부족)", 목적지가 없으면 "지금 선택 가능  없음".
+        /// 한계를 넘었다고 알리는 값(경사 · 속도)의 표시 정수: 반올림한 값이 표시 한계(<see cref="Limit"/>) 이하로 보이면 한계 + 1 로 올린다.
+        /// 접지 판정은 실수로 하므로 경사 25.4도는 이미 '불가'인데 반올림하면 25 라, 그대로 쓰면 '경사 25도 / 최대 25도' 처럼 표시된 두 수가 불가 이유와 어긋난다.
         /// </summary>
-        public static string RocketSelectable(IReadOnlyList<bool> affordable)
+        public static int OverLimit(float value, float limit)
         {
-            const string label = "지금 선택 가능  ";
-            if (affordable == null || affordable.Count == 0) return label + "없음";
-            var sb = new StringBuilder(label);
-            bool any = false;
-            int i = 0;
-            while (i < affordable.Count)
-            {
-                if (!affordable[i]) { i++; continue; }
-                int start = i;
-                while (i + 1 < affordable.Count && affordable[i + 1]) i++;
-                if (any) sb.Append(", ");
-                sb.Append('[').Append((start + 1).ToString(Inv)).Append(']');
-                if (i > start) sb.Append('~').Append('[').Append((i + 1).ToString(Inv)).Append(']');
-                any = true;
-                i++;
-            }
-            if (!any) sb.Append("없음 (자원 부족)");
-            return sb.ToString();
+            int shown = Whole(value);
+            int floor = Limit(limit);
+            return floor >= int.MaxValue ? shown : Math.Max(shown, floor + 1);
         }
+
+        /// <summary>
+        /// 착륙 줄에 보이는 숫자 넷(정수 키). <b>문구에 쓰이지 않는 숫자는 0</b> 이다 - 멀다 · 가능일 때는 경사 · 속도가 매 프레임 달라져도 넷 모두 0 이라 키가 그대로이고 문자열을 만들지 않는다.
+        /// 경사 불가: 경사 + 한계 / 속도 불가: 속도 + 한계 / 둘 다: 경사 + 속도 (한계는 문구에 없다). 넘은 값은 <see cref="OverLimit"/>, 한계는 <see cref="Limit"/> 로 구한다.
+        /// </summary>
+        public static void ShipLandingNumbers(LandingReadiness readiness, float tiltDeg, float relativeSpeed, float maxTiltDeg, float maxSpeed,
+            out int tilt, out int speed, out int limitTilt, out int limitSpeed)
+        {
+            tilt = 0;
+            speed = 0;
+            limitTilt = 0;
+            limitSpeed = 0;
+            switch (readiness)
+            {
+                case LandingReadiness.TooTilted:
+                    tilt = OverLimit(tiltDeg, maxTiltDeg);
+                    limitTilt = Limit(maxTiltDeg);
+                    break;
+                case LandingReadiness.TooFast:
+                    speed = OverLimit(relativeSpeed, maxSpeed);
+                    limitSpeed = Limit(maxSpeed);
+                    break;
+                case LandingReadiness.TiltedAndFast:
+                    tilt = OverLimit(tiltDeg, maxTiltDeg);
+                    speed = OverLimit(relativeSpeed, maxSpeed);
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// 착륙 줄 (지금 접지하면 어떻게 되는가, <see cref="LandingReadiness"/> 별). 입력은 <see cref="ShipLandingNumbers"/> 가 구한 화면에 보이는 정수다.
+        ///   Away          "착륙: -"                                   착륙할 만큼 가깝지 않다 (흐린 글자)
+        ///   Ready         "착륙: 가능"                                (초록)
+        ///   TooTilted     "착륙: 불가 (경사 31도 / 최대 25도)"          (경고색)
+        ///   TooFast       "착륙: 불가 (속도 14 m/s / 최대 10)"          (경고색)
+        ///   TiltedAndFast "착륙: 불가 (경사 31도 · 속도 14 m/s)"        (경고색)
+        /// </summary>
+        public static string ShipLanding(LandingReadiness readiness, int tiltDeg, int speed, int maxTiltDeg, int maxSpeed)
+        {
+            switch (readiness)
+            {
+                case LandingReadiness.Ready:
+                    return "착륙: 가능";
+                case LandingReadiness.TooTilted:
+                    return "착륙: 불가 (경사 " + tiltDeg.ToString(Inv) + "도 / 최대 " + maxTiltDeg.ToString(Inv) + "도)";
+                case LandingReadiness.TooFast:
+                    return "착륙: 불가 (속도 " + speed.ToString(Inv) + " m/s / 최대 " + maxSpeed.ToString(Inv) + ")";
+                case LandingReadiness.TiltedAndFast:
+                    return "착륙: 불가 (경사 " + tiltDeg.ToString(Inv) + "도 · 속도 " + speed.ToString(Inv) + " m/s)";
+                default:
+                    return "착륙: -";
+            }
+        }
+
+        /// <summary>보조 장치 줄. 예: "감속 보조 켜짐 [X]   수평 보정 꺼짐 [H]" (감속 보조 X 키 · 수평 자동 보정 H 키의 지금 상태)</summary>
+        public static string ShipAssist(bool assistOn, bool levelOn)
+        {
+            return "감속 보조 " + (assistOn ? "켜짐" : "꺼짐") + " [X]   수평 보정 " + (levelOn ? "켜짐" : "꺼짐") + " [H]";
+        }
+
+        /// <summary>착륙해 있을 때만 보이는 하차 안내 줄</summary>
+        public const string ShipDisembark = "[E] 하차";
 
         // ── 건설 메뉴: 전선 도구 안내 ───────────────────────────
 

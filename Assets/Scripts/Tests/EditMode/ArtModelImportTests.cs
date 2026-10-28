@@ -9,8 +9,9 @@ using UnityEngine;
 namespace ProjectMeteor.Tests
 {
     /// <summary>
-    /// 에셋 연결 1단계: 아트(MeteorArt) 모델 30종의 가져오기 규칙 검증 (Scale Factor 1 / Bake Axis Conversion OFF / 애니메이션 OFF / Player 만 Humanoid / 공유 재질 4종 자동 연결 / 크기 / 노드 / 소켓).
+    /// 에셋 연결 1단계(3차 2단계에서 우주선이 더해져 31종): 아트(MeteorArt) 모델 31종의 가져오기 규칙 검증 (Scale Factor 1 / Bake Axis Conversion OFF / 애니메이션 OFF / Player 만 Humanoid / 공유 재질 4종 자동 연결 / 크기 / 노드 / 소켓).
     /// 크기와 노드 목록은 아트 쪽 manifest(<c>C:\Unity\MeteorArt\manifests</c>)의 값을 옮겨 적은 것이다 (테스트가 프로젝트 밖 폴더를 읽지 않게).
+    /// 3차 2단계: Spaceship 이 31번째 모델로 들어왔다 - 이 모델만 탄젠트를 계산하고 PBR 텍스처 6장(가져오기 규칙)과 전용 재질 4종(Art_Ship_*)을 쓴다. Rocket 은 연결하지 않는다.
     /// </summary>
     public sealed class ArtModelImportTests
     {
@@ -32,6 +33,14 @@ namespace ProjectMeteor.Tests
             { "Laser", new Vector3(3.142f, 2.564f, 4.000f) }, { "Missile", new Vector3(0.420f, 1.200f, 0.420f) }, { "MissileLauncher", new Vector3(2.890f, 2.230f, 3.000f) },
             { "Radar", new Vector3(8.120f, 7.359f, 6.000f) }, { "ShieldGenerator", new Vector3(2.900f, 2.900f, 4.000f) }, { "Turret", new Vector3(2.875f, 3.006f, 3.000f) },
             { "LaunchPad", new Vector3(15.000f, 15.000f, 3.000f) },
+            { "Spaceship", new Vector3(10.000f, 14.000f, 4.500f) },   // 3차 2단계: 길이 14m x 폭 10m x 착륙 다리를 펼친 높이 4.5m (manifest dimensions)
+        };
+
+        /// <summary>Spaceship 에 있어야 하는 노드 (Spaceship_Root 는 모델 공통 규칙으로 따로 더한다): 착륙 다리 셋(독립 힌지) + 탑승 · 조종석 · 배기 둘 · 무장 둘 소켓</summary>
+        static readonly string[] SpaceshipNodes =
+        {
+            "Spaceship_Gear_01", "Spaceship_Gear_02", "Spaceship_Gear_03",
+            "Socket_Board", "Socket_Cockpit", "Socket_Exhaust_01", "Socket_Exhaust_02", "Socket_Weapon_01", "Socket_Weapon_02",
         };
 
         /// <summary>모델마다 있어야 하는 이름 있는 노드 (회전 부품 · 소켓 · 루트). 소켓 이름은 모델 간 반복되므로 항상 그 모델 안에서 찾는다.</summary>
@@ -52,6 +61,7 @@ namespace ProjectMeteor.Tests
                 case "WirePole": yield return "Socket_Wire"; break;
                 case "Pistol": foreach (string n in new[] { "Pistol_Slide", "Pistol_Trigger", "Socket_Muzzle", "Socket_Grip" }) yield return n; break;
                 case "LaunchPad": foreach (string n in new[] { "LaunchPad_Clamp1", "LaunchPad_Clamp2", "LaunchPad_Clamp3", "LaunchPad_Clamp4" }) yield return n; break;
+                case "Spaceship": foreach (string n in SpaceshipNodes) yield return n; break;
                 case "Player": foreach (string n in new[] { "Player_Rig", "Hips", "Spine", "Chest", "Neck", "Head", "LeftUpperArm", "RightUpperArm", "LeftHand", "RightHand", "LeftFoot", "RightFoot" }) yield return n; break;
                 case "Extractor_Lv1":
                 case "Extractor_Lv2":
@@ -79,21 +89,22 @@ namespace ProjectMeteor.Tests
         static IEnumerable<string> AllModels() => ArtModels.All;
 
         [Test]
-        public void TheThirtyModels_ExistInTheModelFolder_AndRocketAndSpaceshipAreNotConnected()
+        public void TheThirtyOneModels_ExistInTheModelFolder_SpaceshipIsConnected_AndRocketIsNot()
         {
-            Assert.AreEqual(30, ArtModels.All.Length);
-            Assert.AreEqual(30, ArtModels.All.Distinct().Count(), "모델 이름 중복 없음");
+            Assert.AreEqual(31, ArtModels.All.Length);
+            Assert.AreEqual(31, ArtModels.All.Distinct().Count(), "모델 이름 중복 없음");
             foreach (string model in ArtModels.All)
             {
                 Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<GameObject>(ArtModels.PathOf(model)), model + " FBX 가 모델 폴더에 있다");
             }
-            // 사용자 지시: Rocket(곧 우주선으로 교체 예정)과 Spaceship(다른 작업에서 제작 중)은 복사도 연결도 하지 않는다
+            // 3차 2단계: Spaceship 을 복사해 연결했다. Rocket 은 우주선으로 교체됐으므로 복사도 연결도 하지 않는다
+            Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<Object>(ArtModels.ModelDir + "/Spaceship.fbx"), "Spaceship 은 복사해 연결했다");
+            Assert.IsTrue(ArtModels.All.Contains("Spaceship"));
             Assert.IsNull(AssetDatabase.LoadAssetAtPath<Object>(ArtModels.ModelDir + "/Rocket.fbx"), "Rocket 은 복사하지 않는다");
-            Assert.IsNull(AssetDatabase.LoadAssetAtPath<Object>(ArtModels.ModelDir + "/Spaceship.fbx"), "Spaceship 은 복사하지 않는다");
-            Assert.IsFalse(ArtModels.All.Contains("Rocket") || ArtModels.All.Contains("Spaceship"));
+            Assert.IsFalse(ArtModels.All.Contains("Rocket"));
             int fbxInFolder = AssetDatabase.FindAssets("t:Model", new[] { ArtModels.ModelDir }).Length;
-            Assert.AreEqual(30, fbxInFolder, "폴더 안 모델은 정확히 30종");
-            Metric.Log("아트 모델 30종 연결: 폴더 안 FBX " + fbxInFolder + "개, Rocket/Spaceship 없음");
+            Assert.AreEqual(31, fbxInFolder, "폴더 안 모델은 정확히 31종");
+            Metric.Log("아트 모델 31종 연결: 폴더 안 FBX " + fbxInFolder + "개, Spaceship 있음 / Rocket 없음");
         }
 
         [Test]
@@ -108,6 +119,9 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(1f, mi.globalScale, 1e-6f, model + " Scale Factor 1");
                 Assert.IsFalse(mi.bakeAxisConversion, model + " Bake Axis Conversion OFF");
                 Assert.IsFalse(mi.importAnimation, model + " 애니메이션 가져오기 OFF");
+                // 3차 2단계: 노멀 맵을 쓰는 Spaceship 만 탄젠트를 계산한다 (MikkTSpace = Blender 가 노멀 맵을 구운 탄젠트 공간). 나머지는 텍스처가 없어 탄젠트 없음
+                ModelImporterTangents expectedTangents = model == "Spaceship" ? ModelImporterTangents.CalculateMikk : ModelImporterTangents.None;
+                Assert.AreEqual(expectedTangents, mi.importTangents, model + " 탄젠트");
                 if (model == "Player")
                 {
                     Assert.AreEqual(ModelImporterAnimationType.Human, mi.animationType, "Player 는 Humanoid");
@@ -119,7 +133,7 @@ namespace ProjectMeteor.Tests
                 }
             }
             Assert.AreEqual(1, human);
-            Metric.Log("가져오기 설정: 30종 모두 Scale Factor 1 / Bake Axis Conversion OFF / 애니메이션 OFF, Humanoid 1종(Player) + Rig None 29종");
+            Metric.Log("가져오기 설정: 31종 모두 Scale Factor 1 / Bake Axis Conversion OFF / 애니메이션 OFF, Humanoid 1종(Player) + Rig None 30종, 탄젠트는 Spaceship 만 MikkTSpace 계산(나머지 30종 없음)");
         }
 
         [Test]
@@ -143,7 +157,7 @@ namespace ProjectMeteor.Tests
                     }
                 }
             }
-            Metric.Log("재질 연결: 렌더러 " + renderers + "개 / 슬롯 " + slots + "개 모두 공유 재질 (임베디드 · 빈 슬롯 0)");
+            Metric.Log("재질 연결: 렌더러 " + renderers + "개 / 슬롯 " + slots + "개 모두 공유 재질 (임베디드 · 빈 슬롯 0; Spaceship 은 전용 PBR 재질 Art_Ship_*)");
         }
 
         [Test]
@@ -212,7 +226,7 @@ namespace ProjectMeteor.Tests
                     if (rel > worst) { worst = rel; worstName = model + " 축 " + axis; }
                 }
             }
-            Metric.Log("모델 크기: 30종 x 3축이 manifest 와 최대 " + (worst * 100.0).ToString("F3") + "% 차이 (" + worstName + ", 허용 1.5%)");
+            Metric.Log("모델 크기: 31종 x 3축이 manifest 와 최대 " + (worst * 100.0).ToString("F3") + "% 차이 (" + worstName + ", 허용 1.5%)");
         }
 
         [Test]
@@ -228,7 +242,7 @@ namespace ProjectMeteor.Tests
                     nodes++;
                 }
             }
-            Metric.Log("노드/소켓: 필요한 이름 있는 노드 " + nodes + "개를 30종 모델 안에서 모두 찾았다 (루트 · Yaw/Pitch · Dish · Drill/Gear/Piston/Slider · Socket_*)");
+            Metric.Log("노드/소켓: 필요한 이름 있는 노드 " + nodes + "개를 31종 모델 안에서 모두 찾았다 (루트 · Yaw/Pitch · Dish · Drill/Gear/Piston/Slider · Spaceship_Gear · Socket_*)");
         }
 
         [Test]
@@ -361,6 +375,242 @@ namespace ProjectMeteor.Tests
             {
                 AssetDatabase.DeleteAsset(probe);
             }
+        }
+
+        // ── 3차 2단계: Spaceship (탄젠트 · 노드 · PBR 텍스처 · 전용 재질) ────────────────
+
+        [Test]
+        public void TheSpaceshipMeshes_HaveNormalsTangentsAndUvs_ForTheNormalMap_WhileTheTexturelessModelsStayWithoutTangents()
+        {
+            int meshes = 0;
+            foreach (MeshFilter mf in ArtModelInspector.Load("Spaceship").GetComponentsInChildren<MeshFilter>(true))
+            {
+                Mesh mesh = mf.sharedMesh;
+                Assert.IsNotNull(mesh, mf.name + " 메시");
+                Assert.IsTrue(mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Normal), mf.name + ": 법선");
+                Assert.IsTrue(mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Tangent), mf.name + ": 탄젠트 (노멀 맵을 쓰는 모델은 계산한다)");
+                Assert.IsTrue(mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0), mf.name + ": UV (아틀라스)");
+                meshes++;
+            }
+            Assert.Greater(meshes, 50, "Spaceship 은 부품이 많다 (manifest 379개)");
+
+            // 텍스처가 없는 모델은 탄젠트를 만들지 않는다 (가져오기 시간 · 메모리)
+            foreach (string model in new[] { "Turret", "Radar", "LaunchPad" })
+            {
+                foreach (MeshFilter mf in ArtModelInspector.Load(model).GetComponentsInChildren<MeshFilter>(true))
+                {
+                    if (mf.sharedMesh == null) continue;
+                    Assert.IsFalse(mf.sharedMesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Tangent), model + "/" + mf.name + ": 텍스처가 없는 모델은 탄젠트가 없다");
+                }
+            }
+            Metric.Log("Spaceship 메시: " + meshes + "개 모두 법선 · 탄젠트 · UV0 가 있다 (노멀 맵용 MikkTSpace). 텍스처가 없는 포탑 · 레이더 · 건조소는 탄젠트 없음");
+        }
+
+        [Test]
+        public void TheSpaceshipNodes_FollowTheArtReport_GearsHingeOnLocalX_ExhaustPointsBack_WeaponsAndCockpitPointFront_BoardPointsAtTheHull()
+        {
+            // 아트 보고서(spaceship_validation.md)의 실제 Unity 값: 소켓 forward = Exhaust (0, 0, -1) / Weapon · Cockpit (0, 0, 1) / Board (-1, 0, 0). 모델을 회전 0 으로 놓았을 때(에셋 루트 = 월드).
+            GameObject asset = ArtModelInspector.Load("Spaceship");
+            Transform Node(string name)
+            {
+                Transform t = ArtModelInspector.FindNode(asset.transform, name);
+                Assert.IsNotNull(t, "Spaceship/" + name);
+                return t;
+            }
+
+            // 착륙 다리 셋: 각자 독립 힌지 노드이고 로컬 X 둘레로 접는다. 로컬 X 는 기체의 좌우 축이다 (부호는 FBX 왼손 좌표 변환에 따라 +- 라서 코드가 접히는 쪽을 정한다)
+            foreach (string gear in new[] { "Spaceship_Gear_01", "Spaceship_Gear_02", "Spaceship_Gear_03" })
+            {
+                Transform g = Node(gear);
+                Assert.Greater(Mathf.Abs(Vector3.Dot(g.TransformDirection(Vector3.right), Vector3.right)), 0.999f, gear + ": 힌지 축(로컬 X)이 기체의 좌우 축");
+                Assert.AreEqual("Spaceship_Root", g.parent.name, gear + ": 모델 루트의 직계 자식 (서로 독립)");
+                Assert.Greater(g.GetComponentsInChildren<MeshFilter>(true).Length, 5, gear + ": 다리 부품 메시가 노드 아래에 있다 (manifest 13개)");
+            }
+
+            foreach (string exhaust in new[] { "Socket_Exhaust_01", "Socket_Exhaust_02" })
+            {
+                Assert.Greater(Vector3.Dot(Node(exhaust).forward, Vector3.back), 0.999f, exhaust + ": 배기 방향(소켓 forward)은 뒤 -Z");
+            }
+            foreach (string front in new[] { "Socket_Weapon_01", "Socket_Weapon_02", "Socket_Cockpit" })
+            {
+                Assert.Greater(Vector3.Dot(Node(front).forward, Vector3.forward), 0.999f, front + ": 소켓 forward 는 기체 앞 +Z");
+            }
+            Transform board = Node("Socket_Board");
+            Assert.Greater(Vector3.Dot(board.forward, Vector3.left), 0.999f, "Socket_Board forward 는 동체를 향한 -X (보고서)");
+            Assert.Greater(board.position.x, 2f, "Socket_Board 는 기체 오른쪽 (+X)");
+
+            // 위치 (manifest world_origin 을 Unity 축으로: 좌우 x 는 부호가 뒤집히므로 크기로 보고, 높이 y = Blender z, 앞뒤 z = -(Blender y))
+            void ExpectAt(string name, float absX, float y, float z)
+            {
+                Vector3 p = Node(name).position;
+                Assert.AreEqual(absX, Mathf.Abs(p.x), 0.02f, name + " 좌우 크기");
+                Assert.AreEqual(y, p.y, 0.02f, name + " 높이");
+                Assert.AreEqual(z, p.z, 0.02f, name + " 앞뒤 (+Z 가 앞)");
+            }
+            ExpectAt("Socket_Board", 2.8f, 0.2f, 1.25f);
+            ExpectAt("Socket_Cockpit", 0f, 3.28f, 3.6f);
+            ExpectAt("Socket_Weapon_01", 1.47f, 2.23f, 5.42f);
+            ExpectAt("Socket_Weapon_02", 1.47f, 2.23f, 5.42f);
+            ExpectAt("Socket_Exhaust_01", 2.65f, 2.52f, -7.01f);
+            ExpectAt("Socket_Exhaust_02", 2.65f, 2.52f, -7.01f);
+            ExpectAt("Spaceship_Gear_01", 0f, 1.78f, 3.75f);
+            ExpectAt("Spaceship_Gear_02", 2.15f, 1.78f, -2.75f);
+            ExpectAt("Spaceship_Gear_03", 2.15f, 1.78f, -2.75f);
+            Assert.AreEqual(-Node("Socket_Weapon_01").position.x, Node("Socket_Weapon_02").position.x, 0.02f, "무장 소켓 둘은 좌우 대칭");
+            Assert.AreEqual(-Node("Socket_Exhaust_01").position.x, Node("Socket_Exhaust_02").position.x, 0.02f, "배기 소켓 둘은 좌우 대칭");
+            Metric.Log("Spaceship 노드 축: 착륙 다리 셋의 힌지 = 로컬 X(기체 좌우 축), 배기 소켓 forward = 뒤 -Z, 무장 · 조종석 소켓 forward = 앞 +Z, 탑승 소켓 forward = 동체 쪽 -X (기체 오른쪽 +2.8m, 지면 위 0.2m), 소켓 · 다리 위치가 manifest 와 2cm 안에서 같다");
+        }
+
+        [Test]
+        public void TheSpaceshipTextures_UseThePbrImportSettings_SoEachMapIsReadInTheRightColourSpace()
+        {
+            Assert.AreEqual(6, ArtTextures.SpaceshipMaps.Length, "텍스처 6장");
+            var lines = new List<string>();
+            foreach (string map in ArtTextures.SpaceshipMaps)
+            {
+                string path = ArtTextures.PathOf(map);
+                var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+                Assert.IsNotNull(ti, path + " 텍스처가 있다");
+                Assert.IsEmpty(ArtTextures.CheckImporterSettings(ti), path + " 가져오기 설정");
+                Assert.AreEqual(2048, ti.maxTextureSize, path + " 최대 크기 2048");
+                Assert.AreEqual(TextureImporterCompression.Compressed, ti.textureCompression, path + " 압축 = 보통 품질");
+                Assert.IsFalse(ti.alphaIsTransparency, path + " 알파는 투명도가 아니다");
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+                Assert.IsNotNull(tex, path);
+                Assert.AreEqual(2048, tex.width, path + " 가로");
+                Assert.AreEqual(2048, tex.height, path + " 세로");
+
+                switch (map)
+                {
+                    case "BaseColor":
+                    case "Emission":
+                        Assert.AreEqual(TextureImporterType.Default, ti.textureType, path);
+                        Assert.IsTrue(ti.sRGBTexture, path + ": 색 텍스처는 sRGB");
+                        Assert.IsTrue(ti.mipmapEnabled, path + ": 밉맵");
+                        break;
+                    case "Normal":
+                        Assert.AreEqual(TextureImporterType.NormalMap, ti.textureType, path + ": Normal Map 으로 가져온다");
+                        Assert.IsTrue(ti.mipmapEnabled, path + ": 밉맵");
+                        break;
+                    case "MetallicSmoothness":
+                        Assert.AreEqual(TextureImporterType.Default, ti.textureType, path);
+                        Assert.IsFalse(ti.sRGBTexture, path + ": sRGB 끔 (R = 금속성, A = 매끄러움은 색이 아니다)");
+                        Assert.AreEqual(TextureImporterAlphaSource.FromInput, ti.alphaSource, path + ": A 채널(매끄러움)을 살린다");
+                        Assert.IsTrue(ti.mipmapEnabled, path + ": 밉맵");
+                        break;
+                    case "Roughness":
+                    case "Metallic":
+                        Assert.AreEqual(TextureImporterType.Default, ti.textureType, path);
+                        Assert.IsFalse(ti.sRGBTexture, path + ": DCC 전용 단독 맵은 선형(sRGB 끔)");
+                        Assert.IsFalse(ti.mipmapEnabled, path + ": DCC 전용 단독 맵은 밉맵이 필요 없다");
+                        break;
+                    default:
+                        Assert.Fail("알 수 없는 맵 이름: " + map);
+                        break;
+                }
+                lines.Add(map + " " + ti.textureType + (ti.sRGBTexture ? " sRGB" : " 선형") + (ti.mipmapEnabled ? " 밉맵" : " 밉맵없음"));
+            }
+            Metric.Log("우주선 텍스처 6장 (2048x2048, 최대 크기 2048, 보통 품질 압축): " + string.Join(" / ", lines));
+        }
+
+        [Test]
+        public void TheTexturePostprocessor_ReappliesTheRules_WhenATextureIsReimportedOrReplacedByTheArtSide()
+        {
+            // 모델(FBX)과 같은 방식: 폴더에 규칙 이름(마지막 밑줄 뒤 = Emission)을 가진 임시 PNG 를 두고 (1) 인스펙터에서 규칙과 다르게 바꾼 뒤 다시 가져오기 (2) 아트 쪽이 같은 이름의 PNG 를 새로 덮어쓰기를 흉내 낸다.
+            string source = ArtTextures.PathOf(ArtTextures.Emission);   // 가장 작은 맵 (약 110KB)
+            string probe = ArtTextures.SpaceshipDir + "/ZZ_Probe_" + ArtTextures.Emission + ".png";
+            string projectRoot = Directory.GetCurrentDirectory();
+            try
+            {
+                Assert.IsTrue(AssetDatabase.CopyAsset(source, probe), "임시 텍스처 복사");
+                var ti = (TextureImporter)AssetImporter.GetAtPath(probe);
+                Assert.IsEmpty(ArtTextures.CheckImporterSettings(ti), "복사본도 규칙대로 가져와진다");
+
+                ti.textureType = TextureImporterType.NormalMap;
+                ti.sRGBTexture = false;
+                ti.alphaSource = TextureImporterAlphaSource.FromInput;
+                ti.mipmapEnabled = false;
+                ti.maxTextureSize = 256;
+                ti.textureCompression = TextureImporterCompression.Uncompressed;
+                ti.SaveAndReimport();
+
+                ti = (TextureImporter)AssetImporter.GetAtPath(probe);
+                Assert.IsEmpty(ArtTextures.CheckImporterSettings(ti), "인스펙터에서 규칙을 어긋나게 바꿔도 다시 가져오면 규칙으로 돌아온다");
+                Assert.AreEqual(TextureImporterType.Default, ti.textureType, "Emission 은 색 텍스처 (Normal Map 이 아니다)");
+                Assert.IsTrue(ti.sRGBTexture, "Emission 은 sRGB");
+
+                // 아트 쪽이 PNG 를 새로 만들어 덮어쓴다 (같은 이름, 내용이 바뀐 파일)
+                File.Copy(Path.Combine(projectRoot, ArtTextures.PathOf(ArtTextures.Normal)), Path.Combine(projectRoot, probe), true);
+                AssetDatabase.ImportAsset(probe, ImportAssetOptions.ForceUpdate);
+                ti = (TextureImporter)AssetImporter.GetAtPath(probe);
+                Assert.IsEmpty(ArtTextures.CheckImporterSettings(ti), "PNG 를 교체한 뒤에도 규칙");
+                Metric.Log("텍스처 가져오기 규칙 유지: 인스펙터에서 어긋나게 바꾼 PNG 와 새 내용으로 덮어쓴 PNG 가 다시 가져올 때 같은 규칙(종류 · sRGB · 밉맵 · 최대 크기 2048 · 압축)으로 돌아온다");
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(probe);
+            }
+        }
+
+        [Test]
+        public void TheShipMaterials_AreFourUrpLitPbrMaterials_SharingTheAtlas_WithWhiteBaseColor_AndTheEmissionMapOnlyOnEmissive()
+        {
+            string[] paths = ArtMaterials.ShipPaths().ToArray();
+            Assert.AreEqual(4, paths.Length, "우주선 재질은 슬롯마다 하나, 4종");
+            Assert.AreEqual(4, paths.Distinct().Count());
+            Assert.AreEqual("Ship", ArtMaterials.SetOf("Spaceship"), "Spaceship 은 전용 재질 세트");
+            foreach (string slot in ArtMaterials.Slots)
+            {
+                Assert.AreEqual("Art_Ship_" + slot, ArtMaterials.FileFor(ArtMaterials.SetOf("Spaceship"), slot), "슬롯 " + slot + " -> Art_Ship_" + slot);
+            }
+            var matte = new HashSet<string>(ArtMaterials.AllPaths());
+            Assert.AreEqual(15, matte.Count, "공유/변형 무광 재질 15종은 그대로다");
+
+            string emissivePath = ArtMaterials.PathOfFile("Art_Ship_Emissive");
+            foreach (string path in paths)
+            {
+                Assert.IsFalse(matte.Contains(path), path + ": 공유/변형 15종과 따로 있다");
+                var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+                Assert.IsNotNull(m, path);
+                Assert.AreEqual("Universal Render Pipeline/Lit", m.shader.name, path + " 셰이더 (분홍색 방지)");
+
+                // 네 재질 모두: 흰색 기본 색 + 같은 UV 아틀라스 (기본 색 · 노멀 · 금속성+매끄러움)
+                Color baseColor = m.GetColor("_BaseColor");
+                Assert.AreEqual(1f, baseColor.r, 1e-4f, path + " 기본 색 R - 흰색 (슬롯 색을 다시 곱하지 않는다)");
+                Assert.AreEqual(1f, baseColor.g, 1e-4f, path + " 기본 색 G");
+                Assert.AreEqual(1f, baseColor.b, 1e-4f, path + " 기본 색 B");
+                Assert.AreEqual(ArtTextures.PathOf("BaseColor"), AssetDatabase.GetAssetPath(m.GetTexture("_BaseMap")), path + " 기본 색 맵");
+                Assert.AreEqual(ArtTextures.PathOf("Normal"), AssetDatabase.GetAssetPath(m.GetTexture("_BumpMap")), path + " 노멀 맵");
+                Assert.AreEqual(ArtTextures.PathOf("MetallicSmoothness"), AssetDatabase.GetAssetPath(m.GetTexture("_MetallicGlossMap")), path + " 금속성 + 매끄러움 맵 (R 금속성 / A 매끄러움)");
+                Assert.IsTrue(m.IsKeywordEnabled("_NORMALMAP"), path + " 노멀 맵 키워드");
+                Assert.IsTrue(m.IsKeywordEnabled("_METALLICSPECGLOSSMAP"), path + " 금속성 맵 키워드");
+                Assert.IsFalse(m.IsKeywordEnabled("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A"), path + ": 매끄러움은 기본 색 알파가 아니라 금속성 맵의 알파");
+                Assert.AreEqual(0f, m.GetFloat("_SmoothnessTextureChannel"), path + " 매끄러움 출처 = 금속성 맵 알파");
+                Assert.AreEqual(1f, m.GetFloat("_Smoothness"), 1e-4f, path + " 스무스니스 배율 1");
+                Assert.AreEqual(1f, m.GetFloat("_BumpScale"), 1e-4f, path + " 노멀 세기 1");
+                Assert.AreEqual(ArtMaterials.ShipSpecularHighlights ? 1f : 0f, m.GetFloat("_SpecularHighlights"), path + " 스페큘러 하이라이트 (ArtMaterials.ShipSpecularHighlights)");
+                Assert.AreEqual(ArtMaterials.ShipEnvironmentReflections ? 1f : 0f, m.GetFloat("_EnvironmentReflections"), path + " 환경 반사 (ArtMaterials.ShipEnvironmentReflections)");
+
+                // 발광 맵은 Emissive 에만, 발광 색 = 흰색 x 피크 (1.8 이하 - 프로젝트 규칙), 나머지 셋은 발광 끔
+                Color emission = m.GetColor("_EmissionColor");
+                if (path == emissivePath)
+                {
+                    Assert.AreEqual(ArtTextures.PathOf("Emission"), AssetDatabase.GetAssetPath(m.GetTexture("_EmissionMap")), path + " 발광 맵");
+                    Assert.IsTrue(m.IsKeywordEnabled("_EMISSION"), path + " 발광 켬");
+                    Assert.AreEqual(ArtMaterials.ShipEmissionPeak, emission.maxColorComponent, 1e-3f, path + " 발광 피크 = ArtMaterials.ShipEmissionPeak (사용자 지시 1.45)");
+                    Assert.AreEqual(emission.r, emission.g, 1e-4f, path + " 발광 색은 흰색 (R = G)");
+                    Assert.AreEqual(emission.r, emission.b, 1e-4f, path + " 발광 색은 흰색 (R = B)");
+                }
+                else
+                {
+                    Assert.IsNull(m.GetTexture("_EmissionMap"), path + ": 발광 맵은 Emissive 에만");
+                    Assert.IsFalse(m.IsKeywordEnabled("_EMISSION"), path + " 발광 끔");
+                    Assert.AreEqual(0f, emission.maxColorComponent, 1e-6f, path + " 발광 색 검정");
+                }
+                Assert.LessOrEqual(emission.maxColorComponent, 1.8f + 1e-4f, path + " 발광 피크 1.8 이하 (톤맵 없음)");
+            }
+            Metric.Log("우주선 재질: Art_Ship_Body / Mech / Accent / Emissive 4종 모두 URP Lit, 흰색 기본 색 + 같은 아틀라스(기본 색 · 노멀 · 금속성+매끄러움 스무스니스 배율 1), 발광 맵은 Emissive 에만 (흰색 x 1.45), 스페큘러 "
+                + (ArtMaterials.ShipSpecularHighlights ? "켬" : "끔") + " / 환경 반사 " + (ArtMaterials.ShipEnvironmentReflections ? "켬" : "끔"));
         }
 
         [Test]

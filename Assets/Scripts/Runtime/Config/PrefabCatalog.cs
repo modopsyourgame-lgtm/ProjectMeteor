@@ -28,10 +28,10 @@ namespace ProjectMeteor
         public GameObject impactMarkerPrefab;
         [Tooltip("2차 6단계 송전탑. 건물마다 프리팹을 분리해 둔다 (임시 기본 도형 조합 + 마젠타 발광: 가는 기둥 + 위쪽 링/구)")]
         public GameObject pylonPrefab;
-        [Tooltip("2차 8단계 로켓 발사대. 건물마다 프리팹을 분리해 둔다 (임시 기본 도형 조합 + 하늘색 발광: 납작한 실린더 받침 + 작은 기둥 4개 + 위에 얹은 로켓 모양 장식)")]
+        [Tooltip("우주선 건조소 (예전의 로켓 발사대, 아트 모델 LaunchPad). 건물마다 프리팹을 분리해 둔다")]
         public GameObject launchPadPrefab;
-        [Tooltip("2차 8단계 비행 중인 로켓 (Rocket 컴포넌트, 임시 기본 도형 조합 + 하늘색 발광). 발사하는 순간 만들고 착륙하면 없앤다. 건물이 아니다")]
-        public GameObject rocketPrefab;
+        [Tooltip("3차 2단계 우주선 (Spaceship 컴포넌트, 아트 모델 Spaceship). 건조소에서 E 로 건조할 때 만든다 (1대). 건물이 아니다")]
+        public GameObject spaceshipPrefab;
         [Tooltip("2차 9단계 송신기. 건물마다 프리팹을 분리해 둔다 (임시 기본 도형 조합 + 레몬색 발광: 받침 + 상자 + 가는 기둥 + 가로 날개 + 꼭대기 구)")]
         public GameObject transmitterPrefab;
         [Tooltip("2차 9단계 수신기. 건물마다 프리팹을 분리해 둔다 (임시 기본 도형 조합 + 장밋빛 발광: 받침 + 기둥 + 위를 향한 납작한 원판 + 구 3개)")]

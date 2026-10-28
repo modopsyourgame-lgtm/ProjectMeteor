@@ -136,6 +136,11 @@ namespace ProjectMeteor.Tests
                 ("Extractor_L2", catalog.GetExtractorPrefab(2), g => g.GetComponent<ExtractorMotion>().Tick(1.3f, 1f)),
                 ("Extractor_L5", catalog.GetExtractorPrefab(5), g => g.GetComponent<ExtractorMotion>().Tick(0.9f, 1f)),
                 ("LaunchPad", catalog.launchPadPrefab, null),
+                // 우주선 (3차 2단계): 움직이는 노드는 착륙 다리 3개 (로컬 X 둘레로 접는다). Spaceship 컴포넌트는 아래 루프가 꺼 둔다
+                ("Spaceship", catalog.spaceshipPrefab, g =>
+                {
+                    foreach (Transform n in g.GetComponent<Spaceship>().GearNodes) n.Rotate(n.TransformDirection(Vector3.right), 82f, Space.World);
+                }),
                 ("ShieldGenerator", catalog.shieldGeneratorPrefab, null),
                 ("Pylon", catalog.pylonPrefab, null),
                 ("Receiver", catalog.receiverPrefab, g =>

@@ -14,6 +14,7 @@ namespace ProjectMeteor.Tests
     /// 에셋 연결 1단계 시각 확인: 가져온 아트 모델을 실제 Game 씬(항성광 + 블룸, 톤맵 없음)에 줄 세워 스크린샷을 남긴다.
     /// 미리보기 PNG(Blender Cycles 스튜디오 조명)와 눈으로 견줘 공유 재질의 밝기/색이 어울리는지 본다. 분홍색(재질 누락) 픽셀이 없는지도 센다.
     /// 저장 위치: 환경변수 METEOR_SHOT_DIR (VisualSmokePlayTests 와 같은 폴더), 파일 이름은 A_ 로 시작한다.
+    /// 3차 2단계: 컷 A7 · A7b 가 우주선(전용 PBR 재질 4종)을 앞 · 뒤에서 찍는다.
     /// </summary>
     public class ArtModelLineupPlayTests
     {
@@ -70,7 +71,7 @@ namespace ProjectMeteor.Tests
         }
 
         /// <summary>대상 경계가 화면에 꽉 차도록 3/4 시점(앞쪽 옆 위)에서 찍는다.</summary>
-        static IEnumerator FrameAndShot(Camera cam, Bounds bounds, Vector3 up, Vector3 forward, Vector3 right, string name, float margin = 1.15f, float yawDeg = 35f, float pitchDeg = 22f)
+        static IEnumerator FrameAndShot(Camera cam, Bounds bounds, Vector3 up, Vector3 forward, Vector3 right, string name, float margin = 1.15f, float yawDeg = 35f, float pitchDeg = 22f, float minPeakLuma = 0.25f)
         {
             float fov = 40f;
             cam.fieldOfView = fov;
@@ -79,10 +80,10 @@ namespace ProjectMeteor.Tests
             float radius = bounds.extents.magnitude;
             float distance = radius * margin / Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad);
             cam.transform.SetPositionAndRotation(bounds.center + dir * distance, Quaternion.LookRotation(-dir, up));
-            yield return Shot(cam, name);
+            yield return Shot(cam, name, minPeakLuma);
         }
 
-        static IEnumerator Shot(Camera cam, string name)
+        static IEnumerator Shot(Camera cam, string name, float minPeakLuma = 0.25f)
         {
             var rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             rt.Create();
@@ -119,7 +120,7 @@ namespace ProjectMeteor.Tests
             Object.Destroy(tex);
             Metric.Log($"{name}: {path} (평균 밝기 {mean:F3}, 최대 {maxLuma:F2}, 분홍색 픽셀 {pink}, 흰색으로 날아간 픽셀 {saturatedWhite} = {100f * saturatedWhite / pixels.Length:F2}%)");
             Assert.AreEqual(0, pink, name + ": 분홍색(재질 누락) 픽셀");
-            Assert.Greater(maxLuma, 0.25f, name + ": 화면이 어둡다");
+            Assert.Greater(maxLuma, minPeakLuma, name + ": 화면이 어둡다");
         }
 
         [UnityTest]
@@ -201,6 +202,13 @@ namespace ProjectMeteor.Tests
             // 6) 플레이어 (T 자세) + 미사일
             var row6 = new List<GameObject> { Place(gm, "Player", At(300f, 0f), forward), Place(gm, "Missile", At(300f, 2.4f), forward, 0.8f) };
             yield return FrameAndShot(cam, BoundsOf(row6), up, forward, right, "A6_player_missile", 1.1f, 25f, 10f);
+
+            // 7) 우주선 (3차 2단계): 전용 PBR 재질 4종(같은 UV 아틀라스 · 노멀 · 금속성+매끄러움 · Emissive 에만 발광 맵)을 입힌 모델, 착륙 다리를 펼친 채 바닥에 앉은 모습 (원점 = 다리 바닥).
+            //    이 장면은 하늘이 검어 환경 반사가 없다 - 금속부가 어떻게 보이는지는 이 컷(A7 앞쪽 · A7b 뒤쪽)을 사람이 눈으로 확인한다. 분홍색 픽셀 0 은 다른 컷과 같이 단정하고,
+            //    어두운 올리브 도장이라 화면 최대 밝기 기준만 낮췄다 (0.12: 새까만 화면은 여전히 잡는다).
+            var row7 = new List<GameObject> { Place(gm, "Spaceship", At(340f, 0f), forward) };
+            yield return FrameAndShot(cam, BoundsOf(row7), up, forward, right, "A7_spaceship", 1.1f, 35f, 18f, 0.12f);
+            yield return FrameAndShot(cam, BoundsOf(row7), up, forward, right, "A7b_spaceship_rear", 1.1f, 160f, 15f, 0.12f);
 #else
             yield break;
 #endif

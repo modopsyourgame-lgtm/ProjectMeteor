@@ -179,5 +179,49 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(Physics.Raycast(ray, out RaycastHit hit, 20f), "조준선이 포탑 콜라이더에 닿는다");
             Assert.AreSame(turret, hit.collider.GetComponentInParent<Building>());
         }
+
+        [Test]
+        public void TheShipExhaust_EmitsNothingAtRateZero_AndFliesAlongTheSocketForwardWhenTheRateIsRaised()
+        {
+            // 3차 2단계: 우주선 프리팹의 배기 파티클은 방출률 0 으로 만들어지고(우주선 코드가 추력에 맞춰 올린다), 올리면 입자가 배기 소켓의 forward(= 우주선 뒤) 쪽으로 좁은 원뿔을 그리며 나간다.
+            GameObject prefab = world.Catalog.spaceshipPrefab;
+            Assert.IsNotNull(prefab, "카탈로그에 우주선 프리팹");
+            GameObject ship = Object.Instantiate(prefab, new Vector3(0f, 400f, 0f), Quaternion.Euler(20f, 70f, 10f));   // 임의 자세로 놓아 소켓 방향을 따라가는지 본다
+            world.Track(ship);
+            ParticleSystem[] systems = ship.GetComponentsInChildren<ParticleSystem>(true);
+            Assert.AreEqual(2, systems.Length, "배기 파티클 2개");
+
+            int emitted = 0;
+            float worstAngle = 0f;
+            foreach (ParticleSystem ps in systems)
+            {
+                string who = ps.transform.parent.name;
+                ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                ParticleSystem.EmissionModule emission = ps.emission;
+                emission.rateOverTime = 0f;
+                ps.Simulate(0.5f, false, true);
+                Assert.AreEqual(0, ps.particleCount, who + ": 방출률 0 이면 입자가 하나도 나오지 않는다");
+
+                emission.rateOverTime = 300f;
+                ps.Simulate(0.3f, false, true);   // 수명 0.35초 안이라 0.3초 동안 낸 입자가 모두 살아 있다
+                int count = ps.particleCount;
+                Assert.Greater(count, 20, who + ": 방출률을 올리면 입자가 나온다");
+                var buffer = new ParticleSystem.Particle[count];
+                int got = ps.GetParticles(buffer);
+                Assert.AreEqual(count, got, who);
+
+                Vector3 forward = ps.transform.forward;   // 배기 소켓의 forward = 배기 방향
+                Assert.Greater(Vector3.Dot(forward, -ship.transform.forward), 0.999f, who + ": 배기 방향은 우주선의 뒤");
+                for (int i = 0; i < got; i++)
+                {
+                    float angle = Vector3.Angle(buffer[i].velocity, forward);
+                    worstAngle = Mathf.Max(worstAngle, angle);
+                    Assert.Less(angle, 8f, who + ": 입자 " + i + " 가 소켓 forward 에서 " + angle + "도 벗어났다 (좁은 원뿔)");
+                    Assert.That(buffer[i].velocity.magnitude, Is.InRange(12f, 30f), who + ": 입자 " + i + " 의 속도 (시작 속도 약 22)");
+                }
+                emitted += got;
+            }
+            Metric.Log($"배기 불꽃: 방출률 0 이면 입자 0개, 300/초로 올리면 0.3초에 {emitted}개(두 배기구)가 나와 모두 소켓 forward(우주선 뒤)에서 최대 {worstAngle:F1}도 안에서 날아간다 (임의 자세 20/70/10도)");
+        }
     }
 }

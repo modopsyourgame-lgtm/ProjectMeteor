@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 14
+  schemaVersion: 15
   planet:
     radius: 6000
     gravity: 22
@@ -185,18 +185,44 @@ MonoBehaviour:
     meshLongitudeSegments: 256
     meshLatitudeSegments: 128
     extractorOutputMultiplier: 0.5
-  rocket:
-    launchCost: 150
-    flightSeconds: 20
-    takeoffFraction: 0.15
-    landingFraction: 0.15
-    takeoffAltitude: 60
-    landingAltitude: 60
-    landingOffsetMeters: 13
-    requireDestinationPad: 0
-    planetLandingLocalDirection: {x: 0.329, y: 0.8192, z: -0.4699}
-    asteroidLandingLocalDirection: {x: 0, y: 1, z: 0}
-    antipodalDetourStartDeg: 160
+  spaceship:
+    buildCost: 250
+    boardRange: 5
+    nearAltitude: 500
+    nearMaxSpeed: 150
+    farMaxSpeed: 600
+    boostSpeedMultiplier: 3
+    landingMaxTiltDeg: 25
+    landingMaxSpeed: 10
+    assistDefaultOn: 1
+    levelDefaultOn: 1
+    forwardAccel: 70
+    strafeAccel: 45
+    verticalAccel: 55
+    boostAccelMultiplier: 2
+    assistAccel: 60
+    overspeedDecel: 120
+    lookSensitivity: 0.12
+    maxTurnRate: 110
+    rollRate: 100
+    turnResponse: 9
+    levelRate: 70
+    gearDeployAltitude: 60
+    gearRetractAltitude: 85
+    gearFoldSeconds: 1.4
+    gearFoldDegrees: 82
+    bounceSpeed: 5
+    bounceLockSeconds: 0.6
+    settleSeconds: 0.5
+    shipyardDeckHeight: 1.1
+    footprintRadius: 8.7
+    chaseDistance: 26
+    chaseHeight: 7
+    chaseFov: 70
+    cockpitFov: 85
+    cameraFollowRate: 7
+    exhaustMaxRate: 140
+    worldLimit: 40000
   transmission:
     maxDistance: 9000
     antennaHeight: 6
@@ -253,30 +279,11 @@ MonoBehaviour:
     statusPanelMaxWidth: 800
     statusRowHeight: 30
     statusFontSize: 21
-    rocketColumnGap: 36
-    rocketRowSpacing: 6
     statusPadding: 8
     statusSidePadding: 32
     statusGap: 8
     statusWidthSlack: 4
     statusBackgroundAlpha: 0.9
-    rocketLift: 40
-    rocketPanelPadding: 44
-    rocketPanelMinWidth: 640
-    rocketTitleFontSize: 36
-    rocketHeaderFontSize: 26
-    rocketSelectableFontSize: 22
-    rocketColumnHeaderFontSize: 20
-    rocketRowFontSize: 26
-    rocketFooterFontSize: 22
-    rocketMarginTop: 22
-    rocketTitleGap: 8
-    rocketHeaderGap: 4
-    rocketSelectableGap: 12
-    rocketColumnHeaderGap: 6
-    rocketTableGap: 8
-    rocketMarginBottom: 28
-    rocketCellSlack: 2
   motion:
     drillDegPerSecond: 120
     gearDegPerSecond: 60

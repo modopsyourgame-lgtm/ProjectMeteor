@@ -10,7 +10,7 @@ namespace ProjectMeteor.Tests
     /// <summary>
     /// 전역 HUD 상태 패널 (2차 10단계) 통합 검증: 낙하 허용 구역 반경 = DropZone 값(PlayTime 0/30/60/90분) · 정수 m 이 바뀔 때만 갱신 /
     /// 탐지 운석 수 = 탐지 시스템의 수 / 보호막 요약 · 재가동 목록(0기 · 가동 · 재가동 · 혼합 · 무전력 · N 초과) · 재가동 600초 카운트다운이 HUD 에서 매초 줄어듦 /
-    /// 현재 있는 천체 이름(EnterBody · 로켓 착륙) 과 비행 중 줄 / 송수신기 짝짓기 안내와 미리보기.
+    /// 현재 있는 천체 이름(EnterBody · 우주선 조종 중에는 우주선에서 가장 가까운 천체) / 송수신기 짝짓기 안내와 미리보기.
     /// 실제 플레이어가 있는 세계(withPlayer)에 HUD 를 붙여 실제 Update 루프와 같은 순서로 읽는다. 같은 프레임에 상태를 읽어야 하는 곳은 <c>hud.RefreshNow()</c> 를 직접 부른다.
     /// </summary>
     public class HudStatusPlayTests
@@ -25,6 +25,7 @@ namespace ProjectMeteor.Tests
         {
             Time.captureDeltaTime = 0f;
             GameInput.ResetToDevice();
+            HudShipTestUtil.DestroyShip(world);
             world?.Dispose();
         }
 
@@ -393,7 +394,7 @@ namespace ProjectMeteor.Tests
             Metric.Log($"HUD 재가동 카운트다운(0.5초 고정 프레임 {frames}개): '{firstLine}' -> '{lastLine}', 서로 다른 문구 {seen.Count}가지, 글자가 바뀐 프레임 {textChanges}번(문자열을 새로 만든 프레임과 일치, 불일치 {writeMismatches}), 남은 시간 불일치 {mismatches}, 증가 {increases} -> 재가동 뒤 '{hud.Status.RowText(3)}'");
         }
 
-        // ── (d) 현재 있는 천체 이름 / 비행 중 ──────────────────────
+        // ── (d) 현재 있는 천체 이름 / 우주선 조종 중 ────────────────
 
         [UnityTest]
         public IEnumerator TheLocationLine_FollowsThePlayersBody_AfterEnterBody()
@@ -419,50 +420,45 @@ namespace ProjectMeteor.Tests
         }
 
         [UnityTest]
-        public IEnumerator DuringTheFlight_TheLocationLineShowsTheDestinationAndTheRemainingTime_AndTheArrivalChangesTheBody()
+        public IEnumerator WhilePiloting_TheLocationLineShowsTheBodyNearestToTheShip_AndWalkingAgainShowsTheBodyUnderTheFeet()
         {
+            // 3차 2단계: 로켓 비행 중 줄('비행 중 → 목적지 (남은 시간)')은 없어졌다. 우주선을 조종하는 동안에는 플레이어가 어느 천체에도 서 있지 않아(CurrentBody == null)
+            // 현재 천체 줄이 우주선에서 가장 가까운 천체를 보여 준다.
             yield return Setup();
-            Gm.Wallet.Add(1000);
             PlayerController player = Gm.Player;
-            Asteroid h1 = world.AsteroidNamed("H1");
-            LaunchPad pad = world.SpawnLaunchPad(TestWorld.Dir(0f, 80f));
             hud.RefreshNow();
-            Assert.AreEqual("현재 천체  행성", hud.Status.LocationContent);
+            Assert.AreEqual("현재 천체  행성", hud.Status.LocationContent, "걷는 동안: 서 있는 천체");
 
-            Assert.IsTrue(Gm.Rockets.Launch(pad, player, h1), "소행성 H1 로 발사");
-            hud.RefreshNow();   // 발사 즉시
-            Assert.AreEqual("비행 중 → 소행성 H1 (20.0s)", hud.Status.LocationContent);
-            StringAssert.DoesNotContain("현재 천체", hud.Status.LocationContent, "비행 중 줄이 현재 천체 줄을 대신한다 (중복 없음)");
-            Assert.AreEqual(string.Empty, hud.PromptContent, "하단 안내 줄에는 비행 중 문구가 없다");
+            // 소행성 L1 위에 건조소를 세우고 우주선을 건조해 탑승한다
+            Asteroid l1 = world.AsteroidNamed("L1");
+            LaunchPad pad = world.SpawnLaunchPad(l1, Vector3.up);
+            Spaceship ship = HudShipTestUtil.BuildShip(world, pad);
+            HudShipTestUtil.WalkToBoardSocket(world, ship);
+            Assert.IsTrue(Gm.Ships.Board(player), "탑승");
+            Assert.IsTrue(player.IsRiding);
+            Assert.IsNull(player.CurrentBody, "탑승 중에는 플레이어가 어느 천체에도 서 있지 않다");
+            Assert.AreSame(l1, ship.NearestBody, "구성: 소행성 L1 건조소 갑판 위에 앉은 우주선에서 가장 가까운 천체는 L1");
+            int writesBefore = hud.Status.LocationWriteCount;
+            hud.RefreshNow();   // 같은 프레임에 바로 갱신된다
+            Assert.AreEqual("현재 천체  소행성 L1", hud.Status.LocationContent, "조종 중: 우주선에서 가장 가까운 천체");
+            Assert.AreEqual(writesBefore + 1, hud.Status.LocationWriteCount, "천체가 바뀐 한 번만 문자열을 만든다");
+            hud.RefreshNow();
+            hud.RefreshNow();
+            Assert.AreEqual(writesBefore + 1, hud.Status.LocationWriteCount, "같은 천체이면 다시 만들지 않는다");
+            Assert.AreEqual(string.Empty, hud.PromptContent, "하단 안내 줄에는 조종 중 문구가 없다 (조종 안내는 우주선 계기 패널)");
+            StringAssert.DoesNotContain("비행 중", hud.Status.LocationContent, "예전 비행 중 줄은 없다");
 
-            Time.captureDeltaTime = 0.5f;
-            yield return null;
-            var seen = new List<string>();
-            int guard = 0;
-            while (Gm.Rockets.IsFlying && guard++ < 100)
-            {
-                yield return null;
-                if (!Gm.Rockets.IsFlying) break;
-                string expected = HudText.Flight("소행성 H1", HudText.Tenths(Gm.Rockets.RemainingSeconds));
-                Assert.AreEqual(expected, hud.Status.LocationContent, "비행 중 매 프레임: 목적지 이름과 남은 시간(0.1초 단위)");
-                seen.Add(hud.Status.LocationContent);
-            }
-            Time.captureDeltaTime = 0f;
-            Assert.IsFalse(Gm.Rockets.IsFlying);
-            Assert.GreaterOrEqual(seen.Count, 30, "20초 / 0.5초 = 약 40프레임");
+            // 하차하면 플레이어가 선 천체(소행성 L1)로 돌아온다
+            Assert.IsTrue(Gm.Ships.Disembark(), "착륙한 우주선에서 하차");
             hud.RefreshNow();
-            Assert.AreEqual("현재 천체  소행성 H1", hud.Status.LocationContent, "착륙하면 도착한 천체 이름으로 바뀐다");
-            Assert.AreSame(h1, player.CurrentBody);
-
-            // 돌아오는 비행도 같다
-            LaunchPad padH1 = world.SpawnLaunchPad(h1, Vector3.up);
-            Assert.IsTrue(Gm.Rockets.Launch(padH1, player, Gm.Planet));
-            hud.RefreshNow();
-            Assert.AreEqual("비행 중 → 행성 (20.0s)", hud.Status.LocationContent);
-            Gm.Rockets.Cancel();   // 정리: 도착 지점에 내려놓는다
-            hud.RefreshNow();
-            Assert.AreEqual("현재 천체  행성", hud.Status.LocationContent);
-            Metric.Log($"HUD 비행 중 줄: 발사 직후 '비행 중 → 소행성 H1 (20.0s)', 비행 중 프레임 {seen.Count}개 (첫 '{seen[0]}' -> 끝 '{seen[seen.Count - 1]}'), 착륙 뒤 '현재 천체  소행성 H1', 귀환 발사 '비행 중 → 행성 (20.0s)' -> 도착 '현재 천체  행성'");
+            Assert.IsFalse(player.IsRiding);
+            Assert.AreSame(l1, player.CurrentBody, "내린 천체");
+            Assert.AreEqual("현재 천체  소행성 L1", hud.Status.LocationContent, "하차 뒤: 서 있는 천체");
+            player.EnterBody(Gm.Planet, Vector3.up);
+            yield return null;   // 실제 프레임에서도 같다
+            Assert.AreEqual("현재 천체  행성", hud.Status.LocationContent, "행성으로 돌아오면 행성");
+            string asteroidLine = HudText.Location(l1.DisplayName);
+            Metric.Log($"HUD 조종 중 현재 천체 줄: 걷는 동안 '현재 천체  행성' -> 소행성 L1 건조소에서 탑승 '{asteroidLine}' (플레이어 CurrentBody 는 null) -> 하차 '현재 천체  소행성 L1' -> 행성 '현재 천체  행성'");
         }
 
         // ── 송수신기 짝짓기 안내 (9단계 리뷰 지적) ──────────────────

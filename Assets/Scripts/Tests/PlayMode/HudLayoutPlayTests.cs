@@ -13,7 +13,8 @@ namespace ProjectMeteor.Tests
     /// <summary>
     /// 실제로 화면에 놓인 HUD 패널의 배치 (2차 10단계): 해상도 1280x720 · 1920x1080 · 2560x1440 · 4:3 1024x768 의 렌더 텍스처를 카메라에 걸고 HUD 캔버스를 붙여
     /// (1) 캔버스 크기가 CanvasScaler 계산(<see cref="HudLayout.CanvasSize"/>)과 같은지, (2) 가장 많은 것이 한꺼번에 떠 있을 때(상태 패널 최대 줄 · 조준 패널 · 건설 메뉴 · 안내 · 알림)
-    /// 모든 패널 사각형이 화면 안에 있고 서로 겹치지 않는지, (3) 순수 계산의 사각형과 같은지, (4) 글자가 패널 안에 들어가는지, (5) 목적지 선택 화면(모달)이 열렸을 때 같은 검사를 보고 숨는 패널이 숨는지 본다.
+    /// 모든 패널 사각형이 화면 안에 있고 서로 겹치지 않는지, (3) 순수 계산의 사각형과 같은지, (4) 글자가 패널 안에 들어가는지,
+    /// (5) 우주선을 조종하는 동안(3차 2단계) 우주선 계기 패널이 켜지고 십자선 · 조준 정보 · 건설 메뉴가 숨는 상태에서 같은 검사를 하고 계기 패널이 숨은 패널의 자리와도 겹치지 않는지 본다.
     /// 순수 계산 쪽은 EditMode <c>HudLayoutTests</c>.
     /// </summary>
     public class HudLayoutPlayTests
@@ -42,6 +43,7 @@ namespace ProjectMeteor.Tests
                 Object.Destroy(rt);
                 rt = null;
             }
+            HudShipTestUtil.DestroyShip(world);
             world?.Dispose();
         }
 
@@ -94,6 +96,34 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(expected.height, actual.height, 0.6f, label + " 세로");
         }
 
+        /// <summary>
+        /// 상태 패널이 가장 높고 넓어지는 상태 (조종 중에도 상태 패널은 떠 있다): 보호막 가동 1 (체력 35%) + 재가동 (목록 N줄 + 외 2기) + 무전력 1 -> 상태 패널 최대 줄(고정 3 + 요약 + 목록 N + 외 k기),
+        /// 탐지 운석 12개(줄의 숫자가 두 자리), 낙하 구역 반경이 다섯 자리 직전 값.
+        /// </summary>
+        void MakeTheStatusPanelAsTallAsPossible(int listLines)
+        {
+            GameManager gm = Gm;
+            int restartingCount = listLines + 2;
+            Extractor plantA = world.SpawnExtractor(TestWorld.Dir(20f, 70f), 5), plantB = world.SpawnExtractor(TestWorld.Dir(200f, 70f), 5);
+            var shields = new List<ShieldGenerator>();
+            for (int i = 0; i < restartingCount + 1; i++)
+            {
+                ShieldGenerator s = world.SpawnShield(TestWorld.Dir(i * 20f, 55f));
+                gm.Power.Connect(i < 4 ? plantA : plantB, s);
+                shields.Add(s);
+            }
+            world.SpawnShield(TestWorld.Dir(300f, 55f));   // 전력 없음
+            shields[0].SetHealth(140f);
+            for (int i = 1; i <= restartingCount; i++)
+            {
+                shields[i].SetHealth(0f);
+                shields[i].Tick(30f * i);
+            }
+            // 탐지 운석 몇 개 (줄의 숫자가 두 자리가 되게)
+            for (int i = 0; i < 12; i++) world.SpawnMeteor(MeteorSize.Small, world.Planet.Center + world.Offset(Vector3.up, 20f + i * 25f, Vector3.right) * (world.Planet.Radius + 300f));
+            gm.SetPlayTime(1850.0);   // 낙하 구역 반경이 다섯 자리 직전 값이 되게 (6,xxx m)
+        }
+
         [UnityTest]
         public IEnumerator AtTheFourResolutions_EveryPanelIsInsideTheScreen_AndNoTwoPanelsOverlap_EvenWithTheMostContentShown()
         {
@@ -115,26 +145,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(listLines, cfg.ShieldListLines, "구성: 목록 줄 수");
 
             // ── 가장 많은 것이 떠 있는 상태 만들기 ──
-            // 보호막: 가동 1 (체력 35%) + 재가동 (목록 N줄 + 외 2기) + 무전력 1 -> 상태 패널 최대 줄(고정 3 + 요약 + 목록 N + 외 k기)
-            int restartingCount = listLines + 2;
-            Extractor plantA = world.SpawnExtractor(TestWorld.Dir(20f, 70f), 5), plantB = world.SpawnExtractor(TestWorld.Dir(200f, 70f), 5);
-            var shields = new List<ShieldGenerator>();
-            for (int i = 0; i < restartingCount + 1; i++)
-            {
-                ShieldGenerator s = world.SpawnShield(TestWorld.Dir(i * 20f, 55f));
-                gm.Power.Connect(i < 4 ? plantA : plantB, s);
-                shields.Add(s);
-            }
-            world.SpawnShield(TestWorld.Dir(300f, 55f));   // 전력 없음
-            shields[0].SetHealth(140f);
-            for (int i = 1; i <= restartingCount; i++)
-            {
-                shields[i].SetHealth(0f);
-                shields[i].Tick(30f * i);
-            }
-            // 탐지 운석 몇 개 (줄의 숫자가 두 자리가 되게)
-            for (int i = 0; i < 12; i++) world.SpawnMeteor(MeteorSize.Small, world.Planet.Center + world.Offset(Vector3.up, 20f + i * 25f, Vector3.right) * (world.Planet.Radius + 300f));
-            gm.SetPlayTime(1850.0);   // 낙하 구역 반경이 다섯 자리 직전 값이 되게 (6,xxx m)
+            MakeTheStatusPanelAsTallAsPossible(listLines);
 
             // 십자선이 정면의 포탑을 가리키게 (조준 패널 = 큰 패널)
             PlayerController player = gm.Player;
@@ -177,11 +188,13 @@ namespace ProjectMeteor.Tests
                     Assert.IsTrue(p.gameObject.activeInHierarchy, res + " " + name + " 켜짐");
                     rects.Add(new NamedRect(name, CanvasRect(p, canvasRt)));
                 }
+                Assert.IsFalse(hud.ShipPanelShown, res + " 조종 중이 아니면 우주선 계기 패널은 꺼져 있다 (조종 중일 때의 배치는 아래 WhilePiloting 시험)");
+                Assert.IsFalse(Panel("ShipPanel").gameObject.activeInHierarchy, res + " ShipPanel 꺼짐");
                 Assert.AreEqual(HudLayout.StatusMaxRows(cfg), hud.Status.VisibleRowCount, "상태 패널은 최대 줄(고정 3 + 요약 + 목록 " + listLines + " + 외 k기)");
                 StringAssert.Contains("외 2기", hud.Status.ShieldContent);
 
                 // 순수 계산과 같은 사각형 (고정 크기 패널은 그대로, 조준 패널은 큰 것). 상태 패널은 가로가 글자에 맞춰지므로 실제 가로로 계산한 사각형과 비교한다
-                List<NamedRect> expected = HudLayout.Panels(expectedCanvas, cfg, false, Vector2.zero);
+                List<NamedRect> expected = HudLayout.Panels(expectedCanvas, cfg);
                 foreach (NamedRect e in expected)
                 {
                     foreach (NamedRect a in rects)
@@ -239,23 +252,23 @@ namespace ProjectMeteor.Tests
         }
 
         [UnityTest]
-        public IEnumerator WhenTheRocketPanelIsOpen_TheOtherPanelsHide_AndItFitsAtTheFourResolutions()
+        public IEnumerator WhilePiloting_TheShipPanelIsShown_TheAimPanelsHide_AndEverythingFitsAtTheFourResolutions()
         {
-            yield return Setup();
+            yield return Setup(c => c.hud.shieldListMaxLines = HudConfig.ShieldListLimit);
             GameManager gm = Gm;
             HudConfig cfg = gm.Config.hud;
-            gm.Wallet.Add(500);
-            Extractor plant = world.SpawnExtractor(TestWorld.Dir(20f, 70f), 5);
-            ShieldGenerator shield = world.SpawnShield(TestWorld.Dir(0f, 55f));
-            gm.Power.Connect(plant, shield);
-            shield.SetHealth(0f);
-            LaunchPad pad = world.SpawnLaunchPad(TestWorld.Dir(100f, 60f));
-            PlayerController player = gm.Player;
-            var build = player.GetComponent<BuildController>();
-            build.OpenMenu();
+            MakeTheStatusPanelAsTallAsPossible(cfg.ShieldListLines);   // 상태 패널은 조종 중에도 떠 있다 - 가장 높은 상태에서 계기 패널과 만나지 않는지 본다
+
+            // 건조소에서 우주선을 건조하고 탑승 소켓 옆에서 탑승한다 (조종 중)
+            Spaceship ship = HudShipTestUtil.BuildAndBoard(world, out LaunchPad pad);
+            Assert.IsNotNull(pad, "구성: 건조소");
+            Assert.IsTrue(gm.Ships.IsPiloting, "구성: 조종 중");
+            var build = gm.Player.GetComponent<BuildController>();
+            build.OpenMenu();   // 탑승하면 열려 있던 메뉴가 닫히므로 다시 연다: HUD 는 메뉴 상태가 열려 있어도 조종 중에는 가려야 한다
             yield return null;
-            Assert.IsTrue(gm.Rockets.OpenPanel(pad, player), "목적지 선택 패널 열기 (건설 메뉴는 닫힌다)");
-            Assert.IsFalse(build.MenuOpen, "패널이 열리면 열려 있던 건설 메뉴는 닫힌다");
+            yield return null;
+            Assert.IsTrue(gm.Ships.IsPiloting, "구성: 두 프레임이 지나도 조종 중");
+            Assert.IsTrue(build.MenuOpen, "구성: 건설 메뉴 상태는 열림");
 
             var report = new StringBuilder();
             foreach (Vector2Int res in Resolutions)
@@ -264,7 +277,7 @@ namespace ProjectMeteor.Tests
                 rt.Create();
                 cam.targetTexture = rt;
                 hud.AttachToCamera(cam);
-                gm.Toast("알림 줄 자리 확인");
+                gm.Toast("알림 줄 자리 확인");   // 알림은 몇 초만 보이므로 해상도마다 다시 띄운다
                 yield return null;
                 yield return null;
                 yield return null;
@@ -277,13 +290,16 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(expectedCanvas.x, canvas.x, 0.6f, res + " 캔버스 가로");
                 Assert.AreEqual(expectedCanvas.y, canvas.y, 0.6f, res + " 캔버스 세로");
 
-                Assert.IsTrue(hud.RocketPanelShown, "모달이 열려 있다");
-                foreach (string hidden in new[] { "Status", "Crosshair", "Target", "BuildMenu" })
+                Assert.IsTrue(gm.Ships.IsPiloting, res + " 조종 중");
+                Assert.IsTrue(hud.ShipPanelShown, res + " 조종 중에는 계기 패널이 켜진다");
+                foreach (string hidden in new[] { "Crosshair", "Target", "BuildMenu" })
                 {
-                    Assert.IsFalse(Panel(hidden).gameObject.activeInHierarchy, res + " 모달이 열려 있는 동안 " + hidden + " 는 숨는다");
+                    Assert.IsFalse(Panel(hidden).gameObject.activeInHierarchy, res + " 조종 중에는 " + hidden + " 가 숨는다");
                 }
+                Assert.AreEqual(string.Empty, hud.PromptContent, res + " 조종 중에는 안내 줄이 비어 있다");
+
                 var rects = new List<NamedRect>();
-                foreach (string name in new[] { "TopLeft", "TopCenter", "TopRight", "BottomLeft", "Prompt", "Toast", "RocketPanel" })
+                foreach (string name in new[] { "TopLeft", "TopCenter", "TopRight", "Status", "BottomLeft", "Prompt", "Toast", "ShipPanel" })
                 {
                     RectTransform p = Panel(name);
                     Assert.IsTrue(p.gameObject.activeInHierarchy, res + " " + name + " 켜짐");
@@ -297,37 +313,51 @@ namespace ProjectMeteor.Tests
                         Assert.IsFalse(HudLayout.Overlaps(rects[i].Rect, rects[j].Rect), res + " " + rects[i].Name + " " + rects[i].Rect + " 와(과) " + rects[j].Name + " " + rects[j].Rect + " 가 겹친다");
                     }
                 }
-                // 실제 모달 크기로 계산한 순수 사각형과 같다
-                RectTransform rocket = Panel("RocketPanel");
-                Rect expectedRocket = HudLayout.Rocket(Gm.Config.hud, rocket.rect.size).ToRect(expectedCanvas);
-                AssertSameRect(expectedRocket, rects[rects.Count - 1].Rect, res + " RocketPanel");
-                // 글자가 모달 안에 들어간다
-                foreach (Text t in rocket.GetComponentsInChildren<Text>())
+
+                // 계기 패널: 실제 줄 수 · 가로로 계산한 순수 사각형과 같다 (착륙해 있어 하차 줄까지 5줄)
+                HudShipPanel panel = hud.ShipPanel;
+                Rect shipRect = rects[rects.Count - 1].Rect;
+                Assert.AreEqual(HudLayout.ShipPanelRows, panel.VisibleRowCount, res + " 착륙해 있으면 하차 줄까지");
+                Assert.GreaterOrEqual(panel.PanelWidth, HudLayout.ShipPanelWidth, res + " 계기 패널 가로는 최소 이상");
+                Assert.LessOrEqual(panel.PanelWidth, HudLayout.ShipPanelMaxWidth, res + " 계기 패널 가로는 최대 이하");
+                AssertSameRect(HudLayout.ShipPanel(cfg, panel.VisibleRowCount, panel.PanelWidth).ToRect(expectedCanvas), shipRect, res + " ShipPanel");
+                AssertSameRect(HudLayout.Status(cfg, hud.Status.VisibleRowCount, hud.Status.PanelWidth).ToRect(expectedCanvas), rects[3].Rect, res + " Status");
+
+                // 숨어 있는 패널(십자선 · 조준 정보 · 건설 메뉴)의 자리와도 겹치지 않는 자리다 (순수 계산의 가장 큰 상태)
+                foreach (NamedRect p in HudLayout.Panels(expectedCanvas, cfg))
                 {
-                    if (!t.gameObject.activeInHierarchy || string.IsNullOrEmpty(t.text)) continue;
-                    Rect tr = CanvasRect((RectTransform)t.transform, canvasRt);
-                    Rect panelRect = rects[rects.Count - 1].Rect;
-                    float textLeft, textRight;
-                    if (t.alignment == TextAnchor.UpperCenter) { textLeft = tr.center.x - t.preferredWidth / 2f; textRight = tr.center.x + t.preferredWidth / 2f; }
-                    else { textLeft = tr.xMin; textRight = tr.xMin + t.preferredWidth; }
-                    Assert.GreaterOrEqual(textLeft, panelRect.xMin - 0.6f, res + " " + t.name + " '" + t.text + "' 왼쪽이 패널 안");
-                    Assert.LessOrEqual(textRight, panelRect.xMax + 0.6f, res + " " + t.name + " '" + t.text + "' 오른쪽이 패널 안");
-                    Assert.LessOrEqual(tr.yMax, panelRect.yMax + 0.6f, res + " " + t.name + " 아래가 패널 안");
+                    if (p.Name == "ShipPanel") continue;
+                    Assert.IsFalse(HudLayout.Overlaps(shipRect, p.Rect), res + " 계기 패널 " + shipRect + " 이(가) " + p.Name + " 의 자리 " + p.Rect + " 와 겹친다");
                 }
-                report.Append(res.x).Append('x').Append(res.y).Append(": 모달 ").Append(rocket.rect.width.ToString("F0")).Append('x').Append(rocket.rect.height.ToString("F0"))
-                      .Append(" 화면 안·겹침 0 (캔버스 ").Append(canvas.x.ToString("F0")).Append('x').Append(canvas.y.ToString("F0")).Append("); ");
+
+                // 글자가 패널 안에 들어간다 (가로 여백 16 + 16)
+                for (int i = 0; i < panel.VisibleRowCount; i++)
+                {
+                    Text label = panel.RowLabel(i);
+                    Assert.LessOrEqual(label.preferredWidth + cfg.statusSidePadding, panel.PanelWidth, res + " 계기 패널 줄 " + i + " '" + label.text + "' 의 글자 너비가 패널 가로 안에 들어간다");
+                    Assert.LessOrEqual(label.preferredHeight, cfg.statusRowHeight, res + " 계기 패널 줄 " + i + " 글자 높이");
+                }
+
+                // 상태 패널의 현재 천체 줄은 우주선에서 가장 가까운 천체다
+                Assert.AreEqual("현재 천체  " + ship.NearestBody.DisplayName, hud.Status.LocationContent, res + " 조종 중 현재 천체 줄");
+
+                report.Append(res.x).Append('x').Append(res.y).Append(": 캔버스 ").Append(canvas.x.ToString("F1")).Append('x').Append(canvas.y.ToString("F1"))
+                      .Append(", 계기 패널 ").Append(shipRect.width.ToString("F0")).Append('x').Append(shipRect.height.ToString("F0")).Append(" (x ").Append(shipRect.xMin.ToString("F0")).Append('~').Append(shipRect.xMax.ToString("F0"))
+                      .Append(" y ").Append(shipRect.yMin.ToString("F0")).Append('~').Append(shipRect.yMax.ToString("F0")).Append(") 화면 안·겹침 0; ");
                 cam.targetTexture = null;
                 rt.Release();
                 Object.Destroy(rt);
                 rt = null;
             }
-            gm.Rockets.ClosePanel();
+
+            // 착륙해 있으니 하차하면 계기 패널이 꺼지고 십자선 · 건설 메뉴가 돌아온다
+            Assert.IsTrue(gm.Ships.Disembark(), "착륙한 우주선에서 하차");
             yield return null;
             hud.RefreshNow();
-            Assert.IsTrue(Panel("Status").gameObject.activeInHierarchy, "모달을 닫으면 상태 패널이 다시 켜진다");
-            Assert.IsTrue(Panel("Crosshair").gameObject.activeInHierarchy, "십자선도 다시 켜진다");
-            Assert.AreEqual(hud.Status.PanelWidth, Panel("Status").rect.width, 1e-3f);
-            Metric.Log("HUD 배치(목적지 선택 화면 열림, 실제 화면): " + report + "닫으면 상태 패널 · 십자선이 다시 켜짐");
+            Assert.IsFalse(hud.ShipPanelShown, "내리면 계기 패널이 꺼진다");
+            Assert.IsTrue(Panel("Crosshair").gameObject.activeInHierarchy, "십자선이 돌아온다");
+            Assert.IsTrue(Panel("BuildMenu").gameObject.activeInHierarchy, "열려 있던 건설 메뉴가 돌아온다");
+            Metric.Log("HUD 배치(우주선 조종 중, 실제 화면): " + report + "내리면 계기 패널이 꺼지고 십자선 · 건설 메뉴가 돌아옴");
         }
     }
 }

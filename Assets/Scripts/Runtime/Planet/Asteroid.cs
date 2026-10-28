@@ -58,6 +58,22 @@ namespace ProjectMeteor
         /// <summary>소행성 중심의 해석 위치 (월드, double). 마지막 <see cref="UpdateOrbit"/> 기준이다. transform.position 은 이 값을 float 로 내린 것(1mm 단위)이다.</summary>
         public DVec3 CenterD => centerD;
 
+        /// <summary>정확한 중심 (월드, double) = <see cref="CenterD"/> (우주선 등 먼 거리를 움직이는 것이 거리를 잴 때 쓴다)</summary>
+        public override DVec3 CenterExact => centerD;
+
+        /// <summary>
+        /// 소행성에 고정된 점의 월드 속도: 소행성은 자전하지 않으므로 공전 속도(해석식 중심의 시간 변화)가 전부다 - 짧은 시간(0.05초) 앞의 해석 위치와의 차이.
+        /// 게임 오버로 게임 진행 시간이 멈추면 소행성도 멈추므로 0 이다 (게임이 없으면 0).
+        /// </summary>
+        public override Vector3 VelocityAt(DVec3 worldPoint)
+        {
+            if (!configured || gm == null || gm.State != GameState.Playing) return Vector3.zero;
+            const double h = 0.05;
+            DVec3 now = ExactCenterAt(gm.PlayTime);
+            DVec3 later = ExactCenterAt(gm.PlayTime + h);
+            return ((later - now) * (1.0 / h)).ToVector3();
+        }
+
         /// <summary>직전 <see cref="UpdateOrbit"/> 호출 때의 해석 위치. (PreviousCenterD -> CenterD) 가 이번 프레임에 소행성이 움직인 구간이다 (운석 충돌의 상대 선분).</summary>
         public DVec3 PreviousCenterD => previousCenterD;
 

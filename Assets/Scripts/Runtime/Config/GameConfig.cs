@@ -47,7 +47,7 @@ namespace ProjectMeteor
         public RadarConfig radar = new RadarConfig();
         public PylonConfig pylon = new PylonConfig();
         public AsteroidConfig asteroid = new AsteroidConfig();
-        public RocketConfig rocket = new RocketConfig();
+        [Tooltip("우주선 (3차 2단계): 건조 비용 · 탑승 거리 · 속도 상한 · 착륙 판정 · 추력 · 회전 · 카메라. 로켓(자동 비행)을 대신한다")] public SpaceshipConfig spaceship = new SpaceshipConfig();
         public TransmissionConfig transmission = new TransmissionConfig();
         public BuildConfig build = new BuildConfig();
         public EconomyConfig economy = new EconomyConfig();
@@ -385,27 +385,64 @@ namespace ProjectMeteor
     }
 
     /// <summary>
-    /// 로켓 (2차 8단계). 발사대(<see cref="BuildConfig.launchPadCost"/>)를 바라보고 E 키로 탑승하면 목적지 선택 패널이 열리고, 목적지를 고르면 발사 비용이 즉시 차감되며 자동 비행한다.
-    /// 비행 시간은 목적지와 무관한 고정값이다. 경로는 세 구간: 이륙(처음 takeoffFraction: 출발 지점의 위쪽으로 상승) / 순항(행성 중심 기준 극좌표 보간) / 착륙(마지막 landingFraction: 도착 지점의 위쪽에서 하강).
-    /// 순수 경로 계산은 <see cref="RocketMath"/>.
+    /// 우주선 (3차 2단계): 1인승 소형 우주선. 우주선 건조소(발사대 모델)에서 E 로 건조(<see cref="buildCost"/>)하고 호출하며, 탑승해서 아케이드식으로 직접 조종한다 (관성 있음).
+    /// 로켓의 자동 비행 · 목적지 선택은 없어졌다. '천체 근처'(<see cref="nearAltitude"/> 이내)에서만 가장 가까운 천체의 중력이 적용되고, 속도 상한이 낮고, 수평 자동 보정이 동작한다.
+    /// 앞쪽 값은 명세로 정해진 값이고 그 아래 '제안값'은 구현이 정한 값이다 (사람이 조종 느낌을 보고 조정한다). 순수 계산은 <see cref="SpaceshipMath"/>.
+    /// 길이는 m, 속도는 m/s, 가속도는 m/s², 각도는 도, 각속도는 도/초.
     /// </summary>
     [Serializable]
-    public class RocketConfig
+    public class SpaceshipConfig
     {
-        [Tooltip("발사 비용 (자원). 발사하는 순간 차감하고, 모자라면 발사하지 않는다(차감 없음). 발사대 건설 비용(100)보다 비싸고 시작 자원(150)과 같다")] [Min(0)] public int launchCost = 150;
-        [Tooltip("비행 시간 (초). 목적지와 무관한 고정값")] [Min(1f)] public float flightSeconds = 20f;
-        [Tooltip("이륙 구간 비율 (비행 시간 중 앞쪽 몫. 0.15 = 15%). 출발 지점의 위쪽으로 상승한다")] [Range(0.01f, 0.45f)] public float takeoffFraction = 0.15f;
-        [Tooltip("착륙 구간 비율 (비행 시간 중 마지막 몫. 0.15 = 15%). 도착 지점의 위쪽에서 하강한다")] [Range(0.01f, 0.45f)] public float landingFraction = 0.15f;
-        [Tooltip("이륙 구간이 끝나는 높이 (m, 출발 지점 위). 순항은 이 높이에서 시작한다")] [Min(0f)] public float takeoffAltitude = 60f;
-        [Tooltip("착륙 구간이 시작하는 높이 (m, 도착 지점 위). 순항은 이 높이에서 끝난다")] [Min(0f)] public float landingAltitude = 60f;
-        [Tooltip("착륙 뒤 플레이어를 내려놓는 위치: 착륙 지점(발사대)에서 지표를 따라 옆으로 떨어진 거리 (m). 발사대 모델(15m x 15m, 모서리까지 10.6m)과 점유 반경 build.footprint.launchPad(10.7)보다 커야 플레이어가 발사대 위에 서지 않는다 (에셋 연결 3단계에서 8 -> 13)")] [Min(0f)] public float landingOffsetMeters = 13f;
-        [Tooltip("true 면 명세 그대로 '발사대가 있는 천체'만 목적지가 된다. false(기본) 면 현재 천체를 뺀 모든 천체가 목적지이고, 발사대가 없는 천체에는 아래 기본 착륙 지점에 내린다 (소행성에 처음 갈 때의 순환 - 소행성에 가려면 발사대가 필요한데 발사대를 지으려면 소행성에 있어야 한다 - 을 피한다)")]
-        public bool requireDestinationPad = false;
-        [Tooltip("행성의 기본 착륙 지점 (행성 로컬 방향). 행성에 살아 있는 발사대가 없을 때 쓴다. 기본값은 플레이어가 처음 서는 지점(항성광이 머리 위에서 비치는 곳)")]
-        public Vector3 planetLandingLocalDirection = new Vector3(0.329f, 0.8192f, -0.4699f);
-        [Tooltip("소행성의 기본 착륙 지점 (소행성 로컬 방향). 소행성에 살아 있는 발사대가 없을 때 쓴다. 기본은 +Y 방향 (소행성은 자전하지 않아 로컬 = 월드 방향)")]
-        public Vector3 asteroidLandingLocalDirection = new Vector3(0f, 1f, 0f);
-        [Tooltip("순항 경로 방향 보간에서 출발 방향과 도착 방향이 이 각도(도)를 넘게 벌어지면(거의 반대편) 경로를 행성 자전축 쪽으로 점점 휘게 해서, 반대편 부근에서 대원의 평면이 프레임마다 뒤집히는 것을 막는다. 180 이면 정확히 반대편일 때만 휜다")] [Range(90f, 180f)] public float antipodalDetourStartDeg = 160f;
+        // ── 명세로 정해진 값 ─────────────────────────────────
+        [Tooltip("우주선 건조 비용 (자원). 건조소에서 E 로 건조할 때 즉시 차감한다 (건조소 자체의 건설 비용은 build.launchPadCost). 우주선은 1대만 있다")] [Min(0)] public int buildCost = 250;
+        [Tooltip("탑승 거리 (m): 플레이어가 우주선의 Socket_Board 에서 이 거리 안에 있으면 E 로 탑승한다")] [Min(0f)] public float boardRange = 5f;
+        [Tooltip("'천체 근처' 범위 (m, 천체 지표로부터의 고도). 이 안에서는 가장 가까운 천체의 중력이 적용되고, 속도 상한이 아래 nearMaxSpeed 이며, 수평 자동 보정이 동작하고, 그 천체의 지표를 기준으로 속도를 잰다")] [Min(0f)] public float nearAltitude = 500f;
+        [Tooltip("천체 근처(지표 500m 이내)의 최고 속도 (m/s, 가장 가까운 천체의 지표 기준 상대 속도)")] [Min(1f)] public float nearMaxSpeed = 150f;
+        [Tooltip("천체에서 먼 곳의 최고 속도 (m/s)")] [Min(1f)] public float farMaxSpeed = 600f;
+        [Tooltip("부스트(Shift) 최고 속도 배율: 위 두 최고 속도에 곱한다")] [Min(1f)] public float boostSpeedMultiplier = 3f;
+        [Tooltip("착륙 성공 최대 경사 (도): 접지 순간 우주선 위쪽 방향과 지표 위쪽 방향이 이루는 각도. 이보다 크면 튕긴다")] [Range(0f, 90f)] public float landingMaxTiltDeg = 25f;
+        [Tooltip("착륙 성공 최대 속도 (m/s): 접지 순간 지표 기준 상대 속도. 이보다 빠르면 튕긴다")] [Min(0f)] public float landingMaxSpeed = 10f;
+        [Tooltip("감속 보조(X 키로 켜고 끔)의 처음 상태. 켜져 있으면 입력이 없는 축의 속도가 지표(천체 근처) 기준으로 0 에 가까워진다")] public bool assistDefaultOn = true;
+        [Tooltip("수평 자동 보정(H 키로 켜고 끔)의 처음 상태. 천체 근처에서 롤 입력이 없으면 기체를 지표에 수평으로 돌려 놓는다")] public bool levelDefaultOn = true;
+
+        // ── 제안값: 추력과 감속 (명세에 없음) ───────────────────
+        [Tooltip("앞뒤(W / S) 추력 가속도. 부스트 중에는 boostAccelMultiplier 배")] [Min(0f)] public float forwardAccel = 70f;
+        [Tooltip("좌우(A / D) 추력 가속도")] [Min(0f)] public float strafeAccel = 45f;
+        [Tooltip("상하(Space / Ctrl) 추력 가속도. 천체 근처의 중력(보통 22)보다 커야 이륙한다")] [Min(0f)] public float verticalAccel = 55f;
+        [Tooltip("부스트(Shift) 중 추력 가속도 배율")] [Min(1f)] public float boostAccelMultiplier = 2f;
+        [Tooltip("감속 보조의 감속 가속도 (축마다). 천체 중력(22)보다 커야 입력이 없을 때 제자리에서 뜬 채 멈춘다")] [Min(0f)] public float assistAccel = 60f;
+        [Tooltip("최고 속도를 넘었을 때(부스트를 끄거나 천체 근처로 들어올 때) 속도를 줄이는 가속도")] [Min(0f)] public float overspeedDecel = 120f;
+
+        // ── 제안값: 회전 (명세에 없음) ─────────────────────────
+        [Tooltip("마우스 감도: 마우스 1픽셀당 기체가 돌려는 각도 (도)")] [Min(0f)] public float lookSensitivity = 0.12f;
+        [Tooltip("마우스로 돌리는 피치 · 요의 최대 각속도 (도/초)")] [Min(1f)] public float maxTurnRate = 110f;
+        [Tooltip("Q / E 롤 각속도 (도/초)")] [Min(1f)] public float rollRate = 100f;
+        [Tooltip("회전 반응 속도 (1/초): 클수록 마우스를 따라 바로 돌고 작을수록 관성이 크다")] [Min(0.1f)] public float turnResponse = 9f;
+        [Tooltip("수평 자동 보정이 롤을 되돌리는 각속도 (도/초)")] [Min(0f)] public float levelRate = 70f;
+
+        // ── 제안값: 착륙 다리 · 착륙 · 튕김 (명세에 없음) ─────────────
+        [Tooltip("착륙 다리를 펼치기 시작하는 고도 (m, 지표 위 우주선 원점). 이보다 낮아지면 다리가 펼쳐진다")] [Min(0f)] public float gearDeployAltitude = 60f;
+        [Tooltip("착륙 다리를 접기 시작하는 고도 (m). 이보다 높아지면 다리가 접힌다 (펼치는 고도보다 높게 두어 경계에서 깜박이지 않게 한다)")] [Min(0f)] public float gearRetractAltitude = 85f;
+        [Tooltip("착륙 다리가 완전히 펼쳐지거나 접히는 데 걸리는 시간 (초)")] [Min(0.05f)] public float gearFoldSeconds = 1.4f;
+        [Tooltip("착륙 다리를 접는 각도 (도, 다리 노드의 로컬 X 둘레). 아트 manifest 의 gear_fold_degrees(82) 크기이고 방향(부호)은 발이 올라가는 쪽으로 코드가 정한다")] [Range(0f, 120f)] public float gearFoldDegrees = 82f;
+        [Tooltip("착륙에 실패(경사나 속도 초과)해 튕길 때 지표 위쪽으로 튀어 오르는 속도 (m/s). 피해는 없다")] [Min(0f)] public float bounceSpeed = 5f;
+        [Tooltip("튕긴 뒤 조종 입력이 잠기는 시간 (초). 이 동안 우주선은 감속 보조로 멈춘다")] [Min(0f)] public float bounceLockSeconds = 0.6f;
+        [Tooltip("착륙에 성공한 뒤 기체를 지표에 수평으로 앉히는 시간 (초)")] [Min(0.05f)] public float settleSeconds = 0.5f;
+
+        // ── 제안값: 배치 (명세에 없음) ────────────────────────
+        [Tooltip("건조소 갑판의 윗면 높이 (m, 건조소 원점 기준). 건조소 위에 앉은 우주선의 원점이 이 높이에 온다. 모델 갑판 윗면(0.93~1.1m)에 맞춘 값이고 건조소 콜라이더도 이 높이까지다 (플레이어가 점프로 올라서 우주선 옆에 설 수 있게)")] [Min(0f)] public float shipyardDeckHeight = 1.1f;
+        [Tooltip("착륙한 우주선의 점유 반경 (m). 우주선 위치에서 이 거리 + 새 건물 점유 반경 + 여백 안에는 건물을 지을 수 없다 (모델 10m x 14m 의 모서리까지 약 8.6m). 날고 있는 우주선은 건물과 충돌하지 않는다")] [Min(0f)] public float footprintRadius = 8.7f;
+
+        // ── 제안값: 카메라 (명세에 없음) ───────────────────────
+        [Tooltip("3인칭 추적 카메라: 기체 뒤 거리 (m)")] [Min(1f)] public float chaseDistance = 26f;
+        [Tooltip("3인칭 추적 카메라: 기체 위 높이 (m)")] [Min(0f)] public float chaseHeight = 7f;
+        [Tooltip("3인칭 추적 카메라 시야각 (도)")] [Range(20f, 120f)] public float chaseFov = 70f;
+        [Tooltip("조종석 1인칭(V) 시야각 (도)")] [Range(20f, 120f)] public float cockpitFov = 85f;
+        [Tooltip("추적 카메라가 기체를 따라가는 반응 속도 (1/초): 클수록 바짝 따라온다")] [Min(0.1f)] public float cameraFollowRate = 7f;
+
+        // ── 제안값: 배기 · 세계 경계 (명세에 없음) ────────────────
+        [Tooltip("배기 효과의 초당 입자 수 최댓값 (추력 100% 일 때, 배기구 하나당). 추력에 비례해 줄어든다")] [Min(0f)] public float exhaustMaxRate = 140f;
+        [Tooltip("세계 중심에서 이 거리(m)를 넘으면 우주선이 더 나가지 못한다 (부드러운 경계: 넘어서려는 속도 성분을 없앤다). 좌표 정밀도(float 한 칸)를 지키기 위한 임시 경계다 - 보고서의 '먼 거리 이동' 방안 참고")] [Min(1000f)] public float worldLimit = 40000f;
     }
 
     [Serializable]
@@ -420,7 +457,7 @@ namespace ProjectMeteor
         [Tooltip("보호막 발생기 건설 비용 (2차 4단계)")] public int shieldGeneratorCost = 150;
         [Tooltip("레이더 건설 비용 (2차 5단계)")] public int radarCost = 90;
         [Tooltip("송전탑 건설 비용 (2차 6단계). 전선은 비용이 없으므로(0) 전선보다 비싸다. 추출기(60)보다 비싸고 포탑(80)보다 싸게 70")] public int pylonCost = 70;
-        [Tooltip("발사대 건설 비용 (2차 8단계). 레이저(100)와 같은 수준. 발사할 때마다 드는 비용은 rocket.launchCost")] public int launchPadCost = 100;
+        [Tooltip("우주선 건조소(예전의 로켓 발사대) 건설 비용 (2차 8단계). 레이저(100)와 같은 수준. 우주선을 건조하는 비용은 spaceship.buildCost")] public int launchPadCost = 100;
         [Tooltip("송신기 건설 비용 (2차 9단계). 송전탑(70)보다 비싸게 200")] public int transmitterCost = 200;
         [Tooltip("수신기 건설 비용 (2차 9단계). 송전탑(70)보다 비싸게 200")] public int receiverCost = 200;
     }
@@ -471,7 +508,7 @@ namespace ProjectMeteor
         [Tooltip("보호막 발생기 (2.9x2.9, 전선 기둥 끝 2.8m)")] [Min(0f)] public float shieldGenerator = 2.8f;
         [Tooltip("레이더 (8.12x7.36, 원점에서 모서리까지 5.65m - 모델이 앞뒤로 치우쳐 있다)")] [Min(0f)] public float radar = 5.7f;
         [Tooltip("송전탑 (5.5x3.12, 전선 기둥 없음)")] [Min(0f)] public float pylon = 3.2f;
-        [Tooltip("로켓 발사대 (15x15, 모서리 10.6m). 로켓이 내려놓는 거리 rocket.landingOffsetMeters 는 이 값보다 커야 플레이어가 발사대 위에 서지 않는다")] [Min(0f)] public float launchPad = 10.7f;
+        [Tooltip("우주선 건조소 (15x15, 모서리 10.6m)")] [Min(0f)] public float launchPad = 10.7f;
         [Tooltip("송신기 (3.24x3.24, 전선 기둥 끝 2.97m)")] [Min(0f)] public float transmitter = 3.0f;
         [Tooltip("수신기 (3.56x3.24, 전선 기둥 끝 3.13m)")] [Min(0f)] public float receiver = 3.2f;
 
@@ -523,7 +560,8 @@ namespace ProjectMeteor
     }
 
     /// <summary>
-    /// 전역 HUD (2차 10단계). 화면 우상단(웨이브 패널 아래)의 상태 패널 - 현재 천체 · 낙하 허용 구역 반경 · 탐지 운석 수 · 보호막 상태 - 와 로켓 목적지 선택 화면의 표 간격 값.
+    /// 전역 HUD (2차 10단계). 화면 우상단(웨이브 패널 아래)의 상태 패널 - 현재 천체 · 낙하 허용 구역 반경 · 탐지 운석 수 · 보호막 상태.
+    /// (로켓 목적지 선택 화면의 배치 값 19개는 3차 2단계에서 화면과 함께 없어졌다.)
     /// 이 단계에서 새로 생긴 배치 값(여백 · 간격 · 글자 크기 · 바탕 불투명도 · 최소 가로)은 전부 여기에 있다 (이전 단계에서 정해 <see cref="HudLayout"/> 로 옮긴 기존 패널 위치 · 크기는 제외).
     /// 길이 값은 모두 참조 해상도(1920x1080) 기준 캔버스 픽셀이다 (CanvasScaler 가 실제 해상도에 맞춰 늘리고 줄인다).
     /// </summary>
@@ -541,8 +579,6 @@ namespace ProjectMeteor
         [Tooltip("상태 패널 최대 가로 (px). 보호막 요약이 가동 · 재가동 · 무전력 · 가장 낮은 체력을 다 담는 가장 긴 경우(약 750px + 여백 32)가 들어가는 너비")] [Min(200f)] public float statusPanelMaxWidth = 800f;
         [Tooltip("상태 패널 한 줄 높이 (px)")] [Min(12f)] public float statusRowHeight = 30f;
         [Tooltip("상태 패널 글자 크기")] [Range(10, 40)] public int statusFontSize = 21;
-        [Tooltip("로켓 목적지 선택 화면: 표의 열 사이 간격 (px). 열 너비는 글자를 잰 값이라 이 간격만 정하면 폰트가 달라져도 열이 겹치지 않는다")] [Min(0f)] public float rocketColumnGap = 36f;
-        [Tooltip("로켓 목적지 선택 화면: 표의 줄 사이 간격 (px). 줄 높이 = 글자 높이를 잰 값 + 이 간격")] [Min(0f)] public float rocketRowSpacing = 6f;
 
         // ── 배치 값 (2차 10단계 수정 라운드 11: 코드에 박혀 있던 상수를 설정으로 옮겼다. 값은 그대로) ──
         [Tooltip("상태 패널 안쪽 위아래 여백 (px)")] [Min(0f)] public float statusPadding = 8f;
@@ -550,23 +586,6 @@ namespace ProjectMeteor
         [Tooltip("상태 패널과 그 위 웨이브 패널 사이 간격 (px)")] [Min(0f)] public float statusGap = 8f;
         [Tooltip("상태 패널 가로를 가장 긴 줄의 글자 너비에 맞출 때 더하는 오차 여유 (px). 폰트마다 잰 너비가 조금씩 달라서 둔다")] [Min(0f)] public float statusWidthSlack = 4f;
         [Tooltip("상태 패널 바탕 불투명도 (0~1). 다른 패널(0.55)보다 진하다 - 이 패널이 탐지 운석 마커가 그려지는 하늘 위쪽을 덮어서 마커 글자가 줄 글자와 겹쳐 보이지 않게 한다")] [Range(0f, 1f)] public float statusBackgroundAlpha = 0.9f;
-        [Tooltip("로켓 목적지 선택 화면을 화면 가운데에서 위로 올리는 거리 (px). 아래 알림 줄과 덜 겹치게 한다")] public float rocketLift = 40f;
-        [Tooltip("로켓 목적지 선택 화면 좌우 안쪽 여백 (px). 패널 가로 = 가장 긴 줄 + 이 값의 두 배")] [Min(0f)] public float rocketPanelPadding = 44f;
-        [Tooltip("로켓 목적지 선택 화면 최소 가로 (px)")] [Min(100f)] public float rocketPanelMinWidth = 640f;
-        [Tooltip("로켓 목적지 선택 화면 글자 크기: 제목")] [Range(10, 80)] public int rocketTitleFontSize = 36;
-        [Tooltip("로켓 목적지 선택 화면 글자 크기: 머리(현재 천체 · 보유 자원)")] [Range(10, 80)] public int rocketHeaderFontSize = 26;
-        [Tooltip("로켓 목적지 선택 화면 글자 크기: 선택 가능 번호 줄")] [Range(10, 80)] public int rocketSelectableFontSize = 22;
-        [Tooltip("로켓 목적지 선택 화면 글자 크기: 표 머리글")] [Range(10, 80)] public int rocketColumnHeaderFontSize = 20;
-        [Tooltip("로켓 목적지 선택 화면 글자 크기: 목적지 줄 (기본값. 열 너비와 줄 높이는 이 글자를 잰 값이다)")] [Range(10, 80)] public int rocketRowFontSize = 26;
-        [Tooltip("로켓 목적지 선택 화면 글자 크기: 귀환 주의 줄 · 안내 줄")] [Range(10, 80)] public int rocketFooterFontSize = 22;
-        [Tooltip("로켓 목적지 선택 화면: 패널 위 끝에서 제목까지 (px)")] [Min(0f)] public float rocketMarginTop = 22f;
-        [Tooltip("로켓 목적지 선택 화면: 제목과 머리 사이 (px)")] [Min(0f)] public float rocketTitleGap = 8f;
-        [Tooltip("로켓 목적지 선택 화면: 머리와 선택 가능 번호 줄 사이 (px)")] [Min(0f)] public float rocketHeaderGap = 4f;
-        [Tooltip("로켓 목적지 선택 화면: 선택 가능 번호 줄과 표 머리글 사이 (px)")] [Min(0f)] public float rocketSelectableGap = 12f;
-        [Tooltip("로켓 목적지 선택 화면: 표 머리글과 첫 목적지 줄 사이 (px)")] [Min(0f)] public float rocketColumnHeaderGap = 6f;
-        [Tooltip("로켓 목적지 선택 화면: 표 마지막 줄과 그 아래(귀환 주의 줄), 귀환 주의 줄과 안내 줄 사이 (px)")] [Min(0f)] public float rocketTableGap = 8f;
-        [Tooltip("로켓 목적지 선택 화면: 안내 줄 아래에서 패널 아래 끝까지 (px)")] [Min(0f)] public float rocketMarginBottom = 28f;
-        [Tooltip("로켓 목적지 선택 화면: 표 칸 글자 상자를 열 너비보다 넓히는 여유 (px). 잰 너비의 반올림 오차로 글자 끝이 잘리지 않게 한다")] [Min(0f)] public float rocketCellSlack = 2f;
 
         /// <summary>실제로 쓰는 보호막 목록 줄 수: <see cref="shieldListMaxLines"/> 를 0~<see cref="ShieldListLimit"/> 로 자른 값 (에셋을 손으로 고쳐 범위를 넘겨도 배치 보장이 깨지지 않게)</summary>
         public int ShieldListLines => shieldListMaxLines < 0 ? 0 : (shieldListMaxLines > ShieldListLimit ? ShieldListLimit : shieldListMaxLines);

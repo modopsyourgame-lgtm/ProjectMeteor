@@ -12,6 +12,8 @@ namespace ProjectMeteor.EditorTools
     /// 아트 쪽이 같은 이름의 FBX 를 새로 만들어 덮어써도(Codex 가 모델을 고치는 경우) 설정과 재질 연결이 유지된다.
     /// 규칙의 출처는 <c>C:\Unity\MeteorArt\CLAUDE_HANDOFF.md</c> 4장 (단위 1 unit = 1 m, Blender Z-up / -Y front 원본을 Y-up 으로 내보냄, Bake Axis Conversion 은 끈다 -
     /// 켜면 앞쪽 방향이 바뀐다. Unity 가 FBX 좌표 변환을 모델 루트 X=270° 로 나타내는 것은 정상이고 0 으로 되돌리면 방향이 틀어진다).
+    /// 3차 2단계: Spaceship(PBR 텍스처 + 노멀 맵)이 31번째 모델로 들어왔다. 이 모델만 탄젠트를 계산하고(<see cref="UsesNormalMap"/>), 재질은 자기 전용 4종(Art_Ship_*)에 연결하며(<see cref="ArtMaterials"/>),
+    /// 텍스처 6장의 가져오기 규칙은 <see cref="ArtTextures"/> 가 지킨다.
     /// </summary>
     public static class ArtModels
     {
@@ -29,7 +31,7 @@ namespace ProjectMeteor.EditorTools
             "InterplanetaryTransmitter", "InterplanetaryReceiver", "LaunchPad",
         };
 
-        /// <summary>연결하는 모델 30종. Rocket(곧 우주선으로 교체)과 Spaceship(다른 작업에서 제작 중)은 복사도 연결도 하지 않는다.</summary>
+        /// <summary>연결하는 모델 31종. Rocket 은 복사도 연결도 하지 않는다 (3차 2단계에서 우주선 Spaceship 으로 교체됐다). Spaceship 은 3차 2단계에서 복사해 연결했다.</summary>
         public static readonly string[] All =
         {
             "Meteor_Small_01", "Meteor_Small_02", "Meteor_Small_03",
@@ -40,7 +42,7 @@ namespace ProjectMeteor.EditorTools
             "Extractor_Lv1", "Extractor_Lv2", "Extractor_Lv3", "Extractor_Lv4", "Extractor_Lv5",
             "WirePole", "PowerTower", "InterplanetaryTransmitter", "InterplanetaryReceiver",
             "Turret", "MissileLauncher", "Missile", "Laser", "ShieldGenerator", "Radar",
-            "LaunchPad",
+            "LaunchPad", "Spaceship",
         };
 
         public static string PathOf(string modelName) => ModelDir + "/" + modelName + ".fbx";
@@ -58,9 +60,18 @@ namespace ProjectMeteor.EditorTools
         /// <summary>사람 리그(Humanoid)로 가져오는 모델은 Player 하나다. 나머지는 Rig = None (움직이는 부품은 Transform 으로 제어한다).</summary>
         public static bool IsHumanoid(string modelName) => modelName == "Player";
 
+        /// <summary>노멀 맵(PBR 텍스처)을 쓰는 모델은 Spaceship 하나다. 이 모델만 탄젠트를 계산한다 (나머지 30종은 텍스처가 없어 탄젠트 없음).</summary>
+        public static bool UsesNormalMap(string modelName) => modelName == "Spaceship";
+
+        /// <summary>모델이 가져와야 하는 탄젠트 설정: 노멀 맵을 쓰는 모델은 MikkTSpace (Blender 가 노멀 맵을 구운 탄젠트 공간과 같다), 나머지는 없음</summary>
+        public static ModelImporterTangents ExpectedTangents(string modelName)
+        {
+            return UsesNormalMap(modelName) ? ModelImporterTangents.CalculateMikk : ModelImporterTangents.None;
+        }
+
         /// <summary>
         /// 모델 FBX 가져오기 설정 (사용자 지시): Scale Factor 1, Bake Axis Conversion OFF, 애니메이션 가져오기 OFF, Player 만 Rig = Humanoid, 나머지는 Rig = None,
-        /// 재질은 슬롯 이름(Body / Mech / Accent / Emissive)으로 공유 재질에 재매핑한다 (<see cref="ArtMaterials"/>).
+        /// 재질은 슬롯 이름(Body / Mech / Accent / Emissive)으로 공유 재질에 재매핑한다 (<see cref="ArtMaterials"/>; Spaceship 은 전용 4종). 탄젠트는 노멀 맵을 쓰는 Spaceship 만 계산한다.
         /// </summary>
         public static void ApplyImporterSettings(ModelImporter mi)
         {
@@ -94,7 +105,7 @@ namespace ProjectMeteor.EditorTools
             mi.isReadable = true;                                // 읽기 가능: 프리팹을 만들 때 부품을 재질별로 합치려고 원본 메시를 읽는다 (ModelCombiner)
             mi.meshCompression = ModelImporterMeshCompression.Off;
             mi.importNormals = ModelImporterNormals.Import;      // 면이 각진 저폴리: 내보낸 법선을 그대로 쓴다
-            mi.importTangents = ModelImporterTangents.None;      // 노멀 맵이 없다 (텍스처 없음)
+            mi.importTangents = ExpectedTangents(model);         // Spaceship 만 노멀 맵을 쓴다 (MikkTSpace). 나머지는 텍스처가 없어 탄젠트 없음
             mi.generateSecondaryUV = false;
 
             // 재질: 파일의 재질 이름(= 슬롯 이름)을 공유 재질로 재매핑
@@ -125,6 +136,8 @@ namespace ProjectMeteor.EditorTools
             ModelImporterAnimationType expected = IsHumanoid(model) ? ModelImporterAnimationType.Human : ModelImporterAnimationType.None;
             if (mi.animationType != expected) problems.Add("Rig 가 " + expected + " 가 아님: " + mi.animationType);
             if (mi.addCollider) problems.Add("메시 콜라이더 생성이 켜져 있음");
+            ModelImporterTangents tangents = ExpectedTangents(model);
+            if (mi.importTangents != tangents) problems.Add("탄젠트가 " + tangents + " 가 아님: " + mi.importTangents);
             return problems;
         }
 

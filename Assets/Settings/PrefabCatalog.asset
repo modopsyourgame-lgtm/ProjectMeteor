@@ -28,7 +28,7 @@ MonoBehaviour:
   impactMarkerPrefab: {fileID: 3888625314277765662, guid: c14d0becbf280c54bbb69e64fd7c674e, type: 3}
   pylonPrefab: {fileID: 126530520181345734, guid: c3d6415817d8df2438bc3937b61b4ebc, type: 3}
   launchPadPrefab: {fileID: 3574998967506224209, guid: 4aefed98739c9d64cac070f265fc6cd1, type: 3}
-  rocketPrefab: {fileID: 2313538822938330310, guid: 0d72b74e400ed30489ceec2a4977f30f, type: 3}
+  spaceshipPrefab: {fileID: 8270569605008156999, guid: af88f7a2698216841a1b6a16427fa6dd, type: 3}
   transmitterPrefab: {fileID: 4756160759615140728, guid: f64fe8b4e4d76cc42938227fc93d7627, type: 3}
   receiverPrefab: {fileID: 5512387899034672283, guid: 920798422c4b195498f1cded8861041e, type: 3}
   meteorPrefabs:

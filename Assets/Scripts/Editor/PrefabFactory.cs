@@ -5,7 +5,7 @@ namespace ProjectMeteor.EditorTools
 {
     /// <summary>
     /// 게임 프리팹 생성기. 에셋 연결(MeteorArt 모델) 2단계부터 플레이어 · 건물 · 미사일 · 운석 · 파편은 아트 모델(FBX)로 만든다 (<see cref="ArtPrefabs"/>:
-    /// 회전 0 인 부모 > 가져온 모델 구조). 아직 모델이 없는 것(비행 중 로켓 · 예상 낙하 지점 표시 · 소행성)은 Unity 기본 도형(구/큐브/실린더) 임시 조합을 그대로 쓴다.
+    /// 회전 0 인 부모 > 가져온 모델 구조; 3차 2단계부터 우주선도 모델로 만든다). 아직 모델이 없는 것(예상 낙하 지점 표시 · 소행성)은 Unity 기본 도형(구/큐브/실린더) 임시 조합을 그대로 쓴다.
     /// (Cylinder 메시: 반지름 0.5, 높이 2 → 스케일 x = 지름, y = 높이/2)
     /// </summary>
     public static class PrefabFactory
@@ -37,9 +37,9 @@ namespace ProjectMeteor.EditorTools
             // 2차 7단계: 소행성 (프리팹 1종)
             catalog.asteroidPrefab = Save(BuildAsteroid(m, config.asteroid), "Asteroid");
 
-            // 2차 8단계: 로켓 발사대 (건물마다 프리팹 분리) + 비행 중인 로켓 (프리팹 1종, 건물이 아니다. 로켓 본체는 곧 우주선으로 교체 예정이라 기존 임시 모양을 유지한다)
-            catalog.launchPadPrefab = Save(ArtPrefabs.BuildLaunchPad(), "LaunchPad");
-            catalog.rocketPrefab = Save(BuildRocket(m), "Rocket");
+            // 2차 8단계의 발사대 -> 3차 2단계의 우주선 건조소 (건물마다 프리팹 분리, 콜라이더는 갑판만) + 손으로 조종하는 우주선 (프리팹 1종, 건물이 아니다. 콜라이더 없음)
+            catalog.launchPadPrefab = Save(ArtPrefabs.BuildLaunchPad(config.spaceship.shipyardDeckHeight), "LaunchPad");
+            catalog.spaceshipPrefab = Save(ArtPrefabs.BuildSpaceship(m), "Spaceship");
 
             // 2차 9단계: 송신기 · 수신기 (건물마다 프리팹 분리) + 연결선 재질
             catalog.transmitterPrefab = Save(ArtPrefabs.BuildTransmitter(), "Transmitter");
@@ -74,31 +74,6 @@ namespace ProjectMeteor.EditorTools
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
             Object.DestroyImmediate(root);
             return prefab;
-        }
-
-        // ── 비행 중인 로켓 (하늘색): 실린더 몸통 + 구 코 + 큐브 날개 4개 + 구 배기 + 발광 띠. 원점 = 밑바닥, +Y = 위쪽. 콜라이더 없음 ────
-
-        static GameObject BuildRocket(MeteorMaterials m)
-        {
-            var root = new GameObject("Rocket");
-            root.AddComponent<Rocket>();
-
-            Prims.Create("Body", Prims.Cylinder, m.RocketBody, root.transform,
-                new Vector3(0f, 2.5f, 0f), new Vector3(1.6f, 2.0f, 1.6f));            // 몸통: 지름 1.6m, 높이 4m (0.5 ~ 4.5m)
-            Prims.Create("Band", Prims.Cylinder, m.RocketGlow, root.transform,
-                new Vector3(0f, 3.2f, 0f), new Vector3(1.7f, 0.08f, 1.7f));           // 발광 띠
-            Prims.Create("Nose", Prims.Sphere, m.RocketGlow, root.transform,
-                new Vector3(0f, 4.5f, 0f), Vector3.one * 1.6f);                       // 코 (구)
-            for (int i = 0; i < 4; i++)
-            {
-                float angle = i * 90f * Mathf.Deg2Rad;
-                GameObject fin = Prims.Create("Fin" + i, Prims.Cube, m.RocketBody, root.transform,
-                    new Vector3(Mathf.Sin(angle) * 1.0f, 1.0f, Mathf.Cos(angle) * 1.0f), new Vector3(0.08f, 1.2f, 0.7f));   // 날개: 얇은 큐브
-                fin.transform.localRotation = Quaternion.Euler(0f, i * 90f, 0f);
-            }
-            Prims.Create("Exhaust", Prims.Sphere, m.RocketGlow, root.transform,
-                new Vector3(0f, 0.25f, 0f), new Vector3(1.0f, 0.7f, 1.0f));           // 배기 (납작한 구)
-            return root;
         }
 
         // ── 예상 낙하 지점 표시: 지표의 얇은 링(LineRenderer, 지표 위쪽 = 로컬 +Y 평면) + 발광 기둥. 링 반지름/기둥 크기는 런타임에 설정 값으로 맞춘다 ────

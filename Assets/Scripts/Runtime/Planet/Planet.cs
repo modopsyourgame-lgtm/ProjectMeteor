@@ -115,6 +115,14 @@ namespace ProjectMeteor
             if (RotationSpeedDeg != 0f && !IsDead) Rotate(RotationSpeedDeg * Time.deltaTime);
         }
 
+        /// <summary>행성 지표에 고정된 점의 월드 속도: 자전 각속도(자전축 둘레, 도/초 -> 라디안/초) x 중심에서 그 점까지의 벡터. 자전이 멈췄거나(RotationSpeedDeg 0 · 행성 파괴) 0 이다.</summary>
+        public override Vector3 VelocityAt(DVec3 worldPoint)
+        {
+            if (RotationSpeedDeg == 0f || IsDead) return Vector3.zero;
+            Vector3 fromCenter = (worldPoint - CenterExact).ToVector3();
+            return Vector3.Cross(axis * (RotationSpeedDeg * Mathf.Deg2Rad), fromCenter);
+        }
+
         /// <summary>자전축을 중심으로 degrees 만큼 돈다. 행성 위에 얹힌 객체는 Moved 이벤트로 따라 돈다.</summary>
         public void Rotate(float degrees)
         {

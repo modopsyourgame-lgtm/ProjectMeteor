@@ -7,11 +7,10 @@ namespace ProjectMeteor
 {
     /// <summary>
     /// 전역 상태 패널 (2차 10단계): 화면 우상단, 웨이브 패널 바로 아래. 흩어져 있던 정보를 한 구역에 모았다.
-    ///   1줄  현재 있는 천체 (비행 중에는 '비행 중 → 목적지 (남은 시간 s)' 로 바뀐다 - 8단계의 하단 한 줄을 대신한다)
+    ///   1줄  현재 있는 천체 (우주선을 조종 중이면 우주선에서 가장 가까운 천체 - 그때 플레이어는 어느 천체에도 서 있지 않다. 3차 2단계)
     ///   2줄  낙하 허용 구역의 현재 반경 / 행성 전체 반경 (최대에 이르면 '행성 전체')
     ///   3줄  탐지 운석 수 / 전체 비행 중 운석 수
     ///   4줄~ 보호막 (지어진 보호막이 없으면 숨김): 요약 한 줄 + 재가동 중인 보호막의 이름과 남은 시간(최대 <see cref="HudConfig.shieldListMaxLines"/> 줄) + '외 k기'
-    /// 목적지 선택 패널(모달)이 열려 있는 동안은 숨는다 (그 패널 머리에 현재 천체와 보유 자원이 있고, 가운데 모달이 이 자리까지 닿는 해상도가 있다).
     ///
     /// <b>갱신 규칙</b>: 줄마다 '화면에 보이는 정수'(미터 · 개수 · 초 · 10분의 1초)를 키로 들고, 키가 바뀐 줄만 문자열을 새로 만들어 넣는다 -
     /// 값이 천천히 변해도(낙하 반경은 초당 약 3.4m 씩 커진다) 정수가 그대로인 프레임에는 문자열 할당이 없다. 보호막 재가동 남은 시간은 1초 단위로 바뀐다.
@@ -34,9 +33,8 @@ namespace ProjectMeteor
         readonly Text[] rows;
 
         // 줄별 키 (바뀔 때만 문자열을 만든다)
-        int locationMode;               // 0 = 아직 없음, 1 = 서 있는 천체, 2 = 비행 중
+        bool locationValid;
         CelestialBody locationBody;
-        int locationTenths = -1;
         int zoneMeters = -1, zoneMax = -1;
         bool zoneEntire;
         int detectionDetected = -1, detectionTotal = -1;
@@ -126,16 +124,9 @@ namespace ProjectMeteor
             ApplyVisibleRows(HudLayout.StatusFixedRows);
         }
 
-        /// <summary>한 프레임 갱신. modalOpen = 로켓 목적지 선택 패널(모달)이 열려 있다 -> 상태 패널은 숨는다.</summary>
-        public void Refresh(bool modalOpen)
+        /// <summary>한 프레임 갱신. pilotedShip = 조종 중인 우주선(아니면 null): 1줄이 그 우주선에서 가장 가까운 천체를 보여 준다 (3차 2단계).</summary>
+        public void Refresh(Spaceship pilotedShip)
         {
-            if (modalOpen)
-            {
-                if (root.gameObject.activeSelf) root.gameObject.SetActive(false);
-                return;
-            }
-            if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
-
             // 창 크기가 바뀌어 캔버스 배율이 달라지면 글자 너비(글꼴 픽셀 반올림)가 조금 달라지므로 보이는 줄을 다시 잰다
             float scale = canvas != null ? canvas.scaleFactor : 1f;
             if (!Mathf.Approximately(scale, lastScale))
@@ -145,7 +136,7 @@ namespace ProjectMeteor
                 widthDirty = true;
             }
 
-            RefreshLocation();
+            RefreshLocation(pilotedShip);
             RefreshZone();
             RefreshDetection();
             RefreshShields();
@@ -174,39 +165,29 @@ namespace ProjectMeteor
             for (int i = 0; i < rows.Length; i++) ((RectTransform)rows[i].transform).sizeDelta = new Vector2(panelWidth - cfg.statusSidePadding, cfg.statusRowHeight);
         }
 
-        // ── 1줄: 현재 있는 천체 / 비행 중 ───────────────────────
+        // ── 1줄: 현재 있는 천체 ─────────────────────────────────
 
-        void RefreshLocation()
+        /// <summary>
+        /// 현재 있는 천체: 걷고 있으면 플레이어가 서 있는 천체, 우주선을 조종 중이면 우주선에서 가장 가까운 천체 (탑승 중에는 플레이어가 어느 천체에도 서 있지 않아 <c>PlayerController.CurrentBody</c> 가 null 이다).
+        /// 천체가 바뀔 때만 문자열을 만든다.
+        /// </summary>
+        void RefreshLocation(Spaceship pilotedShip)
         {
-            Text label = rows[RowLocation];
-            RocketSystem rockets = gm.Rockets;
-            if (rockets != null && rockets.IsFlying)
+            CelestialBody body;
+            if (pilotedShip != null)
             {
-                CelestialBody destination = rockets.ToBody;
-                int tenths = HudText.Tenths(rockets.RemainingSeconds);
-                if (locationMode != 2 || locationBody != destination || tenths != locationTenths)
-                {
-                    locationMode = 2;
-                    locationBody = destination;
-                    locationTenths = tenths;
-                    SetText(RowLocation, HudText.Flight(destination != null ? destination.DisplayName : HudText.NoBodyName, tenths));
-                    label.color = UiKit.Accent;
-                    LocationWriteCount++;
-                }
-                return;
+                body = pilotedShip.NearestBody;
             }
-
-            PlayerController player = gm.Player;
-            CelestialBody body = player != null ? player.CurrentBody : null;
-            if (locationMode != 1 || locationBody != body)
+            else
             {
-                locationMode = 1;
-                locationBody = body;
-                locationTenths = -1;
-                SetText(RowLocation, HudText.Location(body != null ? body.DisplayName : null));
-                label.color = UiKit.TextMain;
-                LocationWriteCount++;
+                PlayerController player = gm.Player;
+                body = player != null ? player.CurrentBody : null;
             }
+            if (locationValid && locationBody == body) return;
+            locationValid = true;
+            locationBody = body;
+            SetText(RowLocation, HudText.Location(body != null ? body.DisplayName : null));
+            LocationWriteCount++;
         }
 
         // ── 2줄: 낙하 허용 구역 ─────────────────────────────────

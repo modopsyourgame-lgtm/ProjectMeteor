@@ -22,6 +22,15 @@ namespace ProjectMeteor
         bool UnlockCursorPressed { get; } // Esc
         int NumberPressed { get; }      // 1~9를 누른 프레임에 그 숫자, 0 키는 10, 마이너스(-) 키는 11 (건설 메뉴의 10번째 · 11번째 도구, 2차 9단계), 아니면 0
         float Scroll { get; }           // 마우스 휠
+
+        // 우주선 조종 (3차 2단계). 이동은 Move(WASD) 와 마우스 Look 을 그대로 쓰고, 아래는 우주선에만 쓰는 키다.
+        bool AscendHeld { get; }            // Space (누르고 있는 동안): 위로 추력
+        bool DescendHeld { get; }           // 왼쪽 Ctrl (누르고 있는 동안): 아래로 추력
+        bool BoostHeld { get; }             // 왼쪽 Shift (누르고 있는 동안): 부스트
+        bool RollLeftHeld { get; }          // Q (누르고 있는 동안): 왼쪽으로 롤
+        bool RollRightHeld { get; }         // E (누르고 있는 동안): 오른쪽으로 롤 (E 를 누른 프레임은 InteractPressed 이기도 하다 - 착륙 상태에서는 하차)
+        bool AssistTogglePressed { get; }   // X (누른 프레임): 감속 보조 켜고 끄기
+        bool LevelTogglePressed { get; }    // H (누른 프레임): 수평 자동 보정 켜고 끄기
     }
 
     public static class GameInput
@@ -66,6 +75,13 @@ namespace ProjectMeteor
         public static bool UnlockCursorPressed => Source.UnlockCursorPressed;
         public static int NumberPressed => Source.NumberPressed;
         public static float Scroll => Source.Scroll;
+        public static bool AscendHeld => Source.AscendHeld;
+        public static bool DescendHeld => Source.DescendHeld;
+        public static bool BoostHeld => Source.BoostHeld;
+        public static bool RollLeftHeld => Source.RollLeftHeld;
+        public static bool RollRightHeld => Source.RollRightHeld;
+        public static bool AssistTogglePressed => Source.AssistTogglePressed;
+        public static bool LevelTogglePressed => Source.LevelTogglePressed;
     }
 
     /// <summary>Input System 패키지로 키보드/마우스를 직접 읽는다. (장치가 없으면 전부 0/false)</summary>
@@ -109,5 +125,13 @@ namespace ProjectMeteor
         public int NumberPressed => GameInput.NumberFromKeys(WasPressedFunc);
 
         public float Scroll => Mouse.current != null ? Mouse.current.scroll.ReadValue().y : 0f;
+
+        public bool AscendHeld => Keyboard.current != null && Keyboard.current.spaceKey.isPressed;
+        public bool DescendHeld => Keyboard.current != null && Keyboard.current.leftCtrlKey.isPressed;
+        public bool BoostHeld => Keyboard.current != null && Keyboard.current.leftShiftKey.isPressed;
+        public bool RollLeftHeld => Keyboard.current != null && Keyboard.current.qKey.isPressed;
+        public bool RollRightHeld => Keyboard.current != null && Keyboard.current.eKey.isPressed;
+        public bool AssistTogglePressed => Keyboard.current != null && Keyboard.current.xKey.wasPressedThisFrame;
+        public bool LevelTogglePressed => Keyboard.current != null && Keyboard.current.hKey.wasPressedThisFrame;
     }
 }

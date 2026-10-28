@@ -71,9 +71,8 @@ namespace ProjectMeteor.EditorTools
             {
                 c.asteroid = new AsteroidConfig();
             }),
-            new Step(8, "2차 8단계: 새 그룹 rocket (발사 비용 150 / 비행 시간 20초 / 이륙 · 착륙 구간 각 15% / 이륙 · 착륙 높이 60m / 착륙 뒤 내려놓는 거리 8m / requireDestinationPad false / 행성 · 소행성 기본 착륙 지점 / 반대편 경로 휨 시작 각도 160도) 와 build.launchPadCost (100). 모두 새 필드라 기존 값 변경은 없고, 코드 기본값을 그대로 대입해 에셋 파일에 실제로 직렬화되게 한다", c =>
+            new Step(8, "2차 8단계 (로켓 그룹은 3차 2단계에서 없어졌다 - 지금은 발사대 건설 비용만 대입): 새 그룹 rocket (발사 비용 150 / 비행 시간 20초 / 이륙 · 착륙 구간 각 15% / 이륙 · 착륙 높이 60m / 착륙 뒤 내려놓는 거리 8m / requireDestinationPad false / 행성 · 소행성 기본 착륙 지점 / 반대편 경로 휨 시작 각도 160도) 와 build.launchPadCost (100). 모두 새 필드라 기존 값 변경은 없고, 코드 기본값을 그대로 대입해 에셋 파일에 실제로 직렬화되게 한다", c =>
             {
-                c.rocket = new RocketConfig();
                 c.build.launchPadCost = new BuildConfig().launchPadCost;
             }),
             new Step(9, "2차 9단계: 새 그룹 transmission (송신기-수신기 연결 최대 거리 9000m / 안테나 높이 6m / 연결선 굵기 0.12m), asteroid.extractorOutputMultiplier (소행성 위 추출기 출력 배율 0.5), build.transmitterCost / receiverCost (각 200). 모두 새 필드라 기존 값 변경은 없고(소행성 그룹의 사용자 값은 보존하고 새 필드만 대입), 코드 기본값을 그대로 대입해 에셋 파일에 실제로 직렬화되게 한다", c =>
@@ -88,10 +87,9 @@ namespace ProjectMeteor.EditorTools
             {
                 c.hud = new HudConfig();
             }),
-            new Step(11, "에셋 연결 3단계: 새 그룹 build.footprint (건물별 점유 반경 = 모델 바닥의 절반 대각선과 전선 기둥 끝 중 큰 값, 여백 1.0m) - 전역 최소 간격 build.minSpacing(8m)은 필드가 없어졌다(에셋 파일에서는 다시 저장될 때 사라진다). rocket.landingOffsetMeters 는 옛 기본값 8 그대로인 에셋만 13 으로 바꾼다 (발사대 모델이 15m x 15m 라 8m 에 내려놓으면 발사대 위에 선다. 사용자가 고친 값은 보존)", c =>
+            new Step(11, "에셋 연결 3단계 (로켓 착륙 거리 부분은 3차 2단계에서 로켓 그룹과 함께 없어졌다): 새 그룹 build.footprint (건물별 점유 반경 = 모델 바닥의 절반 대각선과 전선 기둥 끝 중 큰 값, 여백 1.0m) - 전역 최소 간격 build.minSpacing(8m)은 필드가 없어졌다(에셋 파일에서는 다시 저장될 때 사라진다). (이 단계는 로켓 착륙 거리 rocket.landingOffsetMeters 도 8 -> 13m 로 바꿨지만 로켓 그룹이 3차 2단계에서 없어지며 그 부분을 뺐다)", c =>
             {
                 c.build.footprint = new FootprintConfig();
-                if (Mathf.Approximately(c.rocket.landingOffsetMeters, 8f)) c.rocket.landingOffsetMeters = new RocketConfig().landingOffsetMeters;
             }),
             new Step(12, "에셋 연결 4단계: 새 그룹 motion (추출기 드릴 120 / 기어 60 / 보조 드릴 180 도/초, 피스톤 왕복 0.5 회/초, 레이더 접시 15 도/초). 모두 새 필드라 기존 값 변경은 없고, 코드 기본값을 그대로 대입해 에셋 파일에 실제로 직렬화되게 한다", c =>
             {
@@ -104,6 +102,10 @@ namespace ProjectMeteor.EditorTools
             new Step(14, "3차 1단계: 수정된 아트 모델(전원 단자 지주가 붙어 포탑 바닥이 넓어졌다)에 맞춰 포탑 점유 반경 2.5 -> 2.6m (원점에서 모델 바닥 모서리까지 2.58m). 옛 기본값 2.5 그대로인 에셋만 바꾸고 사용자가 고친 값은 보존한다. 나머지 점유 반경은 새 모델 기준으로 다시 계산해도 그대로다", c =>
             {
                 if (Mathf.Approximately(c.build.footprint.turret, 2.5f)) c.build.footprint.turret = new FootprintConfig().turret;
+            }),
+            new Step(15, "3차 2단계: 새 그룹 spaceship (건조 비용 250 / 탑승 거리 5m / 천체 근처 500m / 근처 최고 속도 150 · 먼 곳 600 · 부스트 x3 / 착륙 경사 25도 · 속도 10m/s / 감속 보조 · 수평 보정 기본 켬 / 추력 · 회전 · 착륙 다리 · 카메라 제안값). 로켓 그룹(rocket)과 로켓 목적지 선택 화면의 HUD 설정 19개(hud.rocket*)는 필드가 없어져 에셋을 다시 저장할 때 사라진다 (마이그레이션이 필요 없다). 새 그룹이라 기존 사용자 값은 없고 코드 기본값을 대입해 에셋 파일에 실제로 직렬화되게 한다", c =>
+            {
+                c.spaceship = new SpaceshipConfig();
             }),
         };
 

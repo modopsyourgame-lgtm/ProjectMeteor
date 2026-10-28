@@ -1228,7 +1228,7 @@ namespace ProjectMeteor.Tests
             double scripts = update.PerFrameMean + late.PerFrameMean;
             Metric.Log($"실제 Unity 루프의 스크립트 합계 [같은 부하 세계(플레이어 시점 A, 소행성 5개 켬), ProfilerRecorder {Frames}프레임 평균]: 프레임 시간 평균 {frame.Mean:F3}ms ({FrameStats.Fps(frame.Mean):F1} fps), 메인 스레드 {(main.Valid ? main.PerFrameMean.ToString("F3") + "ms" : "사용 불가")}, " +
                        $"Update 스크립트 합계 {update.PerFrameMean:F3}ms + LateUpdate 스크립트 합계 {late.PerFrameMean:F3}ms = {scripts:F3}ms; 수동 구동 합계 {sum / 1000.0:F3}ms 와의 차이 {scripts - sum / 1000.0:+0.000;-0.000}ms " +
-                       "(차이에는 Unity 의 컴포넌트 호출 오버헤드 · 위 목록에 없는 Update(Fx · 전선/송전탑/송수신기 연결선 표시 · 별 · 플레이어 입력/상호작용 · 권총 · 건설 컨트롤러 · 웨이브 · 로켓 · 파편)가 섞여 있어 정확히 가르지 못한다)");
+                       "(차이에는 Unity 의 컴포넌트 호출 오버헤드 · 위 목록에 없는 Update(Fx · 전선/송전탑/송수신기 연결선 표시 · 별 · 플레이어 입력/상호작용 · 권총 · 건설 컨트롤러 · 웨이브 · 우주선 · 파편)가 섞여 있어 정확히 가르지 못한다)");
 
             for (int i = 0; i < SysCount; i++) AssertFinitePositive(us[i] + 1e-9, "시스템 " + i + " 시간");
             AssertFinitePositive(collision, "충돌 검사 시간");
@@ -1337,7 +1337,7 @@ namespace ProjectMeteor.Tests
                 MakeGroup("소행성 " + asteroids.Count + "개 (끄면 Active 목록에서 빠진다)", asteroids.ToArray()),
                 MakeGroup("플레이어/카메라 컴포넌트(PlayerController · PlayerCameraRig · 상호작용 · 권총 · 건설)", c.Player.GetComponents<Behaviour>()),
                 MakeGroup("행성 + 지표 청크(Planet, PlanetSurface)", c.Planet, c.Surface),
-                MakeGroup("GameManager 오브젝트의 모든 컴포넌트(GameManager · WaveManager · WireView · RocketSystem 포함)", gm.GetComponents<Behaviour>()),
+                MakeGroup("GameManager 오브젝트의 모든 컴포넌트(GameManager · WaveManager · WireView · SpaceshipSystem 포함)", gm.GetComponents<Behaviour>()),
             };
 
             const int shortWarmup = 30;

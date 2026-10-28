@@ -11,6 +11,8 @@ namespace ProjectMeteor
         public static readonly Color TextMain = new Color(0.88f, 0.96f, 1.00f, 1f);
         public static readonly Color Warn = new Color(1.00f, 0.45f, 0.25f, 1f);
         public static readonly Color Good = new Color(0.40f, 1.00f, 0.70f, 1f);
+        /// <summary>흐린 글자 (건설 메뉴의 '우클릭: 취소' 와 같은 #8aa4b3). 지금은 뜻이 없는 줄(착륙할 만큼 가깝지 않을 때의 착륙 줄 등)에 쓴다</summary>
+        public static readonly Color Dim = new Color32(0x8a, 0xa4, 0xb3, 0xff);
 
         static Font font;
 

@@ -33,6 +33,18 @@ namespace ProjectMeteor
         public Vector3 Center => transform.position;
 
         /// <summary>
+        /// 천체 중심 (월드, double). 기본은 transform 위치이고, 공전하는 소행성은 float transform(원점에서 12000m 떨어지면 한 칸 1mm)이 아니라 해석식 double 값을 돌려준다.
+        /// 우주선처럼 먼 거리를 움직이는 것이 천체까지의 거리를 잴 때 쓴다 (3차 2단계).
+        /// </summary>
+        public virtual DVec3 CenterExact => DVec3.From(transform.position);
+
+        /// <summary>
+        /// 천체에 고정된 월드 점 worldPoint 의 지금 월드 속도 (m/s): 행성은 자전(각속도 x 중심에서의 위치), 소행성은 공전(해석식 중심의 시간 변화). 정지한 천체는 0.
+        /// 우주선이 천체 근처에서 속도를 '지표 기준'으로 재고 그 값으로 감속 · 착륙 판정을 하는 데 쓴다 (3차 2단계).
+        /// </summary>
+        public virtual Vector3 VelocityAt(DVec3 worldPoint) => Vector3.zero;
+
+        /// <summary>
         /// 이 프레임에 천체가 움직인 강체 변환: 이전 포즈의 월드 점을 새 포즈의 월드 점으로 옮기는 행렬(회전 + 이동, 스케일 없음).
         /// 구독자는 <c>delta.MultiplyPoint3x4(위치)</c>, <c>delta.MultiplyVector(방향/속도)</c>, <c>delta.rotation * 회전</c> 으로 따라 움직인다.
         /// </summary>

@@ -16,6 +16,7 @@ namespace ProjectMeteor.Tests
     /// 값이 바뀌는 경우(낙하 구역 반경이 커지는 중)는 바뀐 프레임에만 문자열을 새로 만드는지(쓰기 횟수가 정수 m 이 바뀐 횟수와 같은지)와 그때의 바이트를 본다.
     /// 건설 메뉴가 열려 있는 상태(건설은 정상 플레이 중 가장 자주 있는 상태)도 같다: 도구 · 안내 문구를 정하는 값 · 도구별 비용 · 살 수 있는지가 그대로이면 0 바이트이고 바뀌는 때만 다시 만든다 (수정 라운드 11).
     /// 조준 건물 정보 패널(시설마다 줄이 다른 패널) 하나만 매 프레임 문자열을 만든다 - 10단계에서 바꾸지 않았고 측정값만 [METRIC] 으로 남긴다 (할당이 있어야 한다는 단정은 두지 않는다: 나중에 줄이면 이 테스트가 깨지지 않게).
+    /// 3차 2단계: 우주선 옆의 탑승 안내 · 조종 중(착륙해 있음 / 날고 있음)의 우주선 계기 패널도 같은 정상 상태는 0 바이트다 (로켓 목적지 선택 화면 · 비행 중 구간은 없어졌다).
     /// </summary>
     public class HudAllocationPlayTests
     {
@@ -31,6 +32,7 @@ namespace ProjectMeteor.Tests
         {
             Time.captureDeltaTime = 0f;
             GameInput.ResetToDevice();
+            HudShipTestUtil.DestroyShip(world);
             world?.Dispose();
         }
 
@@ -230,27 +232,38 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(writesBefore, hud.Status.TextWriteCount, "문자열을 새로 만든 횟수도 0");
             Assert.Greater(hud.DetectionMarkerCount, 0, "탐지 마커도 같은 호출 안에서 갱신된다");
 
-            // ③ 목적지 선택 화면이 열려 있는 동안
-            Gm.Wallet.Add(500);
-            LaunchPad pad = world.SpawnLaunchPad(TestWorld.Dir(100f, 60f));
-            Assert.IsTrue(Gm.Rockets.OpenPanel(pad, Gm.Player));
-            yield return null;
+            // ③ 우주선 옆에서 탑승 안내가 떠 있는 정상 상태 (3차 2단계). 프레임을 지나지 않고 같은 프레임에서 잰다 (플레이어가 건조소 충돌체에 밀려나지 않게)
+            Gm.Wallet.Add(Gm.Ships.BuildCost);
+            LaunchPad pad = world.SpawnLaunchPad(TestWorld.Dir(250f, 20f));
+            Spaceship ship = HudShipTestUtil.BuildShip(world, pad);
+            HudShipTestUtil.WalkToBoardSocket(world, ship);
             Warm();
-            int rebuildsBefore = hud.RocketPanelView.RebuildCount;
-            long modal = MeasureMinBytes(Iterations, RefreshBoth);
-            Assert.AreEqual(0L, modal, "목적지 선택 화면이 열려 있어도 내용이 그대로인 프레임은 할당 0바이트 (목록 재사용 + 키 비교)");
-            Assert.AreEqual(rebuildsBefore, hud.RocketPanelView.RebuildCount, "내용을 다시 만든 횟수 0");
-            Gm.Rockets.ClosePanel();
+            Assert.AreEqual(HudView.ShipBoardPromptText, hud.PromptContent, "구성: 탑승 소켓 가까이에서는 탑승 안내");
+            long board = MeasureMinBytes(Iterations, RefreshBoth);
+            Assert.AreEqual(0L, board, "탑승 안내가 떠 있어도 내용이 그대로인 프레임은 할당 0바이트");
 
-            // ④ 비행 중 (같은 프레임이면 남은 시간이 그대로)
-            Assert.IsTrue(Gm.Rockets.Launch(pad, Gm.Player, world.AsteroidNamed("L1")));
-            yield return null;
+            // ④ 조종 중, 착륙해 있음: 우주선 계기 패널이 떠 있는 정상 상태
+            Assert.IsTrue(Gm.Ships.Board(Gm.Player), "탑승");
             Warm();
+            Assert.IsTrue(hud.ShipPanelShown, "구성: 조종 중에는 계기 패널이 켜진다");
+            Assert.AreEqual(HudLayout.ShipPanelRows, hud.ShipPanel.VisibleRowCount, "구성: 착륙해 있으면 하차 줄까지");
+            int shipWritesBefore = hud.ShipPanel.TextWriteCount;
+            int statusWritesBefore = hud.Status.TextWriteCount;
+            long landed = MeasureMinBytes(Iterations, RefreshBoth);
+            Assert.AreEqual(0L, landed, "조종 중(착륙해 있음)에도 내용이 그대로인 프레임은 할당 0바이트");
+            Assert.AreEqual(shipWritesBefore, hud.ShipPanel.TextWriteCount, "계기 패널 문자열을 새로 만든 횟수 0");
+            Assert.AreEqual(statusWritesBefore, hud.Status.TextWriteCount, "상태 패널 문자열을 새로 만든 횟수도 0");
+
+            // ⑤ 조종 중, 날고 있음 (같은 프레임이면 속도 · 고도가 그대로)
+            ship.Step(0.1f, new ShipInput { Thrust = Vector3.up });
+            Assert.IsFalse(ship.IsLanded, "구성: 이륙했다");
+            Warm();
+            Assert.AreEqual(HudLayout.ShipPanelFixedRows, hud.ShipPanel.VisibleRowCount, "구성: 날고 있으면 하차 줄이 없다");
             long flight = MeasureMinBytes(Iterations, RefreshBoth);
-            Assert.AreEqual(0L, flight, "비행 중에도 같은 프레임 안에서는 할당 0바이트");
-            Gm.Rockets.Cancel();
+            Assert.AreEqual(0L, flight, "조종 중(날고 있음)에도 같은 프레임 안에서는 할당 0바이트");
+            Gm.Ships.Cancel();
 
-            Metric.Log($"HUD 정상 상태 할당(같은 프레임에서 갱신 {Iterations}번, GetTotalMemory 차이): 빈 세계 {empty}바이트 / 보호막 3기 + 탐지 운석 12·전체 15 {busy}바이트 (문자열 새로 만든 횟수 0) / 목적지 선택 화면 열림 {modal}바이트 / 비행 중 {flight}바이트");
+            Metric.Log($"HUD 정상 상태 할당(같은 프레임에서 갱신 {Iterations}번, GetTotalMemory 차이): 빈 세계 {empty}바이트 / 보호막 3기 + 탐지 운석 12·전체 15 {busy}바이트 (문자열 새로 만든 횟수 0) / 우주선 옆 탑승 안내 {board}바이트 / 조종 중 착륙 {landed}바이트 / 조종 중 비행 {flight}바이트");
         }
 
         [UnityTest]

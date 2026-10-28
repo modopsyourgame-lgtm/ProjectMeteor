@@ -1,7 +1,8 @@
 ﻿# ProjectMeteor Assets/Art/Models 에 복사한 FBX 목록 (원본: C:\Unity\MeteorArt, 읽기 전용)
 # 형식: 파일 | 원본 단계 폴더(models\stageN) | 크기(바이트) | SHA-256 (복사한 파일)
 # 원본 저장소 HEAD 9b67216. 3차 1단계에서 수정된 14종(Player, Extractor_Lv1~5, Turret, MissileLauncher, Laser, ShieldGenerator, Radar, InterplanetaryTransmitter/Receiver, LaunchPad)을 다시 복사했다. 나머지 16종은 이전과 같은 파일이다.
-# Rocket 은 복사하지 않았다. Spaceship 은 3차 2단계에서 복사한다.
+# 3차 2단계: Spaceship.fbx 를 복사했다 (stage5, 원본 저장소 HEAD 9b67216 의 같은 파일, 31번째 모델). 그 PBR 텍스처 6장은 이 목록 아래 "텍스처" 줄에 있다.
+# Rocket 은 복사하지 않았다 (3차 2단계에서 우주선 Spaceship 으로 교체했다).
 # 아트 쪽이 같은 이름으로 FBX 를 새로 만들어 덮어쓰면 이 목록의 해시를 갱신한다 (Unity 쪽 설정은 ArtModelPostprocessor 가 자동으로 다시 적용한다).
 
 Fragment_01.fbx | stage1 | 40540 | 50c23e4d25416e66b53af475140c993f2946212dca30e589cb7f5ff1c1023f0a
@@ -34,3 +35,13 @@ Radar.fbx | stage4 | 452796 | cf70c394108fe88d9e46225a6a4765318341e8689c40732ef0
 ShieldGenerator.fbx | stage4 | 213308 | ea0ca4807d8e38c09ec6ae48884bc83690618062aa37be291dfcecbc96e772b0
 Turret.fbx | stage4 | 295500 | 815bf05feb230f65fe98251adb5bd0096b9d5a3372aef3526b5027d876b799cf
 LaunchPad.fbx | stage5 | 471404 | 2e2c213331d88020ca830f6e6d2ecd41083ba15596308cfe4e2c50af82f18da6
+Spaceship.fbx | stage5 | 1427372 | e199ef3daeb6ded3275c57eec2b821511632354df64450cd9066c6722835c110
+
+# 텍스처 (3차 2단계): 우주선 PBR 텍스처 6장. 원본 C:\Unity\MeteorArt\textures\Spaceship\ -> 복사 위치 Assets/Art/Textures/Spaceship/ (모두 2048x2048 RGBA PNG).
+# 형식: 파일 | 크기(바이트) | SHA-256 (복사한 파일). 가져오기 규칙(BaseColor · Emission sRGB / Normal = Normal Map / MetallicSmoothness sRGB 끔 / Roughness · Metallic 은 DCC 전용 선형)은 Assets/Scripts/Editor/ArtTextures.cs 가 자동으로 적용한다.
+Spaceship_BaseColor.png | 2162124 | 5c56b34a0fbe140ee75e351f9dbf15b3af7a914187452cf373401ac37e86e94b
+Spaceship_Emission.png | 111033 | 2b30133456ba827f7ed72bfa9c41d61ffe6572166b4e95804eff5da8f8d705c6
+Spaceship_Metallic.png | 1469611 | 6fbe71bf057143b2752ad90f122530c2804317793ddc7e29decaa1ef48e85b0f
+Spaceship_MetallicSmoothness.png | 2240523 | 89f70d98896f0ff4eefa44038a15a1c097bf796554d0518a8872e0d438b6099e
+Spaceship_Normal.png | 373223 | 9879b31522534951becbdf7285959bd4fe99fc0d48ada310bf985abd643b29ef
+Spaceship_Roughness.png | 1373041 | ec9a80710c2ab240652e7010f113bb415bb574cc439cf59c7b3fe15396d94ab7

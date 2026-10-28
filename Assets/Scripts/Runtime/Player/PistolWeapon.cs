@@ -28,7 +28,7 @@ namespace ProjectMeteor
 
             cooldown -= Time.deltaTime;
             if (!gm.PlayerControlActive) return;
-            if (player != null && player.IsRiding) return; // 로켓을 타고 날아가는 동안에는 사격하지 않는다 (2차 8단계)
+            if (player != null && player.IsRiding) return; // 우주선에 타고 있는 동안에는 사격하지 않는다 (3차 2단계: 2차 8단계에는 로켓이었다)
             if (build != null && build.BlocksFire) return; // 건설 도구를 들고 있을 땐 클릭이 사격이 아니다.
 
             if (GameInput.FireHeld && cooldown <= 0f)

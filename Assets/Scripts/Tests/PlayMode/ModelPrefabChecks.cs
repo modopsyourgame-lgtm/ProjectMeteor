@@ -99,6 +99,34 @@ namespace ProjectMeteor.Tests
             return shape;
         }
 
+        /// <summary>
+        /// 우주선 프리팹의 공통 검사 (3차 2단계): Spaceship 컴포넌트가 있고 건물이 아니며, 콜라이더 · 리지드바디가 하나도 없고 (조준 · 사격 · 카메라 · 건설 판정에 걸리지 않는다), 기본 도형이 없고,
+        /// 그려지는 합친 메시가 있고, 모든 재질 슬롯에 재질이 있으며 발광 피크가 1.8 이하이고(배기 파티클 재질은 기본 색 밝기도 본다), 건물 프리팹과 다른 에셋이다.
+        /// </summary>
+        public static void AssertSpaceshipPrefab(GameObject prefab, IEnumerable<GameObject> buildingPrefabs)
+        {
+            Assert.IsNotNull(prefab, "우주선 프리팹");
+            Assert.IsNotNull(prefab.GetComponent<Spaceship>(), "Spaceship 컴포넌트");
+            Assert.IsNull(prefab.GetComponent<Building>(), "우주선은 건물이 아니다");
+            Assert.IsEmpty(prefab.GetComponentsInChildren<Collider>(true), "우주선에는 콜라이더가 없다 (조준 · 사격 · 카메라 · 건설 판정에 걸리지 않는다)");
+            Assert.IsEmpty(prefab.GetComponentsInChildren<Rigidbody>(true), "우주선에는 리지드바디가 없다 (직접 적분한다)");
+            AssertNoPrimitiveShapes(prefab);
+            Assert.Greater(DrawnMeshCount(prefab), 0, "그려지는 합친 메시가 있다");
+            foreach (Renderer r in prefab.GetComponentsInChildren<Renderer>(true))
+            {
+                foreach (Material m in r.sharedMaterials)
+                {
+                    Assert.IsNotNull(m, prefab.name + "/" + r.name + " 재질 슬롯이 비어 있다");
+                    if (m.HasProperty("_EmissionColor")) Assert.LessOrEqual(m.GetColor("_EmissionColor").maxColorComponent, 1.8f + 1e-3f, prefab.name + "/" + r.name + " 발광 피크");
+                    if (r is ParticleSystemRenderer && m.HasProperty("_BaseColor")) Assert.LessOrEqual(m.GetColor("_BaseColor").maxColorComponent, 1.8f + 1e-3f, prefab.name + "/" + r.name + " 파티클 밝기 피크");
+                }
+            }
+            foreach (GameObject other in buildingPrefabs)
+            {
+                if (other != null) Assert.AreNotSame(prefab, other, "우주선은 건물 프리팹(" + other.name + ")과 따로 있는 프리팹이다");
+            }
+        }
+
         /// <summary>카탈로그의 건물 프리팹 중 self 자리 하나를 뺀 나머지 (같은 에셋이 다른 자리에도 들어가 있으면 그것은 남아서 '프리팹 분리' 검사에 걸린다)</summary>
         public static List<GameObject> OthersOf(PrefabCatalog catalog, GameObject self)
         {

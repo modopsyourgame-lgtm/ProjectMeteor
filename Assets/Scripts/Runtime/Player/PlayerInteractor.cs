@@ -4,8 +4,8 @@ using UnityEngine;
 namespace ProjectMeteor
 {
     /// <summary>
-    /// 바라보는 건물을 찾고(업그레이드/전선 대상), E키를 쓴다: <b>로켓 발사대를 바라보고 있으면(interactRange 안) 탑승 = 목적지 선택 패널 열기가 우선</b>(2차 8단계)이고,
-    /// 아니면 근처 파편을 줍는다.
+    /// 바라보는 건물을 찾고(업그레이드/전선 대상), E키를 쓴다 (3차 2단계): <b>우주선의 탑승 소켓 5m 안이면 탑승, 우주선 건조소를 바라보고 있으면(interactRange 안) 우주선 건조 / 호출이 우선</b>이고
+    /// (<see cref="SpaceshipSystem.TryInteract"/>), 아니면 근처 파편을 줍는다.
     /// </summary>
     public sealed class PlayerInteractor : MonoBehaviour
     {
@@ -36,22 +36,21 @@ namespace ProjectMeteor
             bool riding = player != null && player.IsRiding;
             if (!riding && gm.PlayerControlActive && GameInput.InteractPressed)
             {
-                if (!TryBoardAimedLaunchPad()) CollectNearby();
+                if (!TryUseSpaceship()) CollectNearby();
             }
             // T: 바라보는 포탑의 조준 기준 전환. 건설 메뉴/도구 상태와 U(업그레이드)가 쓰는 키와 겹치지 않으므로 메뉴가 열려 있어도 같은 방식으로 동작한다.
             if (!riding && gm.PlayerControlActive && GameInput.TargetModePressed) CycleAimedTurretMode();
         }
 
         /// <summary>
-        /// 조준 중인 건물이 (살아 있는) 로켓 발사대이면 탑승한다 = 목적지 선택 패널을 연다. 열었으면 true (그러면 E 키로 파편을 줍지 않는다).
-        /// 발사대를 바라보고 있지 않거나(interactRange 밖 포함) 이미 비행 중이면 false.
+        /// E 키로 우주선을 쓴다: 탑승 소켓 5m 안이면 탑승, 조준 중인 건물이 (살아 있는) 우주선 건조소이면 건조 / 호출 (<see cref="SpaceshipSystem.TryInteract"/>).
+        /// 썼으면 true (그러면 E 키로 파편을 줍지 않는다). 우주선 시스템이 없거나 이미 타고 있으면 false.
         /// </summary>
-        public bool TryBoardAimedLaunchPad()
+        public bool TryUseSpaceship()
         {
             GameManager gm = GameManager.Instance;
-            var pad = AimedBuilding as LaunchPad;
-            if (gm == null || gm.Rockets == null || pad == null || pad.IsDestroyed || player == null || player.IsRiding) return false;
-            return gm.Rockets.OpenPanel(pad, player);
+            if (gm == null || gm.Ships == null || player == null || player.IsRiding) return false;
+            return gm.Ships.TryInteract(player, AimedBuilding);
         }
 
         /// <summary>

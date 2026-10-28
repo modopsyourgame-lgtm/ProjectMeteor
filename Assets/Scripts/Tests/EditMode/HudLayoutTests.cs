@@ -8,7 +8,7 @@ namespace ProjectMeteor.Tests
 {
     /// <summary>
     /// 전역 HUD 배치 (2차 10단계, 순수 계산): 해상도 1280x720 · 1920x1080 · 2560x1440 · 4:3 1024x768 에서 CanvasScaler 기준 캔버스 크기를 구하고,
-    /// 모든 패널 사각형이 화면 안에 있고 서로 겹치지 않는지 단정한다. 가장 큰 상태(보호막 줄 최대, 조준 패널 큰 것, 건설 메뉴 열림, 안내/알림)를 가정한다.
+    /// 모든 패널 사각형이 화면 안에 있고 서로 겹치지 않는지 단정한다. 가장 큰 상태(보호막 줄 최대, 조준 패널 큰 것, 건설 메뉴 열림, 안내/알림, 우주선 계기 패널)를 가정한다.
     /// 실제 화면에 놓인 사각형이 이 계산과 같은지는 PlayMode <c>HudLayoutPlayTests</c> 가 본다.
     /// </summary>
     public class HudLayoutTests
@@ -17,10 +17,6 @@ namespace ProjectMeteor.Tests
         {
             new Vector2Int(1280, 720), new Vector2Int(1920, 1080), new Vector2Int(2560, 1440), new Vector2Int(1024, 768),
         };
-
-        // 목적지 선택 화면의 크기: 지금 게임(목적지 5줄)에서 PlayMode 로 잰 값에 가까운 920x520, 숫자 키 한계 9줄이면 더 크다.
-        static readonly Vector2 RocketSizeFiveRows = new Vector2(920f, 520f);
-        static readonly Vector2 RocketSizeNineRows = new Vector2(920f, 680f);
 
         [Test]
         public void TheCanvasSize_FollowsTheCanvasScalerRule()
@@ -131,27 +127,15 @@ namespace ProjectMeteor.Tests
             {
                 Vector2 canvas = HudLayout.CanvasSize(res.x, res.y);
 
-                // ① 보통 화면: 가장 큰 상태 (보호막 줄 최대 + 조준 패널 큰 것 + 건설 메뉴 + 안내 + 알림)
-                List<NamedRect> normal = HudLayout.Panels(canvas, hud, false, Vector2.zero);
-                AssertInsideAndDisjoint(normal, canvas, res + " 보통 화면");
-                Assert.AreEqual(10, normal.Count, "보통 화면의 패널: 상단 3 + 상태 + 좌하단 + 안내 + 알림 + 십자선 + 조준 + 건설 메뉴");
-
-                // ② 목적지 선택 화면(모달): 상태 · 십자선 · 조준 · 건설 메뉴는 숨는다
-                List<NamedRect> modal = HudLayout.Panels(canvas, hud, true, RocketSizeFiveRows);
-                AssertInsideAndDisjoint(modal, canvas, res + " 목적지 선택 화면(5줄)");
-                Assert.AreEqual(7, modal.Count);
-
-                // ③ 9줄(숫자 키 한계): 화면 안에는 들어가고 항상 켜져 있는 위 패널 · 좌하단과는 겹치지 않는다 (아래 알림 줄과는 겹칠 수 있다 - 지금 게임은 최대 5줄)
-                List<NamedRect> modal9 = HudLayout.Panels(canvas, hud, true, RocketSizeNineRows);
-                foreach (NamedRect p in modal9) Assert.IsTrue(HudLayout.Inside(p.Rect, canvas), res + " 9줄 " + p.Name + " 화면 안");
-                Rect rocket9 = RectOf(modal9, "RocketPanel");
-                foreach (string other in new[] { "TopLeft", "TopCenter", "TopRight", "BottomLeft" })
-                {
-                    Assert.IsFalse(HudLayout.Overlaps(rocket9, RectOf(modal9, other)), res + " 9줄 모달은 " + other + " 와 겹치지 않는다");
-                }
+                // 가장 큰 상태: 보호막 줄 최대 + 조준 패널 큰 것 + 건설 메뉴 + 안내 + 알림 + 우주선 계기 패널(최대 줄 · 최대 가로).
+                // 조종 중에는 십자선 · 조준 정보 · 건설 메뉴가 숨지만 (3차 2단계), 전부 한꺼번에 켠 채로도 겹치지 않게 잡았다 - 그래서 무엇이 숨든 안전하다.
+                List<NamedRect> panels = HudLayout.Panels(canvas, hud);
+                AssertInsideAndDisjoint(panels, canvas, res + " 최대 상태");
+                Assert.AreEqual(11, panels.Count, "상단 3 + 상태 + 좌하단 + 안내 + 알림 + 십자선 + 조준 + 건설 메뉴 + 우주선 계기");
+                Assert.IsTrue(panels.Exists(p => p.Name == "ShipPanel"), "우주선 계기 패널이 목록에 있다");
 
                 report.Append(res.x).Append('x').Append(res.y).Append(" 캔버스 ").Append(canvas.x.ToString("F1")).Append('x').Append(canvas.y.ToString("F1")).Append(" 패널 ")
-                    .Append(normal.Count).Append("+").Append(modal.Count).Append("개 겹침 0; ");
+                    .Append(panels.Count).Append("개 겹침 0; ");
             }
             Metric.Log("HUD 배치(순수 계산): " + report);
         }
@@ -163,14 +147,11 @@ namespace ProjectMeteor.Tests
             var canvas = new Vector2(1920f, 1080f);
             var hud = new HudConfig();
             var sb = new StringBuilder();
-            foreach (NamedRect p in HudLayout.Panels(canvas, hud, false, Vector2.zero))
+            foreach (NamedRect p in HudLayout.Panels(canvas, hud))
             {
                 sb.Append(p.Name).Append(" x ").Append(p.Rect.xMin.ToString("F0")).Append("~").Append(p.Rect.xMax.ToString("F0"))
                   .Append(" y ").Append(p.Rect.yMin.ToString("F0")).Append("~").Append(p.Rect.yMax.ToString("F0")).Append(" / ");
             }
-            Rect rocket = HudLayout.Rocket(hud, RocketSizeFiveRows).ToRect(canvas);
-            sb.Append("RocketPanel(모달 5줄) x ").Append(rocket.xMin.ToString("F0")).Append("~").Append(rocket.xMax.ToString("F0"))
-              .Append(" y ").Append(rocket.yMin.ToString("F0")).Append("~").Append(rocket.yMax.ToString("F0"));
             Metric.Log("HUD 패널 배치 표(1920x1080 캔버스, 최대 상태): " + sb);
 
             Rect status = HudLayout.Status(hud, HudLayout.StatusMaxRows(hud)).ToRect(canvas);
@@ -193,7 +174,7 @@ namespace ProjectMeteor.Tests
                 {
                     var hud = new HudConfig { shieldListMaxLines = lines };
                     Assert.AreEqual(HudLayout.StatusFixedRows + 1 + lines + 1, HudLayout.StatusMaxRows(hud));
-                    AssertInsideAndDisjoint(HudLayout.Panels(canvas, hud, false, Vector2.zero), canvas, res + " 목록 " + lines + "줄");
+                    AssertInsideAndDisjoint(HudLayout.Panels(canvas, hud), canvas, res + " 목록 " + lines + "줄");
                 }
                 var worst = new HudConfig { shieldListMaxLines = HudConfig.ShieldListLimit };
                 Rect status = HudLayout.Status(worst, HudLayout.StatusMaxRows(worst)).ToRect(canvas);
@@ -238,14 +219,14 @@ namespace ProjectMeteor.Tests
             foreach (Vector2Int res in Resolutions)
             {
                 Vector2 canvas = HudLayout.CanvasSize(res.x, res.y);
-                AssertInsideAndDisjoint(HudLayout.Panels(canvas, hud, false, Vector2.zero), canvas, res + " 목록 12줄(한계로 잘림)");
+                AssertInsideAndDisjoint(HudLayout.Panels(canvas, hud), canvas, res + " 목록 12줄(한계로 잘림)");
             }
         }
 
         [Test]
         public void TheLayoutValues_AreReadFromTheConfig_NotFromCodeConstants()
         {
-            // 2차 10단계 수정 라운드 11: 상태 패널 여백 · 간격 · 최소 가로 · 목적지 화면 올림 거리는 GameConfig.hud 의 값이다 - 설정을 바꾸면 배치가 따라 바뀐다.
+            // 2차 10단계 수정 라운드 11: 상태 패널 여백 · 간격 · 최소 가로는 GameConfig.hud 의 값이다 - 설정을 바꾸면 배치가 따라 바뀐다.
             var canvas = new Vector2(1920f, 1080f);
             var hud = new HudConfig();
             Rect baseStatus = HudLayout.Status(hud, 5).ToRect(canvas);
@@ -264,69 +245,109 @@ namespace ProjectMeteor.Tests
             hud.statusSidePadding = new HudConfig().statusSidePadding;
             Assert.AreEqual(Mathf.Ceil(600f + 32f), HudLayout.StatusWidth(hud, 600f), "오차 여유 0 이면 글자 너비 + 여백 32");
             hud.statusWidthSlack = new HudConfig().statusWidthSlack;
-
-            hud.rocketLift = 100f;
-            Assert.AreEqual(HudLayout.Rocket(new HudConfig(), RocketSizeFiveRows).ToRect(canvas).center.y - 60f, HudLayout.Rocket(hud, RocketSizeFiveRows).ToRect(canvas).center.y, 1e-4f, "올림 거리 40 -> 100: 화면에서 60 위로");
-            Assert.AreEqual(new HudConfig().rocketLift, 40f);
         }
 
-        // ── 목적지 표 열 배치 ───────────────────────────────────
+        // ── 우주선 계기 패널 (3차 2단계) ─────────────────────────
 
         [Test]
-        public void TheTableColumns_AreTheWidestCellPerColumn_SeparatedByTheGap()
+        public void TheShipPanel_SitsAtTheBottomRight_AboveTheToastLine_WithAFixedTopEdge()
         {
-            var measured = new List<float[]>
+            var canvas = new Vector2(1920f, 1080f);
+            var hud = new HudConfig();
+            Rect toast = HudLayout.Toast.ToRect(canvas);
+
+            Rect full = HudLayout.ShipPanel(hud, HudLayout.ShipPanelRows).ToRect(canvas);
+            Assert.AreEqual(1920f - 24f, full.xMax, 1e-4f, "오른쪽 끝은 다른 패널처럼 캔버스 오른쪽에서 24");
+            Assert.AreEqual(HudLayout.ShipPanelMaxWidth, full.width, 1e-4f, "겹침 검사용 사각형은 가장 넓은 경우(최대 가로)");
+            Assert.AreEqual(2f * hud.statusPadding + 5f * hud.statusRowHeight, full.height, 1e-4f, "높이 = 위아래 여백 8 x 2 + 5줄 x 30 = 166");
+            Assert.AreEqual(166f, full.height, 1e-4f);
+            Assert.AreEqual(toast.yMin - HudLayout.ShipPanelGap, full.yMax, 1e-4f, "아래 끝은 알림 줄 위 16px");
+            Assert.AreEqual(654f, full.yMin, 1e-4f, "1080p: y 654~820");
+            Assert.AreEqual(820f, full.yMax, 1e-4f);
+
+            // 하차 줄이 없는 4줄 (최소 가로): 위쪽 끝은 그대로고 아래 끝만 올라간다
+            Rect flying = HudLayout.ShipPanel(hud, HudLayout.ShipPanelFixedRows, HudLayout.ShipPanelWidth).ToRect(canvas);
+            Assert.AreEqual(full.yMin, flying.yMin, 1e-4f, "줄 수가 달라도 위쪽 끝은 고정");
+            Assert.AreEqual(full.height - hud.statusRowHeight, flying.height, 1e-4f, "한 줄 적다");
+            Assert.AreEqual(full.xMax, flying.xMax, 1e-4f, "가로가 달라도 오른쪽 끝은 그대로 (왼쪽으로 자란다)");
+            Assert.AreEqual(440f, flying.width, 1e-4f);
+            Assert.AreEqual(5, HudLayout.ShipPanelRows);
+            Assert.AreEqual(4, HudLayout.ShipPanelFixedRows);
+            Metric.Log($"우주선 계기 패널(1080p 캔버스): 5줄 최대 가로 x {full.xMin:F0}~{full.xMax:F0} y {full.yMin:F0}~{full.yMax:F0} / 4줄 최소 가로 x {flying.xMin:F0}~{flying.xMax:F0} y {flying.yMin:F0}~{flying.yMax:F0} (알림 줄 y {toast.yMin:F0}~{toast.yMax:F0} 위 {HudLayout.ShipPanelGap}px)");
+        }
+
+        [Test]
+        public void TheShipPanelWidth_FollowsTheWidestLine_BetweenTheMinimumAndTheMaximum()
+        {
+            var hud = new HudConfig();
+            Assert.AreEqual(440f, HudLayout.ShipPanelWidth);
+            Assert.AreEqual(560f, HudLayout.ShipPanelMaxWidth);
+            Assert.AreEqual(440f, HudLayout.ShipPanelWidthFor(hud, 0f), "글자가 없으면 최소 가로");
+            Assert.AreEqual(440f, HudLayout.ShipPanelWidthFor(hud, 300f));
+            Assert.AreEqual(440f, HudLayout.ShipPanelWidthFor(hud, 390f), "감속 보조 줄(약 390px) + 여백 36 = 426 은 최소 가로 안");
+            Assert.AreEqual(440f, HudLayout.ShipPanelWidthFor(hud, 404f), "404 + 좌우 여백 32 + 오차 여유 4 = 440 (딱 맞음)");
+            Assert.AreEqual(441f, HudLayout.ShipPanelWidthFor(hud, 404.2f), "최소를 넘으면 글자 너비 + 여백 + 오차 여유를 올림");
+            Assert.AreEqual(Mathf.Ceil(450f + 32f + 4f), HudLayout.ShipPanelWidthFor(hud, 450f));
+            Assert.AreEqual(560f, HudLayout.ShipPanelWidthFor(hud, 540f), "최대 가로에서 멈춘다 (540 + 36 = 576 -> 560)");
+            Assert.AreEqual(560f, HudLayout.ShipPanelWidthFor(hud, 5000f));
+        }
+
+        [Test]
+        public void TheShipPanel_KeepsClearOfThePromptAndToastLines_AtEveryWidthRowCountAndResolution()
+        {
+            var hud = new HudConfig();
+            var report = new StringBuilder();
+            foreach (Vector2Int res in Resolutions)
             {
-                new[] { 60f, 70f, 120f, 50f },    // 머리글
-                new[] { 230f, 150f, 60f, 100f },
-                new[] { 250f, 150f, 60f, 210f },  // 이 줄이 첫 열과 마지막 열을 가장 넓게 한다
-                new[] { 200f, 160f, 60f, 100f },
-            };
-            float total = HudLayout.TableColumns(measured, 4, 36f, out float[] width, out float[] left);
-            Assert.AreEqual(250f, width[0]);
-            Assert.AreEqual(160f, width[1]);
-            Assert.AreEqual(120f, width[2], "머리글이 가장 넓은 열");
-            Assert.AreEqual(210f, width[3]);
-            Assert.AreEqual(0f, left[0]);
-            Assert.AreEqual(250f + 36f, left[1]);
-            Assert.AreEqual(250f + 36f + 160f + 36f, left[2]);
-            Assert.AreEqual(250f + 36f + 160f + 36f + 120f + 36f, left[3]);
-            Assert.AreEqual(250f + 160f + 120f + 210f + 3f * 36f, total, 1e-4f, "전체 너비 = 열 너비 합 + 간격 3개");
-            for (int c = 0; c < 3; c++) Assert.AreEqual(36f, left[c + 1] - (left[c] + width[c]), 1e-4f, "열 사이 간격은 모든 곳에서 같다");
+                Vector2 canvas = HudLayout.CanvasSize(res.x, res.y);
+                Rect toast = HudLayout.Toast.ToRect(canvas);
+                Rect prompt = HudLayout.Prompt.ToRect(canvas);
+                float worstGap = float.MaxValue;
+                foreach (float width in new[] { HudLayout.ShipPanelWidth, HudLayout.ShipPanelMaxWidth })
+                {
+                    foreach (int rows in new[] { HudLayout.ShipPanelFixedRows, HudLayout.ShipPanelRows })
+                    {
+                        Rect ship = HudLayout.ShipPanel(hud, rows, width).ToRect(canvas);
+                        string label = res + " 계기 패널 " + rows + "줄 가로 " + width + " " + ship;
+                        Assert.IsTrue(HudLayout.Inside(ship, canvas), label + " 이(가) 캔버스 " + canvas + " 밖으로 나갔다");
+                        Assert.LessOrEqual(ship.yMax, toast.yMin - HudLayout.ShipPanelGap + 1e-3f, label + ": 아래 끝은 알림 줄 위로 간격 " + HudLayout.ShipPanelGap + " 이상 떨어진다");
+                        Assert.IsFalse(HudLayout.Overlaps(ship, toast), label + " 와(과) 알림 줄이 겹친다");
+                        Assert.IsFalse(HudLayout.Overlaps(ship, prompt), label + " 와(과) 안내 줄이 겹친다");
+                        worstGap = Mathf.Min(worstGap, toast.yMin - ship.yMax);
+                    }
+                }
 
-            // 글자가 두 배로 커지면 열 너비도 두 배, 간격은 그대로 -> 겹치지 않는다
-            var doubled = new List<float[]>();
-            foreach (float[] row in measured) doubled.Add(new[] { row[0] * 2f, row[1] * 2f, row[2] * 2f, row[3] * 2f });
-            HudLayout.TableColumns(doubled, 4, 36f, out float[] width2, out float[] left2);
-            for (int c = 0; c < 3; c++) Assert.AreEqual(36f, left2[c + 1] - (left2[c] + width2[c]), 1e-4f);
-            Assert.AreEqual(width[0] * 2f, width2[0]);
-            Metric.Log($"목적지 표 열 배치(순수 계산): 열 너비 {width[0]}/{width[1]}/{width[2]}/{width[3]}, 열 시작 {left[0]}/{left[1]}/{left[2]}/{left[3]}, 전체 {total} (글자 2배면 열 너비 2배, 간격 36 유지)");
+                // 올린 이유: 우하단 모서리(아래 여백 24)에 붙이면 좁은 화면에서 가로 900 의 안내 · 알림 줄(가운데)과 겹친다 (정보로만 남긴다)
+                Rect corner = new UiBox(1f, 0f, 1f, 0f, -HudLayout.ShipPanelMargin, 24f, HudLayout.ShipPanelWidth, HudLayout.ShipPanelHeight(hud, HudLayout.ShipPanelRows)).ToRect(canvas);
+                bool cornerOverlaps = HudLayout.Overlaps(corner, prompt) || HudLayout.Overlaps(corner, toast);
+                report.Append(res.x).Append('x').Append(res.y).Append(": 알림 줄과 최소 간격 ").Append(worstGap.ToString("F0")).Append("px (모서리에 붙이면 안내/알림 줄과 ")
+                      .Append(cornerOverlaps ? "겹침" : "안 겹침").Append("); ");
+            }
+            Metric.Log("우주선 계기 패널과 안내/알림 줄: " + report);
         }
 
         [Test]
-        public void ARowWithoutText_DoesNotShrinkTheColumns()
+        public void TheShipPanel_UsesTheStatusPanelRowSettings()
         {
-            var measured = new List<float[]> { new[] { 10f, 20f, 30f, 40f } };
-            float total = HudLayout.TableColumns(measured, 4, 10f, out float[] width, out _);
-            Assert.AreEqual(10f, width[0]);
-            Assert.AreEqual(40f, width[3]);
-            Assert.AreEqual(100f + 30f, total, 1e-4f);
-            float empty = HudLayout.TableColumns(new List<float[]>(), 4, 10f, out float[] w0, out _);
-            Assert.AreEqual(30f, empty, 1e-4f, "줄이 하나도 없으면 간격만");
-            Assert.AreEqual(0f, w0[0]);
+            // 줄 높이 · 위아래 여백은 상태 패널과 같은 hud.status* 설정이다 (코드 상수가 아니다) - 설정을 바꾸면 세로가 따라 바뀐다
+            var canvas = new Vector2(1920f, 1080f);
+            var hud = new HudConfig();
+            Assert.AreEqual(166f, HudLayout.ShipPanelHeight(hud, 5), 1e-4f);
+            Assert.AreEqual(136f, HudLayout.ShipPanelHeight(hud, 4), 1e-4f);
+            Assert.AreEqual(HudLayout.StatusHeight(hud, 5), HudLayout.ShipPanelHeight(hud, 5), 1e-4f, "같은 식");
+
+            hud.statusRowHeight = 40f;
+            hud.statusPadding = 12f;
+            Assert.AreEqual(2f * 12f + 5f * 40f, HudLayout.ShipPanelHeight(hud, 5), 1e-4f);
+            Rect tall = HudLayout.ShipPanel(hud, 5).ToRect(canvas);
+            Assert.AreEqual(224f, tall.height, 1e-4f);
+            Assert.AreEqual(HudLayout.Toast.ToRect(canvas).yMin - HudLayout.ShipPanelGap, tall.yMax, 1e-4f, "줄이 커져도 아래 끝은 알림 줄 위 간격 그대로 (위쪽으로 자란다)");
+            hud.statusSidePadding = 60f;
+            hud.statusWidthSlack = 0f;
+            Assert.AreEqual(Mathf.Ceil(400f + 60f), HudLayout.ShipPanelWidthFor(hud, 400f), "좌우 여백 60 + 오차 여유 0: 460");
         }
 
         // ── 도우미 ──────────────────────────────────────────────
-
-        static Rect RectOf(List<NamedRect> panels, string name)
-        {
-            foreach (NamedRect p in panels)
-            {
-                if (p.Name == name) return p.Rect;
-            }
-            Assert.Fail("패널이 없습니다: " + name);
-            return default;
-        }
 
         static void AssertInsideAndDisjoint(List<NamedRect> panels, Vector2 canvas, string label)
         {

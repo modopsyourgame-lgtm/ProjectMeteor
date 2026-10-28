@@ -8,7 +8,8 @@ using UnityEngine.TestTools;
 namespace ProjectMeteor.Tests
 {
     /// <summary>
-    /// 로켓 발사대의 건설 연동 (2차 8단계): 건설 메뉴 9번 키 / 비용 100 / 간격 / 프리팹 분리와 색 · 형태 구분(하늘색, 피크 1.8 이하) / 미리보기 / 조준 가능 / 소비전력 없음.
+    /// 우주선 건조소(2차 8단계의 로켓 발사대; 클래스 · 건설 종류 · 메뉴 번호는 그대로)의 건설 연동: 건설 메뉴 9번 키 / 비용 100 / 간격 / 프리팹 분리와 모델 구성 구분(발광 피크 1.8 이하) / 미리보기 / 조준 가능 / 소비전력 없음.
+    /// 3차 2단계: 콜라이더는 갑판(1.1m)만 감싸고(모서리의 방출 탑은 단단하지 않다) 우주선 프리팹은 따로 있으며 콜라이더가 없다.
     /// 소행성 위 건설 규칙은 <see cref="AsteroidBuildRulesPlayTests"/>, 휠 순환(도구 10칸)은 <see cref="DefenseBuildPlayTests"/> 가 본다.
     /// </summary>
     public class LaunchPadBuildPlayTests
@@ -73,7 +74,7 @@ namespace ProjectMeteor.Tests
             yield return null;
             input.CancelPressed = false;
             Assert.AreEqual(BuildTool.None, build.Tool);
-            Metric.Log($"건설 메뉴 9: 로켓 발사대 비용 {world.Config.build.launchPadCost} (자원 1150 시작 -> {world.Gm.Wallet.Amount}), 번호 키 9 -> 유령 초록 -> 좌클릭 설치(행성의 자식) -> 우클릭 취소");
+            Metric.Log($"건설 메뉴 9: 우주선 건조소 비용 {world.Config.build.launchPadCost} (자원 1150 시작 -> {world.Gm.Wallet.Amount}), 번호 키 9 -> 유령 초록 -> 좌클릭 설치(행성의 자식) -> 우클릭 취소");
         }
 
         [Test]
@@ -121,26 +122,24 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void TheLaunchPadPrefab_IsSeparate_AimableAndMadeOfTheArtModel_WhileTheRocketKeepsItsTemporaryShape()
+        public void TheLaunchPadPrefab_IsSeparate_AimableAndMadeOfTheArtModel_WithADeckOnlyCollider_WhileTheSpaceshipPrefabIsAColliderlessModel()
         {
             PrefabCatalog catalog = world.Catalog;
             GameObject pad = catalog.launchPadPrefab;
-            Assert.IsNotNull(pad, "카탈로그에 발사대 프리팹");
+            Assert.IsNotNull(pad, "카탈로그에 건조소 프리팹");
             Assert.IsNotNull(pad.GetComponent<LaunchPad>());
             Assert.AreSame(pad, world.Gm.Buildings.PrefabOf(BuildingKind.LaunchPad));
             Assert.AreSame(pad, catalog.GetBuildingPrefab(BuildingKind.LaunchPad));
-            Assert.IsNotNull(catalog.rocketPrefab, "카탈로그에 비행 중 로켓 프리팹 (건물이 아니라 따로)");
-            Assert.IsNotNull(catalog.rocketPrefab.GetComponent<Rocket>());
-            Assert.IsNull(catalog.rocketPrefab.GetComponent<Building>(), "로켓은 건물이 아니다");
-            Assert.AreNotSame(pad, catalog.rocketPrefab, "발사대와 로켓은 프리팹이 따로");
-            Assert.IsEmpty(catalog.rocketPrefab.GetComponentsInChildren<Collider>(), "로켓에는 콜라이더가 없다 (조준 · 사격 · 카메라에 걸리지 않는다)");
 
-            // 에셋 연결 2단계: 임시 도형 → 발사대 모델. 로켓(우주선으로 교체될 예정)은 기존 임시 도형 그대로다.
+            // 우주선: 건물이 아니라 따로 있는 프리팹이고 콜라이더가 없다 (3차 2단계: 임시 도형 로켓을 대신한다)
+            Assert.IsNotNull(catalog.spaceshipPrefab, "카탈로그에 우주선 프리팹 (건물이 아니라 따로)");
+            Assert.AreNotSame(pad, catalog.spaceshipPrefab, "건조소와 우주선은 프리팹이 따로");
+            ModelPrefabChecks.AssertSpaceshipPrefab(catalog.spaceshipPrefab, ModelPrefabChecks.AllBuildingPrefabs(catalog));
+
+            // 에셋 연결 2단계: 임시 도형 → 건조소 모델
             string shapePad = ModelPrefabChecks.AssertModelBuilding(pad, BuildingKind.LaunchPad, ModelPrefabChecks.OthersOf(catalog, pad));
-            ModelPrefabChecks.AssertEmissionPeakAtMost(catalog.rocketPrefab, 1.8f);
-            Assert.IsNotNull(catalog.rocketPrefab.GetComponentInChildren<MeshFilter>(), "로켓 몸통은 기존 임시 도형을 유지한다");
 
-            // 구조: 루트 > Visual(회전 0) > 발사대 모델, 그리고 전선 기둥. 콜라이더는 모델의 바닥 크기에 맞춘 박스 (지상 부분)
+            // 구조: 루트 > Visual(회전 0) > 건조소 모델, 그리고 전선 기둥. 콜라이더는 갑판만 감싸는 박스 하나 (3차 2단계: 모델 전체 3m 가 아니라 갑판 높이)
             Transform visual = pad.transform.Find("Visual");
             Assert.IsNotNull(visual, "회전 0 인 부모(Visual) 아래에 모델");
             Assert.AreEqual(Quaternion.identity, visual.localRotation);
@@ -148,12 +147,14 @@ namespace ProjectMeteor.Tests
             Assert.IsNotNull(pad.transform.Find("WirePole"), "건물 옆 전선 기둥");
             var box = pad.GetComponent<BoxCollider>();
             Assert.IsNotNull(box, "박스 콜라이더");
-            Assert.Greater(box.size.x, 4f, "받침은 넓다 (" + box.size.x + "m)");
-            Assert.Greater(box.size.y, 1f);
-            Assert.Less(box.size.y, 6f, "높이가 낮다 (" + box.size.y + "m)");
+            float deck = new SpaceshipConfig().shipyardDeckHeight;
+            Assert.Greater(box.size.x, 4f, "갑판은 넓다 (" + box.size.x + "m)");
+            Assert.Greater(box.size.z, 4f, "갑판은 넓다 (" + box.size.z + "m)");
+            Assert.AreEqual(deck, box.size.y, 1e-4f, "콜라이더 높이 = 갑판 높이 (" + box.size.y + "m) - 플레이어가 점프로 올라서 우주선 옆에 설 수 있다");
+            Assert.AreEqual(deck * 0.5f, box.center.y, 1e-4f, "박스의 바닥은 지면");
             float anchorY = pad.GetComponent<LaunchPad>().WireAnchorPosition.y - pad.transform.position.y;
             Assert.Greater(anchorY, 1f, "전선 고정점(전선 기둥의 Socket_Wire)은 땅 위");
-            Metric.Log($"발사대 프리팹: 모델 [{shapePad}], 콜라이더 박스 {box.size.x:F1} x {box.size.y:F1} x {box.size.z:F1} m, 전선 고정점 높이 {anchorY:F2}m, 로켓은 임시 도형 유지, 모든 발광 피크 1.8 이하 (발사대 · 로켓 프리팹)");
+            Metric.Log($"건조소 프리팹: 모델 [{shapePad}], 콜라이더는 갑판만 박스 {box.size.x:F1} x {box.size.y:F1} x {box.size.z:F1} m, 전선 고정점 높이 {anchorY:F2}m, 우주선 프리팹은 콜라이더 없는 모델 (콜라이더 · 리지드바디 · 건물 컴포넌트 0, 기본 도형 0, 발광 피크 1.8 이하)");
         }
 
         [Test]
@@ -172,17 +173,27 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void TheLaunchPad_CanBeAimedAt_FromTheInteractRange()
+        public void TheLaunchPad_CanBeAimedAt_OnTheDeck_FromTheInteractRange_WhileTheTowersAboveTheDeckAreNotSolid()
         {
             LaunchPad pad = world.SpawnLaunchPad(TestWorld.Dir(30f, 60f));
             Vector3 up = pad.transform.up;
             float range = world.Config.player.interactRange;
+            float deck = new SpaceshipConfig().shipyardDeckHeight;
             Vector3 eye = pad.transform.position + up * world.Config.player.eyeHeight + pad.transform.forward * (range - 1f);
-            Vector3 aim = pad.transform.position + up * 2.0f; // 받침 위 장식 로켓 높이
+
+            // 3차 2단계: 콜라이더가 갑판(1.1m)만 감싸므로 갑판 윗면(눈높이에서 내려다보는 방향)을 겨눈다
+            Vector3 aim = pad.transform.position + up * (deck * 0.5f);
             Assert.IsTrue(Hitscan.Cast(new Ray(eye, (aim - eye).normalized), range, null, out RaycastHit hit));
             Assert.AreSame(pad, hit.collider.GetComponentInParent<Building>(), "조준한 건물");
             Assert.LessOrEqual(Vector3.Distance(eye, hit.point), range, "interactRange 안");
-            Metric.Log($"조준 가능: {pad.DisplayName} (상호작용 거리 {range}m 안, 맞은 거리 {hit.distance:F2}m)");
+            float hitHeight = Vector3.Dot(hit.point - pad.transform.position, up);
+            Assert.AreEqual(deck, hitHeight, 0.05f, "갑판 윗면에 맞는다");
+
+            // 갑판보다 높은 곳(예전 콜라이더 높이 3m 안쪽)을 눈높이로 수평 조준하면 지나간다: 모서리의 방출 탑은 단단하지 않다 (의도한 변경)
+            var level = new Ray(eye, -pad.transform.forward);
+            Assert.IsFalse(Hitscan.Cast(level, range, null, out RaycastHit through), "눈높이 수평 광선은 갑판 위로 지나간다 (맞은 것: "
+                + (through.collider != null ? through.collider.name : "없음") + ")");
+            Metric.Log($"조준 가능: {pad.DisplayName} 의 갑판 (상호작용 거리 {range}m 안, 맞은 거리 {hit.distance:F2}m, 맞은 높이 {hitHeight:F2}m), 눈높이 수평 광선은 갑판 위로 지나간다");
         }
     }
 }

@@ -15,6 +15,11 @@ namespace ProjectMeteor.EditorTools
     ///
     /// 모델별 변형 (사용자 허용): 운석 균열 · 파편 광석은 모델이 Emissive/Accent 슬롯에 칠한 색이 모델마다 다르다(아트 스크립트 <c>stage1.py</c> 의 recolor: 운석 주황 (0.95, 0.115, 0.012),
     /// 파편 1 청록 (0.012, 0.61, 0.72) / 파편 2 주황 (0.98, 0.22, 0.018) / 파편 3 청록-초록 (0.08, 0.75, 0.56), 몸체는 어두운 청회색 암석). 플레이어의 Emissive 는 발광 청록이 아니라 어두운 반사 바이저(<c>player_cloth.py</c>).
+    ///
+    /// 우주선 재질 세트 "Ship" (3차 2단계): Spaceship 모델만 색 대신 PBR 텍스처 6장(<see cref="ArtTextures"/>)을 쓴다. 슬롯 이름은 그대로 Body / Mech / Accent / Emissive 라서 슬롯마다 URP Lit 재질 4종(Art_Ship_*)을 두되,
+    /// 네 재질이 <b>같은 UV 아틀라스</b>(기본 색 · 노멀 · 금속성+매끄러움)를 모두 쓰고 기본 색은 <b>흰색</b>이다 (아틀라스에 슬롯 색을 다시 곱하면 의도보다 어두워진다). 발광 맵은 Emissive 에만 연결하고(발광 색 = 흰색 x 피크 1.45)
+    /// 나머지 셋은 발광을 끈다. 위의 공유/변형 15종(<see cref="AllPaths"/>)은 무광(금속성 0 · 스페큘러 끔)이지만 우주선 4종은 금속성 맵이 있어 스페큘러 · 환경 반사를 켜 둔다 (<see cref="ShipSpecularHighlights"/> ·
+    /// <see cref="ShipEnvironmentReflections"/>): 이 장면은 하늘이 검어 환경 반사가 거의 없으므로 금속부가 어둡게 보이면 화면에서 보고 이 값을 조정한다.
     /// </summary>
     public static class ArtMaterials
     {
@@ -23,8 +28,23 @@ namespace ProjectMeteor.EditorTools
         /// <summary>모델 재질 슬롯 이름 (순서 고정)</summary>
         public static readonly string[] Slots = { "Body", "Mech", "Accent", "Emissive" };
 
-        /// <summary>재질 변형 묶음 이름 (빈 문자열 = 공유 4종)</summary>
-        public const string SetShared = "", SetMeteor = "Meteor", SetFrag1 = "Frag1", SetFrag2 = "Frag2", SetFrag3 = "Frag3", SetPlayer = "Player";
+        /// <summary>재질 변형 묶음 이름 (빈 문자열 = 공유 4종, SetShip = 우주선 전용 PBR 4종)</summary>
+        public const string SetShared = "", SetMeteor = "Meteor", SetFrag1 = "Frag1", SetFrag2 = "Frag2", SetFrag3 = "Frag3", SetPlayer = "Player", SetShip = "Ship";
+
+        /// <summary>
+        /// 우주선 발광 맵에 곱하는 발광 색의 피크 (흰색 x 이 값). 프로젝트 규칙: 발광 피크 1.8 이하, 블룸이 색을 흰색 쪽으로 끌어서 1.45.
+        /// 참고 (텍스처를 직접 읽어 잰 값): Spaceship_Emission 은 발광 화소가 아틀라스의 0.8% 뿐이고 가장 밝은 채널이 sRGB 33/255 (선형 0.015)라서, 흰색 x 1.45 의 실제 발광은 최대 약 0.02 - 화면에서 거의 보이지 않고 블룸(임계값 0.9)도 걸리지 않는다.
+        /// 눈에 띄게 하려면 이 값을 키워야 하는데 프로젝트 규칙(1.8)과 부딪히므로 사람이 화면에서 보고 정한다.
+        /// </summary>
+        public const float ShipEmissionPeak = 1.45f;
+
+        /// <summary>
+        /// 우주선 재질의 스페큘러 하이라이트 / 환경 반사 켜짐 (URP Lit 기본 상태: 금속성 맵의 효과를 살린다). 이 장면은 하늘이 검어 환경 반사가 거의 없고 항성광의 스페큘러 하이라이트만 남으므로
+        /// 금속부가 어둡게 보일 수 있다 - 화면(스크린샷)에서 보고 이 값을 조정한다. 바꾸면 `-Mode build` 가 재질을 다시 쓴다.
+        /// 참고 (텍스처를 직접 읽어 잰 값): 기본 색 맵은 어두운 올리브(쓰는 화소의 선형 평균 0.035, 최대 0.08), 금속성은 쓰는 화소의 평균 0.65 (아틀라스 전체의 21%가 0.5 초과), 매끄러움 평균 0.58 -
+        /// 환경 반사가 검으면 금속부는 항성광이 닿는 하이라이트만 밝고 나머지는 거의 검게 보일 것이다.
+        /// </summary>
+        public static readonly bool ShipSpecularHighlights = true, ShipEnvironmentReflections = true;
 
         // 노출 배율: 선형 반사율에 곱한다 (톤맵 없는 장면 + 항성광 세기 2.4 에서 흰색으로 날아가지 않게)
         const float BodyExposure = 0.42f;
@@ -78,10 +98,16 @@ namespace ProjectMeteor.EditorTools
             yield return new Def { File = "Art_Player_Visor", Base = Linear(0.012f, 0.055f, 0.075f), Emission = new Color(0.03f, 0.24f, 0.32f), Smoothness = 0.3f };
         }
 
-        /// <summary>모든 공유/변형 재질이 있는 에셋 경로 목록</summary>
+        /// <summary>모든 공유/변형 재질(15종: 공유 4 + 변형 11)이 있는 에셋 경로 목록. 우주선 재질 4종은 따로 <see cref="ShipPaths"/> 에 있다 (무광이 아니라 PBR 이라 같은 점검에 묶지 않는다).</summary>
         public static IEnumerable<string> AllPaths()
         {
             foreach (Def d in Defs()) yield return PathOfFile(d.File);
+        }
+
+        /// <summary>우주선 전용 PBR 재질 4종(Art_Ship_Body / _Mech / _Accent / _Emissive)의 에셋 경로 목록</summary>
+        public static IEnumerable<string> ShipPaths()
+        {
+            foreach (string slot in Slots) yield return PathOfFile(FileFor(SetShip, slot));
         }
 
         public static string PathOfFile(string file) => Dir + "/" + file + ".mat";
@@ -96,6 +122,7 @@ namespace ProjectMeteor.EditorTools
                 case "Fragment_02": return SetFrag2;
                 case "Fragment_03": return SetFrag3;
                 case "Player": return SetPlayer;
+                case "Spaceship": return SetShip;
                 default: return SetShared;
             }
         }
@@ -118,6 +145,8 @@ namespace ProjectMeteor.EditorTools
                 case SetPlayer:
                     if (slot == "Emissive") return "Art_Player_Visor";
                     break;
+                case SetShip:
+                    return "Art_Ship_" + slot;
             }
             return "Art_" + slot;
         }
@@ -130,6 +159,7 @@ namespace ProjectMeteor.EditorTools
 
         /// <summary>
         /// 재질을 만들거나 갱신한다 (이미 있으면 같은 에셋 - GUID 유지). 색을 고쳐도 모델 쪽 참조가 끊기지 않는다.
+        /// 공유/변형 15종과 우주선 PBR 4종(<see cref="EnsureShip"/>)을 같은 build 단계에서 만든다.
         /// </summary>
         public static void EnsureAll()
         {
@@ -138,7 +168,34 @@ namespace ProjectMeteor.EditorTools
             {
                 MaterialFactory.LitAt(PathOfFile(d.File), d.Base, d.Emission, d.Smoothness);
             }
+            EnsureShip();
             AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>
+        /// 우주선 재질 4종을 만들거나 갱신한다 (같은 에셋 - GUID 유지, 모델의 재질 재매핑이 끊기지 않는다). 텍스처 6장의 가져오기 설정을 먼저 확인한다 (<see cref="ArtTextures.EnsureSpaceshipImported"/>;
+        /// 텍스처가 없으면 예외 - 재질이 텍스처 없이 만들어지면 우주선이 하얗게 나온다).
+        /// 네 재질 모두: 기본 색 흰색 + 기본 색 맵 + 노멀 맵 + 금속성/매끄러움 맵(R 금속성, A 매끄러움, 스무스니스 배율 1). 발광 맵은 Emissive 에만(발광 색 = 흰색 x <see cref="ShipEmissionPeak"/>), 나머지 셋은 발광 끔.
+        /// </summary>
+        public static void EnsureShip()
+        {
+            ArtTextures.EnsureSpaceshipImported();
+            Texture2D baseMap = ArtTextures.Load(ArtTextures.BaseColor);
+            Texture2D normalMap = ArtTextures.Load(ArtTextures.Normal);
+            Texture2D metallicSmoothnessMap = ArtTextures.Load(ArtTextures.MetallicSmoothness);
+            Texture2D emissionMap = ArtTextures.Load(ArtTextures.Emission);
+            if (baseMap == null || normalMap == null || metallicSmoothnessMap == null || emissionMap == null)
+            {
+                throw new System.InvalidOperationException("우주선 텍스처를 불러오지 못했습니다: " + ArtTextures.SpaceshipDir);
+            }
+
+            Color glow = new Color(ShipEmissionPeak, ShipEmissionPeak, ShipEmissionPeak, 1f);
+            foreach (string slot in Slots)
+            {
+                bool glows = slot == "Emissive";
+                MaterialFactory.PbrLitAt(PathOfFile(FileFor(SetShip, slot)), Color.white, baseMap, normalMap, metallicSmoothnessMap,
+                    glows ? emissionMap : null, glows ? glow : Color.black, ShipSpecularHighlights, ShipEnvironmentReflections);
+            }
         }
 
         /// <summary>모든 재질이 에셋으로 있는가</summary>

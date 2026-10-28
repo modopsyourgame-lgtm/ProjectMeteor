@@ -78,12 +78,28 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void TheRocketLandingDistance_IsOutsideTheLaunchPadFootprint()
+        public void TheParkedShip_FitsInsideTheShipyardDeckAndFootprint_AndTheBoardSocketLiesOnTheDeck()
         {
+            // 3차 2단계: 예전에는 로켓이 플레이어를 건조소(발사대) 점유 반지름 밖에 내려놓았다. 이제 우주선은 건조소 갑판 위에 앉고 플레이어는 그 옆(탑승 소켓)에 내린다 -
+            // 앉은 우주선(점유 반경 spaceship.footprintRadius)은 건조소 점유 반경 안에 들고, 모델은 갑판(15m x 15m) 안에 들며, 탑승 소켓은 플레이어가 갑판 위에 설 수 있을 만큼 갑판 안쪽에 있다.
             var footprint = new FootprintConfig();
-            var rocket = new RocketConfig();
-            Assert.Greater(rocket.landingOffsetMeters, footprint.launchPad, "내려놓는 곳(착륙 지점에서 옆으로 떨어진 거리)은 발사대 점유 반지름 밖이어야 플레이어가 발사대 위에 서지 않는다");
-            Assert.Greater(rocket.landingOffsetMeters - footprint.launchPad, 1f, "플레이어 캡슐(반지름 0.4m)이 발사대 모서리에 걸치지 않을 만큼 여유");
+            var ship = new SpaceshipConfig();
+            Bounds shipBounds = ArtModelInspector.Inspect("Spaceship").Bounds;
+            Bounds deckBounds = ArtModelInspector.Inspect("LaunchPad").Bounds;   // 갑판 = 건조소 모델의 바닥 (15m x 15m)
+
+            float shipHalfX = Mathf.Max(Mathf.Abs(shipBounds.min.x), Mathf.Abs(shipBounds.max.x));
+            float shipHalfZ = Mathf.Max(Mathf.Abs(shipBounds.min.z), Mathf.Abs(shipBounds.max.z));
+            float corner = Hypot(shipHalfX, shipHalfZ);   // 원점에서 모델 모서리까지
+            Assert.GreaterOrEqual(ship.footprintRadius, corner - 1e-3f, "우주선 점유 반경 " + ship.footprintRadius + "m 가 모델 모서리 " + corner + "m 를 덮는다");
+            Assert.LessOrEqual(ship.footprintRadius, footprint.launchPad, "앉은 우주선의 점유 반경은 건조소 점유 반경 안이다 (건조소 위에 앉으면 건조소 밖 건물과 새로 겹치지 않는다)");
+            Assert.LessOrEqual(shipHalfX, deckBounds.extents.x, "모델 폭의 절반이 갑판 안");
+            Assert.LessOrEqual(shipHalfZ, deckBounds.extents.z, "모델 길이의 절반이 갑판 안");
+
+            Transform board = ArtModelInspector.FindNode(ArtModelInspector.Load("Spaceship").transform, "Socket_Board");
+            Assert.IsNotNull(board, "Socket_Board");
+            float margin = Mathf.Min(deckBounds.extents.x - Mathf.Abs(board.position.x), deckBounds.extents.z - Mathf.Abs(board.position.z));
+            Assert.Greater(margin, 1f, "탑승 소켓은 갑판 가장자리에서 1m 넘게 안쪽 (플레이어 캡슐 반지름 0.4m 가 갑판 밖으로 걸치지 않는다)");
+            Metric.Log($"앉은 우주선과 건조소: 점유 반경 {ship.footprintRadius:F1}m (모델 모서리 {corner:F2}m) <= 건조소 점유 반경 {footprint.launchPad:F1}m, 모델 {shipBounds.size.x:F1} x {shipBounds.size.z:F1}m 는 갑판 {deckBounds.size.x:F1} x {deckBounds.size.z:F1}m 안, 탑승 소켓은 갑판 가장자리에서 {margin:F2}m 안쪽");
         }
 
         [Test]
@@ -107,7 +123,7 @@ namespace ProjectMeteor.Tests
                 float radius = footprint.RadiusOf(kind, level);
                 Collider col = prefab.GetComponent<Collider>();
                 Assert.IsNotNull(col, prefab.name);
-                float reach;
+                float reach;   // (3차 2단계: 건조소의 콜라이더는 갑판 높이까지만이지만 가로 · 세로는 모델 그대로라 수평으로 닿는 거리는 같다)
                 if (col is BoxCollider box)
                 {
                     reach = Hypot(Mathf.Abs(box.center.x) + box.size.x * 0.5f, Mathf.Abs(box.center.z) + box.size.z * 0.5f);

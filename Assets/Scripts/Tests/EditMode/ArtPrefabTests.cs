@@ -10,6 +10,7 @@ namespace ProjectMeteor.Tests
     /// <summary>
     /// 에셋 연결 2단계: 게임 프리팹의 임시 도형 시각부가 아트 모델로 바뀌었는지 (회전 0 인 부모 > 가져온 모델, 모델 루트 회전 유지, 메시 콜라이더 없음,
     /// 기본 도형 없음, 공유 재질만, 전선 고정점 = Socket_Wire, 운석/파편 변형 3종).
+    /// 3차 2단계: 우주선 프리팹(콜라이더 없음 · 전용 PBR 재질 · 다리 셋은 따로 합친 움직이는 덩어리 · 배기 파티클)과 갑판만 감싸는 건조소 콜라이더.
     /// </summary>
     public sealed class ArtPrefabTests
     {
@@ -70,7 +71,7 @@ namespace ProjectMeteor.Tests
         public void TheReplacedPrefabs_HaveNoPrimitiveShapeLeft_AndOnlyTheSharedArtMaterials()
         {
             int renderers = 0;
-            var all = Replaced().Select(r => r.prefab).Append(catalog.playerPrefab).Append(catalog.debrisPrefab).Concat(catalog.meteorPrefabs);
+            var all = Replaced().Select(r => r.prefab).Append(catalog.playerPrefab).Append(catalog.debrisPrefab).Append(catalog.spaceshipPrefab).Concat(catalog.meteorPrefabs);
             foreach (GameObject prefab in all)
             {
                 foreach (MeshFilter mf in prefab.GetComponentsInChildren<MeshFilter>(true))
@@ -81,7 +82,7 @@ namespace ProjectMeteor.Tests
                 }
                 foreach (Renderer r in prefab.GetComponentsInChildren<Renderer>(true))
                 {
-                    if (r is LineRenderer || r is TrailRenderer) continue;
+                    if (r is LineRenderer || r is TrailRenderer || r is ParticleSystemRenderer) continue;   // 우주선의 배기 파티클은 따로 (더하기 파티클 재질 ShipExhaust)
                     if (r.name == BuildPreview.IgnoredPartName) continue;
                     renderers++;
                     Assert.Greater(r.sharedMaterials.Length, 0, prefab.name + "/" + r.name);
@@ -92,10 +93,7 @@ namespace ProjectMeteor.Tests
                     }
                 }
             }
-            // 로켓(곧 우주선으로 교체 예정)은 기존 임시 모양 유지: 기본 도형이 그대로 있어야 한다
-            Assert.IsTrue(catalog.rocketPrefab.GetComponentsInChildren<MeshFilter>().Any(mf => mf.sharedMesh != null && mf.sharedMesh.name == "Cylinder"), "로켓 본체는 기존 임시 모양 유지");
-            Assert.IsEmpty(catalog.rocketPrefab.GetComponentsInChildren<Collider>(), "로켓에는 콜라이더가 없다");
-            Metric.Log("프리팹 렌더러: 교체한 프리팹의 렌더러 " + renderers + "개에 기본 도형 0개, 모두 Assets/Art/Materials 의 공유 재질 (로켓은 임시 모양 그대로)");
+            Metric.Log("프리팹 렌더러: 교체한 프리팹(우주선 포함)의 렌더러 " + renderers + "개에 기본 도형 0개, 모두 Assets/Art/Materials 의 재질 (우주선의 배기 파티클 렌더러 제외)");
         }
 
         [Test]
@@ -114,7 +112,17 @@ namespace ProjectMeteor.Tests
                 Bounds mb = info.Bounds;
                 Bounds cb = cols[0] is BoxCollider box ? new Bounds(box.center, box.size) : new Bounds(((CapsuleCollider)cols[0]).center, new Vector3(((CapsuleCollider)cols[0]).radius * 2f, ((CapsuleCollider)cols[0]).height, ((CapsuleCollider)cols[0]).radius * 2f));
                 Assert.AreEqual(0f, cb.min.y, 0.01f, name + ": 콜라이더는 지면(y=0)에서 시작한다 (지하 드릴 부분을 감싸지 않는다)");
-                Assert.AreEqual(mb.max.y, cb.max.y, 0.01f, name + ": 콜라이더 높이 = 모델의 지상 높이");
+                if (name == "LaunchPad")
+                {
+                    // 3차 2단계: 우주선 건조소의 콜라이더는 모델 전체(3m)가 아니라 갑판(1.1m)까지만이다 (플레이어가 갑판에 올라서 우주선 옆에 설 수 있게; 모서리의 방출 탑은 단단하지 않다)
+                    float deck = new SpaceshipConfig().shipyardDeckHeight;
+                    Assert.AreEqual(deck, cb.max.y, 0.01f, name + ": 콜라이더 높이 = 갑판 높이 (spaceship.shipyardDeckHeight)");
+                    Assert.Less(cb.max.y, mb.max.y - 1f, name + ": 갑판은 모델(방출 탑 포함)보다 한참 낮다");
+                }
+                else
+                {
+                    Assert.AreEqual(mb.max.y, cb.max.y, 0.01f, name + ": 콜라이더 높이 = 모델의 지상 높이");
+                }
                 Assert.LessOrEqual(cb.size.x, mb.size.x + 0.01f, name + ": 콜라이더 가로가 모델 가로를 넘지 않는다");
                 Assert.LessOrEqual(cb.size.z, mb.size.z + 0.01f, name + ": 콜라이더 앞뒤가 모델 앞뒤를 넘지 않는다");
                 Assert.GreaterOrEqual(Mathf.Min(cb.size.x, cb.size.z), Mathf.Min(mb.size.x, mb.size.z) * 0.9f, name + ": 콜라이더가 모델 바닥 크기에 맞는다");
@@ -505,7 +513,7 @@ namespace ProjectMeteor.Tests
             var prefabs = new List<GameObject>
             {
                 catalog.playerPrefab, catalog.turretPrefab, catalog.missileLauncherPrefab, catalog.laserPrefab, catalog.shieldGeneratorPrefab, catalog.missilePrefab, catalog.radarPrefab,
-                catalog.impactMarkerPrefab, catalog.pylonPrefab, catalog.launchPadPrefab, catalog.rocketPrefab, catalog.transmitterPrefab, catalog.receiverPrefab, catalog.debrisPrefab, catalog.asteroidPrefab,
+                catalog.impactMarkerPrefab, catalog.pylonPrefab, catalog.launchPadPrefab, catalog.spaceshipPrefab, catalog.transmitterPrefab, catalog.receiverPrefab, catalog.debrisPrefab, catalog.asteroidPrefab,
             };
             for (int level = 1; level <= 5; level++) prefabs.Add(catalog.GetExtractorPrefab(level));
             prefabs.AddRange(catalog.meteorPrefabs);
@@ -537,7 +545,307 @@ namespace ProjectMeteor.Tests
                 Assert.AreNotEqual("Hidden/InternalErrorShader", m.shader.name, m.name);
                 Assert.IsTrue(m.shader.isSupported, m.name);
             }
-            Metric.Log($"분홍색 정적 검사: 프리팹 {prefabs.Count}종의 렌더러 {renderers}개 / 재질 슬롯 {slots}개 모두 재질이 있고 셰이더 오류 · 미지원 셰이더 0, 카탈로그 재질 10종도 같다 (프리팹마다 렌더러 1개 이상)");
+            Metric.Log($"분홍색 정적 검사: 프리팹 {prefabs.Count}종(우주선 포함, 로켓은 없다)의 렌더러 {renderers}개 / 재질 슬롯 {slots}개 모두 재질이 있고 셰이더 오류 · 미지원 셰이더 0, 카탈로그 재질 10종도 같다 (프리팹마다 렌더러 1개 이상)");
+        }
+
+        // ── 3차 2단계: 우주선 건조소 갑판 콜라이더 · 우주선 프리팹 ────────────────────────
+
+        [Test]
+        public void TheLaunchPadCollider_CoversOnlyTheDeck_SoThePlayerCanStandBesideAParkedShip_AndTheTowersAreNotSolid()
+        {
+            GameObject pad = catalog.launchPadPrefab;
+            float deck = new SpaceshipConfig().shipyardDeckHeight;
+            Assert.AreEqual(1.1f, deck, 1e-4f, "갑판 높이 설정 기본값 1.1m");
+
+            Assert.AreEqual(1, pad.GetComponentsInChildren<Collider>(true).Length, "건조소의 콜라이더는 루트의 박스 하나뿐");
+            var box = pad.GetComponent<BoxCollider>();
+            Assert.IsNotNull(box, "박스 콜라이더");
+            ArtModelInspector.Info info = ArtModelInspector.Inspect("LaunchPad");
+            Assert.AreEqual(15f, box.size.x, 0.25f, "가로 = 모델 15m");
+            Assert.AreEqual(15f, box.size.z, 0.25f, "세로 = 모델 15m");
+            Assert.AreEqual(info.Bounds.size.x, box.size.x, 0.01f, "가로는 모델 경계에서 온 값");
+            Assert.AreEqual(info.Bounds.size.z, box.size.z, 0.01f, "세로는 모델 경계에서 온 값");
+            Assert.AreEqual(deck, box.size.y, 1e-4f, "높이 = 갑판 높이 (우주선이 앉는 높이와 같다)");
+            Assert.AreEqual(deck * 0.5f, box.center.y, 1e-4f, "박스의 바닥은 지면 (center.y = 갑판 / 2)");
+            Assert.AreEqual(info.Bounds.center.x, box.center.x, 0.01f, "가운데 X");
+            Assert.AreEqual(info.Bounds.center.z, box.center.z, 0.01f, "가운데 Z");
+            Assert.Greater(info.Bounds.max.y - deck, 1f, "모델(방출 탑 포함 약 3m)은 갑판보다 높다 - 그 위쪽은 콜라이더가 감싸지 않는다 (의도한 변경)");
+            Metric.Log($"건조소 콜라이더: 갑판만 Box {box.size.x:F1} x {box.size.y:F1} x {box.size.z:F1} (center y {box.center.y:F2}), 모델은 {info.Bounds.size.x:F1} x {info.Bounds.size.y:F1} x {info.Bounds.size.z:F1} - 방출 탑 네 개는 단단하지 않다");
+        }
+
+        [Test]
+        public void TheSpaceshipPrefab_IsAZeroRotationVisualOverTheImportedModel_WithTheShipComponent_AndNoColliderAtAll()
+        {
+            GameObject prefab = catalog.spaceshipPrefab;
+            Assert.IsNotNull(prefab, "카탈로그에 우주선 프리팹");
+            Assert.AreEqual("Spaceship", prefab.name);
+            Assert.IsNotNull(prefab.GetComponent<Spaceship>(), "루트에 Spaceship 컴포넌트");
+            Assert.IsNull(prefab.GetComponent<Building>(), "우주선은 건물이 아니다");
+            Assert.IsNull(prefab.transform.Find("WirePole"), "건물이 아니므로 전선 기둥이 없다");
+            Assert.AreNotSame(prefab, catalog.launchPadPrefab, "건조소와 우주선은 프리팹이 따로");
+            Assert.IsEmpty(prefab.GetComponentsInChildren<Collider>(true), "우주선에는 콜라이더가 하나도 없다 (조준 · 사격 · 건설 판정에 걸리지 않는다. 땅은 코드가 천체와 건조소 갑판으로 본다)");
+            Assert.IsEmpty(prefab.GetComponentsInChildren<Rigidbody>(true), "리지드바디도 없다 (직접 적분한다)");
+
+            Transform visual = prefab.transform.Find("Visual");
+            Assert.IsNotNull(visual, "'Visual' 부모");
+            Assert.AreEqual(Quaternion.identity, visual.localRotation, "부모 회전 0");
+            Assert.AreEqual(Vector3.one, visual.localScale);
+            Assert.AreEqual(1, visual.childCount, "부모 아래 모델 하나");
+            Transform instance = visual.GetChild(0);
+            Assert.AreEqual(ArtModels.PathOf("Spaceship"), SourceModelPath(instance.gameObject), "가져온 FBX 모델의 프리팹 인스턴스(모델 파일을 교체하면 따라간다)");
+            Transform modelRoot = ArtModelInspector.FindNode(instance, "Spaceship_Root");
+            Assert.IsNotNull(modelRoot);
+            Assert.AreEqual(0f, Quaternion.Angle(modelRoot.localRotation, Quaternion.Euler(-90f, 0f, 0f)), 0.1f, "모델 루트 회전(X -90°)을 초기화하지 않았다");
+
+            foreach (MeshFilter mf in prefab.GetComponentsInChildren<MeshFilter>(true))
+            {
+                string meshName = mf.sharedMesh != null ? mf.sharedMesh.name : "";
+                Assert.IsFalse(meshName == "Sphere" || meshName == "Cube" || meshName == "Cylinder", mf.name + ": 임시 기본 도형이 남아 있다 (" + meshName + ")");
+            }
+            Metric.Log("우주선 프리팹: Spaceship 컴포넌트 + 'Visual'(회전 0) > Spaceship.fbx 인스턴스(모델 루트 X -90° 유지), 콜라이더 · 리지드바디 · 건물 컴포넌트 · 기본 도형 0개");
+        }
+
+        [Test]
+        public void TheSpaceshipComponent_IsWiredToTheNamedModelNodes_AndEachExhaustParticleSitsOnItsExhaustSocket()
+        {
+            GameObject prefab = catalog.spaceshipPrefab;
+            var ship = prefab.GetComponent<Spaceship>();
+            Transform visual = prefab.transform.Find("Visual");
+            int found = 0;
+
+            void ExpectNode(string field, string expectedName)
+            {
+                var node = Ref(ship, field) as Transform;
+                Assert.IsNotNull(node, "Spaceship." + field + " 가 비어 있다");
+                Assert.AreEqual(expectedName, node.name, "Spaceship." + field);
+                Assert.IsTrue(node.IsChildOf(visual), "Spaceship." + field + " 은 모델 안의 노드");
+                found++;
+            }
+
+            void ExpectNodes(string field, string[] expectedNames)
+            {
+                Object[] nodes = Refs(ship, field);
+                Assert.AreEqual(expectedNames.Length, nodes.Length, "Spaceship." + field + " 개수");
+                for (int i = 0; i < nodes.Length; i++)
+                {
+                    Assert.IsNotNull(nodes[i], "Spaceship." + field + "[" + i + "]");
+                    Assert.AreEqual(expectedNames[i], nodes[i].name, "Spaceship." + field + "[" + i + "]");
+                    Assert.IsTrue(((Transform)nodes[i]).IsChildOf(visual), "Spaceship." + field + "[" + i + "] 은 모델 안의 노드");
+                    found++;
+                }
+            }
+
+            ExpectNodes("gearNodes", new[] { "Spaceship_Gear_01", "Spaceship_Gear_02", "Spaceship_Gear_03" });
+            ExpectNode("boardSocket", "Socket_Board");
+            ExpectNode("cockpitSocket", "Socket_Cockpit");
+            ExpectNodes("exhaustSockets", new[] { "Socket_Exhaust_01", "Socket_Exhaust_02" });
+            ExpectNodes("weaponSockets", new[] { "Socket_Weapon_01", "Socket_Weapon_02" });
+
+            Object[] sockets = Refs(ship, "exhaustSockets");
+            Object[] particles = Refs(ship, "exhaustParticles");
+            Assert.AreEqual(sockets.Length, particles.Length, "배기 소켓마다 파티클 하나");
+            for (int i = 0; i < particles.Length; i++)
+            {
+                var ps = particles[i] as ParticleSystem;
+                Assert.IsNotNull(ps, "Spaceship.exhaustParticles[" + i + "]");
+                Assert.AreEqual("Exhaust", ps.name, "파티클 오브젝트 이름");
+                Assert.AreSame(sockets[i], ps.transform.parent, "파티클 " + i + " 은 배기 소켓 " + i + " 의 자식");
+                found++;
+            }
+
+            // 공개 접근자도 같은 노드를 돌려준다
+            Assert.AreEqual(3, ship.GearNodes.Length);
+            Assert.AreEqual("Socket_Board", ship.BoardSocket.name);
+            Assert.AreEqual("Socket_Cockpit", ship.CockpitSocket.name);
+            Assert.AreEqual(2, ship.ExhaustSockets.Length);
+            Assert.AreEqual(2, ship.WeaponSockets.Length);
+            Metric.Log("우주선 노드 연결: 다리 3 · 탑승 · 조종석 · 배기 소켓 2 · 무장 소켓 2 · 배기 파티클 2 = " + found + "개를 이름으로 찾아 프리팹에 이었다 (모두 모델 안의 노드, 파티클은 배기 소켓의 자식)");
+        }
+
+        [Test]
+        public void EveryShipRendererSlot_UsesTheShipMaterials_NoSlotIsLeftOnTheSharedMatteMaterials()
+        {
+            GameObject prefab = catalog.spaceshipPrefab;
+            var allowed = new HashSet<string>(ArtMaterials.ShipPaths());
+            var matte = new HashSet<string>(ArtMaterials.AllPaths());
+            var used = new SortedSet<string>();
+            int slots = 0;
+            foreach (Renderer r in prefab.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r is ParticleSystemRenderer) continue;   // 배기 파티클은 더하기 파티클 재질 (TheShipExhaustMaterial_...)
+                Assert.Greater(r.sharedMaterials.Length, 0, r.name + ": 재질 슬롯");
+                foreach (Material m in r.sharedMaterials)
+                {
+                    Assert.IsNotNull(m, r.name + ": 재질 누락 (분홍색)");
+                    string path = AssetDatabase.GetAssetPath(m);
+                    Assert.IsFalse(matte.Contains(path), r.name + ": 공유 무광 재질이 남아 있다 (" + path + ")");
+                    Assert.IsTrue(allowed.Contains(path), r.name + ": 우주선 전용 재질(Art_Ship_*)이 아니다 (" + path + ")");
+                    used.Add(m.name);
+                    slots++;
+                }
+            }
+            Assert.Greater(slots, 0, "우주선 렌더러 슬롯");
+
+            // 모델 에셋 자체도 슬롯 이름으로 전용 재질에 연결돼 있다 (꺼진 원래 부품이 쓰는 재질)
+            foreach (string materialName in ArtModelInspector.Inspect("Spaceship").MaterialNames)
+            {
+                Assert.IsTrue(materialName.StartsWith("Art_Ship_"), "모델의 재질 " + materialName + " 은 Art_Ship_*");
+            }
+            Metric.Log("우주선 재질 연결: 프리팹 렌더러 슬롯 " + slots + "개 모두 Art_Ship_* (" + string.Join(", ", used) + "), 공유 무광 재질 슬롯 0");
+        }
+
+        [Test]
+        public void TheSpaceshipPrefab_DrawsFewCombinedRenderers_InsteadOfHundredsOfParts_WithTheSameTriangles()
+        {
+            GameObject prefab = catalog.spaceshipPrefab;
+            var renderers = prefab.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.GetComponent<MeshFilter>() != null).ToList();
+            var drawn = renderers.Where(r => r.enabled).ToList();
+            var parts = renderers.Where(r => !r.enabled).ToList();
+            Assert.Greater(parts.Count, 50, "원래 부품은 꺼진 채 남아 있다 (노드 구조 · 소켓 · 모델 연결 유지)");
+            Assert.Greater(drawn.Count, 0);
+            Assert.Less(drawn.Count, 40, "그려지는 렌더러 수 40 미만 (드로우콜 예산)");
+            Assert.Less(drawn.Count * 4, parts.Count, "부품 수보다 훨씬 적게 그린다");
+            Assert.IsTrue(drawn.All(r => r.name.StartsWith(ModelCombiner.CombinedPrefix)), "그려지는 것은 합친 메시(Combined_)뿐이다");
+            Assert.IsTrue(parts.All(r => !r.name.StartsWith(ModelCombiner.CombinedPrefix)));
+            foreach (MeshRenderer r in drawn)
+            {
+                // 노멀 맵이 합친 메시에도 먹으려면 법선 · 탄젠트 · UV 가 합칠 때 살아남아야 한다
+                Mesh combinedMesh = r.GetComponent<MeshFilter>().sharedMesh;
+                Assert.IsTrue(combinedMesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Normal), r.name + ": 법선");
+                Assert.IsTrue(combinedMesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Tangent), r.name + ": 탄젠트 (노멀 맵)");
+                Assert.IsTrue(combinedMesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0), r.name + ": UV (아틀라스)");
+            }
+
+            // 모양은 그대로: 합친 삼각형 수 = 원래 부품의 삼각형 수, 경계도 같고 모델 크기 (10 x 4.5 x 14m) 다
+            int originalTris = parts.Sum(r => Triangles(r.GetComponent<MeshFilter>())), drawnTris = drawn.Sum(r => Triangles(r.GetComponent<MeshFilter>()));
+            Assert.AreEqual(originalTris, drawnTris, "삼각형 수 (재질 슬롯이 하나도 안 빠졌다)");
+            Assert.That(drawnTris, Is.InRange(10000, 20000), "아트 예산 10,000 ~ 20,000 삼각형 (manifest 19,708)");
+            Bounds original = parts[0].bounds, combined = drawn[0].bounds;
+            foreach (MeshRenderer r in parts) original.Encapsulate(r.bounds);
+            foreach (MeshRenderer r in drawn) combined.Encapsulate(r.bounds);
+            Assert.Less(Vector3.Distance(original.min, combined.min), 0.02f, "경계 최솟값");
+            Assert.Less(Vector3.Distance(original.max, combined.max), 0.02f, "경계 최댓값");
+            Assert.AreEqual(10f, combined.size.x, 0.2f, "폭 10m");
+            Assert.AreEqual(4.5f, combined.size.y, 0.1f, "착륙 다리를 펼친 높이 4.5m");
+            Assert.AreEqual(14f, combined.size.z, 0.2f, "길이 14m");
+            Metric.Log("우주선 프리팹 렌더러 합치기 (원래 부품 -> 그려지는 렌더러, 삼각형 수 · 경계 그대로): " + parts.Count + " -> " + drawn.Count + " / " + drawnTris + "삼각형 / 크기 "
+                + combined.size.x.ToString("F1") + " x " + combined.size.y.ToString("F1") + " x " + combined.size.z.ToString("F1") + "m");
+        }
+
+        [Test]
+        public void TheThreeLandingGears_AreSeparateMovingGroups_OfCombinedMeshes_UnderTheirGearNodes_SoTheyFoldIndependentlyOfTheHull()
+        {
+            GameObject prefab = catalog.spaceshipPrefab;
+            Transform[] gears = prefab.GetComponent<Spaceship>().GearNodes;
+            Assert.AreEqual(3, gears.Length);
+            Assert.AreEqual(3, gears.Distinct().Count(), "다리 셋은 서로 다른 노드");
+            foreach (Transform a in gears)
+            {
+                foreach (Transform b in gears)
+                {
+                    if (a != b) Assert.IsFalse(a.IsChildOf(b), a.name + " 은 " + b.name + " 의 자식이 아니다 (독립 힌지)");
+                }
+            }
+
+            int gearTriangles = 0;
+            foreach (Transform gear in gears)
+            {
+                var all = gear.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.GetComponent<MeshFilter>() != null).ToList();
+                var combined = all.Where(r => r.enabled && r.name.StartsWith(ModelCombiner.CombinedPrefix)).ToList();
+                var parts = all.Where(r => !r.enabled).ToList();
+                Assert.Greater(combined.Count, 0, gear.name + ": 합친 메시가 다리 노드 아래에 있다 (노드가 돌면 같이 간다)");
+                Assert.Greater(parts.Count, 0, gear.name + ": 원래 다리 부품이 노드 아래에 꺼진 채 남아 있다");
+                foreach (MeshRenderer r in combined) Assert.AreSame(gear, r.transform.parent, gear.name + "/" + r.name + ": 합친 메시는 다리 노드의 직계 자식");
+                int combinedTriangles = combined.Sum(r => Triangles(r.GetComponent<MeshFilter>()));
+                Assert.AreEqual(parts.Sum(r => Triangles(r.GetComponent<MeshFilter>())), combinedTriangles, gear.name + ": 다리의 삼각형 수가 같다 (다리 부품이 하나도 선체에 구워지지 않았다)");
+                gearTriangles += combinedTriangles;
+            }
+
+            // 선체(움직이지 않는 덩어리): 합친 메시는 루트의 직계 자식이고 다리 노드 아래가 아니다
+            var hull = prefab.GetComponentsInChildren<MeshRenderer>(true)
+                .Where(r => r.enabled && r.name.StartsWith(ModelCombiner.CombinedPrefix) && !gears.Any(g => r.transform.IsChildOf(g))).ToList();
+            Assert.Greater(hull.Count, 0, "선체의 합친 메시");
+            foreach (MeshRenderer r in hull) Assert.AreSame(prefab.transform, r.transform.parent, r.name + ": 선체의 합친 메시는 루트의 직계 자식");
+            int hullTriangles = hull.Sum(r => Triangles(r.GetComponent<MeshFilter>()));
+            int allPartTriangles = prefab.GetComponentsInChildren<MeshRenderer>(true).Where(r => !r.enabled && r.GetComponent<MeshFilter>() != null).Sum(r => Triangles(r.GetComponent<MeshFilter>()));
+            Assert.AreEqual(allPartTriangles, hullTriangles + gearTriangles, "선체 + 다리 셋의 삼각형 = 전체 부품의 삼각형");
+            Assert.Greater(hullTriangles, gearTriangles, "선체가 다리 셋보다 훨씬 크다");
+            Metric.Log("착륙 다리: 셋이 서로 독립인 움직이는 덩어리 (다리마다 합친 메시가 자기 노드의 직계 자식), 다리 삼각형 합계 " + gearTriangles + " / 선체 " + hullTriangles + " (ModelCombiner.Bake 에 다리 노드 3개를 넘겼다)");
+        }
+
+        [Test]
+        public void TheExhaustParticles_AreLoopingWorldSpaceCones_PointingBackAlongTheSocket_AndEmitNothingUntilTheRateIsRaised()
+        {
+            GameObject prefab = catalog.spaceshipPrefab;
+            var ship = prefab.GetComponent<Spaceship>();
+            Object[] sockets = Refs(ship, "exhaustSockets");
+            Object[] particles = Refs(ship, "exhaustParticles");
+            Assert.AreEqual(2, particles.Length, "배기 파티클 2개");
+            for (int i = 0; i < particles.Length; i++)
+            {
+                var ps = (ParticleSystem)particles[i];
+                string who = ((Transform)sockets[i]).name + "/" + ps.name;
+
+                // 소켓과 같은 위치 · 방향: 소켓의 로컬 +Z(= forward)가 배기 방향이고 원뿔의 발사 방향도 로컬 +Z 다. 우주선 루트 회전 0 일 때 그것은 뒤(-Z)
+                Assert.AreEqual(Vector3.zero, ps.transform.localPosition, who + ": 소켓과 같은 위치");
+                Assert.AreEqual(Quaternion.identity, ps.transform.localRotation, who + ": 소켓과 같은 방향");
+                Assert.Greater(Vector3.Dot(ps.transform.forward, prefab.transform.TransformDirection(Vector3.back)), 0.999f, who + ": 배기 방향 = 우주선 뒤");
+
+                ParticleSystem.MainModule main = ps.main;
+                Assert.IsTrue(main.loop, who + ": 반복 재생");
+                Assert.IsTrue(main.playOnAwake, who + ": 생성되면 재생 (방출률은 0 이다)");
+                Assert.AreEqual(ParticleSystemSimulationSpace.World, main.simulationSpace, who + ": 월드 공간 시뮬레이션");
+                Assert.That(main.startLifetime.constant, Is.InRange(0.3f, 0.4f), who + ": 수명 약 0.35초");
+                Assert.That(main.startSpeed.constant, Is.InRange(18f, 26f), who + ": 시작 속도 약 22");
+                Assert.That(main.startSize.constant, Is.InRange(0.7f, 1.1f), who + ": 시작 크기 약 0.9");
+                Assert.AreEqual(200, main.maxParticles, who + ": 최대 입자 200개");
+                Assert.AreEqual(0f, ps.emission.rateOverTime.constant, 1e-6f, who + ": 방출률 0 (우주선 코드가 추력에 맞춰 올린다)");
+
+                ParticleSystem.ShapeModule shape = ps.shape;
+                Assert.IsTrue(shape.enabled, who + ": 모양 모듈");
+                Assert.AreEqual(ParticleSystemShapeType.Cone, shape.shapeType, who + ": 원뿔");
+                Assert.That(shape.angle, Is.InRange(0.5f, 10f), who + ": 좁은 원뿔");
+
+                Assert.IsTrue(ps.sizeOverLifetime.enabled, who + ": 수명 동안 크기가 줄어든다");
+                Assert.IsTrue(ps.colorOverLifetime.enabled, who + ": 수명 동안 색이 변한다");
+                Color start = main.startColor.color;
+                Assert.Greater(start.r, start.g, who + ": 시작 색은 주황빛 (R > G)");
+                Assert.Greater(start.g, start.b, who + ": 시작 색은 주황빛 (G > B)");
+                Assert.Greater(start.g, 0.6f, who + ": 시작 색은 뜨거운 흰색 쪽 (G 가 높다)");
+                Gradient gradient = ps.colorOverLifetime.color.gradient;
+                Assert.AreEqual(1f, gradient.Evaluate(0f).a, 1e-3f, who + ": 처음에는 불투명");
+                Assert.AreEqual(0f, gradient.Evaluate(1f).a, 1e-3f, who + ": 수명이 끝나면 투명");
+                Color end = gradient.Evaluate(1f);
+                Assert.Greater(end.r, end.g, who + ": 끝 색은 주황 (R > G)");
+                Assert.Greater(end.g, end.b, who + ": 끝 색은 주황 (G > B)");
+
+                var particleRenderer = ps.GetComponent<ParticleSystemRenderer>();
+                Assert.IsNotNull(particleRenderer, who + ": 파티클 렌더러");
+                Assert.AreEqual(UnityEngine.Rendering.ShadowCastingMode.Off, particleRenderer.shadowCastingMode, who + ": 그림자를 드리우지 않는다");
+                Assert.IsFalse(particleRenderer.receiveShadows, who + ": 그림자를 받지 않는다");
+                Assert.AreEqual(MaterialFactory.MaterialDir + "/ShipExhaust.mat", AssetDatabase.GetAssetPath(particleRenderer.sharedMaterial), who + ": 재질 = ShipExhaust");
+            }
+            Metric.Log("배기 파티클 2개: 배기 소켓의 자식(위치 0 · 회전 0, 소켓 forward = 배기 방향 = 뒤), 반복 · 월드 공간 · 방출률 0 · 좁은 원뿔 · 수명 0.35초 · 속도 22 · 크기 0.9(줄어든다) · 최대 200개 · 주황빛 흰색 -> 투명한 주황 · 그림자 없음");
+        }
+
+        [Test]
+        public void TheShipExhaustMaterial_IsAnAdditiveUrpParticleMaterial_WithAnEmissionPeakUnderTheProjectRule()
+        {
+            var m = AssetDatabase.LoadAssetAtPath<Material>(MaterialFactory.MaterialDir + "/ShipExhaust.mat");
+            Assert.IsNotNull(m, "ShipExhaust 재질");
+            Assert.AreEqual("Universal Render Pipeline/Particles/Unlit", m.shader.name, "정점 색을 읽는 URP 파티클 셰이더 (Lit 은 정점 색을 무시해 색 · 투명도 변화가 안 먹는다)");
+            Assert.AreEqual(1f, m.GetFloat("_Surface"), "투명 (Transparent)");
+            Assert.AreEqual(2f, m.GetFloat("_Blend"), "더하기 (Additive)");
+            Assert.AreEqual((float)UnityEngine.Rendering.BlendMode.SrcAlpha, m.GetFloat("_SrcBlend"), "소스 = 알파");
+            Assert.AreEqual((float)UnityEngine.Rendering.BlendMode.One, m.GetFloat("_DstBlend"), "대상 = 1 (더하기)");
+            Assert.AreEqual(0f, m.GetFloat("_ZWrite"), "깊이 쓰기 끔");
+            Assert.AreEqual((int)UnityEngine.Rendering.RenderQueue.Transparent, m.renderQueue, "렌더 큐 Transparent");
+            Color baseColor = m.GetColor("_BaseColor");
+            Assert.Greater(baseColor.maxColorComponent, 1f, "기본 색이 HDR 밝기를 준다 (블룸)");
+            Assert.LessOrEqual(baseColor.maxColorComponent, 1.8f + 1e-4f, "밝기 피크 1.8 이하 (톤맵이 없어 1 을 크게 넘으면 흰색으로 잘린다)");
+            Assert.LessOrEqual(m.GetColor("_EmissionColor").maxColorComponent, 1.8f + 1e-4f, "발광 피크 1.8 이하");
+            Assert.IsNotNull(m.GetTexture("_BaseMap"), "부드러운 점 스프라이트");
+            Metric.Log("배기 재질 ShipExhaust: URP 파티클 Unlit / 투명 더하기 / 깊이 쓰기 끔 / 기본 색 피크 " + baseColor.maxColorComponent.ToString("F2") + " (1.8 이하)");
         }
     }
 }

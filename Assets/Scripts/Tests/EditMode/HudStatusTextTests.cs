@@ -1,11 +1,11 @@
-using System.Collections.Generic;
 using NUnit.Framework;
 
 namespace ProjectMeteor.Tests
 {
     /// <summary>
-    /// 전역 HUD 문구 (2차 10단계, 순수 함수): 낙하 허용 구역 반경 / 탐지 운석 수 / 보호막 요약 · 재가동 목록 / 현재 있는 천체 · 비행 중 /
-    /// 로켓 목적지 선택 화면의 머리 · 부족분 · 선택 가능 번호 / 전선 도구 안내(송수신기 짝짓기). 경계: 0초/59초/60초/599초/600초, 반경 0/300/최대, 0기 ~ N 초과.
+    /// 전역 HUD 문구 (2차 10단계, 순수 함수): 낙하 허용 구역 반경 / 탐지 운석 수 / 보호막 요약 · 재가동 목록 / 현재 있는 천체 / 10분의 1초 키 / 전선 도구 안내(송수신기 짝짓기).
+    /// 경계: 0초/59초/60초/599초/600초, 반경 0/300/최대, 0기 ~ N 초과.
+    /// (3차 2단계: 로켓 목적지 선택 화면과 비행 중 줄이 없어져 그 문구 시험은 없어졌다. 우주선 계기 패널의 문구는 <c>HudShipTextTests</c>.)
     /// </summary>
     public class HudStatusTextTests
     {
@@ -37,7 +37,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual("9:42", HudText.MinutesSeconds(582));
         }
 
-        // ── 현재 있는 천체 / 비행 중 ─────────────────────────────
+        // ── 현재 있는 천체 / 10분의 1초 키 ────────────────────────
 
         [Test]
         public void TheLocationLine_NamesTheBodyThePlayerStandsOn()
@@ -49,24 +49,19 @@ namespace ProjectMeteor.Tests
             }
             Assert.AreEqual("현재 천체  -", HudText.Location(null), "서 있는 천체가 없으면 -");
             Assert.AreEqual("현재 천체  -", HudText.Location(string.Empty));
-            Assert.AreEqual(HudView.RocketCurrentText("행성"), HudText.Location("행성"), "목적지 선택 화면의 현재 천체 줄과 같은 표기");
         }
 
         [Test]
-        public void TheFlightLine_ReplacesTheLocationLine_WithTheDestinationAndTheRemainingTime()
+        public void TheTenths_RoundToTheNearestTenthOfASecond()
         {
-            Assert.AreEqual("비행 중 → 소행성 L1 (12.3s)", HudText.Flight("소행성 L1", 123));
-            Assert.AreEqual("비행 중 → 행성 (20.0s)", HudText.Flight("행성", 200));
-            Assert.AreEqual("비행 중 → 행성 (0.0s)", HudText.Flight("행성", 0));
-            Assert.AreEqual("비행 중 → 행성 (0.0s)", HudText.Flight("행성", -4), "음수는 0");
-            Assert.AreEqual("비행 중 → 소행성 H2 (0.1s)", HudText.Flight("소행성 H2", 1));
-            Assert.AreEqual("비행 중 → 소행성 H2 (100.5s)", HudText.Flight("소행성 H2", 1005));
+            // 웨이브 패널의 '다음 웨이브까지' 줄이 쓰는 키 (3차 2단계: 비행 중 줄은 없어졌지만 10분의 1초 키는 그대로 쓰인다)
             Assert.AreEqual(123, HudText.Tenths(12.34f));
             Assert.AreEqual(124, HudText.Tenths(12.36f), "반올림");
-            Assert.AreEqual(0, HudText.Tenths(-1f));
+            Assert.AreEqual(0, HudText.Tenths(-1f), "음수는 0");
+            Assert.AreEqual(0, HudText.Tenths(0.04f));
+            Assert.AreEqual(1, HudText.Tenths(0.06f));
             Assert.AreEqual(200, HudText.Tenths(20f));
-            Assert.AreEqual(HudText.Flight("소행성 L1", 123), HudView.RocketFlightText("소행성 L1", 12.34f), "예전 함수 이름으로도 같은 문구");
-            Metric.Log($"위치 줄: '{HudText.Location("행성")}' / '{HudText.Location("소행성 H2")}' / 비행 중 '{HudText.Flight("소행성 L1", 123)}'");
+            Metric.Log($"위치 줄: '{HudText.Location("행성")}' / '{HudText.Location("소행성 H2")}' / 10분의 1초 키: 12.34초 -> {HudText.Tenths(12.34f)}, 20초 -> {HudText.Tenths(20f)}");
         }
 
         // ── 낙하 허용 구역 ──────────────────────────────────────
@@ -165,67 +160,6 @@ namespace ProjectMeteor.Tests
             // 수정 라운드 11: 허용 범위가 0~12 에서 0~5 로 줄었다 (6줄부터 조준 패널과 겹침). 에셋을 손으로 12 로 고쳐도 한계로 자른다 (이전 기대값 17 은 12줄 목록이었다).
             hud.shieldListMaxLines = 12;
             Assert.AreEqual(3 + 1 + HudConfig.ShieldListLimit + 1, HudLayout.StatusMaxRows(hud), "한계를 넘으면 한계로 잘린다");
-        }
-
-        // ── 로켓 목적지 선택 화면 ───────────────────────────────
-
-        [Test]
-        public void TheRocketHeader_ShowsTheCurrentBodyAndTheWallet()
-        {
-            Assert.AreEqual("현재 천체  행성   보유 자원 500", HudText.RocketHeader("행성", 500));
-            Assert.AreEqual("현재 천체  소행성 L1   보유 자원 0", HudText.RocketHeader("소행성 L1", 0));
-            StringAssert.StartsWith(HudView.RocketCurrentText("행성"), HudText.RocketHeader("행성", 12), "8단계의 현재 천체 줄로 시작한다");
-        }
-
-        [Test]
-        public void TheRocketRowCells_ShowTheShortage_ButKeepTheAffordableRowsUnchanged()
-        {
-            // 낼 수 있는 줄은 8단계와 완전히 같다
-            Assert.AreEqual(HudView.RocketRowText(1, "행성", true, 20f, 150, true), string.Join("   ", HudText.RocketRowCells(1, "행성", true, 20f, 150, true, 0)));
-            Assert.AreEqual("[1]  행성   발사대 있음   20초   비용 150", string.Join("   ", HudText.RocketRowCells(1, "행성", true, 20f, 150, true, 0)));
-            Assert.AreEqual("비용 150", HudText.RocketCostCell(150, true, 0));
-            Assert.AreEqual("비용 150", HudText.RocketCostCell(150, true, 99), "낼 수 있으면 부족분 값은 무시");
-            // 모자라면 부족분을 보여 주고 줄 전체가 회색
-            string[] poor = HudText.RocketRowCells(4, "소행성 H1", false, 20f, 150, false, 30);
-            Assert.AreEqual("<color=#6f7a83>[4]  소행성 H1</color>", poor[0]);
-            Assert.AreEqual("<color=#6f7a83>발사대 없음</color>", poor[1]);
-            Assert.AreEqual("<color=#6f7a83>20초</color>", poor[2]);
-            Assert.AreEqual("<color=#6f7a83>비용 150  부족 30</color>", poor[3], "부족분 30 (= 비용 150 - 보유 120)");
-            Assert.AreEqual("비용 150  부족", HudText.RocketCostCell(150, false, 0), "부족분을 모르면 기존 문구");
-            Assert.AreEqual("비용 150  부족 150", HudText.RocketCostCell(150, false, 150), "자원 0 이면 비용 전부가 부족분");
-            // 예전 함수(부족분 없음)는 그대로
-            Assert.AreEqual("<color=#6f7a83>비용 150  부족</color>", HudView.RocketRowCells(4, "소행성 H1", false, 20f, 150, false)[3]);
-            Metric.Log($"목적지 줄 비용 칸: 낼 수 있음 '{HudText.RocketCostCell(150, true, 0)}' / 부족 '{HudText.RocketCostCell(150, false, 30)}' / 자원 0 '{HudText.RocketCostCell(150, false, 150)}'");
-        }
-
-        [Test]
-        public void TheSelectableRange_ListsTheNumbersThatCanBeChosenNow()
-        {
-            Assert.AreEqual("지금 선택 가능  [1]~[5]", HudText.RocketSelectable(new[] { true, true, true, true, true }));
-            Assert.AreEqual("지금 선택 가능  [1]~[2]", HudText.RocketSelectable(new[] { true, true }));
-            Assert.AreEqual("지금 선택 가능  [1]", HudText.RocketSelectable(new[] { true }));
-            Assert.AreEqual("지금 선택 가능  [3]", HudText.RocketSelectable(new[] { false, false, true, false }), "한 줄만 가능");
-            Assert.AreEqual("지금 선택 가능  [1]~[2], [4]", HudText.RocketSelectable(new[] { true, true, false, true, false }), "띄엄띄엄이면 쉼표로");
-            Assert.AreEqual("지금 선택 가능  [2]~[3], [5]~[6]", HudText.RocketSelectable(new[] { false, true, true, false, true, true }));
-            Assert.AreEqual("지금 선택 가능  없음 (자원 부족)", HudText.RocketSelectable(new[] { false, false, false, false, false }), "하나도 못 고르면 이유");
-            Assert.AreEqual("지금 선택 가능  없음", HudText.RocketSelectable(new bool[0]), "목적지가 없으면");
-            Assert.AreEqual("지금 선택 가능  없음", HudText.RocketSelectable(null));
-            var nine = new List<bool>();
-            for (int i = 0; i < 9; i++) nine.Add(true);
-            Assert.AreEqual("지금 선택 가능  [1]~[9]", HudText.RocketSelectable(nine), "숫자 키 1~9 가 한계");
-            Metric.Log($"선택 가능 번호: 전부 '{HudText.RocketSelectable(new[] { true, true, true, true, true })}' / 없음 '{HudText.RocketSelectable(new[] { false, false })}' / 일부 '{HudText.RocketSelectable(new[] { true, true, false, true })}'");
-        }
-
-        [Test]
-        public void TheDestinationList_IsCappedAtNine_SoTheNumberKeysAlwaysCoverIt()
-        {
-            // 10단계 점검 항목: 목적지 줄 수가 9 를 넘으면? RocketRules.DestinationIndices 가 이미 9개에서 자른다 (현재 천체 6개라 최대 5줄)
-            var noPads = new List<bool>();
-            for (int i = 0; i < 14; i++) noPads.Add(false);
-            Assert.AreEqual(9, RocketRules.MaxDestinations);
-            Assert.AreEqual(9, RocketRules.DestinationIndices(14, 0, noPads, false).Count, "천체 14개 중 현재 천체를 뺀 13개 -> 9줄로 자른다");
-            Assert.AreEqual(5, RocketRules.DestinationIndices(6, 0, noPads.GetRange(0, 6), false).Count, "지금 게임: 천체 6개(행성 + 소행성 5) 중 현재 천체를 뺀 5줄");
-            Metric.Log($"목적지 줄 상한: 최대 {RocketRules.MaxDestinations}줄(숫자 키 1~9), 천체 14개 -> {RocketRules.DestinationIndices(14, 0, noPads, false).Count}줄, 지금 게임(천체 6개) -> {RocketRules.DestinationIndices(6, 0, noPads.GetRange(0, 6), false).Count}줄");
         }
 
         // ── 전선 도구 안내 (송수신기 짝짓기) ───────────────────────

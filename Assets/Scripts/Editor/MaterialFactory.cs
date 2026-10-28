@@ -24,8 +24,8 @@ namespace ProjectMeteor.EditorTools
         public Material PylonBase, PylonGlow, PylonLink;
         // 2차 7단계: 소행성 (무광 회갈색, 발광 없음 - 암석 모양을 추측하지 않는다)
         public Material Asteroid;
-        // 2차 8단계: 로켓 발사대 + 비행 중인 로켓 (하늘색 발광)
-        public Material LaunchPadBase, LaunchPadGlow, RocketBody, RocketGlow;
+        // 3차 2단계: 우주선 배기 불꽃 (파티클 재질: 더하기 블렌드 + 정점 색으로 색 · 투명도가 변한다). 우주선 본체의 재질은 Art_Ship_* (ArtMaterials)
+        public Material ShipExhaust;
         // 2차 9단계: 송신기(레몬) / 수신기(장밋빛) + 송신기-수신기 연결선(금빛)
         public Material TransmitterBase, TransmitterGlow, ReceiverBase, ReceiverGlow, TransmissionLink;
         public readonly Material[] Meteor = new Material[3];
@@ -154,12 +154,9 @@ namespace ProjectMeteor.EditorTools
             // 소행성 (2차 7단계): 무광 회갈색 한 가지 색, 발광 없음. 건물의 발광 색과 겹치지 않고 푸른 회색 행성과도 구분된다. 모양은 평범한 구 (표면 요철을 추측해 만들지 않는다).
             m.Asteroid = Lit("Asteroid", new Color(0.30f, 0.265f, 0.235f), Color.black, 0f);
 
-            // 로켓 발사대 · 로켓 (2차 8단계, 하늘색 = 흰색 계열의 연한 하늘색): 회백색 받침/몸체(처음 값 (0.62, 0.66, 0.72)는 해가 머리 위인 장면에서 받침 윗면이 하얗게 날아가서 낮췄다) + 하늘색 발광 띠/코/배기. 기존 시설 색(주황 · 청록 · 파랑 · 연두 · 마젠타 · 추출기 레벨 초록/청록/파랑/보라/금색)과 구분되는 색이다 -
-            // 청록(빨강 성분이 거의 0)이나 파랑(파랑 우세)과 달리 빨강 성분이 높아(0.62) 흰빛이 도는 하늘색으로 읽힌다 (처음 고른 (0.45, 0.78, 1)은 추출기 Lv2 청록과 색 거리 0.55 라 너무 가까웠다). 발광 피크 1.45 (톤맵이 없어 1.8 을 넘기면 흰색으로 잘린다).
-            m.LaunchPadBase = Lit("LaunchPadBase", new Color(0.40f, 0.44f, 0.50f), Color.black, 0.2f);
-            m.LaunchPadGlow = Lit("LaunchPadGlow", new Color(0.05f, 0.09f, 0.14f), Glow(new Color(0.62f, 0.85f, 1f), 1.45f), 0.1f);
-            m.RocketBody = Lit("RocketBody", new Color(0.55f, 0.58f, 0.64f), Color.black, 0.2f);
-            m.RocketGlow = Lit("RocketGlow", new Color(0.05f, 0.09f, 0.14f), Glow(new Color(0.62f, 0.85f, 1f), 1.45f), 0.1f);
+            // 우주선 배기 불꽃 (3차 2단계): 더하기 파티클 재질. 기본 색 = 흰색 x 피크 1.45 (HDR 밝기), 색 · 투명도는 파티클의 정점 색이 정한다 (뜨거운 주황빛 흰색 -> 투명한 주황, ArtPrefabs.AddExhaust).
+            // 우주선 본체는 PBR 텍스처 재질(Art_Ship_*, ArtMaterials)이라 여기 없다. 예전 로켓 · 발사대의 임시 도형 재질 4종은 없어졌다.
+            m.ShipExhaust = ParticleAdditiveAt(MaterialDir + "/ShipExhaust.mat", new Color(ShipExhaustPeak, ShipExhaustPeak, ShipExhaustPeak, 1f), EnsureSoftDotTexture());
 
             // 송신기 (레몬 = 연노랑 + 연두 기운): 어두운 올리브 회색 받침/상자 + 레몬색 발광 띠/날개/꼭대기 구. 추출기 Lv5 금색(주황 기운) · 레이더 연두(초록 우세)와 색 거리 0.6 이상이고, 발광 피크 1.45.
             // 수신기 (장밋빛 = 연분홍 + 연보라 기운): 어두운 자줏빛 회색 받침/기둥 + 장밋빛 발광 원판/구. 송전탑 마젠타(초록 거의 0) · 추출기 Lv4 보라(파랑 우세)와 색 거리 0.6 이상이고, 발광 피크 1.45.
@@ -263,6 +260,156 @@ namespace ProjectMeteor.EditorTools
             m.renderQueue = (int)RenderQueue.Transparent;
             EditorUtility.SetDirty(m);
             return m;
+        }
+
+        // ── 우주선 재질 · 배기 불꽃 (3차 2단계) ──────────────────
+
+        /// <summary>
+        /// PBR URP Lit (우주선 전용 재질 4종, <see cref="ArtMaterials"/> 의 Art_Ship_*): 같은 UV 아틀라스 텍스처를 모두 쓰고 기본 색은 흰색이다 (아틀라스에 슬롯 색을 다시 곱하면 의도보다 어두워진다).
+        /// 금속성 맵 = R 금속성 / A 매끄러움 (스무스니스 배율 1), 노멀 맵, 발광 맵은 emission 이 있는 재질에만 연결한다 (없으면 발광 끔).
+        /// 키워드는 URP Lit 인스펙터(LitShader.SetMaterialKeywords)가 텍스처 유무에서 정하는 것과 같은 상태로 직접 쓴다 - 그래픽 모드에서 Unity 가 재질을 다시 검증해도 바뀌지 않는다.
+        /// specularHighlights / environmentReflections 를 켜 두면 URP Lit 기본 상태다 (끄면 `_*_OFF` 키워드). 같은 경로의 에셋이 있으면 같은 에셋(GUID 유지)을 갱신한다.
+        /// </summary>
+        internal static Material PbrLitAt(string path, Color baseColor, Texture2D baseMap, Texture2D normalMap, Texture2D metallicSmoothnessMap,
+            Texture2D emissionMap, Color emission, bool specularHighlights, bool environmentReflections)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            Material m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null)
+            {
+                m = new Material(shader);
+                AssetDatabase.CreateAsset(m, path);
+            }
+            else
+            {
+                m.shader = shader;
+            }
+
+            m.SetColor("_BaseColor", baseColor);
+            m.SetTexture("_BaseMap", baseMap);
+            m.SetTexture("_BumpMap", normalMap);
+            m.SetFloat("_BumpScale", 1f);
+            m.SetTexture("_MetallicGlossMap", metallicSmoothnessMap);
+            m.SetFloat("_Metallic", 1f);                    // 맵이 있으면 쓰이지 않는다 (URP Lit 은 맵의 R 을 그대로 금속성으로 쓴다)
+            m.SetFloat("_Smoothness", 1f);                  // 맵의 A 에 곱하는 배율
+            m.SetFloat("_SmoothnessTextureChannel", 0f);    // 매끄러움 = 금속성 맵의 알파 (0 = Metallic Alpha)
+            m.SetFloat("_SpecularHighlights", specularHighlights ? 1f : 0f);
+            m.SetFloat("_EnvironmentReflections", environmentReflections ? 1f : 0f);
+            SetKeyword(m, "_NORMALMAP", normalMap != null);
+            SetKeyword(m, "_METALLICSPECGLOSSMAP", metallicSmoothnessMap != null);
+            SetKeyword(m, "_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A", false);
+            SetKeyword(m, "_SPECULARHIGHLIGHTS_OFF", !specularHighlights);
+            SetKeyword(m, "_ENVIRONMENTREFLECTIONS_OFF", !environmentReflections);
+
+            bool glows = emission.maxColorComponent > 0f;
+            m.SetTexture("_EmissionMap", glows ? emissionMap : null);
+            m.SetColor("_EmissionColor", glows ? emission : Color.black);
+            SetKeyword(m, "_EMISSION", glows);
+            m.globalIlluminationFlags = glows ? MaterialGlobalIlluminationFlags.RealtimeEmissive : MaterialGlobalIlluminationFlags.EmissiveIsBlack;
+
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        static void SetKeyword(Material m, string keyword, bool on)
+        {
+            if (on)
+            {
+                m.EnableKeyword(keyword);
+            }
+            else
+            {
+                m.DisableKeyword(keyword);
+            }
+        }
+
+        /// <summary>배기 불꽃 재질의 기본 색 밝기(피크). 1.8 이하 (프로젝트 규칙: 톤맵이 없어 1 을 크게 넘으면 흰색으로 잘린다). 블룸이 색을 흰색 쪽으로 끌어서 1.45.</summary>
+        const float ShipExhaustPeak = 1.45f;
+
+        /// <summary>
+        /// URP 파티클 Unlit 더하기(Additive) 재질: 파티클의 정점 색(시작 색 x 수명 동안의 색 변화)과 알파가 그대로 먹는다. 불꽃이 '뜨거운 주황빛 흰색 -> 투명한 주황'으로 변하려면 정점 색을 읽는 셰이더가 필요하다 (URP Lit 은 정점 색을 무시한다).
+        /// 기본 색(_BaseColor)이 HDR 밝기를 준다 (피크 <see cref="ShipExhaustPeak"/>). 파티클 셰이더를 못 찾으면 Unlit, 그것도 없으면 Lit 로 물러난다 (시험이 셰이더 이름을 확인한다).
+        /// 상태는 URP 의 BaseShaderGUI.SetupMaterialBlendModeInternal 이 투명 + 더하기에 쓰는 값과 같다 (소스 알파 / 대상 1, 깊이 쓰기 끔, 큐 Transparent) - 인스펙터가 다시 검증해도 바뀌지 않는다.
+        /// </summary>
+        static Material ParticleAdditiveAt(string path, Color baseColor, Texture2D baseMap)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (shader == null) shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
+            Material m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null)
+            {
+                m = new Material(shader);
+                AssetDatabase.CreateAsset(m, path);
+            }
+            else
+            {
+                m.shader = shader;
+            }
+
+            m.SetColor("_BaseColor", baseColor);
+            m.SetTexture("_BaseMap", baseMap);
+            m.SetColor("_EmissionColor", Color.black);
+            m.DisableKeyword("_EMISSION");
+            m.SetFloat("_Surface", 1f);                                   // Transparent
+            m.SetFloat("_Blend", 2f);                                     // Additive
+            m.SetFloat("_BlendOp", (float)BlendOp.Add);
+            m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)BlendMode.One);
+            m.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+            m.SetFloat("_DstBlendAlpha", (float)BlendMode.One);
+            m.SetFloat("_ZWrite", 0f);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            m.DisableKeyword("_ALPHAMODULATE_ON");
+            m.SetShaderPassEnabled("DepthOnly", false);
+            m.renderQueue = (int)RenderQueue.Transparent;
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// <summary>
+        /// 부드러운 점 (파티클 스프라이트): 64x64, 색은 흰색이고 알파가 가운데 1 에서 가장자리 0 으로 부드럽게 줄어든다 (제곱 감쇠). 흰 네모 대신 둥글게 번지는 불꽃 입자를 만든다.
+        /// 한 번 만들면 그대로 쓴다 (이미 있으면 다시 만들지 않는다).
+        /// </summary>
+        static Texture2D EnsureSoftDotTexture()
+        {
+            const string path = TextureDir + "/SoftDot.png";
+            var existing = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (existing != null) return existing;
+
+            const int size = 64;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f) / size * 2f - 1f;
+                    float dy = (y + 0.5f) / size * 2f - 1f;
+                    float falloff = 1f - Mathf.Clamp01(Mathf.Sqrt(dx * dx + dy * dy));
+                    byte alpha = (byte)Mathf.Clamp(Mathf.RoundToInt(falloff * falloff * 255f), 0, 255);
+                    pixels[y * size + x] = new Color32(255, 255, 255, alpha);
+                }
+            }
+
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false, false);
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.textureType = TextureImporterType.Default;
+            importer.sRGBTexture = true;
+            importer.alphaSource = TextureImporterAlphaSource.FromInput;
+            importer.alphaIsTransparency = true;
+            importer.mipmapEnabled = false;
+            importer.wrapMode = TextureWrapMode.Clamp;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
         // ── 행성 메시 (촘촘한 UV 구체) ──────────────────────────

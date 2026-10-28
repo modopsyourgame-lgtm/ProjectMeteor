@@ -9,8 +9,10 @@ namespace ProjectMeteor
     /// HUD. 자원량 / 전력망 생산·소비 / 행성 생명력 바 / 다음 웨이브까지 시간 / 카메라 모드 + 건설 메뉴, 조준 정보, 게임오버 화면.
     /// 캔버스를 코드로 만들어서 씬 파일이 단순하다.
     /// 2차 5단계: 탐지된 운석에 화면 마커(운석 위치의 작은 마름모 + 고도 · 낙하까지 남은 시간 라벨)를 그린다.
-    /// 2차 10단계: 전역 HUD 정리. 우상단(웨이브 패널 아래)에 <b>상태 패널</b>(<see cref="HudStatusPanel"/>: 현재 있는 천체 · 비행 중 · 낙하 허용 구역 반경 · 탐지 운석 수 · 보호막 상태 / 재가동 시간)을 모았고,
-    /// 로켓 목적지 선택 화면은 <see cref="HudRocketPanel"/> 로 옮겨 열 너비를 글자를 잰 값으로 다듬었다. 화면 배치는 <see cref="HudLayout"/> 의 숫자 한 벌이다 (배치 표는 DevNotes 3장).
+    /// 2차 10단계: 전역 HUD 정리. 우상단(웨이브 패널 아래)에 <b>상태 패널</b>(<see cref="HudStatusPanel"/>: 현재 있는 천체 · 낙하 허용 구역 반경 · 탐지 운석 수 · 보호막 상태 / 재가동 시간)을 모았다.
+    /// 화면 배치는 <see cref="HudLayout"/> 의 숫자 한 벌이다 (배치 표는 DevNotes 3장).
+    /// 3차 2단계: 로켓 목적지 선택 화면(모달)이 없어지고 직접 모는 우주선의 <b>계기 패널</b>(<see cref="HudShipPanel"/>, 우하단)이 생겼다. 조종 중에는 십자선 · 조준 건물 정보 · 건설 메뉴 · 상호작용 안내가 숨고
+    /// 상태 패널의 현재 천체 줄은 우주선에서 가장 가까운 천체를 보여 준다. 하단 안내 줄은 우주선 탑승 · 건조 · 호출을 안내한다.
     /// 모든 글자는 <b>내용이 바뀔 때만</b> 새로 만든다 (정수로 보이는 값의 키 비교) - 정상 상태의 프레임에는 문자열 할당이 없다.
     /// 건설 메뉴도 같다(수정 라운드 11: 도구 · 안내 문구를 정하는 값 · 도구별 비용 · 살 수 있는지가 키). 예외는 조준 건물 정보 패널(<c>Target</c>) 하나뿐이다 - 시설마다 줄과 값이 달라 매 프레임 문자열을 만든다 (측정만 한다).
     /// 실행 순서 30: 탐지 시스템(5)이 이번 프레임에 만든 탐지 목록과 운석의 이동이 끝난 뒤에 읽는다.
@@ -43,9 +45,9 @@ namespace ProjectMeteor
         GameObject gameOverPanel, menuPanel, targetPanel, crosshair;
         RectTransform targetPanelRect;
 
-        // 전역 상태 패널 (2차 10단계) / 로켓 목적지 선택 패널 (2차 8단계, 10단계에서 HudRocketPanel 로)
+        // 전역 상태 패널 (2차 10단계) / 우주선 계기 패널 (3차 2단계, 조종 중에만 켜진다)
         HudStatusPanel status;
-        HudRocketPanel rocketPanel;
+        HudShipPanel shipPanel;
 
         // 위 막대 · 안내 줄의 값 캐시 (같은 값이면 문자열을 다시 만들지 않는다)
         int lastWallet = int.MinValue;
@@ -55,8 +57,8 @@ namespace ProjectMeteor
         int lastWaveNumber = -1, lastWaveTenths = int.MinValue;
         bool lastWaveOver;
         int lastCameraMode = -1;
-        string boardPrompt = string.Empty, debrisPrompt = string.Empty;
-        int boardPromptCost = -1, debrisPromptAmount = -1;
+        string shipyardPrompt = string.Empty, debrisPrompt = string.Empty;
+        int shipyardPromptCost = -1, shipyardPromptAffordable = -1, debrisPromptAmount = -1;
         int lastGameOverWave = -1, lastGameOverShot = -1, lastGameOverImpacts = -1, lastGameOverDestroyed = -1;
 
         // 건설 메뉴의 값 캐시 (2차 10단계 수정 라운드 11): 메뉴를 열어 두고 짓는 것이 가장 흔한 상태다.
@@ -102,19 +104,19 @@ namespace ProjectMeteor
 
         public Canvas Canvas => canvas;
 
-        /// <summary>로켓 목적지 선택 패널이 지금 화면에 켜져 있는가 (2차 8단계)</summary>
-        public bool RocketPanelShown => rocketPanel != null && rocketPanel.Shown;
+        /// <summary>우주선 계기 패널이 지금 화면에 켜져 있는가 (조종 중, 3차 2단계)</summary>
+        public bool ShipPanelShown => shipPanel != null && shipPanel.Shown;
 
-        /// <summary>패널에 보이는 글자 전체 (현재 천체/보유 자원 + 선택 가능 번호 + 목적지 줄들(열을 공백으로 이은 것) + 안내). 켜져 있지 않으면 빈 문자열</summary>
-        public string RocketPanelContent => rocketPanel != null ? rocketPanel.Content : string.Empty;
+        /// <summary>계기 패널에 보이는 글자 전체 (보이는 줄을 줄바꿈으로 이은 것). 켜져 있지 않으면 빈 문자열</summary>
+        public string ShipPanelContent => shipPanel != null ? shipPanel.Content : string.Empty;
 
-        /// <summary>로켓 목적지 선택 패널 (테스트가 열 배치를 읽는다)</summary>
-        public HudRocketPanel RocketPanelView => rocketPanel;
+        /// <summary>우주선 계기 패널 (테스트가 줄 글자 · 색 · 크기를 읽는다)</summary>
+        public HudShipPanel ShipPanel => shipPanel;
 
         /// <summary>우상단 상태 패널 (현재 천체 · 낙하 구역 · 탐지 운석 · 보호막, 2차 10단계)</summary>
         public HudStatusPanel Status => status;
 
-        /// <summary>하단 중앙 안내 줄의 현재 문구 (E 탑승 안내 · 파편 줍기 안내 ...). 비행 중 한 줄은 10단계에서 상태 패널의 현재 천체 줄로 합쳤다.</summary>
+        /// <summary>하단 중앙 안내 줄의 현재 문구 (우주선 탑승 · 건조 · 호출 안내 · 파편 줍기 안내 · 조작 재개 안내). 조종 중에는 비어 있다 (조종 안내는 계기 패널이 한다).</summary>
         public string PromptContent => promptText != null ? promptText.text : string.Empty;
 
         /// <summary>건설 메뉴 패널의 글자 (테스트용: 메뉴가 닫혀 있으면 마지막 내용)</summary>
@@ -188,7 +190,7 @@ namespace ProjectMeteor
             RectTransform bl = UiKit.Panel(root, "BottomLeft", HudLayout.BottomLeft, UiKit.PanelColor);
             cameraText = UiKit.Label(bl, "Camera", 22, TextAnchor.MiddleLeft, UiKit.TextMain, 16, 0, 300, 52);
 
-            // 십자선 (모달이 열려 있는 동안은 숨는다)
+            // 십자선 (우주선을 조종하는 동안은 숨는다)
             UiBox crossBox = HudLayout.Crosshair;
             RectTransform cross = UiKit.Rect(root, "Crosshair", crossBox.Anchor, crossBox.Pivot, crossBox.Position, crossBox.Size);
             crosshair = cross.gameObject;
@@ -218,8 +220,8 @@ namespace ProjectMeteor
             menuPanel = mp.gameObject;
             menuText = UiKit.Label(mp, "MenuText", 22, TextAnchor.UpperLeft, UiKit.TextMain, 18, 14, 450, HudLayout.BuildMenu.Size.y - 24f);
 
-            // 로켓 목적지 선택 패널 (모달, 화면 가운데). 처음에는 꺼 둔다. 크기는 열 때마다 글자를 잰 값으로 맞춘다.
-            rocketPanel = new HudRocketPanel(gm, root);
+            // 우주선 계기 패널 (우하단, 조종 중에만 켜진다) - 3차 2단계
+            shipPanel = new HudShipPanel(gm, root);
 
             // 게임오버
             RectTransform gop = UiKit.Panel(root, "GameOver", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(4000, 4000), new Color(0.01f, 0.02f, 0.04f, 0.82f));
@@ -254,16 +256,27 @@ namespace ProjectMeteor
                 rig = gm.Player.GetComponent<PlayerCameraRig>();
             }
 
-            bool modalOpen = gm.Rockets != null && gm.Rockets.PanelOpen;
-            if (crosshair.activeSelf == modalOpen) crosshair.SetActive(!modalOpen); // 모달이 가운데를 덮는 동안 십자선은 숨는다
+            // 우주선을 조종하는 동안(3차 2단계)에는 십자선 · 조준 건물 정보 · 건설 메뉴 · 상호작용 안내가 숨고 우주선 계기 패널이 켜진다
+            Spaceship ship = PilotedShip();
+            bool piloting = ship != null;
+            if (crosshair.activeSelf == piloting) crosshair.SetActive(!piloting);
 
             RefreshTopBars();
-            status.Refresh(modalOpen);
-            RefreshTarget();
-            RefreshPrompts();
-            RefreshMenu();
-            rocketPanel.Refresh();
+            status.Refresh(ship);
+            RefreshTarget(piloting);
+            RefreshPrompts(piloting);
+            RefreshMenu(piloting);
+            shipPanel.Refresh(ship);
             RefreshGameOver();
+        }
+
+        /// <summary>지금 조종 중인 우주선 (조종 중이 아니면 null)</summary>
+        Spaceship PilotedShip()
+        {
+            SpaceshipSystem ships = gm.Ships;
+            if (ships == null || !ships.IsPiloting) return null;
+            Spaceship ship = ships.Ship;
+            return ship != null ? ship : null;   // 파괴된 객체의 가짜 null 은 진짜 null 로 돌려준다
         }
 
         /// <summary>
@@ -333,7 +346,11 @@ namespace ProjectMeteor
                     : "웨이브 " + waves.WaveNumber + "\n다음 웨이브까지 <b>" + (tenths / 10).ToString(Inv) + "." + (tenths % 10).ToString(Inv) + "</b>초";
             }
 
-            int mode = rig == null ? (int)CameraMode.FirstPerson : (int)rig.Mode;
+            // 조종 중에는 카메라를 우주선 시스템이 맡는다: V 로 바뀌는 조종석(1인칭) / 추적(3인칭) 시점을 보여 준다
+            SpaceshipSystem ships = gm.Ships;
+            int mode = ships != null && ships.IsPiloting
+                ? (ships.CockpitView ? (int)CameraMode.FirstPerson : (int)CameraMode.ThirdPerson)
+                : (rig == null ? (int)CameraMode.FirstPerson : (int)rig.Mode);
             if (mode != lastCameraMode)
             {
                 lastCameraMode = mode;
@@ -343,12 +360,11 @@ namespace ProjectMeteor
             }
         }
 
-        void RefreshTarget()
+        void RefreshTarget(bool piloting)
         {
-            Building b = interactor != null ? interactor.AimedBuilding : null;
-            bool rocketPanelOpen = gm.Rockets != null && gm.Rockets.PanelOpen; // 목적지 선택 패널이 열려 있는 동안은 조준 정보를 가린다 (패널 뒤로 비쳐 글자가 겹친다)
-            targetPanel.SetActive(b != null && !rocketPanelOpen);
-            if (b == null || rocketPanelOpen) return;
+            Building b = interactor != null && !piloting ? interactor.AimedBuilding : null; // 조종 중에는 조준 건물 정보를 가린다 (십자선도 숨는다)
+            targetPanel.SetActive(b != null);
+            if (b == null) return;
 
             bool defense = b is Turret || b is MissileLauncher || b is Laser || b is ShieldGenerator || b is Radar || b is Pylon || b is RelayNode; // 줄이 하나 더 있는 시설 패널 (레이더 · 송전탑 · 송수신기 포함)
             targetPanelRect.sizeDelta = defense ? TurretPanelSize : TargetPanelSize;
@@ -448,10 +464,7 @@ namespace ProjectMeteor
             var launchPad = b as LaunchPad;
             if (launchPad != null)
             {
-                RocketConfig rc = gm.Config.rocket;
-                targetText.text = "<b>" + launchPad.DisplayName + "</b>  /  소비전력 없음"
-                    + "\n" + LaunchPadBoardText(gm.Rockets != null && gm.Rockets.IsFlying)
-                    + "\n" + LaunchPadCostText(rc.launchCost, rc.flightSeconds);
+                targetText.text = "<b>" + launchPad.DisplayName + "</b>  /  소비전력 없음"; // 우주선 건조소 (3차 2단계: 건조 · 호출 · 탑승 안내는 하단 안내 줄이 한다)
                 return;
             }
             targetText.text = b.DisplayName;
@@ -665,61 +678,26 @@ namespace ProjectMeteor
             return "조준 기준  " + TargetSelector.Label(mode) + "  [T]";
         }
 
-        // ── 로켓 문구 (2차 8단계, 순수 함수) ─────────────────────────
+        // ── 우주선 안내 문구 (3차 2단계, 순수 함수) ───────────────────
 
-        /// <summary>발사대를 바라볼 때의 탑승 안내. 예: "[E] 로켓 탑승" (이미 비행 중이면 "비행 중에는 탑승할 수 없습니다")</summary>
-        public static string LaunchPadBoardText(bool flying)
-        {
-            return flying ? "비행 중에는 탑승할 수 없습니다" : "[E] 로켓 탑승 (목적지 선택)";
-        }
+        /// <summary>우주선의 탑승 소켓 가까이(spaceship.boardRange 안)에 있을 때의 하단 안내. 건조소를 바라보고 있어도 탑승이 우선이다</summary>
+        public const string ShipBoardPromptText = "[E] 우주선 탑승";
 
-        /// <summary>발사대 정보 패널의 비용 줄. 예: "발사 비용  150   비행 시간  20초"</summary>
-        public static string LaunchPadCostText(int launchCost, float flightSeconds)
-        {
-            return "발사 비용  " + launchCost.ToString(Inv) + "   비행 시간  " + F(flightSeconds) + "초";
-        }
+        /// <summary>우주선이 이미 이 건조소 위에 앉아 있을 때 그 건조소를 바라본 안내 (E 를 눌러도 알림만 뜬다)</summary>
+        public const string ShipHerePromptText = "우주선이 이미 이 건조소 위에 있습니다";
+
+        /// <summary>우주선이 다른 곳에 있을 때 건조소를 바라본 안내: E 로 이 건조소 갑판 위로 부른다 (비용 없음)</summary>
+        public const string ShipCallPromptText = "[E] 우주선 호출";
 
         /// <summary>
-        /// 비행 중 줄. 예: "비행 중 → 소행성 L1 (12.3s)". 2차 10단계에서 8단계의 하단 안내 줄('비행 중: 소행성 L1  12.3s')을 상태 패널의 '현재 천체' 줄과 합쳐
-        /// 중복을 없앴다 - 비행 중에는 그 줄이 이 문구로 바뀐다 (<see cref="HudText.Flight"/>).
+        /// 우주선이 아직 없을 때 건조소를 바라본 안내. 예: "[E] 우주선 건조 (비용 250)".
+        /// 자원이 모자라면 비용 숫자를 경고색으로 한다 (건설 메뉴가 살 수 없는 도구의 비용을 경고색으로 보이는 것과 같은 표시).
         /// </summary>
-        public static string RocketFlightText(string destinationName, float remainingSeconds)
+        public static string ShipBuildPromptText(int cost, bool affordable)
         {
-            return HudText.Flight(destinationName, HudText.Tenths(remainingSeconds));
-        }
-
-        /// <summary>목적지 선택 패널의 제목</summary>
-        public const string RocketPanelTitleText = "로켓 목적지 선택";
-
-        /// <summary>패널의 현재 천체 줄 (8단계). 예: "현재 천체  행성". 10단계 패널 머리는 여기에 보유 자원을 붙인 <see cref="HudText.RocketHeader"/> 를 쓴다.</summary>
-        public static string RocketCurrentText(string currentBodyName)
-        {
-            return "현재 천체  " + currentBodyName;
-        }
-
-        /// <summary>
-        /// 목적지 한 줄의 네 칸: [번호 + 천체 이름, 발사대 유무, 비행 시간, 비용]. 자원이 모자라면 줄 전체를 회색으로 하고 마지막 칸에 '부족'을 덧붙인다 (선택할 수 없다).
-        /// 예: ["[1]  행성", "발사대 있음", "20초", "비용 150"]. 모자란 양까지 보여 주는 10단계 버전은 <see cref="HudText.RocketRowCells"/>.
-        /// </summary>
-        public static string[] RocketRowCells(int number, string bodyName, bool hasPad, float flightSeconds, int cost, bool affordable)
-        {
-            return HudText.RocketRowCells(number, bodyName, hasPad, flightSeconds, cost, affordable, 0);
-        }
-
-        /// <summary>목적지 한 줄을 한 줄 글자로 이은 것 (칸 사이 세 칸 공백). 로그 · 테스트용이고 화면은 칸마다 글자 상자를 따로 쓴다.</summary>
-        public static string RocketRowText(int number, string bodyName, bool hasPad, float flightSeconds, int cost, bool affordable)
-        {
-            return string.Join("   ", RocketRowCells(number, bodyName, hasPad, flightSeconds, cost, affordable));
-        }
-
-        /// <summary>패널 아래 안내 줄. 목적지가 있으면 "숫자 키 1~N: 목적지 선택   Esc / 우클릭: 취소", 없으면 이유</summary>
-        public static string RocketFooterText(int destinationCount, bool requireDestinationPad)
-        {
-            if (destinationCount <= 0)
-            {
-                return (requireDestinationPad ? "발사대가 있는 다른 천체가 없습니다" : "갈 수 있는 천체가 없습니다") + "   Esc / 우클릭: 취소";
-            }
-            return "숫자 키 1~" + destinationCount.ToString(Inv) + ": 목적지 선택   Esc / 우클릭: 취소";
+            string number = cost.ToString(Inv);
+            if (affordable) return "[E] 우주선 건조 (비용 " + number + ")";
+            return "[E] 우주선 건조 (비용 <color=#" + UiKit.Hex(UiKit.Warn) + ">" + number + "</color>)";
         }
 
         /// <summary>
@@ -732,44 +710,44 @@ namespace ProjectMeteor
             return "[U] 업그레이드  비용 <b>" + nextCost + "</b>" + (noRoom ? "  (공간 부족)" : "");
         }
 
-        /// <summary>
-        /// 귀환 주의 줄 (순수 함수, 2차 8단계 수정 라운드 11): 발사하고 내리면 돌아올 자원이 모자랄 위험이 있는 줄 번호들(1부터)을 모아 한 줄로. 없으면 빈 문자열.
-        /// 예: "주의 [2][3]: 남는 자원 50 으로는 귀환 불가 (귀환 발사 150, 발사대 없으면 +100)". 발사를 막지는 않는다.
-        /// </summary>
-        public static string RocketStrandWarningText(IReadOnlyList<int> rowNumbers, int remainingAfterLaunch, int launchCost, int launchPadCost)
-        {
-            if (rowNumbers == null || rowNumbers.Count == 0) return string.Empty;
-            var sb = new System.Text.StringBuilder("주의 ");
-            for (int i = 0; i < rowNumbers.Count; i++) sb.Append('[').Append(rowNumbers[i].ToString(Inv)).Append(']');
-            sb.Append(": 남는 자원 ").Append(Mathf.Max(0, remainingAfterLaunch).ToString(Inv))
-              .Append(" 으로는 귀환 불가 (귀환 발사 ").Append(launchCost.ToString(Inv))
-              .Append(", 발사대 없으면 +").Append(launchPadCost.ToString(Inv)).Append(')');
-            return sb.ToString();
-        }
-
-        void RefreshPrompts()
+        void RefreshPrompts(bool piloting)
         {
             string prompt = string.Empty;
-            RocketSystem rockets = gm.Rockets;
+            SpaceshipSystem ships = gm.Ships;
+            PlayerController player = gm.Player;
             var aimedPad = interactor != null ? interactor.AimedBuilding as LaunchPad : null;
             if (gm.State == GameState.Playing && !gm.InputLive)
             {
                 prompt = PausedPromptText;
             }
-            else if (rockets != null && (rockets.IsFlying || rockets.PanelOpen))
+            else if (piloting)
             {
-                prompt = string.Empty; // 비행 중 한 줄은 상태 패널의 '현재 천체' 줄이 대신한다 (2차 10단계) / 목적지 선택 패널이 안내를 대신한다
+                prompt = string.Empty; // 조종 중에는 하차 안내 등을 우주선 계기 패널이 대신한다
             }
-            else if (aimedPad != null && !aimedPad.IsDestroyed)
+            else if (ships != null && player != null && ships.CanBoard(player, out _))
             {
-                // E 키는 발사대를 바라보고 있을 때 탑승이 우선이다 (파편 줍기보다)
-                int cost = gm.Config.rocket.launchCost;
-                if (cost != boardPromptCost)
+                // 우주선 탑승 소켓 가까이: E = 탑승 (건조소를 바라보고 있어도 탑승이 우선이고, 파편 줍기보다도 먼저다)
+                prompt = ShipBoardPromptText;
+            }
+            else if (ships != null && aimedPad != null && !aimedPad.IsDestroyed)
+            {
+                // E 키는 건조소를 바라보고 있을 때 건조 / 호출이 우선이다 (파편 줍기보다)
+                if (!ships.Exists)
                 {
-                    boardPromptCost = cost;
-                    boardPrompt = LaunchPadBoardText(false) + "  (발사 비용 " + cost + ")";
+                    int cost = ships.BuildCost;
+                    int affordable = gm.Wallet.CanAfford(cost) ? 1 : 0;
+                    if (cost != shipyardPromptCost || affordable != shipyardPromptAffordable)
+                    {
+                        shipyardPromptCost = cost;
+                        shipyardPromptAffordable = affordable;
+                        shipyardPrompt = ShipBuildPromptText(cost, affordable == 1);
+                    }
+                    prompt = shipyardPrompt;
                 }
-                prompt = boardPrompt;
+                else
+                {
+                    prompt = ships.IsShipOn(aimedPad) ? ShipHerePromptText : ShipCallPromptText;
+                }
             }
             else if (interactor != null && interactor.NearbyDebrisCount > 0)
             {
@@ -785,9 +763,9 @@ namespace ProjectMeteor
             toastText.text = gm.ToastVisible ? gm.ToastText : string.Empty;
         }
 
-        void RefreshMenu()
+        void RefreshMenu(bool piloting)
         {
-            bool open = build != null && build.MenuOpen;
+            bool open = !piloting && build != null && build.MenuOpen; // 조종 중에는 열려 있던 메뉴도 가린다
             menuPanel.SetActive(open);
             if (!open) return;
 
@@ -839,7 +817,7 @@ namespace ProjectMeteor
                 + "\n" + MenuLine(tool == BuildTool.ShieldGenerator, "6", "보호막 발생기", b.shieldGeneratorCost)
                 + "\n" + MenuLine(tool == BuildTool.Radar, "7", "레이더      ", b.radarCost)
                 + "\n" + MenuLine(tool == BuildTool.Pylon, "8", "송전탑      ", b.pylonCost)
-                + "\n" + MenuLine(tool == BuildTool.LaunchPad, "9", "로켓 발사대  ", b.launchPadCost)
+                + "\n" + MenuLine(tool == BuildTool.LaunchPad, "9", "우주선 건조소", b.launchPadCost)
                 + "\n" + MenuLine(tool == BuildTool.Transmitter, "0", "송신기      ", b.transmitterCost)
                 + "\n" + MenuLine(tool == BuildTool.Receiver, "-", "수신기      ", b.receiverCost)
                 + "\n\n" + hint

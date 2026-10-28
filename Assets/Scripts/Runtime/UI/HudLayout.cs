@@ -53,8 +53,8 @@ namespace ProjectMeteor
     ///
     /// 배치 표 (캔버스 좌표, 모서리 기준):
     ///   좌상단 TopLeft (자원 · 전력) / 상단 중앙 TopCenter (행성 생명력) / 우상단 TopRight (웨이브) / <b>우상단 그 아래 Status (현재 천체 · 낙하 구역 · 탐지 운석 · 보호막)</b> /
-    ///   좌하단 BottomLeft (카메라) / 중앙 Crosshair / 십자선 오른쪽 Target (조준 건물 정보) / 하단 중앙 Prompt · Toast / 좌측 중앙 BuildMenu / 가운데 RocketPanel (모달) / 전체 GameOver (전체 덮개).
-    /// 모달(로켓 목적지 선택)이 열리면 건설 메뉴 · 조준 정보 · 상태 패널 · 십자선이 숨는다 - 그래서 모달은 항상 켜져 있는 패널(상단 세 개 · 좌하단 · 안내/알림 줄)하고만 겹치지 않으면 된다.
+    ///   좌하단 BottomLeft (카메라) / 중앙 Crosshair / 십자선 오른쪽 Target (조준 건물 정보) / 하단 중앙 Prompt · Toast / 좌측 중앙 BuildMenu / <b>우하단 ShipPanel (우주선 계기, 조종 중에만 - 3차 2단계)</b> / 전체 GameOver (전체 덮개).
+    /// 조종 중에는 십자선 · 조준 정보 · 건설 메뉴가 숨고 계기 패널이 켜진다. 겹침 검사는 이 모두를 한꺼번에 켠 가장 나쁜 경우로 한다 (무엇이 숨든 안전하다).
     /// </summary>
     public static class HudLayout
     {
@@ -79,7 +79,7 @@ namespace ProjectMeteor
         public static readonly UiBox BuildMenu = new UiBox(0f, 0.5f, 0f, 0.5f, 24f, 0f, 480f, 506f);
 
         // ── 2차 10단계 ──────────────────────────────────────────
-        // 이 단계에서 새로 생긴 여백 · 간격 · 최소 가로 · 올림 거리는 모두 GameConfig.hud 의 값이다 (코드 상수 없음).
+        // 이 단계에서 새로 생긴 여백 · 간격 · 최소 가로는 모두 GameConfig.hud 의 값이다 (코드 상수 없음).
 
         /// <summary>상태 패널 (우상단, 웨이브 패널 아래) - 가장 넓은 경우(최대 가로). 세로는 보이는 줄 수에 따라 달라진다. 겹침 검사는 이 사각형으로 한다.</summary>
         public static UiBox Status(HudConfig hud, int rows)
@@ -111,8 +111,58 @@ namespace ProjectMeteor
 
         public static float StatusHeight(HudConfig hud, int rows) => 2f * hud.statusPadding + Mathf.Max(1, rows) * hud.statusRowHeight;
 
-        /// <summary>로켓 목적지 선택 패널 (모달): 가운데에서 <c>hud.rocketLift</c> 만큼 위. 아래 안내/알림 줄과 위 패널들 사이에 크게 들어가도록 조금 올렸다.</summary>
-        public static UiBox Rocket(HudConfig hud, Vector2 size) => new UiBox(0.5f, 0.5f, 0.5f, 0.5f, 0f, hud.rocketLift, size.x, size.y);
+        // ── 3차 2단계: 우주선 계기 패널 (우하단) ─────────────────
+        // 이 패널의 가로 · 여백 · 간격 · 줄 수는 GameConfig 가 아니라 아래 상수다 (이번 단계에서 설정 파일은 건드리지 않았다).
+        // 줄 높이 · 위아래 여백 · 글자 크기 · 좌우 여백 · 가로 오차 여유는 상태 패널과 같은 hud.status* 값을 쓴다 (두 패널의 모양이 같다).
+
+        /// <summary>계기 패널 최소 가로 (px): 가장 긴 줄(감속 보조 · 수평 보정 줄 약 390px) + 좌우 여백이 들어가는 값. 패널은 가장 긴 줄을 잰 너비에 맞춰 이 값과 <see cref="ShipPanelMaxWidth"/> 사이에서 늘고 줄어든다.</summary>
+        public const float ShipPanelWidth = 440f;
+
+        /// <summary>계기 패널 최대 가로 (px). 겹침 검사용 사각형은 이 가장 넓은 경우다.</summary>
+        public const float ShipPanelMaxWidth = 560f;
+
+        /// <summary>계기 패널 오른쪽 여백 (px): 다른 패널과 같은 24</summary>
+        public const float ShipPanelMargin = 24f;
+
+        /// <summary>계기 패널 아래 끝과 알림 줄(<see cref="Toast"/>) 위 끝 사이 간격 (px)</summary>
+        public const float ShipPanelGap = 16f;
+
+        /// <summary>계기 패널의 고정 줄 수 (속도 · 천체와 고도 · 착륙 가능 여부 · 보조 장치). 착륙해 있을 때만 하차 안내 한 줄이 더 붙어 <see cref="ShipPanelRows"/> 줄이 된다.</summary>
+        public const int ShipPanelFixedRows = 4;
+
+        /// <summary>계기 패널의 최대 줄 수 (고정 4 + 하차 안내 1)</summary>
+        public const int ShipPanelRows = ShipPanelFixedRows + 1;
+
+        /// <summary>계기 패널 세로: 위아래 여백(<c>hud.statusPadding</c>) 두 번 + 줄 높이(<c>hud.statusRowHeight</c>) x 줄 수</summary>
+        public static float ShipPanelHeight(HudConfig hud, int rows) => 2f * hud.statusPadding + Mathf.Max(1, rows) * hud.statusRowHeight;
+
+        /// <summary>
+        /// 계기 패널 가로: 가장 긴 줄의 글자 너비(widestText) + 좌우 여백(<c>statusSidePadding</c>) + 오차 여유(<c>statusWidthSlack</c>)를
+        /// [<see cref="ShipPanelWidth"/>, <see cref="ShipPanelMaxWidth"/>] 로 자른다 (정수 px 로 올림)
+        /// </summary>
+        public static float ShipPanelWidthFor(HudConfig hud, float widestText)
+        {
+            float needed = Mathf.Ceil(widestText + hud.statusSidePadding + hud.statusWidthSlack);
+            return Mathf.Clamp(needed, ShipPanelWidth, ShipPanelMaxWidth);
+        }
+
+        /// <summary>계기 패널의 겹침 검사용 사각형: 가장 넓은 경우(최대 가로)의 rows 줄</summary>
+        public static UiBox ShipPanel(HudConfig hud, int rows)
+        {
+            return ShipPanel(hud, rows, ShipPanelMaxWidth);
+        }
+
+        /// <summary>
+        /// 계기 패널 (우하단, 조종 중에만): 오른쪽 끝은 다른 패널과 같은 24, <b>아래 끝은 알림 줄(Toast) 위 16px</b> 이다.
+        /// 우하단 모서리에 바짝 붙이면 좁은 화면(4:3, 캔버스 약 1663x1247)에서 가로 900 의 안내 · 알림 줄(가운데)과 겹쳐서 그 위로 올렸다.
+        /// 위쪽 끝은 줄 수와 상관없이 고정이다 (하차 줄이 사라져도 나머지 줄은 제자리에 머물고, 아래 끝만 올라간다).
+        /// </summary>
+        public static UiBox ShipPanel(HudConfig hud, int rows, float width)
+        {
+            float bottom = Toast.Position.y + Toast.Size.y + ShipPanelGap;
+            float top = bottom + ShipPanelHeight(hud, ShipPanelRows);
+            return new UiBox(1f, 0f, 1f, 1f, -ShipPanelMargin, top, width, ShipPanelHeight(hud, rows));
+        }
 
         // ── 캔버스 ──────────────────────────────────────────────
 
@@ -130,10 +180,10 @@ namespace ProjectMeteor
 
         /// <summary>
         /// 화면에 동시에 보일 수 있는 패널들의 사각형 (캔버스 좌표). 가장 큰 상태를 가정한다:
-        /// 보통 화면 = 상단 세 패널 + 상태 패널(최대 줄) + 좌하단 + 십자선 + 조준 정보(큰 것) + 안내 + 알림 + 건설 메뉴.
-        /// 모달 = 상단 세 패널 + 좌하단 + 안내 + 알림 + 로켓 패널 (나머지는 숨는다).
+        /// 상단 세 패널 + 상태 패널(최대 줄) + 좌하단 + 십자선 + 조준 정보(큰 것) + 안내 + 알림 + 건설 메뉴 + 우주선 계기 패널(최대 줄 · 최대 가로).
+        /// 조종 중에는 십자선 · 조준 정보 · 건설 메뉴가 숨지만 전부 한꺼번에 켠 가장 나쁜 경우로 겹침을 검사한다 (3차 2단계: 로켓 목적지 선택 모달이 없어져 보통 화면 하나뿐이다).
         /// </summary>
-        public static List<NamedRect> Panels(Vector2 canvas, HudConfig hud, bool rocketModalOpen, Vector2 rocketSize)
+        public static List<NamedRect> Panels(Vector2 canvas, HudConfig hud)
         {
             var list = new List<NamedRect>();
             list.Add(new NamedRect("TopLeft", TopLeft.ToRect(canvas)));
@@ -142,17 +192,11 @@ namespace ProjectMeteor
             list.Add(new NamedRect("BottomLeft", BottomLeft.ToRect(canvas)));
             list.Add(new NamedRect("Prompt", Prompt.ToRect(canvas)));
             list.Add(new NamedRect("Toast", Toast.ToRect(canvas)));
-            if (rocketModalOpen)
-            {
-                list.Add(new NamedRect("RocketPanel", Rocket(hud, rocketSize).ToRect(canvas)));
-            }
-            else
-            {
-                list.Add(new NamedRect("Status", Status(hud, StatusMaxRows(hud)).ToRect(canvas)));
-                list.Add(new NamedRect("Crosshair", Crosshair.ToRect(canvas)));
-                list.Add(new NamedRect("Target", Target(TargetSizeLarge).ToRect(canvas)));
-                list.Add(new NamedRect("BuildMenu", BuildMenu.ToRect(canvas)));
-            }
+            list.Add(new NamedRect("Status", Status(hud, StatusMaxRows(hud)).ToRect(canvas)));
+            list.Add(new NamedRect("Crosshair", Crosshair.ToRect(canvas)));
+            list.Add(new NamedRect("Target", Target(TargetSizeLarge).ToRect(canvas)));
+            list.Add(new NamedRect("BuildMenu", BuildMenu.ToRect(canvas)));
+            list.Add(new NamedRect("ShipPanel", ShipPanel(hud, ShipPanelRows).ToRect(canvas)));
             return list;
         }
 
@@ -166,30 +210,6 @@ namespace ProjectMeteor
         public static bool Inside(Rect r, Vector2 canvas)
         {
             return r.xMin >= -1e-3f && r.yMin >= -1e-3f && r.xMax <= canvas.x + 1e-3f && r.yMax <= canvas.y + 1e-3f;
-        }
-
-        // ── 로켓 목적지 표 ──────────────────────────────────────
-
-        /// <summary>
-        /// 표 열 배치 (순수 계산): 열 너비는 그 열의 글자(머리글 포함)를 잰 가장 큰 너비이고, 열 사이에 gap 을 둔다.
-        /// 모든 줄이 같은 열 너비를 쓰므로 어느 줄에서도 같은 열이 같은 x 에서 시작한다 - 폰트나 글자 크기가 달라져도 열이 겹치지 않는다.
-        /// measured[r][c] = r 번째 줄(0 = 머리글) c 번째 칸의 글자 너비. left[c] = 표 왼쪽에서 c 번째 열이 시작하는 x. 표의 전체 너비를 돌려준다.
-        /// </summary>
-        public static float TableColumns(IReadOnlyList<float[]> measured, int columns, float gap, out float[] width, out float[] left)
-        {
-            width = new float[columns];
-            left = new float[columns];
-            for (int r = 0; r < measured.Count; r++)
-            {
-                for (int c = 0; c < columns && c < measured[r].Length; c++) width[c] = Mathf.Max(width[c], measured[r][c]);
-            }
-            float x = 0f;
-            for (int c = 0; c < columns; c++)
-            {
-                left[c] = x;
-                x += width[c] + (c < columns - 1 ? gap : 0f);
-            }
-            return x;
         }
     }
 }

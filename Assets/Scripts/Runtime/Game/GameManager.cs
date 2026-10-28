@@ -81,8 +81,8 @@ namespace ProjectMeteor
         /// <summary>운석 낙하 허용 구역 (중심 = 플레이어 최초 스폰 지점, 반경은 PlayTime 에 따라 커진다)</summary>
         public DropZone DropZone { get; private set; }
         public WireView Wires { get; private set; }
-        /// <summary>로켓 시스템 (2차 8단계): 목적지 선택 패널 · 발사 · 비행 · 착륙</summary>
-        public RocketSystem Rockets { get; private set; }
+        /// <summary>우주선 시스템 (3차 2단계, 실행 순서 -40): 건조소 E 로 건조 · 호출, 탑승 · 하차, 조종 입력, 카메라, 정리. 로켓 시스템(2차 8단계)을 대신한다</summary>
+        public SpaceshipSystem Ships { get; private set; }
         /// <summary>송전탑 근접 연결선 표시 (2차 6단계): 연결된 건물/송전탑 사이의 가는 발광 선. 간선 구성이 바뀔 때만 다시 놓는다</summary>
         public PylonLinkView PylonLinks { get; private set; }
         /// <summary>송신기-수신기 연결 평가와 짝짓기 (2차 9단계, 실행 순서 3): 짝지어진 쌍의 연결 상태를 매 프레임 두 안테나의 지금 월드 위치로 평가하고, 연결된 쌍이 바뀔 때만 전력망을 다시 푼다</summary>
@@ -129,13 +129,16 @@ namespace ProjectMeteor
 
         public event Action<GameState> StateChanged;
 
-        /// <summary>입력 장치가 살아 있는가: 플레이 중이고 커서가 잠겨 있으며, 잠금을 건 클릭 프레임이 아닐 때. 모달 패널(로켓 목적지 선택)은 자기 입력을 이 조건으로 읽는다.</summary>
+        /// <summary>입력 장치가 살아 있는가: 플레이 중이고 커서가 잠겨 있으며, 잠금을 건 클릭 프레임이 아닐 때. 모달 패널은 자기 입력을 이 조건으로 읽는다.</summary>
         public bool InputLive =>
             State == GameState.Playing
             && (!lockCursor || cursorControl.LockState == CursorLockMode.Locked)
             && Time.frameCount != cursorLockFrame;
 
-        /// <summary>모달 패널(로켓 목적지 선택)이 열려 있는가 (2차 8단계). 열려 있는 동안 플레이어 이동 · 시점 · 사격 · 건설 · 상호작용 입력이 막힌다 (<see cref="PlayerControlActive"/>).</summary>
+        /// <summary>
+        /// 모달 패널이 열려 있는가 (2차 8단계에 로켓 목적지 선택 화면을 위해 생겼다). 열려 있는 동안 플레이어 이동 · 시점 · 사격 · 건설 · 상호작용 입력이 막힌다 (<see cref="PlayerControlActive"/>).
+        /// 3차 2단계에서 그 화면이 없어져 지금은 이 값을 켜는 곳이 없다 - 이후 모달 화면을 위해 장치만 남겨 두었다.
+        /// </summary>
         public bool ModalOpen { get; set; }
 
         /// <summary>플레이어 조작이 살아 있는가: 입력 장치가 살아 있고(<see cref="InputLive"/>) 모달 패널이 열려 있지 않을 때.</summary>
@@ -213,8 +216,8 @@ namespace ProjectMeteor
             Transmission.Init(this);
             TransmissionLinks = gameObject.AddComponent<TransmissionLinkView>();
             TransmissionLinks.Init(this);
-            Rockets = gameObject.AddComponent<RocketSystem>();
-            Rockets.Init(this);
+            Ships = gameObject.AddComponent<SpaceshipSystem>();
+            Ships.Init(this);
 
             Camera cam = MainCamera;
             if (cam != null)
@@ -304,7 +307,7 @@ namespace ProjectMeteor
             if (State == GameState.GameOver) return;
             State = GameState.GameOver;
             Waves.Running = false;
-            if (Rockets != null) Rockets.Cancel(); // 비행 중이었다면 정리한다 (로켓을 없애고 탑승자를 도착 지점에 내려놓는다), 목적지 패널도 닫는다
+            if (Ships != null) Ships.Cancel(); // 조종 중이었다면 정리한다 (플레이어를 우주선에서 내려 둔다)
             UnlockCursor();
             StateChanged?.Invoke(State);
         }
@@ -322,7 +325,7 @@ namespace ProjectMeteor
             if (!lockCursor) return;
             if (cursorControl.LockState == CursorLockMode.Locked)
             {
-                if (ShouldUnlockCursor(GameInput.UnlockCursorPressed, ModalOpen)) UnlockCursor(); // 목적지 선택 패널이 열려 있으면 Esc 는 패널 취소에 쓴다 (커서는 그대로)
+                if (ShouldUnlockCursor(GameInput.UnlockCursorPressed, ModalOpen)) UnlockCursor(); // 모달 패널이 열려 있으면 Esc 는 패널 취소에 쓴다 (커서는 그대로)
             }
             else if (GameInput.FirePressed && Application.isFocused)
             {
@@ -331,7 +334,7 @@ namespace ProjectMeteor
         }
 
         /// <summary>
-        /// Esc 로 커서를 풀어야 하는가 (순수 판정, 2차 8단계 수정 라운드 11): Esc 가 눌렸고 모달 패널(로켓 목적지 선택)이 열려 있지 않을 때만.
+        /// Esc 로 커서를 풀어야 하는가 (순수 판정, 2차 8단계 수정 라운드 11): Esc 가 눌렸고 모달 패널이 열려 있지 않을 때만.
         /// 모달 중의 Esc 는 패널 취소에 쓰이므로 커서는 그대로 잠겨 있다. <see cref="Update"/> 가 이 판정을 쓴다.
         /// </summary>
         public static bool ShouldUnlockCursor(bool unlockPressed, bool modalOpen)
@@ -361,7 +364,7 @@ namespace ProjectMeteor
 
         public void Restart()
         {
-            if (Rockets != null) Rockets.Cancel(); // 장면을 다시 불러오기 전에 비행 · 패널 상태를 정리한다
+            if (Ships != null) Ships.Cancel(); // 장면을 다시 불러오기 전에 조종 상태를 정리한다
             SceneManager.LoadScene(SceneManager.GetActiveScene().name);
         }
     }

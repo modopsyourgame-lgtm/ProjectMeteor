@@ -5,13 +5,13 @@
 
 ## 작업 규칙 (사용자 지시 요약)
 
-- `C:\Unity\MeteorArt` 는 **읽기만** 한다 (수정 · 커밋 금지). 필요한 FBX 는 `Assets/Art/Models/` 로 복사한다. **Rocket**(곧 우주선으로 교체 예정)과 **Spaceship**(다른 작업에서 제작 중)은 복사도 연결도 하지 않는다 (로켓 본체는 기존 임시 모양 유지).
+- `C:\Unity\MeteorArt` 는 **읽기만** 한다 (수정 · 커밋 금지). 필요한 FBX 는 `Assets/Art/Models/` 로 복사한다. **Rocket**(곧 우주선으로 교체 예정)과 **Spaceship**(다른 작업에서 제작 중)은 복사도 연결도 하지 않는다 (로켓 본체는 기존 임시 모양 유지). [3차 2단계에서 달라졌다: Spaceship 을 31번째 모델로 복사해 연결했고 Rocket 은 우주선으로 교체돼 없어졌다 - 아래 '3차 2단계: 우주선 모델 연결'.]
 - 모델 형태를 고치거나 새로 만들지 않는다. 모델이 안 맞으면 고치지 말고 이 문서의 "모델 문제"에 기록한다 (아트 수정은 코덱스 담당).
 - 단계마다: 컴파일 에러·경고 0 -> EditMode/PlayMode 전체 통과 -> 커밋(`[에셋연결-N단계]`) -> 다음 단계. 2회 연속 수정해도 안 되면 커밋하지 않고 원인을 기록한 뒤 "막힘".
 - 새 수치는 전부 GameConfig(마이그레이션 추가, 사용자 수정값 보존). 정해야 하는 동작은 가장 단순하게 정하고 "정한 방식"에 기록.
 - 범위 아님: 걷기 등 애니메이션, 로켓 · 우주선, 새 모델 제작 · 수정, 밸런스 조정, 전선 규칙 변경.
 
-아트 쪽 기준 문서: `C:\Unity\MeteorArt\CLAUDE_HANDOFF.md` (4장 Unity 적용 규칙), `assets.md`, `manifests\*.json`. MeteorArt 저장소는 HEAD `5e4e40a` 이고 작업 트리에 이 작업과 무관한 미커밋 변경(Spaceship 모델 · 검증 스크립트 등)이 있었다 - 복사한 30개 FBX 는 모두 HEAD 와 같은 파일이다.
+아트 쪽 기준 문서: `C:\Unity\MeteorArt\CLAUDE_HANDOFF.md` (4장 Unity 적용 규칙), `assets.md`, `manifests\*.json`. MeteorArt 저장소는 HEAD `5e4e40a` 이고 작업 트리에 이 작업과 무관한 미커밋 변경(Spaceship 모델 · 검증 스크립트 등)이 있었다 - 복사한 30개 FBX 는 모두 HEAD 와 같은 파일이다 (3차 2단계에서 `Spaceship.fbx` 가 31번째로 더해졌다 - 아래 절).
 
 ## 단계 1: 가져오기 설정 + 공유 재질
 
@@ -239,3 +239,47 @@
   - 합치고도 남는 비용: 일회성 실험(코드에는 남기지 않았다, 로그 `a6d`, 이 실행은 프레임이 평균 13.9ms 로 느렸던 때다)에서 건물 렌더러를 전부 숨기면 부하 세계 평균이 13.927ms -> 8.198ms (중앙값 9.199 -> 5.348ms), 드로우콜 1,304 -> 408개, 그림자 캐스터 541 -> 97개였다 - 건물이 아직 평균 약 5.7ms (중앙값 약 3.9ms) 와 드로우콜 약 900개를 쓴다. 더 줄이려면 같은 종류 건물끼리의 GPU 인스턴싱 · LOD 가 필요하다 (이 단계 범위가 아니다 - 목표 30fps(33.3ms) 안에 충분히 든다).
   - 실제 게임 화면의 색 · 밝기 · 발광 판단과 키보드/마우스 흐름은 사람이 봐야 한다 (사용자 확인 항목은 최종 보고서 끝에).
 - 모델 문제 (코덱스에 넘길 것): 새로 발견한 모양 문제는 없다. 4단계의 "송신기 / 수신기 모델에 방위(Yaw) 노드가 없다"는 그대로 남아 있다. 참고 (급하지 않음): 건물 모델이 부품 수백 개 단위(추출기 Lv5 497개, 건물 14종 합계 2,890개)라서 이 쪽에서 재질별로 합쳐 그린다 - 아트 쪽이 부품 수를 줄이거나 재질별로 합친 메시를 같이 내보내 주면 이 쪽 합치기가 필요 없어진다.
+
+## 3차 2단계: 우주선 모델 연결
+
+- 범위: 로켓을 대신하는 우주선 모델(`Spaceship.fbx` + PBR 텍스처 6장)을 게임에 들여왔다 (위 1~6단계는 Rocket · Spaceship 을 연결하지 않았다). 우주선의 동작(비행 · 착륙 · 조종 · HUD)과 상태 · 커밋 · 전체 테스트 수치는 `Docs/Phase3Log.md` 의 단계 2 와 `Docs/DevNotes.md` 12장에 있고, 이 절은 아트 연결(복사 · 가져오기 규칙 · 재질 · 프리팹 · 건조소 콜라이더)만 적는다. 아래 수치는 EditMode 실행 `e2b` · PlayMode 실행 `p2c` 의 로그 값 그대로다.
+- 구현 요약:
+  - **복사 (31번째 모델)**: `Spaceship.fbx`(아트 저장소 `models\stage5`, 1,427,372바이트)를 `Assets/Art/Models/` 로, 텍스처 6장(`Spaceship_BaseColor` · `Emission` · `Metallic` · `MetallicSmoothness` · `Normal` · `Roughness`, 모두 2048x2048 RGBA PNG)을 `Assets/Art/Textures/Spaceship/` 로 복사했다. 아트 저장소(HEAD `9b67216`, 작업 트리 깨끗)는 읽기만 했다. `Docs/ArtModelSources.txt` 에 FBX 줄과 텍스처 6줄(크기 + SHA-256)을 더했고, 이 문서를 쓰며 목록의 37개 파일(FBX 31 + PNG 6)이 복사본과 모두 같고 새 7개가 아트 저장소 원본과도 같음을 다시 확인했다. 연결하는 모델은 **31종**이 됐다 (`ArtModels.All`: 위 단계의 30종 + Spaceship). Rocket 은 복사하지 않는다 (로켓이 우주선으로 교체돼 없어졌다).
+  - **텍스처 가져오기 규칙** (`Assets/Scripts/Editor/ArtTextures.cs`): `ArtTexturePostprocessor`(`OnPreprocessTexture`)가 이 폴더의 PNG 를 가져올 때마다 규칙을 적용하므로 아트 쪽이 같은 이름으로 덮어써도 설정이 이어진다 (파일 이름의 마지막 밑줄 뒤가 맵 이름). `-Mode build` 의 `ArtTextures.EnsureSpaceshipImported` 는 6장이 모두 있는지(없으면 예외 - 텍스처 없는 우주선이 하얗게 나오지 않게) · 설정이 규칙과 같은지 보고 다르면 다시 가져온다. 규칙: BaseColor · Emission = sRGB / Normal = Normal Map / MetallicSmoothness = **sRGB 끔 + 알파 유지**(R 금속성 · A 매끄러움) / Roughness · Metallic = 선형 + 밉맵 없음 (DCC 용이라 재질은 쓰지 않는다). 공통: 최대 2048 · 보통 품질 압축 · Clamp · 알파는 투명도가 아니다.
+  - **재질 4종** (`ArtMaterials` 의 "Ship" 세트, `MaterialFactory.PbrLitAt`, URP Lit, `Assets/Art/Materials/`): `Art_Ship_Body` / `Mech` / `Accent` / `Emissive`. 모델의 슬롯 이름(Body / Mech / Accent / Emissive)으로 다른 30종과 같은 방식으로 자동 재매핑된다. **네 재질이 모두 같은 UV 아틀라스**(기본 색 · 노멀 · 금속성+매끄러움, 스무스니스 배율 1)를 쓰고 **기본 색은 흰색**이다. **발광 맵은 `Art_Ship_Emissive` 에만** 연결하고(흰색 x 1.45 = `ArtMaterials.ShipEmissionPeak`) 나머지 셋은 발광이 꺼져 있다. 스페큘러 하이라이트 · 환경 반사는 켠다 (`ShipSpecularHighlights` / `ShipEnvironmentReflections`). 공유 15종(`AllPaths`)은 그대로 무광이라 우주선 4종은 `ShipPaths()` 가 따로 가진다. 키워드는 URP Lit 인스펙터가 텍스처 유무에서 정하는 상태와 같게 직접 써서, 그래픽 모드에서 Unity 가 재질을 다시 검증해도 바뀌지 않는다.
+  - **탄젠트는 Spaceship 만 계산**한다 (노멀 맵을 쓰는 모델이 이것 하나다: `ArtModels.UsesNormalMap` / `ExpectedTangents`): MikkTSpace(Blender 가 노멀 맵을 구운 탄젠트 공간과 같다). 나머지 30종은 텍스처가 없어 탄젠트 `None` 그대로다. 가져오기 규칙 · 점검(`ApplyImporterSettings` / `CheckImporterSettings`)에 이 구분이 들어 있다.
+  - **프리팹** (`ArtPrefabs.BuildSpaceship`, `PrefabFactory` 가 `catalog.spaceshipPrefab` 로 저장): 루트(`Spaceship` 컴포넌트, **콜라이더 · 리지드바디 없음**) > `Visual`(회전 0) > `Spaceship.fbx` 인스턴스 (모델 루트의 X -90° 는 그대로). 모델 안의 노드를 이름으로 찾아 컴포넌트에 잇는다: 착륙 다리 `Spaceship_Gear_01~03` · `Socket_Board` · `Socket_Cockpit` · `Socket_Exhaust_01/02` · `Socket_Weapon_01/02`. 배기 소켓마다 자식 `Exhaust` 에 `ParticleSystem` 을 하나씩 만든다 (재질 `ShipExhaust` = URP 파티클 Unlit 더하기, 부드러운 점 `Assets/Textures/SoftDot.png` 는 코드가 만든다).
+  - **착륙 다리 세 개는 움직이는 노드**라 `ModelCombiner.Bake(root, 다리 3개)` 에 넘긴다: 선체(정적 덩어리, 재질별 4개)와 따로 다리마다 독립 덩어리(재질별 3개씩)로 합친다 (안 넘기면 다리 부품이 선체에 구워져 다리가 접히지 않는다 - 6단계 규칙). 합친 메시는 `Assets/Art/Combined/Spaceship__<덩어리>__<재질>.asset` 13개.
+  - **건조소 콜라이더가 갑판만 감싼다** (`ArtPrefabs.AddDeckBox`, `BuildLaunchPad(deckHeight)`): 모델 전체(15m x 3m x 15m)를 감싸던 박스를 **15 x 1.1 x 15**(center y 0.55)로 낮췄다. 높이는 우주선이 앉는 갑판 높이 `spaceship.shipyardDeckHeight` 와 같은 값이고 프리팹을 만들 때 설정에서 받는다 (콜라이더가 설정과 어긋나지 않게 - 값을 바꾸면 `-Mode build`). 플레이어가 갑판에 올라서 앉은 우주선 옆에 설 수 있다. 모서리의 방출 탑 네 개(높이 3m)는 갑판보다 높아 **더는 단단하지 않다** (걸어서 지나가고 조준 · 사격 광선도 통과한다). 점유 반경(10.7m)은 가로 · 세로가 그대로라 바뀌지 않는다.
+  - **로켓 정리**: `Rocket.prefab`, `Assets/Materials/RocketBody.mat` · `RocketGlow.mat` · `LaunchPadBase.mat` · `LaunchPadGlow.mat`(각 .meta 포함)를 지웠다 (지우기 전에 GUID 로 참조를 확인했다: `Rocket.prefab` 은 `PrefabCatalog` 의 옛 `rocketPrefab` 필드만, `RocketBody` · `RocketGlow` 는 `Rocket.prefab` 만 참조했고 `LaunchPad*` 재질 둘은 아무도 쓰지 않았다). `PrefabCatalog.rocketPrefab` 은 `spaceshipPrefab` 이 됐다.
+- 정한 방식:
+  - **재질**: 아트가 PBR 텍스처 6장을 내보냈으므로 이 모델만 다른 30종의 '슬롯 색 + 노출 배율'(1단계) 방식을 쓰지 않고 텍스처를 그대로 쓴다. 기본 색을 흰색으로 둔 것은 아틀라스에 슬롯 색을 다시 곱하면 의도보다 어두워지기 때문이다. 발광 맵의 배율 1.45 는 프로젝트 규칙(발광 피크 1.8 이하, 블룸이 색을 흰색 쪽으로 끌어서 1.4~1.5)을 따랐다. 스페큘러 · 환경 반사는 금속성 맵이 있어 켰다 (이 장면은 하늘이 검어 환경 반사가 거의 없으므로 금속부가 어둡게 보이면 화면에서 보고 조정한다 - 아래 '화면 확인').
+  - **탄젠트는 Spaceship 만**: 노멀 맵이 있는 모델이 이것 하나뿐이고 나머지 30종은 텍스처가 없어 탄젠트가 필요 없다 (메시 크기만 늘어난다).
+  - **건조소 콜라이더 = 갑판만, 우주선 프리팹 = 콜라이더 없음**: 우주선은 조준 · 사격 · 건설 판정에 걸리지 않고, 땅은 코드가 천체의 해석 구와 건조소 갑판으로 본다 (DevNotes 12장).
+  - **배기 불꽃의 수치**는 명세대로다: 수명 약 0.35초 · 시작 속도 약 22 · 시작 크기 약 0.9(수명 동안 줄어든다) · 최대 입자 200개, 방출률은 0 이고 우주선 코드가 추력에 맞춰 올린다. 좁은 원뿔(반각 4도) · 노즐 반지름 0.3m · 색(뜨거운 주황빛 흰색 -> 투명한 주황)은 구현이 정했다.
+- 검증 수치 (로그 [METRIC] 값 그대로):
+  - `[METRIC] 아트 모델 31종 연결: 폴더 안 FBX 31개, Spaceship 있음 / Rocket 없음`
+  - `[METRIC] 가져오기 설정: 31종 모두 Scale Factor 1 / Bake Axis Conversion OFF / 애니메이션 OFF, Humanoid 1종(Player) + Rig None 30종, 탄젠트는 Spaceship 만 MikkTSpace 계산(나머지 30종 없음)`
+  - `[METRIC] 우주선 텍스처 6장 (2048x2048, 최대 크기 2048, 보통 품질 압축): BaseColor Default sRGB 밉맵 / Normal NormalMap 선형 밉맵 / MetallicSmoothness Default 선형 밉맵 / Emission Default sRGB 밉맵 / Roughness Default 선형 밉맵없음 / Metallic Default 선형 밉맵없음`
+  - `[METRIC] 우주선 재질: Art_Ship_Body / Mech / Accent / Emissive 4종 모두 URP Lit, 흰색 기본 색 + 같은 아틀라스(기본 색 · 노멀 · 금속성+매끄러움 스무스니스 배율 1), 발광 맵은 Emissive 에만 (흰색 x 1.45), 스페큘러 켬 / 환경 반사 켬`
+  - `[METRIC] Spaceship 메시: 379개 모두 법선 · 탄젠트 · UV0 가 있다 (노멀 맵용 MikkTSpace). 텍스처가 없는 포탑 · 레이더 · 건조소는 탄젠트 없음`
+  - `[METRIC] Spaceship 노드 축: 착륙 다리 셋의 힌지 = 로컬 X(기체 좌우 축), 배기 소켓 forward = 뒤 -Z, 무장 · 조종석 소켓 forward = 앞 +Z, 탑승 소켓 forward = 동체 쪽 -X (기체 오른쪽 +2.8m, 지면 위 0.2m), 소켓 · 다리 위치가 manifest 와 2cm 안에서 같다`
+  - `[METRIC] 우주선 프리팹 렌더러 합치기 (원래 부품 -> 그려지는 렌더러, 삼각형 수 · 경계 그대로): 379 -> 13 / 19708삼각형 / 크기 10.0 x 4.5 x 14.0m` / `[METRIC] 우주선 재질 연결: 프리팹 렌더러 슬롯 394개 모두 Art_Ship_* (Art_Ship_Accent, Art_Ship_Body, Art_Ship_Emissive, Art_Ship_Mech), 공유 무광 재질 슬롯 0`
+  - `[METRIC] 건조소 콜라이더: 갑판만 Box 15.0 x 1.1 x 15.0 (center y 0.55), 모델은 15.0 x 3.0 x 15.0 - 방출 탑 네 개는 단단하지 않다` / `[METRIC] 앉은 우주선과 건조소: 점유 반경 8.7m (모델 모서리 8.60m) <= 건조소 점유 반경 10.7m, 모델 10.0 x 14.0m 는 갑판 15.0 x 15.0m 안, 탑승 소켓은 갑판 가장자리에서 4.70m 안쪽`
+  - `[METRIC] 배기 파티클 2개: 배기 소켓의 자식(위치 0 · 회전 0, 소켓 forward = 배기 방향 = 뒤), 반복 · 월드 공간 · 방출률 0 · 좁은 원뿔 · 수명 0.35초 · 속도 22 · 크기 0.9(줄어든다) · 최대 200개 · 주황빛 흰색 -> 투명한 주황 · 그림자 없음`
+  - `[METRIC] 분홍색 정적 검사: 프리팹 23종(우주선 포함, 로켓은 없다)의 렌더러 3612개 / 재질 슬롯 3666개 모두 재질이 있고 셰이더 오류 · 미지원 셰이더 0, 카탈로그 재질 10종도 같다 (프리팹마다 렌더러 1개 이상)`
+  - 합친 메시 화소 비교 (`ArtCombinedMeshPlayTests`, `p2c`): `Spaceship 정지 자세 건물 화소 27973 중 다른 화소 54 (0.19%, 평균 차이 0.010/255) / Spaceship 돌려 둔 자세 건물 화소 27974 중 다른 화소 51 (0.18%, 평균 차이 0.009/255)` (돌려 둔 자세 = 다리 3개를 각자의 로컬 X 둘레로 82도 돌린 자세; 같은 로그 한 줄의 건물 전체 최대는 0.64%)
+  - 스크린샷 `ArtModelLineupPlayTests` 새 컷 (`p2c`): `A7_spaceship (평균 밝기 0.248, 최대 1.00, 분홍색 픽셀 0, 흰색으로 날아간 픽셀 9 = 0.00%)` / `A7b_spaceship_rear (평균 밝기 0.192, 최대 1.00, 분홍색 픽셀 0, 흰색으로 날아간 픽셀 20 = 0.00%)` (저장 위치 `TestResults\shots_p2c\`)
+- 갱신한 기존 테스트와 이유 (로켓이 없어지고 건조소 콜라이더가 낮아진 데 따른 것):
+  - `ArtModelImportTests`: 31종 (Rocket.fbx 없음 단정은 그대로), Spaceship 의 크기 · 필수 노드 · 탄젠트 규칙을 단정에 더하고 새 테스트 5개 (메시 탄젠트 · UV, 노드 축 · 위치, 텍스처 가져오기 규칙, 텍스처 후처리기 복원 probe, 전용 재질 4종).
+  - `ArtPrefabTests`: 로켓 임시 도형 단정은 로켓과 함께 없앴고, 콜라이더 테스트에 건조소 갑판 높이를 더했고, 카탈로그 프리팹 목록의 `rocketPrefab` 을 `spaceshipPrefab` 으로 바꿨다. 새 테스트 8개 (건조소 갑판 콜라이더 · 우주선 프리팹 구조와 콜라이더 없음 · 노드 연결 · 재질 슬롯 · 렌더러 수와 삼각형 · 다리 3개 분리 · 배기 파티클 설정 · `ShipExhaust` 재질).
+  - `FootprintTests`: 로켓 착륙 거리 단정을 `TheParkedShip_FitsInsideTheShipyardDeckAndFootprint_AndTheBoardSocketLiesOnTheDeck` 로 바꿨다 (착륙한 우주선이 갑판 · 건조소 점유 안에 든다).
+  - `LaunchPadBuildPlayTests`: 로켓 프리팹 단정을 우주선 프리팹(콜라이더 없음) + 건조소 갑판 콜라이더(높이 1.1m) 단정으로 바꿨고, 건조소 조준 테스트는 **갑판 윗면을 겨눈다** (눈높이 수평 광선은 갑판 위로 지나가 아무것도 못 맞힌다).
+  - `ModelPrefabChecks.AssertSpaceshipPrefab`(콜라이더 · 리지드바디 · 건물 컴포넌트 · 기본 도형 없음 + 발광 · 파티클 밝기 피크 1.8 이하), `ArtPrefabPlayTests` 의 배기 파티클 테스트 (방출률 0 이면 입자 0개, 올리면 입자가 소켓 forward 쪽 8도 안으로 난다), `ArtCombinedMeshPlayTests` 의 Spaceship 사례, `ArtModelLineupPlayTests` 의 새 컷 A7 · A7b (화면 최대 밝기 기준만 0.12 로 낮췄다 - 다른 컷은 0.25 그대로, 분홍색 0 단정은 같다).
+- 화면 확인 / 사람이 판단할 것 (색 · 밝기 · 모양은 사람이 눈으로 본다):
+  - **발광이 사실상 안 보인다**: `Spaceship_Emission.png` 는 발광 화소가 아틀라스의 0.8% 뿐이고 가장 밝은 채널이 sRGB 33/255(선형 0.015)라서 흰색 x 1.45 로 곱해도 실제 발광은 최대 약 0.02 이고 블룸(임계값 0.9)도 걸리지 않는다. 눈에 띄게 하려면 `ArtMaterials.ShipEmissionPeak` 를 키워야 하는데 프로젝트 규칙(피크 1.8 이하)과 부딪히므로 사람이 정한다 (테스트는 상수와 비교하므로 값을 바꿔도 따라간다).
+  - **금속부가 하늘이 검은 장면에서 어둡게 보인다**: 텍스처를 직접 읽어 잰 값 - 기본 색은 어두운 올리브(쓰는 화소의 선형 평균 0.035, 최대 0.08), 금속성은 쓰는 화소의 평균 0.65 (아틀라스의 21%가 0.5 초과), 매끄러움 평균 0.58. 환경 반사가 없으면 금속부는 항성광이 닿는 하이라이트 말고는 거의 검게 보인다. 완화책 후보: 장면에 반사 소스(반사 프로브 등) 추가 · 앰비언트 상향 · 금속성 맵 대신 상수 금속성. 스위치는 `ArtMaterials.ShipSpecularHighlights` / `ShipEnvironmentReflections` 이고 바꾸면 `-Mode build` 가 재질을 다시 쓴다.
+  - 배기 불꽃: 재질 `ShipExhaust` 의 `_BaseColor`(흰색 x 1.45)는 HDR 표시가 없는 속성이라 선형 색 공간에서는 셰이더에서 더 밝을 수 있다. 불꽃이 너무 하얗게 번지면 `MaterialFactory.ShipExhaustPeak` 를 낮춘다.
+  - 볼 곳: `ArtModelLineupPlayTests` 컷 A7(앞) · A7b(뒤), `VisualSmokePlayTests.Capture_Spaceship_Screenshots` 컷 39~43 (건조소 갑판 위 · 탑승 안내 · 이륙 · 추력 중 배기 · 조종석 1인칭).
+- 막힘 / 미해결: 모델 연결 쪽은 없다. FBX 나 PNG 를 같은 이름으로 덮어쓰면 `-Mode build` 를 다시 돌려야 합친 메시 · 재질이 갱신된다 (6단계와 같은 규칙).
+- 모델 문제 (코덱스에 넘길 것): **막는 문제는 없다.** 참고 둘: (1) 발광 텍스처(`Spaceship_Emission.png`)가 매우 어둡다 - 사람이 보기에 발광이 없어 보이면 아트 쪽에서 더 밝게 내보내는 것이 맞다 (이 쪽에서 배율만 올리면 프로젝트 규칙 1.8 과 부딪힌다). (2) `Socket_Board` 의 forward(로컬 +Z)는 **동체 쪽(-X)을 향한다** - 다른 소켓(무장 · 조종석은 앞, 배기는 뒤)은 기체 바깥 방향을 가리키는데 이 소켓은 동체 쪽을 가리킨다. 코드는 하차할 때 `-socket.forward`(동체 반대쪽)를 보게 한다 (아트 보고서에 적힌 방향이고 `ArtModelImportTests.TheSpaceshipNodes_...` 가 이 방향을 단정한다).

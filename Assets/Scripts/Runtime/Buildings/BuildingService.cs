@@ -133,7 +133,19 @@ namespace ProjectMeteor
         /// </summary>
         public bool HasClearance(CelestialBody body, Vector3 point, float radius, Building ignore = null)
         {
-            return Blocker(body, point, radius, ignore) == null;
+            return Blocker(body, point, radius, ignore) == null && !ShipBlocks(body, point, radius);
+        }
+
+        /// <summary>
+        /// 그 천체 위에 <b>착륙해 있는</b> 우주선(점유 반경 <c>spaceship.footprintRadius</c>)이 새 건물 자리를 막는가 (3차 2단계): 중심 거리가 (내 반경 + 우주선 반경 + 여백) 이상이어야 한다.
+        /// 날고 있는 우주선은 건물과 충돌하지도 자리를 막지도 않는다. 건조소 갑판 가운데에 앉은 우주선(반경 8.7m)은 건조소 점유(10.7m)보다 작아 건조소 옆에서는 새로 막는 것이 없다.
+        /// </summary>
+        public bool ShipBlocks(CelestialBody body, Vector3 point, float radius)
+        {
+            Spaceship ship = gm.Ships != null ? gm.Ships.Ship : null;
+            if (ship == null || !ship.IsLanded || ship.LandedBody != body) return false;
+            float required = BuildRules.RequiredDistance(radius, gm.Config.spaceship.footprintRadius, gm.Config.build.footprint.gap);
+            return !BuildRules.IsFarEnough(point, ship.transform.position, required);
         }
 
         /// <summary>점유가 겹치는 기존 건물 중 가장 가까운 것 (없으면 null). 같은 천체 위의 건물만 본다.</summary>

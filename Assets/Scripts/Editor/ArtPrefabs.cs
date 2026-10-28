@@ -9,6 +9,7 @@ namespace ProjectMeteor.EditorTools
     /// 가져온 모델 루트의 회전(X -90° 등 FBX 좌표 변환)은 초기화하지 않는다 (0 으로 돌리면 방향이 틀어진다). 게임 로직 컴포넌트 · PrefabCatalog 참조 · 기존 테스트가 쓰는 구조(루트의 Building 컴포넌트,
     /// 루트의 콜라이더, WireAnchor)는 그대로 둔다. 모델 안의 노드(회전 부품 · 소켓)는 이름으로 찾는다 (모델 파일을 같은 이름으로 교체해도 이어진다).
     /// 콜라이더는 메시 콜라이더가 아니라 모델 크기에 맞춘 박스/캡슐이다 (추출기는 지상 부분만: 지하 드릴은 지면 아래로 들어가 보이지 않는다).
+    /// 3차 2단계: 우주선 건조소(<see cref="BuildLaunchPad"/>)의 콜라이더는 <b>갑판</b>만 감싸고(모델 전체가 아니다), 우주선(<see cref="BuildSpaceship"/>)은 건물이 아니며 <b>콜라이더가 없다</b>.
     /// </summary>
     public static class ArtPrefabs
     {
@@ -67,6 +68,19 @@ namespace ProjectMeteor.EditorTools
         public static BoxCollider AddBox(GameObject root, Bounds modelBounds)
         {
             float height = Mathf.Max(0.1f, modelBounds.max.y);
+            var col = root.AddComponent<BoxCollider>();
+            col.center = new Vector3(modelBounds.center.x, height * 0.5f, modelBounds.center.z);
+            col.size = new Vector3(modelBounds.size.x, height, modelBounds.size.z);
+            return col;
+        }
+
+        /// <summary>
+        /// 갑판만 감싸는 박스 (우주선 건조소): 모델 경계의 가로 · 세로, 높이는 지면(y=0)에서 deckHeight 까지.
+        /// 모델 전체를 감싸는 <see cref="AddBox"/> 와 달리 갑판보다 높은 부분(모서리의 방출 탑 등)은 단단하지 않다.
+        /// </summary>
+        public static BoxCollider AddDeckBox(GameObject root, Bounds modelBounds, float deckHeight)
+        {
+            float height = Mathf.Max(0.1f, deckHeight);
             var col = root.AddComponent<BoxCollider>();
             col.center = new Vector3(modelBounds.center.x, height * 0.5f, modelBounds.center.z);
             col.size = new Vector3(modelBounds.size.x, height, modelBounds.size.z);
@@ -254,13 +268,18 @@ namespace ProjectMeteor.EditorTools
             return root;
         }
 
-        public static GameObject BuildLaunchPad()
+        /// <summary>
+        /// 우주선 건조소 (2차 8단계의 로켓 발사대). 콜라이더는 <b>갑판만</b> 감싼다: 모델 가로 · 세로(15m x 15m) x 갑판 높이(<c>spaceship.shipyardDeckHeight</c>, 1.1m)의 박스 하나.
+        /// 예전에는 모델 전체(높이 3m)를 감쌌는데 그러면 플레이어가 갑판에 올라서거나 그 위에 앉은 우주선 옆에 설 수 없다. 모서리의 방출 탑 네 개(높이 3m)는 갑판보다 높아 <b>더는 단단하지 않다</b>
+        /// (의도한 변경: 걸어서 지나갈 수 있고 사격 · 조준 광선도 통과한다). 점유 반경(<c>build.footprint.launchPad</c>)은 가로 · 세로가 그대로라 바뀌지 않는다.
+        /// </summary>
+        public static GameObject BuildLaunchPad(float deckHeight)
         {
             var root = new GameObject("LaunchPad");
             var pad = root.AddComponent<LaunchPad>();
             AddVisual(root.transform, "LaunchPad");
             Bounds b = BoundsOf("LaunchPad");
-            AddBox(root, b);
+            AddDeckBox(root, b, deckHeight);   // 우주선이 앉는 높이(spaceship.shipyardDeckHeight)와 같은 값: 콜라이더가 설정과 어긋나지 않게 build 때 설정에서 받는다
             Transform anchor = AddWirePole(root.transform, b);
             PrefabFactory.SetRef(pad, "wireAnchor", anchor);
             ModelCombiner.Bake(root, new Transform[0]);
@@ -297,6 +316,109 @@ namespace ProjectMeteor.EditorTools
             PrefabFactory.SetRef(relay, "wireAnchor", anchor);
             ModelCombiner.Bake(root, new[] { Node(model, "InterplanetaryReceiver_Yaw"), Node(model, "InterplanetaryReceiver_Dish") });
             return root;
+        }
+
+        // ── 우주선 (3차 2단계) ───────────────────────────────
+
+        // 배기 불꽃의 수치 (명세): 수명 약 0.35초, 시작 속도 약 22, 시작 크기 약 0.9 (수명 동안 줄어든다), 최대 입자 200개. 방출률은 0 이다 (우주선 코드가 추력에 맞춰 올린다).
+        const float ExhaustLifetime = 0.35f;
+        const float ExhaustSpeed = 22f;
+        const float ExhaustSize = 0.9f;
+        const float ExhaustConeAngle = 4f;        // 좁은 원뿔의 반각 (도)
+        const float ExhaustNozzleRadius = 0.3f;   // 원뿔 밑면(노즐) 반지름 (m)
+        const int ExhaustMaxParticles = 200;
+
+        /// <summary>
+        /// 우주선: 루트(Spaceship 컴포넌트, <b>콜라이더 없음</b> - 조준 · 사격 · 건설 판정에 걸리지 않고 땅은 코드가 천체의 해석 구와 건조소 갑판으로 본다) > 'Visual'(회전 0) > 아트 모델 Spaceship (프리팹 인스턴스).
+        /// 건물이 아니다 (Building 컴포넌트 없음, 전선 기둥 없음). 모델 안의 노드를 이름으로 찾아 컴포넌트에 잇는다: 착륙 다리 Spaceship_Gear_01~03 (노드의 로컬 X 둘레로 접고 편다) · 탑승 Socket_Board · 조종석 Socket_Cockpit ·
+        /// 배기 Socket_Exhaust_01/02 (소켓의 forward 가 배기 방향 = 뒤) · 무장 Socket_Weapon_01/02 (비어 있다). 배기 파티클은 배기 소켓마다 자식 'Exhaust' 에 하나씩 만든다 (<see cref="AddExhaust"/>).
+        /// 착륙 다리 세 개는 <b>움직이는 노드</b>다: ModelCombiner 에 넘겨 선체 덩어리와 따로, 다리마다 독립 덩어리로 합친다 (안 넘기면 다리 부품이 선체에 구워져 다리가 접히지 않는다).
+        /// </summary>
+        public static GameObject BuildSpaceship(MeteorMaterials m)
+        {
+            var root = new GameObject("Spaceship");
+            var ship = root.AddComponent<Spaceship>();
+            GameObject model = AddVisual(root.transform, "Spaceship");
+
+            Transform[] gears = { Node(model, "Spaceship_Gear_01"), Node(model, "Spaceship_Gear_02"), Node(model, "Spaceship_Gear_03") };
+            Transform boardSocket = Node(model, "Socket_Board");
+            Transform cockpitSocket = Node(model, "Socket_Cockpit");
+            Transform[] exhaustSockets = { Node(model, "Socket_Exhaust_01"), Node(model, "Socket_Exhaust_02") };
+            Transform[] weaponSockets = { Node(model, "Socket_Weapon_01"), Node(model, "Socket_Weapon_02") };
+
+            var exhaustParticles = new Object[exhaustSockets.Length];
+            for (int i = 0; i < exhaustSockets.Length; i++) exhaustParticles[i] = AddExhaust(exhaustSockets[i], m.ShipExhaust);
+
+            PrefabFactory.SetRefs(ship, "gearNodes", new Object[] { gears[0], gears[1], gears[2] });
+            PrefabFactory.SetRef(ship, "boardSocket", boardSocket);
+            PrefabFactory.SetRef(ship, "cockpitSocket", cockpitSocket);
+            PrefabFactory.SetRefs(ship, "exhaustSockets", new Object[] { exhaustSockets[0], exhaustSockets[1] });
+            PrefabFactory.SetRefs(ship, "weaponSockets", new Object[] { weaponSockets[0], weaponSockets[1] });
+            PrefabFactory.SetRefs(ship, "exhaustParticles", exhaustParticles);
+
+            ModelCombiner.Bake(root, gears);   // 다리 세 개는 움직이는 노드: 선체와 따로 합쳐 각자의 노드 아래에 둔다
+            return root;
+        }
+
+        /// <summary>
+        /// 배기 불꽃 하나: 배기 소켓의 자식 'Exhaust' 에 파티클 시스템을 만든다. 소켓과 같은 위치 · 방향이고(위치 0 · 회전 0) 소켓의 로컬 +Z(= forward)가 배기 방향(뒤)이다 - 원뿔(Cone) 모양의 발사 방향도 로컬 +Z 다.
+        /// 반복 재생 · 월드 공간 시뮬레이션(우주선이 움직이면 입자가 뒤에 남아 궤적이 된다) · 방출률 0 (우주선 코드가 추력에 맞춰 올린다). 좁은 원뿔, 수명 0.35초, 시작 속도 22, 시작 크기 0.9(수명 동안 줄어든다),
+        /// 시작 색 뜨거운 주황빛 흰색 -> 수명 동안 투명한 주황 (정점 색), 최대 입자 200개, 그림자 없음. 재질은 더하기 파티클 재질(ShipExhaust).
+        /// </summary>
+        static ParticleSystem AddExhaust(Transform socket, Material material)
+        {
+            var go = new GameObject("Exhaust");
+            go.transform.SetParent(socket, false);
+
+            var ps = go.AddComponent<ParticleSystem>();
+
+            ParticleSystem.MainModule main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.prewarm = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = ExhaustLifetime;
+            main.startSpeed = ExhaustSpeed;
+            main.startSize = ExhaustSize;
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.85f, 0.55f, 1f));
+            main.gravityModifier = 0f;
+            main.maxParticles = ExhaustMaxParticles;
+
+            ParticleSystem.EmissionModule emission = ps.emission;
+            emission.enabled = true;
+            emission.rateOverTime = 0f;
+
+            ParticleSystem.ShapeModule shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = ExhaustConeAngle;
+            shape.radius = ExhaustNozzleRadius;
+            shape.radiusThickness = 1f;
+            shape.position = Vector3.zero;
+            shape.rotation = Vector3.zero;
+            shape.scale = Vector3.one;
+            shape.alignToDirection = false;
+
+            var gradient = new Gradient();
+            gradient.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(1f, 0.5f, 0.15f), 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.7f, 0.4f), new GradientAlphaKey(0f, 1f) });
+            ParticleSystem.ColorOverLifetimeModule colorModule = ps.colorOverLifetime;
+            colorModule.enabled = true;
+            colorModule.color = new ParticleSystem.MinMaxGradient(gradient);
+
+            ParticleSystem.SizeOverLifetimeModule sizeModule = ps.sizeOverLifetime;
+            sizeModule.enabled = true;
+            sizeModule.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.15f));
+
+            var particleRenderer = go.GetComponent<ParticleSystemRenderer>();
+            particleRenderer.renderMode = ParticleSystemRenderMode.Billboard;
+            particleRenderer.sharedMaterial = material;
+            particleRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            particleRenderer.receiveShadows = false;
+            particleRenderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            particleRenderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            return ps;
         }
 
         // ── 플레이어 / 권총 ──────────────────────────────────
