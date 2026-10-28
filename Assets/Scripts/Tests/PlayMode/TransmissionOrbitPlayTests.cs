@@ -122,10 +122,11 @@ namespace ProjectMeteor.Tests
                 Metric.Log("송수신기 궤도 표본 " + Describe(s));
             }
 
-            // 같은 궤도의 두 소행성(120도 / 180도 간격)은 서로 9000m 안에 오지 않는다: 중심 간 거리 2 x 8500 x sin(60도) = 14722m, 2 x 12000 = 24000m (안테나 위치 오프셋 +-156m 를 감안해도 9000m 보다 훨씬 멀다)
+            // L1-L2는 새 15000m 안에 들어오지만 행성에 가린다. H1-H2는 약24000m여서 거리도 초과한다.
             Assert.AreEqual(0, l1l2.Connected, "L1-L2 는 항상 끊김");
             Assert.AreEqual(0, h1h2.Connected, "H1-H2 는 항상 끊김");
-            Assert.Greater(l1l2.MinDistance, world.Config.transmission.maxDistance);
+            Assert.Less(l1l2.MinDistance, world.Config.transmission.maxDistance, "15000m 안에 들어오지만 행성이 가린다");
+            Assert.Greater(l1l2.Blocked, 0);
             Assert.Greater(h1h2.MinDistance, world.Config.transmission.maxDistance);
             Assert.AreEqual(0, l1l2.Flips);
             Assert.AreEqual(0, h1h2.Flips);
@@ -139,6 +140,17 @@ namespace ProjectMeteor.Tests
             }
             Assert.Greater(pl1.Blocked, 0, "행성-L1: 소행성이 지평선 너머로 넘어가 가려지는 때가 있다");
             Assert.Greater(ph1.OutOfRange, 0, "행성-H1: 멀어서 거리 초과인 때가 있다");
+
+            world.Config.transmission.maxDistance = 9000f;
+            Sweep oldPl1 = Run("행성-L1(이전 9000m)", 1200.0, 0.5, null, planetDir, l1, up);
+            Sweep oldPh1 = Run("행성-H1(이전 9000m)", 2400.0, 0.5, null, planetDir, h1, up);
+            Sweep oldL1H1 = Run("L1-H1(이전 9000m)", 2400.0, 0.5, l1, up, h1, up);
+            foreach (Sweep s in new[] { oldPl1, oldPh1, oldL1H1 })
+            {
+                Assert.AreEqual(0, s.Mismatches);
+                Metric.Log("송수신기 이전 거리 비교 " + Describe(s));
+            }
+            world.Config.transmission.maxDistance = 15000f;
         }
 
         // ── 닫힌 식과 비교하는 단순 구성 ────────────────────────

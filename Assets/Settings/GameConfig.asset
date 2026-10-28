@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 16
+  schemaVersion: 17
   planet:
     radius: 6000
     gravity: 22
@@ -108,7 +108,7 @@ MonoBehaviour:
     upgradeCostMultiplier: 1.8
   turret:
     energyConsumption: 12
-    range: 60
+    range: 300
     damage: 5
     fireRate: 12
     turnSpeedDeg: 540
@@ -116,7 +116,7 @@ MonoBehaviour:
     defaultTargetMode: 0
   missileLauncher:
     energyConsumption: 14
-    range: 90
+    range: 1500
     reloadSeconds: 3
     damage: 100
     missileSpeed: 80
@@ -125,10 +125,15 @@ MonoBehaviour:
     hitMargin: 0.5
   laser:
     energyConsumption: 18
-    range: 70
+    range: 600
     damagePerSecond: 40
     beamWidth: 0.3
     sparkIntervalSeconds: 0.1
+  defenseRange:
+    segments: 128
+    width: 0.8
+    surfaceOffset: 0.3
+    color: {r: 0.1, g: 1.6, b: 1.8, a: 1}
   shield:
     energyConsumption: 15
     radius: 30
@@ -224,7 +229,7 @@ MonoBehaviour:
     exhaustMaxRate: 140
     worldLimit: 40000
   transmission:
-    maxDistance: 9000
+    maxDistance: 15000
     antennaHeight: 6
     linkWidth: 0.12
   build:
@@ -265,6 +270,20 @@ MonoBehaviour:
   fx:
     tracerSeconds: 0.06
     tracerWidth: 0.07
+    defenseTracerSeconds: 0.15
+    defenseTracerWidth: 0.35
+    muzzleFlashParticles: 8
+    muzzleFlashSeconds: 0.1
+    muzzleFlashSize: 0.8
+    muzzleFlashSpeed: 5
+    muzzleFlashSpread: 0.35
+    muzzleFlashColor: {r: 1, g: 0.65, b: 0.15, a: 1}
+    meteorBurstParticles: 24
+    meteorBurstSeconds: 0.8
+    meteorBurstSize: 2.5
+    meteorBurstSpeed: 18
+    meteorBurstRadiusMultiplier: 1
+    meteorBurstColor: {r: 1, g: 0.35, b: 0.06, a: 1}
     sparkSeconds: 0.15
     sparkSize: 0.5
     impactSeconds: 0.7
@@ -288,6 +307,8 @@ MonoBehaviour:
     statusGap: 8
     statusWidthSlack: 4
     statusBackgroundAlpha: 0.9
+    markerAvoidancePadding: 8
+    markerLeaderWidth: 1.5
   motion:
     drillDegPerSecond: 120
     gearDegPerSecond: 60

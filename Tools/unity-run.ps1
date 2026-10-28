@@ -11,8 +11,8 @@
     play    : -runTests PlayMode  (needs graphics for VisualSmokePlayTests / screenshots: omit -NoGraphics)
 
   Output: TestResults\<Tag>_<Mode>.log  (+ <Tag>_<Mode>_results.xml for edit/play). Read them with Tools\unity-report.ps1.
-  Only ONE Unity instance may work on this project at a time (and RAM is tight), so this script waits until
-  any other Unity.exe that has this project open has exited (max 25 min).
+  Only ONE Unity instance may work on this project at a time. If another Unity.exe has this project open,
+  this script stops without launching another instance.
   Exit code = Unity exit code (edit/play: 0 = all passed, 2 = some tests failed).
 #>
 param(

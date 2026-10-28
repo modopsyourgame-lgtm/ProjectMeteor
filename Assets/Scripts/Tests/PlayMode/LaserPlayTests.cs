@@ -241,6 +241,9 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(1e5f, meteor.Health);
 
             meteor.transform.position = laser.transform.position + laser.transform.up * 35f + laser.transform.right * 20f;
+            // 이 시험은 실제 Meteor.Update 없이 같은 프레임 안에서 Transform을 옮긴다.
+            // 사거리600m의 최초 위치612m는 미탐지이므로, 실제 프레임의 탐지 갱신을 명시적으로 재현한다.
+            world.Gm.Detection.Refresh();
             laser.Tick(dt);
             Assert.AreSame(meteor, laser.Target);
             Assert.IsTrue(laser.Beam.enabled);
@@ -250,6 +253,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(world.Config.laser.beamWidth, laser.Beam.widthMultiplier, 1e-6f);
 
             meteor.transform.position = laser.transform.position + laser.transform.up * (range + 5f);
+            world.Gm.Detection.Refresh();
             laser.Tick(dt);
             Assert.IsNull(laser.Target, "사거리 밖으로 나가면");
             Assert.IsFalse(laser.Beam.enabled, "빔이 꺼진다");

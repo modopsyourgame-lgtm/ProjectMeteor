@@ -46,6 +46,7 @@ MonoBehaviour:
   pylonLinkMaterial: {fileID: 2100000, guid: 01d40a481e761df42baab3b471919eb7, type: 2}
   transmissionLinkMaterial: {fileID: 2100000, guid: a1a93f66eba5d1342ad9fbebce8f6925, type: 2}
   tracerMaterial: {fileID: 2100000, guid: 3186b30a429e94648a251b7591e71444, type: 2}
+  defenseRangeMaterial: {fileID: 2100000, guid: 4f4bbccf5f78b3940b3e9d7f92f89cb0, type: 2}
   sparkMaterial: {fileID: 2100000, guid: 573c107348b3f074c8ef280bfea31e52, type: 2}
   impactMaterial: {fileID: 2100000, guid: 8fb2dfb26ed511f4c9603e8da56c33d2, type: 2}
   previewValidMaterial: {fileID: 2100000, guid: 9ab8c483f05eb51409811d41eb1ba289, type: 2}

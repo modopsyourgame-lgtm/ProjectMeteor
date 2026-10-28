@@ -16,6 +16,18 @@ namespace ProjectMeteor
             if (FxRunner.Instance != null) FxRunner.Instance.Spark(point);
         }
 
+        /// <summary>방어 포탑의 더 굵고 오래 남는 예광과 총구 소켓을 따라가는 섬광. 권총 예광과 분리된 연출 설정을 쓴다.</summary>
+        public static void DefenseShot(Vector3 from, Vector3 to, Transform muzzle = null)
+        {
+            if (FxRunner.Instance != null) FxRunner.Instance.DefenseShot(from, to, muzzle);
+        }
+
+        /// <summary>운석이 공중에서 격추된 위치에 퍼지는 불꽃. 피해와 파편 생성은 Meteor 의 기존 규칙 그대로다.</summary>
+        public static void MeteorBurst(Vector3 point, float meteorRadius)
+        {
+            if (FxRunner.Instance != null) FxRunner.Instance.MeteorBurst(point, meteorRadius);
+        }
+
         /// <param name="follow">이 천체/오브젝트를 따라 움직이게 할 부모 (2차 7단계: 움직이는 소행성에 부딪힌 충돌 이펙트는 소행성과 함께 간다). 비우면 월드에 고정</param>
         public static void Impact(Vector3 center, float radius, Transform follow = null)
         {
@@ -26,7 +38,7 @@ namespace ProjectMeteor
     /// <summary>총알 궤적 / 피격 스파크 / 지표 충돌 범위 표시. 궤적·스파크는 풀링한다.</summary>
     public sealed class FxRunner : MonoBehaviour
     {
-        enum Kind { Tracer, Spark, Impact }
+        enum Kind { Tracer, Spark, Impact, MuzzleFlash, MeteorBurst }
 
         sealed class Item
         {
@@ -39,6 +51,8 @@ namespace ProjectMeteor
             public float Size;
             public Color BaseColor;
             public Color EmissionColor;
+            public ParticleSystem Particles;
+            public Transform Follow;
         }
 
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -52,12 +66,22 @@ namespace ProjectMeteor
         readonly List<Item> active = new List<Item>();
         readonly Stack<Item> tracerPool = new Stack<Item>();
         readonly Stack<Item> sparkPool = new Stack<Item>();
+        readonly Stack<Item> flashPool = new Stack<Item>();
+        readonly Stack<Item> burstPool = new Stack<Item>();
+        Material particleMaterial;
+
+        public int MuzzleFlashesEmitted { get; private set; }
+        public int MeteorBurstsEmitted { get; private set; }
 
         public void Init(GameConfig config, PrefabCatalog prefabCatalog)
         {
             cfg = config;
             catalog = prefabCatalog;
             block = new MaterialPropertyBlock();
+            // 이미 연결된 우주선 배기의 소프트 점/더하기 재질을 재사용한다. 장면마다 한 번만 프리팹을 조회한다.
+            ParticleSystemRenderer exhaust = catalog != null && catalog.spaceshipPrefab != null
+                ? catalog.spaceshipPrefab.GetComponentInChildren<ParticleSystemRenderer>(true) : null;
+            particleMaterial = exhaust != null ? exhaust.sharedMaterial : catalog != null ? catalog.sparkMaterial : null;
             Instance = this;
         }
 
@@ -68,14 +92,106 @@ namespace ProjectMeteor
 
         public void Tracer(Vector3 from, Vector3 to)
         {
+            EmitTracer(from, to, cfg.fx.tracerSeconds, cfg.fx.tracerWidth);
+        }
+
+        void EmitTracer(Vector3 from, Vector3 to, float seconds, float width)
+        {
             if (catalog == null || catalog.tracerMaterial == null) return;
             Item it = tracerPool.Count > 0 ? tracerPool.Pop() : CreateTracer();
-            it.Life = it.Total = Mathf.Max(0.01f, cfg.fx.tracerSeconds);
-            it.Line.widthMultiplier = cfg.fx.tracerWidth;
+            it.Life = it.Total = Mathf.Max(0.01f, seconds);
+            it.Line.widthMultiplier = width;
             it.Line.SetPosition(0, from);
             it.Line.SetPosition(1, to);
             it.Go.SetActive(true);
             active.Add(it);
+        }
+
+        public void DefenseShot(Vector3 from, Vector3 to, Transform muzzle = null)
+        {
+            FxConfig f = cfg.fx;
+            EmitTracer(from, to, f.defenseTracerSeconds, f.defenseTracerWidth);
+            if (particleMaterial == null) return;
+            Item it = flashPool.Count > 0 ? flashPool.Pop() : CreateParticles(Kind.MuzzleFlash, "MuzzleFlash", true);
+            Vector3 direction = to - from;
+            Quaternion rotation = muzzle != null ? muzzle.rotation : Quaternion.LookRotation(direction.sqrMagnitude > 1e-8f ? direction : Vector3.forward);
+            it.Go.transform.SetPositionAndRotation(from, rotation);
+            it.Follow = muzzle;
+            BeginBurst(it, f.muzzleFlashSeconds, f.muzzleFlashSize, f.muzzleFlashColor, f.muzzleFlashParticles);
+            for (int i = 0; i < f.muzzleFlashParticles; i++)
+            {
+                Vector2 spread = Random.insideUnitCircle * f.muzzleFlashSpread;
+                var emit = new ParticleSystem.EmitParams { velocity = new Vector3(spread.x, spread.y, 1f).normalized * f.muzzleFlashSpeed };
+                it.Particles.Emit(emit, 1);
+            }
+            MuzzleFlashesEmitted++;
+        }
+
+        public void MeteorBurst(Vector3 point, float meteorRadius)
+        {
+            if (particleMaterial == null) return;
+            FxConfig f = cfg.fx;
+            Item it = burstPool.Count > 0 ? burstPool.Pop() : CreateParticles(Kind.MeteorBurst, "MeteorBurst", false);
+            it.Go.transform.SetPositionAndRotation(point, Quaternion.identity);
+            BeginBurst(it, f.meteorBurstSeconds, f.meteorBurstSize, f.meteorBurstColor, f.meteorBurstParticles);
+            for (int i = 0; i < f.meteorBurstParticles; i++)
+            {
+                Vector3 direction = Random.onUnitSphere;
+                var emit = new ParticleSystem.EmitParams
+                {
+                    position = point + direction * Mathf.Max(0f, meteorRadius) * f.meteorBurstRadiusMultiplier,
+                    velocity = direction * f.meteorBurstSpeed,
+                };
+                it.Particles.Emit(emit, 1);
+            }
+            MeteorBurstsEmitted++;
+        }
+
+        void BeginBurst(Item it, float seconds, float size, Color color, int count)
+        {
+            it.Life = it.Total = Mathf.Max(0.01f, seconds);
+            it.Go.SetActive(true);
+            it.Particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = it.Particles.main;
+            main.startLifetime = it.Total;
+            main.startSize = Mathf.Max(0.01f, size);
+            main.startColor = color;
+            main.maxParticles = Mathf.Max(1, count);
+            it.Particles.Play();
+            active.Add(it);
+        }
+
+        Item CreateParticles(Kind kind, string name, bool local)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.startSpeed = 0f;
+            main.simulationSpace = local ? ParticleSystemSimulationSpace.Local : ParticleSystemSimulationSpace.World;
+            main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+            var emission = ps.emission;
+            emission.enabled = false;
+            var shape = ps.shape;
+            shape.enabled = false;
+            var size = ps.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0f));
+            var color = ps.colorOverLifetime;
+            color.enabled = true;
+            var fade = new Gradient();
+            fade.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+            color.color = new ParticleSystem.MinMaxGradient(fade);
+            var renderer = ps.GetComponent<ParticleSystemRenderer>();
+            renderer.sharedMaterial = particleMaterial;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            go.SetActive(false);
+            return new Item { Kind = kind, Go = go, Particles = ps };
         }
 
         public void Spark(Vector3 point)
@@ -133,9 +249,11 @@ namespace ProjectMeteor
             return new Item { Kind = Kind.Spark, Go = go };
         }
 
-        void Update()
+        void Update() => Tick(Time.deltaTime);
+
+        /// <summary>풀에 있는 연출의 수명을 진행한다. 실제 Update와 고정 시간 검증이 같은 경로를 쓴다.</summary>
+        public void Tick(float dt)
         {
-            float dt = Time.deltaTime;
             for (int i = active.Count - 1; i >= 0; i--)
             {
                 Item it = active[i];
@@ -145,6 +263,7 @@ namespace ProjectMeteor
                     active.RemoveAt(i);
                     continue;
                 }
+                if (it.Follow != null) it.Go.transform.SetPositionAndRotation(it.Follow.position, it.Follow.rotation);
                 it.Life -= dt;
                 if (it.Life <= 0f)
                 {
@@ -183,6 +302,13 @@ namespace ProjectMeteor
                 case Kind.Spark:
                     it.Go.SetActive(false);
                     sparkPool.Push(it);
+                    break;
+                case Kind.MuzzleFlash:
+                case Kind.MeteorBurst:
+                    it.Particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                    it.Follow = null;
+                    it.Go.SetActive(false);
+                    (it.Kind == Kind.MuzzleFlash ? flashPool : burstPool).Push(it);
                     break;
                 default:
                     Destroy(it.Go);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
@@ -11,7 +12,7 @@ using Object = UnityEngine.Object;
 namespace ProjectMeteor.Tests
 {
     /// <summary>
-    /// 실제로 화면에 놓인 HUD 패널의 배치 (2차 10단계): 해상도 1280x720 · 1920x1080 · 2560x1440 · 4:3 1024x768 의 렌더 텍스처를 카메라에 걸고 HUD 캔버스를 붙여
+    /// 실제로 화면에 놓인 HUD 패널의 배치 (2차 10단계): 해상도 1280x720 · 1920x1080 · 2560x1440 · 4:3 1024x768 · 21:9 2560x1080/3440x1440 의 렌더 텍스처를 카메라에 걸고 HUD 캔버스를 붙여
     /// (1) 캔버스 크기가 CanvasScaler 계산(<see cref="HudLayout.CanvasSize"/>)과 같은지, (2) 가장 많은 것이 한꺼번에 떠 있을 때(상태 패널 최대 줄 · 조준 패널 · 건설 메뉴 · 안내 · 알림)
     /// 모든 패널 사각형이 화면 안에 있고 서로 겹치지 않는지, (3) 순수 계산의 사각형과 같은지, (4) 글자가 패널 안에 들어가는지,
     /// (5) 우주선을 조종하는 동안(3차 2단계) 우주선 계기 패널이 켜지고 십자선 · 조준 정보 · 건설 메뉴가 숨는 상태에서 같은 검사를 하고 계기 패널이 숨은 패널의 자리와도 겹치지 않는지 본다.
@@ -22,6 +23,7 @@ namespace ProjectMeteor.Tests
         static readonly Vector2Int[] Resolutions =
         {
             new Vector2Int(1280, 720), new Vector2Int(1920, 1080), new Vector2Int(2560, 1440), new Vector2Int(1024, 768),
+            new Vector2Int(2560, 1080), new Vector2Int(3440, 1440),
         };
 
         TestWorld world;
@@ -125,19 +127,19 @@ namespace ProjectMeteor.Tests
         }
 
         [UnityTest]
-        public IEnumerator AtTheFourResolutions_EveryPanelIsInsideTheScreen_AndNoTwoPanelsOverlap_EvenWithTheMostContentShown()
+        public IEnumerator AtTheSixResolutions_EveryPanelIsInsideTheScreen_AndNoTwoPanelsOverlap_EvenWithTheMostContentShown()
         {
-            yield return MostContentAtTheFourResolutions(new HudConfig().shieldListMaxLines);
+            yield return MostContentAtTheSixResolutions(new HudConfig().shieldListMaxLines);
         }
 
         [UnityTest]
-        public IEnumerator AtTheFourResolutions_EveryPanelIsInsideTheScreen_AndNoTwoPanelsOverlap_EvenWithTheLongestAllowedShieldList()
+        public IEnumerator AtTheSixResolutions_EveryPanelIsInsideTheScreen_AndNoTwoPanelsOverlap_EvenWithTheLongestAllowedShieldList()
         {
             // 2차 10단계 수정 라운드 11: 보호막 목록 줄 수의 허용 한계(5)에서도 같다 (기본 4줄에서만 보면 에셋에서 줄 수를 늘렸을 때 겹침을 못 잡는다)
-            yield return MostContentAtTheFourResolutions(HudConfig.ShieldListLimit);
+            yield return MostContentAtTheSixResolutions(HudConfig.ShieldListLimit);
         }
 
-        IEnumerator MostContentAtTheFourResolutions(int listLines)
+        IEnumerator MostContentAtTheSixResolutions(int listLines)
         {
             yield return Setup(c => c.hud.shieldListMaxLines = listLines);
             GameManager gm = Gm;
@@ -246,6 +248,7 @@ namespace ProjectMeteor.Tests
                 report.Append(res.x).Append('x').Append(res.y).Append(": 캔버스 ").Append(canvas.x.ToString("F1")).Append('x').Append(canvas.y.ToString("F1"))
                       .Append(", 패널 ").Append(rects.Count).Append("개 화면 안·겹침 0, 상태 패널 ").Append(rects[3].Rect.width.ToString("F0")).Append('x').Append(rects[3].Rect.height.ToString("F0"))
                       .Append(" 가장 긴 줄 ").Append(widest.ToString("F1")).Append(" / 패널 가로 ").Append(hud.Status.PanelWidth.ToString("F0")).Append("(최대 ").Append(cfg.statusPanelMaxWidth.ToString("F0")).Append("); ");
+                if (res.x > res.y * 16f / 9f) SaveShot("S4_HUD_ground_" + res.x + "x" + res.y + "_shield" + listLines);
                 cam.targetTexture = null;
                 rt.Release();
                 Object.Destroy(rt);
@@ -255,7 +258,84 @@ namespace ProjectMeteor.Tests
         }
 
         [UnityTest]
-        public IEnumerator WhilePiloting_TheShipPanelIsShown_TheAimPanelsHide_AndEverythingFitsAtTheFourResolutions()
+        public IEnumerator ExpandedShieldSummaryKeepsMarkersVisibleOutsideThePanelWithAnAccurateLeaderAtBothUltraWideResolutions()
+        {
+            yield return Setup(c =>
+            {
+                c.hud.shieldListMaxLines = HudConfig.ShieldListLimit;
+                c.GetMeteor(MeteorSize.Small).fallSpeed = 0f;
+            });
+            MakeTheStatusPanelAsTallAsPossible(HudConfig.ShieldListLimit);
+            Gm.Player.GetComponent<PlayerCameraRig>().enabled = false;
+            Vector3 up = (Gm.Player.transform.position - world.Planet.Center).normalized;
+            cam.transform.SetPositionAndRotation(world.Planet.Center + up * (world.Planet.Radius + 2f), Quaternion.LookRotation(up, Vector3.forward));
+            foreach (Vector2Int res in new[] { new Vector2Int(2560, 1080), new Vector2Int(3440, 1440) })
+            {
+                rt = new RenderTexture(res.x, res.y, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                rt.Create();
+                cam.targetTexture = rt;
+                hud.AttachToCamera(cam);
+                yield return null;
+                yield return null;
+                hud.RefreshNow();
+                Canvas.ForceUpdateCanvases();
+                RectTransform canvasRoot = (RectTransform)hud.Canvas.transform;
+                Vector2 canvas = canvasRoot.rect.size;
+                Rect statusBounds = CanvasRect(hud.Status.Rect, canvasRoot);
+                Assert.Greater(statusBounds.width, Gm.Config.hud.statusPanelWidth, "긴 보호막 요약 때문에 패널이 넓어져 있다");
+                Vector2 intended = new Vector2(statusBounds.center.x / canvas.x, 1f - statusBounds.center.y / canvas.y);
+                Meteor meteor = world.SpawnMeteor(MeteorSize.Small, cam.ViewportToWorldPoint(new Vector3(intended.x, intended.y, 200f)));
+                Gm.Detection.Refresh();
+                yield return null;
+                yield return null;
+                hud.RefreshNow();
+                hud.RefreshMarkersNow();
+                int index = -1;
+                for (int i = 0; i < hud.DetectionMarkerCount; i++) if (hud.DetectionMarkerMeteor(i) == meteor) index = i;
+                Assert.GreaterOrEqual(index, 0, "패널 뒤 운석도 탐지 마커를 유지한다");
+                Assert.IsTrue(hud.DetectionMarkerShown(index));
+                Assert.IsTrue(hud.DetectionMarkerLeaderShown(index), "이동한 마커는 원래 투영점에 연결된다");
+                Vector3 projected = cam.WorldToViewportPoint(meteor.TargetPosition);
+                Assert.IsTrue(statusBounds.Contains(new Vector2(projected.x * canvas.x, (1f - projected.y) * canvas.y)), "원래 투영점은 넓어진 보호막 패널 안");
+                Rect markerBounds = hud.DetectionMarkerBounds(index);
+                Assert.IsTrue(HudLayout.Inside(markerBounds, canvas), "마름모와 라벨 전체가 화면 안");
+                foreach (string name in new[] { "TopLeft", "TopCenter", "TopRight", "Status", "BottomLeft", "Crosshair" })
+                    Assert.IsFalse(HudLayout.Overlaps(markerBounds, CanvasRect(Panel(name), canvasRoot)), name + "이 마커 라벨을 가리지 않는다");
+                // 저장된 투영값 대신 실제 연결선 RectTransform 끝을 읽어 연결 방향과 길이까지 확인한다.
+                Vector2 end = hud.DetectionMarkerLeaderEndViewport(index);
+                Assert.AreEqual(projected.x, end.x, 0.0001f);
+                Assert.AreEqual(projected.y, end.y, 0.0001f);
+                Assert.AreEqual(projected.x, hud.DetectionMarkerProjectedViewport(index).x, 0.0001f);
+                Assert.AreEqual(projected.y, hud.DetectionMarkerProjectedViewport(index).y, 0.0001f);
+                SaveShot("S4_HUD_marker_" + res.x + "x" + res.y);
+                Metric.Log($"HUD 마커 회피 {res.x}x{res.y}: 상태 패널 {statusBounds}, 원투영 {projected}, 표시 {hud.DetectionMarkerViewport(index)}, 연결선 끝 {end}, 마커 전체 {markerBounds}: 패널 겹침 0");
+                Object.Destroy(meteor.gameObject);
+                cam.targetTexture = null;
+                rt.Release();
+                Object.Destroy(rt);
+                rt = null;
+            }
+        }
+
+        void SaveShot(string name)
+        {
+            string directory = Environment.GetEnvironmentVariable("METEOR_SHOT_DIR");
+            if (string.IsNullOrEmpty(directory)) directory = Path.Combine("TestResults", "screenshots");
+            Directory.CreateDirectory(directory);
+            RenderTexture previous = RenderTexture.active;
+            RenderTexture.active = rt;
+            var texture = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false, false);
+            texture.ReadPixels(new Rect(0f, 0f, rt.width, rt.height), 0, 0);
+            texture.Apply();
+            RenderTexture.active = previous;
+            string path = Path.Combine(directory, name + ".png");
+            File.WriteAllBytes(path, texture.EncodeToPNG());
+            Object.Destroy(texture);
+            Metric.Log("HUD 스크린샷: " + Path.GetFullPath(path));
+        }
+
+        [UnityTest]
+        public IEnumerator WhilePiloting_TheShipPanelIsShown_TheAimPanelsHide_AndEverythingFitsAtTheSixResolutions()
         {
             yield return Setup(c => c.hud.shieldListMaxLines = HudConfig.ShieldListLimit);
             GameManager gm = Gm;
@@ -347,6 +427,7 @@ namespace ProjectMeteor.Tests
                 report.Append(res.x).Append('x').Append(res.y).Append(": 캔버스 ").Append(canvas.x.ToString("F1")).Append('x').Append(canvas.y.ToString("F1"))
                       .Append(", 계기 패널 ").Append(shipRect.width.ToString("F0")).Append('x').Append(shipRect.height.ToString("F0")).Append(" (x ").Append(shipRect.xMin.ToString("F0")).Append('~').Append(shipRect.xMax.ToString("F0"))
                       .Append(" y ").Append(shipRect.yMin.ToString("F0")).Append('~').Append(shipRect.yMax.ToString("F0")).Append(") 화면 안·겹침 0; ");
+                if (res.x > res.y * 16f / 9f) SaveShot("S4_HUD_ship_" + res.x + "x" + res.y);
                 cam.targetTexture = null;
                 rt.Release();
                 Object.Destroy(rt);

@@ -87,7 +87,7 @@ namespace ProjectMeteor.Tests
             var asteroid = new AsteroidConfig();
             var build = new BuildConfig();
             var pylon = new PylonConfig();
-            Assert.AreEqual(9000f, t.maxDistance, "연결 최대 거리 9000m");
+            Assert.AreEqual(15000f, t.maxDistance, "연결 최대 거리 15000m");
             Assert.AreEqual(6f, t.antennaHeight, "안테나 높이 6m (프리팹 꼭대기 높이)");
             Assert.AreEqual(0.12f, t.linkWidth, "연결선 굵기 0.12m");
             Assert.LessOrEqual(t.linkWidth, new FxConfig().wireWidth, "명세의 '가는 발광 선': 전선(0.12m)보다 굵지 않다 (처음 0.4m 는 굵은 막대로 보여 리뷰에서 지적됨)");

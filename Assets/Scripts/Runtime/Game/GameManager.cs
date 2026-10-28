@@ -83,6 +83,7 @@ namespace ProjectMeteor
         /// <summary>운석 낙하 허용 구역 (중심 = 플레이어 최초 스폰 지점, 반경은 PlayTime 에 따라 커진다)</summary>
         public DropZone DropZone { get; private set; }
         public WireView Wires { get; private set; }
+        public DefenseRangeView DefenseRanges { get; private set; }
         /// <summary>우주선 시스템 (3차 2단계, 실행 순서 -40): 건조소 E 로 건조 · 호출, 탑승 · 하차, 조종 입력, 카메라, 정리. 로켓 시스템(2차 8단계)을 대신한다</summary>
         public SpaceshipSystem Ships { get; private set; }
         /// <summary>송전탑 근접 연결선 표시 (2차 6단계): 연결된 건물/송전탑 사이의 가는 발광 선. 간선 구성이 바뀔 때만 다시 놓는다</summary>
@@ -225,6 +226,8 @@ namespace ProjectMeteor
             TransmissionLinks = gameObject.AddComponent<TransmissionLinkView>();
             TransmissionLinks.Init(this);
             Ships = gameObject.AddComponent<SpaceshipSystem>();
+            DefenseRanges = gameObject.AddComponent<DefenseRangeView>();
+            DefenseRanges.Init(this);
             Ships.Init(this);
 
             Camera cam = MainCamera;

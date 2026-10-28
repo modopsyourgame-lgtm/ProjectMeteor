@@ -53,7 +53,8 @@ namespace ProjectMeteor.Tests
                 if (inView != Hud.DetectionMarkerShown(i)) r.ShownMismatch++;
                 if (!inView) continue;
                 r.Shown++;
-                Vector2 marker = Hud.DetectionMarkerViewport(i);
+                // HUD 패널을 피한 마커는 실제 렌더링되는 연결선 끝이 운석 투영점을 따라야 한다.
+                Vector2 marker = Hud.DetectionMarkerLeaderShown(i) ? Hud.DetectionMarkerLeaderEndViewport(i) : Hud.DetectionMarkerViewport(i);
                 r.FinalError = Mathf.Max(r.FinalError, Mathf.Abs(vp.x - marker.x), Mathf.Abs(vp.y - marker.y));
                 if (hasPrevious)
                 {

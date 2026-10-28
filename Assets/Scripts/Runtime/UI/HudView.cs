@@ -16,6 +16,7 @@ namespace ProjectMeteor
     /// 3차 3단계 (전선 개편): 건설 메뉴가 도구 14개가 됐다 (전선 기둥 Mk1 · Mk2 · Mk3 = <c>[=]</c> <c>[[]</c> <c>[]]</c> 키). 전선 도구는 안내 문구가 새 규칙(좌클릭 연결 · 우클릭 철거 / 선택 취소)을 말하고,
     /// 첫 건물을 고르면 메뉴 맨 아래에 미리보기 정보 한 줄(길이 · 최대 · 비용, 못 이으면 이유를 경고색으로)을 보여 준다 - 값은 <see cref="BuildController"/> 의 <c>WirePreview*</c> 를 읽는다.
     /// 조준 건물 정보 패널에는 모든 건물에 '전선 연결 n/m' 줄이 생겼다.
+    /// 3차 4단계: 21:9는 세로 기준 배율, 탐지 마커는 패널 밖에 라벨을 놓고 실제 운석 투영점에 연결선을 남긴다.
     /// 모든 글자는 <b>내용이 바뀔 때만</b> 새로 만든다 (정수로 보이는 값의 키 비교) - 정상 상태의 프레임에는 문자열 할당이 없다.
     /// 건설 메뉴도 같다(수정 라운드 11: 도구 · 안내 문구를 정하는 값 · 도구별 비용 · 살 수 있는지가 키). 예외는 조준 건물 정보 패널(<c>Target</c>) 하나뿐이다 - 시설마다 줄과 값이 달라 매 프레임 문자열을 만든다 (측정만 한다).
     /// 실행 순서 30: 탐지 시스템(5)이 이번 프레임에 만든 탐지 목록과 운석의 이동이 끝난 뒤에 읽는다.
@@ -85,17 +86,38 @@ namespace ProjectMeteor
         sealed class MeteorMarker
         {
             public RectTransform Root;
+            public RectTransform Leader;
             public Text Label;
             public Meteor Meteor;
             public bool Shown;
+            public Vector2 ProjectedViewport;
+            public Rect DisplayBounds;
             public int LastAltitude = int.MinValue;
             public int LastSeconds = int.MinValue;
         }
 
         static readonly Color MarkerColor = new Color(1f, 0.82f, 0.30f, 0.95f);
+        const float MarkerRootSize = 14f, MarkerDiamondSize = 11f;
+        const float MarkerLabelX = 16f, MarkerLabelY = -5f, MarkerLabelWidth = 240f, MarkerLabelHeight = 24f, MarkerOutline = 1.2f;
+        static readonly Rect MarkerLocalBounds = MakeMarkerBounds();
         RectTransform markerRoot;
         readonly List<MeteorMarker> meteorMarkers = new List<MeteorMarker>();
         readonly List<Meteor> markerScratch = new List<Meteor>();
+        readonly List<RectTransform> markerPanels = new List<RectTransform>();
+        readonly List<Rect> markerPanelRects = new List<Rect>();
+        readonly Vector3[] markerCorners = new Vector3[4];
+        readonly HudMarkerLayout markerLayout = new HudMarkerLayout();
+
+        static Rect MakeMarkerBounds()
+        {
+            float halfDiamond = MarkerDiamondSize * Mathf.Sqrt(2f) * 0.5f;
+            float labelLeft = MarkerLabelX - MarkerRootSize * 0.5f;
+            float labelTop = MarkerLabelY - MarkerRootSize * 0.5f;
+            return Rect.MinMaxRect(Mathf.Min(-halfDiamond, labelLeft) - MarkerOutline,
+                Mathf.Min(-halfDiamond, labelTop) - MarkerOutline,
+                Mathf.Max(halfDiamond, labelLeft + MarkerLabelWidth) + MarkerOutline,
+                Mathf.Max(halfDiamond, labelTop + MarkerLabelHeight) + MarkerOutline);
+        }
 
         /// <summary>이번 프레임에 마커를 배정한 탐지 운석 수 (탐지 운석 수와 같다. 최대 개수 <c>detection.hudMarkerMax</c> 까지, 넘으면 낙하가 임박한 순)</summary>
         public int DetectionMarkerCount { get; private set; }
@@ -114,6 +136,20 @@ namespace ProjectMeteor
 
         /// <summary>마커 i 가 놓인 뷰포트 좌표 (0~1, 카메라 화면 비율. 보이는 마커만 의미가 있다)</summary>
         public Vector2 DetectionMarkerViewport(int index) => meteorMarkers[index].Root.anchorMin;
+
+        /// <summary>패널 회피 전 실제 운석 투영점. 마커를 옮겼으면 연결선 끝이 이 위치를 가리킨다.</summary>
+        public Vector2 DetectionMarkerProjectedViewport(int index) => meteorMarkers[index].ProjectedViewport;
+        public Rect DetectionMarkerBounds(int index) => meteorMarkers[index].DisplayBounds;
+        public bool DetectionMarkerLeaderShown(int index) => meteorMarkers[index].Leader.gameObject.activeInHierarchy;
+
+        /// <summary>실제 연결선 RectTransform의 끝을 뷰포트로 환산한다 (저장한 투영값을 대신 반환하지 않는다).</summary>
+        public Vector2 DetectionMarkerLeaderEndViewport(int index)
+        {
+            RectTransform leader = meteorMarkers[index].Leader;
+            RectTransform root = (RectTransform)canvas.transform;
+            Vector3 local = root.InverseTransformPoint(leader.TransformPoint(new Vector3(leader.rect.xMax, 0f, 0f)));
+            return new Vector2((local.x - root.rect.xMin) / root.rect.width, (local.y - root.rect.yMin) / root.rect.height);
+        }
 
         public Canvas Canvas => canvas;
 
@@ -162,7 +198,7 @@ namespace ProjectMeteor
             canvas = go.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 10;
-            var scaler = go.AddComponent<CanvasScaler>();
+            var scaler = go.AddComponent<HudCanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = HudLayout.ReferenceResolution;
             scaler.matchWidthOrHeight = HudLayout.MatchWidthOrHeight;
@@ -235,6 +271,12 @@ namespace ProjectMeteor
 
             // 우주선 계기 패널 (우하단, 조종 중에만 켜진다) - 3차 2단계
             shipPanel = new HudShipPanel(gm, root);
+
+            markerPanels.Add(tl); markerPanels.Add(tc); markerPanels.Add(tr); markerPanels.Add(bl);
+            markerPanels.Add(cross); markerPanels.Add(tp); markerPanels.Add(mp);
+            markerPanels.Add(status.Rect); markerPanels.Add(shipPanel.Rect);
+            markerPanels.Add((RectTransform)promptText.transform.parent);
+            markerPanels.Add((RectTransform)toastText.transform.parent);
 
             // 게임오버
             RectTransform gop = UiKit.Panel(root, "GameOver", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(4000, 4000), new Color(0.01f, 0.02f, 0.04f, 0.82f));
@@ -600,21 +642,24 @@ namespace ProjectMeteor
             while (meteorMarkers.Count <= index)
             {
                 int n = meteorMarkers.Count;
-                RectTransform r = UiKit.Rect(markerRoot, "MeteorMarker" + n, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(14f, 14f));
-                RectTransform diamond = UiKit.Panel(r, "Diamond", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(11f, 11f), MarkerColor);
+                RectTransform r = UiKit.Rect(markerRoot, "MeteorMarker" + n, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(MarkerRootSize, MarkerRootSize));
+                RectTransform leader = UiKit.Panel(r, "Leader", new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero, MarkerColor);
+                leader.gameObject.SetActive(false);
+                RectTransform diamond = UiKit.Panel(r, "Diamond", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(MarkerDiamondSize, MarkerDiamondSize), MarkerColor);
                 diamond.localRotation = Quaternion.Euler(0f, 0f, 45f);
-                Text label = UiKit.Label(r, "Label", 19, TextAnchor.MiddleLeft, MarkerColor, 16f, -5f, 240f, 24f);
+                Text label = UiKit.Label(r, "Label", 19, TextAnchor.MiddleLeft, MarkerColor, MarkerLabelX, MarkerLabelY, MarkerLabelWidth, MarkerLabelHeight);
                 var outline = label.gameObject.AddComponent<Outline>();
                 outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
-                outline.effectDistance = new Vector2(1.2f, -1.2f);
+                outline.effectDistance = new Vector2(MarkerOutline, -MarkerOutline);
                 r.gameObject.SetActive(false);
-                meteorMarkers.Add(new MeteorMarker { Root = r, Label = label });
+                meteorMarkers.Add(new MeteorMarker { Root = r, Leader = leader, Label = label });
             }
             return meteorMarkers[index];
         }
 
         /// <summary>
-        /// 탐지된 운석마다 운석 위치에 마커를 놓는다 (카메라 앞이고 화면 안일 때만 보인다 - 화면 밖 운석은 생략한다).
+        /// 탐지된 운석마다 마커를 놓는다. HUD 패널에 가리면 패널 밖으로 옮기고 실제 투영점까지 연결선을 그린다.
+        /// 카메라 앞이고 화면 안일 때만 보이며 화면 밖 운석은 생략한다.
         /// 마커 수 = 탐지 운석 수(최대 hudMarkerMax). 라벨은 정수로 반올림한 값이 바뀔 때만 다시 만든다.
         /// </summary>
         void RefreshDetectionMarkers()
@@ -625,6 +670,9 @@ namespace ProjectMeteor
             if (detection != null && markerRoot != null)
             {
                 detection.CopySoonest(markerScratch, gm.Config.detection.hudMarkerMax);
+                RectTransform canvasRoot = (RectTransform)canvas.transform;
+                Vector2 canvasSize = canvasRoot.rect.size;
+                if (markerScratch.Count > 0) ReadMarkerPanels(canvasRoot);
                 for (int i = 0; i < markerScratch.Count; i++)
                 {
                     MeteorMarker marker = AcquireMarker(i);
@@ -639,8 +687,20 @@ namespace ProjectMeteor
                         shown = vp.z > 0f && vp.x >= 0f && vp.x <= 1f && vp.y >= 0f && vp.y <= 1f;
                         if (shown)
                         {
-                            marker.Root.anchorMin = marker.Root.anchorMax = new Vector2(vp.x, vp.y);
+                            marker.ProjectedViewport = new Vector2(vp.x, vp.y);
+                            Vector2 source = new Vector2(vp.x * canvasSize.x, (1f - vp.y) * canvasSize.y);
+                            Vector2 displayed = markerLayout.Place(source, MarkerLocalBounds, canvasSize, markerPanelRects, gm.Config.hud.markerAvoidancePadding);
+                            marker.DisplayBounds = HudMarkerLayout.BoundsAt(displayed, MarkerLocalBounds);
+                            marker.Root.anchorMin = marker.Root.anchorMax = new Vector2(displayed.x / canvasSize.x, 1f - displayed.y / canvasSize.y);
                             marker.Root.anchoredPosition = Vector2.zero;
+                            Vector2 delta = new Vector2(source.x - displayed.x, displayed.y - source.y);
+                            bool leaderShown = delta.sqrMagnitude > 0.000001f && gm.Config.hud.markerLeaderWidth > 0f;
+                            if (marker.Leader.gameObject.activeSelf != leaderShown) marker.Leader.gameObject.SetActive(leaderShown);
+                            if (leaderShown)
+                            {
+                                marker.Leader.sizeDelta = new Vector2(delta.magnitude, gm.Config.hud.markerLeaderWidth);
+                                marker.Leader.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg);
+                            }
                             float altitude = (float)m.AltitudeMeters;
                             float seconds = m.SecondsToImpact;
                             int a = Mathf.RoundToInt(altitude);
@@ -667,6 +727,24 @@ namespace ProjectMeteor
             }
             DetectionMarkerCount = tracked;
             VisibleDetectionMarkerCount = visible;
+        }
+
+        void ReadMarkerPanels(RectTransform canvasRoot)
+        {
+            markerPanelRects.Clear();
+            for (int i = 0; i < markerPanels.Count; i++)
+            {
+                RectTransform panel = markerPanels[i];
+                if (!panel.gameObject.activeInHierarchy) continue;
+                if (panel == promptText.transform.parent && string.IsNullOrEmpty(promptText.text)) continue;
+                if (panel == toastText.transform.parent && string.IsNullOrEmpty(toastText.text)) continue;
+                panel.GetWorldCorners(markerCorners);
+                Vector3 bottomLeft = canvasRoot.InverseTransformPoint(markerCorners[0]);
+                Vector3 topRight = canvasRoot.InverseTransformPoint(markerCorners[2]);
+                markerPanelRects.Add(Rect.MinMaxRect(bottomLeft.x - canvasRoot.rect.xMin,
+                    canvasRoot.rect.yMax - topRight.y, topRight.x - canvasRoot.rect.xMin,
+                    canvasRoot.rect.yMax - bottomLeft.y));
+            }
         }
 
         // ── 신규 방어시설 정보 패널 문구 (2차 4단계, 순수 함수) ──────────

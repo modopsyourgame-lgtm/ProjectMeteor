@@ -9,10 +9,9 @@ namespace ProjectMeteor
     /// 효율로 정하면 전력이 없을 때 (소비 0 -> 충족률 1 -> 빔 켜짐 -> 소비 발생 -> 충족률 0 -> 빔 꺼짐 ...) 매 프레임 깜박이기 때문이다.
     /// 교전 중인데 효율이 0 이면 빔은 꺼진 채 전력만 요구한다. 교전 상태가 바뀔 때는 전력망을 다시 계산하도록 알린다(<see cref="Building.NotifyPowerChanged"/>).
     /// 실행 순서 10 (2차 5단계): 운석(<see cref="Meteor"/> 0)이 움직이고 탐지 시스템(<see cref="DetectionSystem"/> 5)이 이번 프레임의 탐지 여부를 계산한 뒤에 표적을 고른다.
-    /// 알려진 한계 (2차 5단계, 막지 않았다): 전력이 연결된 <see cref="Radar"/> 와 같은 전력망이면 교전 중 소비가 충족률을 내려 레이더 기여(= 탐지 고도)가 줄고,
-    /// 표적 고도가 '교전 중 탐지 고도 &lt; 고도 &lt;= 유휴 탐지 고도' 이면 표적이 미탐지가 되어 다음 틱에 교전이 풀리고, 소비가 0 이 되어 충족률이 돌아오면 다시 탐지되는 되먹임이 생긴다(빔이 한 틱씩 번갈아 켜지고 꺼짐).
-    /// 시설 사거리가 탐지 고도보다 길어야 닿으므로 기본 설정(레이저 사거리 70m &lt; 기본 탐지 고도 500m)에서는 나타나지 않는다. 레이더를 다른 전력망에 두거나 교전 중 소비를 감당하는 생산을 두면 안정적이다
-    /// (<c>DetectionTargetingPlayTests.ALaserAndAPoweredRadarOnOneGrid_...</c> 이 현재 동작과 대조군을 고정한다).
+    /// 3차 4단계: 최초 탐지한 표적이 살아 있고 사거리 안인 동안 교전 전력을 예약한다. 같은 망의 레이더가 소비 증가 때문에 탐지를 놓쳐도 예약은 유지하므로
+    /// 소비 감소 -> 레이더 탐지 회복 -> 소비 증가의 되먹임이 없다. 탐지 상실 동안에는 실제 표적/조준/빔/피해가 없으며, 예약한 운석이 죽거나 사거리를 벗어나면 전력을 해제한다.
+    /// 전력 예약 직후에도 탐지를 다시 확인해, 이전(유휴) 전력 상태의 탐지 결과로 한 발을 쏘는 일이 없게 한다.
     /// 에셋 연결 4단계: 모델의 Laser_Yaw / Laser_Pitch 노드를 <see cref="AimRig"/> 로 표적 쪽에 바로 맞추고(회전 시간 없음), 빔은 빔 소켓(Socket_Beam)에서 나간다.
     /// </summary>
     [DefaultExecutionOrder(10)]
@@ -24,6 +23,7 @@ namespace ProjectMeteor
         [SerializeField] LineRenderer beam;
 
         Meteor target;
+        Meteor reservedTarget;
         bool engaging;
         bool beamActive;
         float sparkTimer;
@@ -33,7 +33,7 @@ namespace ProjectMeteor
 
         public override string DisplayName => "레이저";
 
-        /// <summary>빔을 유지하는 동안(교전 중)만 설정된 전력을 쓰고, 표적이 없으면 0.</summary>
+        /// <summary>탐지 표적을 확보한 교전 동안 설정된 전력을 예약한다. 탐지가 끊겨도 해당 운석의 사망/사거리 이탈까지 예약을 유지한다.</summary>
         public override float Consumption
         {
             get
@@ -49,7 +49,7 @@ namespace ProjectMeteor
 
         public Meteor Target => target;
 
-        /// <summary>사거리 안에 표적이 있어 빔을 유지하려는 중인가 (전력을 요구한다)</summary>
+        /// <summary>최초 탐지한 표적에 대한 교전 전력을 예약 중인가. 현재 탐지가 끊기면 이 값이 true 여도 빔은 꺼진다.</summary>
         public bool IsEngaging => engaging;
 
         /// <summary>지금 빔이 실제로 나가고 있는가 (교전 중이고 효율이 0 보다 크다)</summary>
@@ -93,15 +93,15 @@ namespace ProjectMeteor
             GameManager gm = GameManager.Instance;
             if (gm == null || IsDestroyed) return;
             LaserConfig cfg = gm.Config.laser;
-
-            target = TargetSelector.Select(Meteor.Active, EmitterWorldPosition, cfg.range, TurretTargetMode.Nearest);
-
-            // 발사부를 표적 쪽으로 즉시 돌린다 (회전 시간 없음)
-            if (target != null && Rig.IsValid) Rig.Aim(target.TargetPosition - Rig.PivotPosition, 360f);
             Vector3 origin = EmitterWorldPosition;
 
+            if (reservedTarget != null && (!reservedTarget.IsAlive || !reservedTarget.isActiveAndEnabled ||
+                (reservedTarget.TargetPosition - origin).sqrMagnitude > cfg.range * cfg.range)) reservedTarget = null;
+            target = TargetSelector.Select(Meteor.Active, origin, cfg.range, TurretTargetMode.Nearest);
+            if (target != null) reservedTarget = target;
+
             // 교전 상태가 바뀌면 소비전력이 바뀐다 -> 효율을 읽기 전에 전력망을 다시 계산하게 한다
-            bool wantsPower = target != null;
+            bool wantsPower = reservedTarget != null;
             if (wantsPower != engaging)
             {
                 engaging = wantsPower;
@@ -109,7 +109,11 @@ namespace ProjectMeteor
             }
 
             float efficiency = engaging ? Efficiency : 0f;
-            beamActive = engaging && efficiency > 0f;
+            // Efficiency 가 새 소비를 반영해 전력망을 푼 뒤 탐지를 확인한다. 레이더와 같은 망이면 여기서 탐지를 잃을 수 있다.
+            if (target != null && !target.IsTargetable) target = null;
+            if (target != null && Rig.IsValid) Rig.Aim(target.TargetPosition - Rig.PivotPosition, 360f);
+            origin = EmitterWorldPosition;
+            beamActive = target != null && engaging && efficiency > 0f;
 
             if (beamActive)
             {
@@ -142,6 +146,9 @@ namespace ProjectMeteor
 
         protected override void OnDisable()
         {
+            reservedTarget = null;
+            target = null;
+            engaging = false;
             base.OnDisable();
             beamActive = false;
             if (beam != null) beam.enabled = false;

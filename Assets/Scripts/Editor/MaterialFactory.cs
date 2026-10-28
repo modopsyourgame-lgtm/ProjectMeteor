@@ -5,12 +5,13 @@ using UnityEngine.Rendering;
 
 namespace ProjectMeteor.EditorTools
 {
-    /// <summary>프로토타입에 쓰는 머티리얼 묶음. (전부 URP Lit; 발광체는 검은 베이스 + HDR Emission)</summary>
+    /// <summary>프로토타입에 쓰는 머티리얼 묶음. 발광체는 URP Lit, 파티클과 전술 범위선은 전용 Unlit 재질.</summary>
     public sealed class MeteorMaterials
     {
         public Material Planet, Wire, Tracer, Spark, Impact, PreviewValid, PreviewInvalid, Star;
         // 3차 3단계: 전선 도구 미리보기의 거부(빨강) 선. 청록 Wire 와 같은 구성(Lit + 발광)의 빨강
         public Material WireInvalid;
+        public Material DefenseRange;
         public Material PlayerBody, PlayerAccent, PlayerGun;
         public Material ExtractorBase;
         public readonly Material[] ExtractorLevel = new Material[5];
@@ -97,6 +98,7 @@ namespace ProjectMeteor.EditorTools
             // 초록 · 파랑 성분을 거의 0 으로 둔다: 발광 선형 0.2 는 화면(sRGB)에서 0.48 이라 분홍빛이 되지만 1.6 x 0.03 = 0.048 은 0.24 라서 붉은색이 남는다.
             m.WireInvalid = Lit("WireInvalid", Color.black, Glow(new Color(1f, 0.03f, 0.02f), 1.6f), 0f);
             m.Tracer = Lit("Tracer", Color.black, Glow(new Color(1f, 0.85f, 0.4f), 1.8f), 0f);
+            m.DefenseRange = DefenseRangeOverlay();
             m.Spark = Lit("Spark", Color.black, Glow(new Color(1f, 0.55f, 0.2f), 1.8f), 0f);
             m.Star = Lit("Star", Color.black, Glow(new Color(0.8f, 0.85f, 1.1f), 1.2f), 0f);
             m.Star.SetFloat("_Cull", 0f); // 양면
@@ -186,10 +188,26 @@ namespace ProjectMeteor.EditorTools
 
         // ── 머티리얼 ────────────────────────────────────────────
 
-        /// <summary>
-        /// 무광 URP Lit. 환경 반사가 없는 장면에서는 금속성/정반사가 어둡거나 그레이징 각도에서 번쩍이기만 하므로
-        /// 스페큘러와 환경 반사를 끄고 금속성을 0으로 둔다.
-        /// </summary>
+        /// <summary>지표 좌표를 유지하면서 지평선 너머도 보여 주는 깊이 검사 없는 전술 범위선.</summary>
+        static Material DefenseRangeOverlay()
+        {
+            const string path = MaterialDir + "/DefenseRange.mat";
+            Shader shader = Shader.Find("ProjectMeteor/DefenseRangeOverlay");
+            if (shader == null) throw new System.InvalidOperationException("DefenseRangeOverlay shader is missing.");
+            Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(shader);
+                AssetDatabase.CreateAsset(material, path);
+            }
+            else material.shader = shader;
+            material.SetColor("_BaseColor", Color.white);
+            material.renderQueue = (int)RenderQueue.Transparent - 10; // 지형 뒤 범위선은 보이되 HUD 글자보다 먼저 그린다.
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        /// <summary>무광 URP Lit. 스페큘러와 환경 반사를 끄고 금속성을 0으로 둔다.</summary>
         static Material Lit(string name, Color baseColor, Color emission, float smoothness,
             Texture2D baseMap = null, Texture2D emissionMap = null)
         {

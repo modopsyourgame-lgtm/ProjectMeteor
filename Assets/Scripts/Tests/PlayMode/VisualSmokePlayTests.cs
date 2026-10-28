@@ -1072,7 +1072,7 @@ namespace ProjectMeteor.Tests
                 if (tx.State == TransmissionState.Blocked && blockedTime < 0.0 && t > 100.0) blockedTime = t;
                 if (tx.State == TransmissionState.OutOfRange && outOfRangeTime < 0.0 && t > 100.0) outOfRangeTime = t;
             }
-            Assert.Less(bestDistance, 9000.0, "한 궤도 안에 연결되는 때가 있다");
+            Assert.LessOrEqual(bestDistance, (double)gm.Config.transmission.maxDistance, "한 궤도 안에 설정된 최대 거리 이내로 연결되는 때가 있다");
             Assert.GreaterOrEqual(blockedTime, 0.0, "소행성이 지평선 너머로 넘어가 행성에 가려지는 때가 있다");
             gm.SetPlayTime(bestTime);
             foreach (Asteroid a in gm.Asteroids) a.UpdateOrbit();
@@ -1109,7 +1109,8 @@ namespace ProjectMeteor.Tests
             yield return new WaitForSeconds(0.4f);
             Assert.AreSame(aimedTx, aimer.AimedBuilding, "정면 8m 앞의 송신기를 바라보고 있다");
             Assert.IsTrue(panel.gameObject.activeInHierarchy);
-            foreach (string piece in new[] { "송신기", "중계 전용", "짝  수신기 · 소행성 L1", "거리", "최대 9000m", "상태  연결됨", "전력망", "충족률", "망 안의 시설" }) StringAssert.Contains(piece, label.text, "패널 문구");
+            string maximumDistanceText = "최대 " + gm.Config.transmission.maxDistance.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "m";
+            foreach (string piece in new[] { "송신기", "중계 전용", "짝  수신기 · 소행성 L1", "거리", maximumDistanceText, "상태  연결됨", "전력망", "충족률", "망 안의 시설" }) StringAssert.Contains(piece, label.text, "패널 문구");
             panelWidth = ((RectTransform)panel).rect.width;
             panelHeight = ((RectTransform)panel).rect.height;
             Assert.LessOrEqual(16f + label.preferredWidth, panelWidth, "가장 긴 줄이 패널 가로 안에 들어간다");
@@ -1128,7 +1129,8 @@ namespace ProjectMeteor.Tests
             foreach (string piece in new[] { "송신기", "짝  수신기 · 소행성 L1", "상태  끊김: 행성에 가림" }) StringAssert.Contains(piece, label.text, "패널 문구");
             Assert.LessOrEqual(16f + label.preferredWidth, ((RectTransform)panel).rect.width);
             Assert.LessOrEqual(10f + label.preferredHeight, ((RectTransform)panel).rect.height);
-            Metric.Log($"조준 건물 정보 패널(송신기, 끊김): 텍스트 '{label.text.Replace("\n", " | ")}' (PlayTime {blockedTime:F0}초), 연결선 {gm.TransmissionLinks.ActiveCount}개; 거리 초과로 끊기는 시각 예: {outOfRangeTime:F0}초");
+            string outOfRangeExample = outOfRangeTime >= 0.0 ? outOfRangeTime.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) + "초" : "한 궤도 표본에서 없음";
+            Metric.Log($"조준 건물 정보 패널(송신기, 끊김): 텍스트 '{label.text.Replace("\n", " | ")}' (PlayTime {blockedTime:F0}초), 연결선 {gm.TransmissionLinks.ActiveCount}개; 거리 초과로 끊기는 시각 예: {outOfRangeExample}");
             yield return Shot(cam, "50_panel_transmitter_blocked");
 #else
             yield break;

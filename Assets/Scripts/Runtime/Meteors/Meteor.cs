@@ -382,7 +382,7 @@ namespace ProjectMeteor
 
             GameManager gm = GameManager.Instance;
             if (gm != null) gm.Stats.MeteorsShotDown++;
-            Fx.Spark(transform.position);
+            Fx.MeteorBurst(transform.position, Settings.visualRadius);
             Debris.Spawn(transform.position, Settings.debrisAmount);
             ReportEnd(false);
             Destroy(gameObject);

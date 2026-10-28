@@ -330,7 +330,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(3000f, v8.asteroid.orbits[1].periodSeconds);
             Assert.AreEqual(0.5f, v8.asteroid.extractorOutputMultiplier, "소행성 추출기 출력 배율 0.5");
             Assert.AreEqual(6, v8.build.launchPadCost);
-            Assert.AreEqual(9000f, v8.transmission.maxDistance, "송신기-수신기 최대 거리 9000m");
+            Assert.AreEqual(15000f, v8.transmission.maxDistance, "송신기-수신기 최대 거리 15000m");
             Assert.AreEqual(6f, v8.transmission.antennaHeight, "안테나 높이 6m");
             Assert.AreEqual(200, v8.build.transmitterCost, "송신기 건설 비용 200");
             Assert.AreEqual(200, v8.build.receiverCost, "수신기 건설 비용 200");
@@ -519,7 +519,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(5400f, fresh.dropZone.maxReachSeconds);
             Assert.AreEqual(DropZoneCurve.Linear, fresh.dropZone.curve);
             Assert.AreEqual(TurretTargetMode.Nearest, fresh.turret.defaultTargetMode, "3단계: 새 포탑의 기본 조준 기준은 가장 가까운 운석");
-            Assert.AreEqual(60f, fresh.turret.range, "포탑 사거리(신규 시설 기본값의 비교 기준)");
+            Assert.AreEqual(300f, fresh.turret.range, "포탑 사거리(신규 시설 기본값의 비교 기준)");
             Assert.AreEqual(100f, fresh.missileLauncher.damage, "4단계: 미사일 한 발 피해");
             Assert.AreEqual(3f, fresh.missileLauncher.reloadSeconds, "4단계: 재장전 3초");
             Assert.AreEqual(40f, fresh.laser.damagePerSecond, "4단계: 레이저 초당 피해");
@@ -547,7 +547,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(2400f, fresh.asteroid.orbits[1].periodSeconds, "7단계: 높은 궤도 주기 40분");
             Assert.AreEqual(5, fresh.asteroid.asteroids.Length, "7단계: 소행성 5개");
             Assert.AreEqual(100, fresh.build.launchPadCost, "8단계: 우주선 건조소(예전의 로켓 발사대) 건설 비용 100");
-            Assert.AreEqual(9000f, fresh.transmission.maxDistance, "9단계: 송신기-수신기 연결 최대 거리 9000m");
+            Assert.AreEqual(15000f, fresh.transmission.maxDistance, "송신기-수신기 연결 최대 거리 15000m");
             Assert.AreEqual(6f, fresh.transmission.antennaHeight, "9단계: 안테나 높이 6m");
             Assert.AreEqual(0.12f, fresh.transmission.linkWidth, "9단계: 연결선 굵기 0.12m (명세의 '가는 발광 선', 전선과 같은 굵기)");
             Assert.AreEqual(0.5f, fresh.asteroid.extractorOutputMultiplier, "9단계: 소행성 추출기 출력 배율 0.5");
@@ -706,10 +706,10 @@ namespace ProjectMeteor.Tests
             StringAssert.IsMatch(@"maxDepth: 8\b", yaml);
             StringAssert.IsMatch(@"spawnAltitude: 8000\b", yaml);
             StringAssert.IsMatch(@"dropZone:\s*\n\s+startRadius: 300\n\s+maxReachSeconds: 5400\n\s+curve: 0\n", yaml);
-            StringAssert.IsMatch(@"turret:\s*\n\s+energyConsumption: 12\n\s+range: 60\n\s+damage: 5\n\s+fireRate: 12\n\s+turnSpeedDeg: 540\n\s+aimToleranceDeg: 5\n\s+defaultTargetMode: 0\n", yaml);
+            StringAssert.IsMatch(@"turret:\s*\n\s+energyConsumption: 12\n\s+range: 300\n\s+damage: 5\n\s+fireRate: 12\n\s+turnSpeedDeg: 540\n\s+aimToleranceDeg: 5\n\s+defaultTargetMode: 0\n", yaml);
             // 4단계: 신규 그룹 3개가 파일에 실제로 직렬화돼 있다 (값은 명세에 정한 기본값)
-            StringAssert.IsMatch(@"missileLauncher:\s*\n\s+energyConsumption: 14\n\s+range: 90\n\s+reloadSeconds: 3\n\s+damage: 100\n\s+missileSpeed: 80\n\s+turnSpeedDeg: 360\n\s+missileLifetime: 4\n\s+hitMargin: 0.5\n", yaml);
-            StringAssert.IsMatch(@"laser:\s*\n\s+energyConsumption: 18\n\s+range: 70\n\s+damagePerSecond: 40\n\s+beamWidth: 0.3\n\s+sparkIntervalSeconds: 0.1\n", yaml);
+            StringAssert.IsMatch(@"missileLauncher:\s*\n\s+energyConsumption: 14\n\s+range: 1500\n\s+reloadSeconds: 3\n\s+damage: 100\n\s+missileSpeed: 80\n\s+turnSpeedDeg: 360\n\s+missileLifetime: 4\n\s+hitMargin: 0.5\n", yaml);
+            StringAssert.IsMatch(@"laser:\s*\n\s+energyConsumption: 18\n\s+range: 600\n\s+damagePerSecond: 40\n\s+beamWidth: 0.3\n\s+sparkIntervalSeconds: 0.1\n", yaml);
             StringAssert.IsMatch(@"shield:\s*\n\s+energyConsumption: 15\n\s+radius: 30\n\s+maxHp: 400\n\s+regenDelaySeconds: 3\n\s+regenPerSecond: 20\n\s+restartSeconds: 600\n\s+hitFlashSeconds: 0.5\n\s+hitFlashEmissionBoost: 3\n\s+hitFlashAlphaBoost: 0.1\n\s+lowHealthAlphaScale: 0.5\n\s+lowHealthEmissionScale: 0.6\n", yaml);
             // 5단계: 신규 그룹 2개와 레이더 비용이 파일에 실제로 직렬화돼 있다 (값은 명세에 정한 기본값)
             StringAssert.IsMatch(@"detection:\s*\n\s+baseAltitude: 500\n\s+maxAltitude: 7500\n\s+hudMarkerMax: 32\n\s+impactMarkerMax: 24\n\s+impactMarkerPillarHeight: 60\n\s+impactMarkerPillarWidth: 0.6\n\s+impactMarkerRingWidth: 0.8\n\s+impactMarkerLift: 0.3\n", yaml);
@@ -719,7 +719,7 @@ namespace ProjectMeteor.Tests
             // 7단계: 소행성 그룹이 파일에 실제로 직렬화돼 있다 (반지름 150 / 중력 22 / 궤도 2개 / 소행성 5개 / 메시 분할 256x128)
             StringAssert.IsMatch(@"asteroid:\s*\n\s+radius: 150\n\s+surfaceGravity: 22\n\s+orbits:\s*\n\s+- label: L\n\s+altitude: 2500\n\s+periodSeconds: 1200\n\s+inclinationDeg: 25\n\s+ascendingNodeDeg: 0\n\s+- label: H\n\s+altitude: 6000\n\s+periodSeconds: 2400\n\s+inclinationDeg: 65\n\s+ascendingNodeDeg: 90\n\s+asteroids:\s*\n(\s+- orbit: [01]\n\s+phaseDeg: [0-9]+\n){5}\s+meshLongitudeSegments: 256\n\s+meshLatitudeSegments: 128\n\s+extractorOutputMultiplier: 0.5\n", yaml);
             // 9단계: 송신기-수신기 그룹이 파일에 실제로 직렬화돼 있다 (소행성 추출기 배율은 위 소행성 정규식에 포함)
-            StringAssert.IsMatch(@"transmission:\s*\n\s+maxDistance: 9000\n\s+antennaHeight: 6\n\s+linkWidth: 0.12\n", yaml);
+            StringAssert.IsMatch(@"transmission:\s*\n\s+maxDistance: 15000\n\s+antennaHeight: 6\n\s+linkWidth: 0.12\n", yaml);
             // 10단계: HUD 그룹이 파일에 실제로 직렬화돼 있다
             StringAssert.IsMatch(@"hud:\s*\n\s+shieldListMaxLines: 4\n\s+statusPanelWidth: 580\n\s+statusPanelMaxWidth: 800\n\s+statusRowHeight: 30\n\s+statusFontSize: 21\n\s+statusPadding: 8\n\s+statusSidePadding: 32\n\s+statusGap: 8\n\s+statusWidthSlack: 4\n\s+statusBackgroundAlpha: 0.9\n", yaml);
             StringAssert.IsMatch(@"build:\s*\n\s+buildRange: 30\n\s+footprint:\s*\n\s+gap: 1\n\s+extractorByLevel:\s*\n(\s+- [0-9.]+\n){5}\s+turret: 2.6\n\s+missileLauncher: 2.1\n\s+laser: 2.3\n\s+shieldGenerator: 2.1\n\s+radar: 5.7\n\s+pylon: 3.2\n\s+launchPad: 10.7\n\s+transmitter: 2.3\n\s+receiver: 2.5\n\s+wirePole: 0.5\n\s+extractorCost: 60\n\s+turretCost: 80\n\s+missileLauncherCost: 120\n\s+laserCost: 100\n\s+shieldGeneratorCost: 150\n\s+radarCost: 90\n\s+pylonCost: 70\n\s+launchPadCost: 100\n\s+transmitterCost: 200\n\s+receiverCost: 200\n\s+wirePoleMk1Cost: 20\n\s+wirePoleMk2Cost: 40\n\s+wirePoleMk3Cost: 70\n", yaml);

@@ -373,7 +373,8 @@ namespace ProjectMeteor.Tests
 
             Assert.AreEqual(60f, pylon.radius, "송전탑 연결 반경 60m");
             Assert.AreEqual(2f * build.buildRange, pylon.radius, "반경 = 플레이어 건설 가능 거리(30m)의 2배");
-            Assert.AreEqual(turret.range, pylon.radius, "포탑 사거리(60m)와 같다: 송전탑 한 기로 포탑 둘레 시설을 덮는다");
+            Assert.AreEqual(300f, turret.range, "방어 사거리는 3차 4단계에서 확장");
+            Assert.Less(pylon.radius, turret.range, "송전탑 자동연결 반경60m는 전투사거리300m와 독립");
             float widestPair = build.footprint.RadiusOf(BuildingKind.Extractor, 5) * 2f + build.footprint.gap;   // 에셋 연결 3단계: 건물 최소 간격 8m -> 가장 큰 건물(추출기 Lv5) 둘이 맞닿은 중심 거리
             Assert.Greater(pylon.radius, widestPair, "가장 큰 건물 둘이 점유를 맞대고 있어도(" + widestPair + "m) 송전탑 연결 반경이 더 넓다");
             Assert.Less(pylon.linkWidth, fx.wireWidth, "연결선은 전선(0.12)보다 가늘다");

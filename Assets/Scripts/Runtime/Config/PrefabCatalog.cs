@@ -65,6 +65,8 @@ namespace ProjectMeteor
         [Tooltip("2차 9단계 송신기-수신기 연결선 재질 (전선의 청록 · 송전탑 연결선의 마젠타와 구분되는 금빛(호박색) 발광)")]
         public Material transmissionLinkMaterial;
         public Material tracerMaterial;
+        [Tooltip("지평선 너머도 읽을 수 있는 방어 사거리 전술 표시 (깊이 검사/쓰기 없음)")]
+        public Material defenseRangeMaterial;
         public Material sparkMaterial;
         public Material impactMaterial;
         public Material previewValidMaterial;

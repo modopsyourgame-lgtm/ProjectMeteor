@@ -42,6 +42,7 @@ namespace ProjectMeteor
         public TurretConfig turret = new TurretConfig();
         public MissileLauncherConfig missileLauncher = new MissileLauncherConfig();
         public LaserConfig laser = new LaserConfig();
+        public DefenseRangeConfig defenseRange = new DefenseRangeConfig();
         public ShieldConfig shield = new ShieldConfig();
         public DetectionConfig detection = new DetectionConfig();
         public RadarConfig radar = new RadarConfig();
@@ -213,7 +214,7 @@ namespace ProjectMeteor
     public class TurretConfig
     {
         [Tooltip("전력 소비량 (전력망 소비 합계에 반영)")] public float energyConsumption = 12f;
-        [Tooltip("사거리 (m)")] public float range = 60f;
+        [Tooltip("사거리 (m)")] public float range = 300f;
         [Tooltip("발당 피해")] public float damage = 5f;
         [Tooltip("초당 발사 수 (전력 효율 100% 기준)")] public float fireRate = 12f;
         [Tooltip("포신 회전 속도 (도/초)")] public float turnSpeedDeg = 540f;
@@ -230,7 +231,7 @@ namespace ProjectMeteor
     public class MissileLauncherConfig
     {
         [Tooltip("전력 소비량 (항상. 전력망 소비 합계에 반영)")] public float energyConsumption = 14f;
-        [Tooltip("사거리 (m)")] public float range = 90f;
+        [Tooltip("사거리 (m)")] public float range = 1500f;
         [Tooltip("재장전 시간 (초, 전력 효율 100% 기준. 효율이 낮으면 재장전 타이머가 dt x 효율 로 줄어든다)")] [Min(0.05f)] public float reloadSeconds = 3f;
         [Tooltip("명중 피해 (미사일 한 발. 효율과 무관)")] public float damage = 100f;
         [Tooltip("미사일 속도 (m/s). 가장 빠른 소형 운석 낙하 속도(45)보다 충분히 빨라야 따라잡는다")] [Min(0.1f)] public float missileSpeed = 80f;
@@ -247,7 +248,7 @@ namespace ProjectMeteor
     public class LaserConfig
     {
         [Tooltip("빔을 유지하는 동안(사거리 안 표적이 있는 동안)의 전력 소비량. 표적이 없으면 0")] public float energyConsumption = 18f;
-        [Tooltip("사거리 (m)")] public float range = 70f;
+        [Tooltip("사거리 (m)")] public float range = 600f;
         [Tooltip("초당 피해 (전력 효율 100% 기준. 실제 초당 피해 = 이 값 x 효율)")] public float damagePerSecond = 40f;
         [Tooltip("빔 굵기 (m, 시각 효과)")] [Min(0.01f)] public float beamWidth = 0.3f;
         [Tooltip("빔이 닿은 지점에 스파크를 내는 간격 (초, 시각 효과)")] [Min(0.02f)] public float sparkIntervalSeconds = 0.1f;
@@ -403,7 +404,7 @@ namespace ProjectMeteor
     [Serializable]
     public class TransmissionConfig
     {
-        [Tooltip("연결 최대 거리 (m): 짝지어진 두 안테나 지점 사이 직선거리가 이 값 이하(경계 포함)여야 연결된다. 9000 = 행성 지표에서 낮은 궤도(고도 2500m) 소행성까지는 대부분 닿고 높은 궤도(6000m)는 가까울 때만 닿는 거리")] [Min(0f)] public float maxDistance = 9000f;
+        [Tooltip("연결 최대 거리 (m): 두 안테나 사이 직선거리, 경계 포함. 행성에 가려지는 연결은 거리 안이어도 끊긴다")] [Min(0f)] public float maxDistance = 15000f;
         [Tooltip("안테나 높이 (m): 안테나 지점 = 건물 위치 + 건물의 위쪽 방향 x 이 값. 송신기/수신기 프리팹의 꼭대기 높이와 같게 둔다")] [Min(0f)] public float antennaHeight = 6f;
         [Tooltip("연결선(시각 효과)의 굵기 (m). 명세의 '가는 발광 선'이라 전선(0.12)과 같은 굵기로 둔다 (송전탑 연결선은 0.1)")] [Min(0.01f)] public float linkWidth = 0.12f;
     }
@@ -576,6 +577,20 @@ namespace ProjectMeteor
     {
         public float tracerSeconds = 0.06f;
         public float tracerWidth = 0.07f;
+        [Tooltip("포탑 예광 유지 시간 (초). 권총의 tracerSeconds 와 별도")] [Min(0.01f)] public float defenseTracerSeconds = 0.15f;
+        [Tooltip("포탑 예광 굵기 (m). 300m 교전에서도 궤적을 볼 수 있게 한다")] [Min(0.01f)] public float defenseTracerWidth = 0.35f;
+        [Tooltip("포탑 총구 섬광 입자 수")] [Min(1)] public int muzzleFlashParticles = 8;
+        [Tooltip("포탑 총구 섬광 지속 시간 (초)")] [Min(0.01f)] public float muzzleFlashSeconds = 0.1f;
+        [Tooltip("포탑 총구 섬광 입자 크기 (m)")] [Min(0.01f)] public float muzzleFlashSize = 0.8f;
+        [Tooltip("포탑 총구 섬광 입자 속도 (m/s)")] [Min(0f)] public float muzzleFlashSpeed = 5f;
+        [Tooltip("포탑 총구 섬광 방향의 옆 퍼짐 비율")] [Range(0f, 1f)] public float muzzleFlashSpread = 0.35f;
+        [Tooltip("포탑 총구 섬광 색 (기존 우주선 배기 더하기 재질과 곱해짐)")] public Color muzzleFlashColor = new Color(1f, 0.65f, 0.15f, 1f);
+        [Tooltip("운석 격추 폭발 입자 수")] [Min(1)] public int meteorBurstParticles = 24;
+        [Tooltip("운석 격추 폭발 지속 시간 (초)")] [Min(0.01f)] public float meteorBurstSeconds = 0.8f;
+        [Tooltip("운석 격추 폭발 입자 크기 (m)")] [Min(0.01f)] public float meteorBurstSize = 2.5f;
+        [Tooltip("운석 격추 폭발 입자 확산 속도 (m/s)")] [Min(0f)] public float meteorBurstSpeed = 18f;
+        [Tooltip("운석 반지름 대비 격추 입자의 최초 배치 반경")] [Min(0f)] public float meteorBurstRadiusMultiplier = 1f;
+        [Tooltip("운석 격추 폭발 색")] public Color meteorBurstColor = new Color(1f, 0.35f, 0.06f, 1f);
         public float sparkSeconds = 0.15f;
         public float sparkSize = 0.5f;
         public float impactSeconds = 0.7f;
@@ -617,6 +632,9 @@ namespace ProjectMeteor
         [Tooltip("상태 패널과 그 위 웨이브 패널 사이 간격 (px)")] [Min(0f)] public float statusGap = 8f;
         [Tooltip("상태 패널 가로를 가장 긴 줄의 글자 너비에 맞출 때 더하는 오차 여유 (px). 폰트마다 잰 너비가 조금씩 달라서 둔다")] [Min(0f)] public float statusWidthSlack = 4f;
         [Tooltip("상태 패널 바탕 불투명도 (0~1). 다른 패널(0.55)보다 진하다 - 이 패널이 탐지 운석 마커가 그려지는 하늘 위쪽을 덮어서 마커 글자가 줄 글자와 겹쳐 보이지 않게 한다")] [Range(0f, 1f)] public float statusBackgroundAlpha = 0.9f;
+
+        [Tooltip("탐지 마커(마름모+라벨)가 HUD 패널과 화면 가장자리에서 띄우는 여백 (캔버스 px). 패널에 가리면 가까운 빈 자리로 옮기고 실제 운석 위치로 연결선을 남긴다")] [Min(0f)] public float markerAvoidancePadding = 8f;
+        [Tooltip("패널 밖으로 옮긴 탐지 마커에서 실제 운석 투영점으로 잇는 선의 굵기 (캔버스 px)")] [Min(0f)] public float markerLeaderWidth = 1.5f;
 
         /// <summary>실제로 쓰는 보호막 목록 줄 수: <see cref="shieldListMaxLines"/> 를 0~<see cref="ShieldListLimit"/> 로 자른 값 (에셋을 손으로 고쳐 범위를 넘겨도 배치 보장이 깨지지 않게)</summary>
         public int ShieldListLines => shieldListMaxLines < 0 ? 0 : (shieldListMaxLines > ShieldListLimit ? ShieldListLimit : shieldListMaxLines);

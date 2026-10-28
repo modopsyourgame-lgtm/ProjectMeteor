@@ -126,9 +126,11 @@ namespace ProjectMeteor
         {
             ShotsFired++;
             Vector3 origin, end;
+            Transform muzzle = null;
             if (Rig.IsValid)
             {
                 Transform socket = muzzles[nextMuzzle++ % muzzles.Length];
+                muzzle = socket;
                 origin = socket.position;
                 end = origin + socket.forward * Vector3.Distance(origin, aimPoint);
             }
@@ -137,7 +139,7 @@ namespace ProjectMeteor
                 origin = MuzzleWorldPosition;
                 end = aimPoint;
             }
-            Fx.Tracer(origin, end);
+            Fx.DefenseShot(origin, end, muzzle);
             Fx.Spark(aimPoint);
             target.TakeDamage(cfg.damage);
         }

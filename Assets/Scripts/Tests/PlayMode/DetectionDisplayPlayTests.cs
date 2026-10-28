@@ -362,8 +362,11 @@ namespace ProjectMeteor.Tests
                 Assert.IsTrue(m.AltitudeMeters <= 500.0, "마커가 붙은 운석은 모두 탐지된 운석");
                 Assert.IsTrue(hud.DetectionMarkerShown(i));
                 Vector3 vp = cam.WorldToViewportPoint(m.transform.position);
-                Assert.AreEqual(vp.x, hud.DetectionMarkerViewport(i).x, 0.002f, "마커 가로 위치 = 운석의 화면 위치");
-                Assert.AreEqual(vp.y, hud.DetectionMarkerViewport(i).y, 0.002f, "마커 세로 위치");
+                Assert.AreEqual(vp.x, hud.DetectionMarkerProjectedViewport(i).x, 0.002f, "원래 투영점 가로 = 운석의 화면 위치");
+                Assert.AreEqual(vp.y, hud.DetectionMarkerProjectedViewport(i).y, 0.002f, "원래 투영점 세로");
+                Vector2 indicated = hud.DetectionMarkerLeaderShown(i) ? hud.DetectionMarkerLeaderEndViewport(i) : hud.DetectionMarkerViewport(i);
+                Assert.AreEqual(vp.x, indicated.x, 0.002f, "이동한 마커의 실제 연결선 끝 또는 원위치 마커가 운석을 가리킨다: 가로");
+                Assert.AreEqual(vp.y, indicated.y, 0.002f, "운석을 가리키는 위치: 세로");
                 StringAssert.IsMatch(@"^\d+m · \d+초$", hud.DetectionMarkerLabel(i), "라벨: '고도m · 남은 시간초'");
                 Match match = Regex.Match(hud.DetectionMarkerLabel(i), @"^(\d+)m · (\d+)초$");
                 Assert.AreEqual(m.AltitudeMeters, double.Parse(match.Groups[1].Value), 3.0, "라벨의 고도 (정수 반올림, 프레임 이동 몇 m 이내)");

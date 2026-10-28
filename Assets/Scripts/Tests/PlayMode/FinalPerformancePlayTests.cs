@@ -1090,7 +1090,7 @@ namespace ProjectMeteor.Tests
             for (int i = 0; i < asteroids.Length; i++) asteroids[i] = gm.Asteroids[i];
             // 앞의 실제 루프에서 프레임이 길어지면(에셋 연결 이후 모델이 무겁다) 같은 프레임 수 동안 월드 시간이 더 흘러 낮은 고도의 운석이 지표에 닿을 수 있다:
             // 회차 시작 상태(사라진 운석을 다시 채운 60개 부하)로 되돌린 다음 센다.
-            ResetState(c);
+            ResetSystemMeasurementState(c);
             Meteor[] meteors = Meteor.Active.ToArray();
             Turret[] turrets = c.Cluster.Turrets.ToArray();
             Laser[] lasers = c.Cluster.Lasers.ToArray();
@@ -1098,7 +1098,7 @@ namespace ProjectMeteor.Tests
             ShieldGenerator[] shields = c.Cluster.Shields.ToArray();
             Assert.AreEqual(60, meteors.Length);
 
-            ResetState(c);
+            ResetSystemMeasurementState(c);
             var ticks = new long[SysCount];
             for (int it = 0; it < n; it++)
             {
@@ -1160,6 +1160,7 @@ namespace ProjectMeteor.Tests
                 c.Player.Step(dt, Vector2.zero, false, 0f);
                 c.PlayerRig.Place(dt);
                 ticks[SysPlayer] += Now() - t;
+                Assert.AreEqual(60, Meteor.Active.Count, "수동 시스템 측정의 모든 틱에 운석60개 부하 유지");
             }
             double sum = 0.0;
             var us = new double[SysCount];
@@ -1168,7 +1169,7 @@ namespace ProjectMeteor.Tests
                 us[i] = Micros(ticks[i], n);
                 sum += us[i];
             }
-            Assert.AreEqual(60, Meteor.Active.Count, "수동 구동 중 운석이 끝나면 안 된다 (고도 1000m 이상에서 시작)");
+            Assert.AreEqual(60, Meteor.Active.Count, "수동 구동: 탐지 그룹2000~2200m에서 시작, 5초 뒤에도 최소1775m로 모든 방어 사거리 밖");
 
             // 3) 세부: 전력망 강제 재계산, 운석 충돌 검사(소행성 + 보호막 돔) 직접 측정, 소행성 켠/끈 세계의 운석 낙하 비교
             long powerTicks = 0;
@@ -1192,7 +1193,7 @@ namespace ProjectMeteor.Tests
                 if (GC.CollectionCount(0) == collections0) powerAllocBytes = (heap1 - heap0) / (double)solves;
             }
 
-            ResetState(c);
+            ResetSystemMeasurementState(c);
             long collisionTicks = 0;
             DVec3 center = DVec3.From(planet.Center);
             for (int it = 0; it < n; it++)
@@ -1219,7 +1220,7 @@ namespace ProjectMeteor.Tests
             SetAsteroids(c, true);
             ResetState(c);
 
-            Metric.Log($"시스템별 CPU 시간 [부하 세계: 소행성 5개 + 건물 {c.Cluster.Buildings.Count}개 + 운석 {meteors.Length}개, 에디터 PlayMode, 시스템마다 Update 진입 메서드를 실행 순서대로 직접 불러 Stopwatch 로 잰 {n}프레임 평균, 프레임당 µs]: " +
+            Metric.Log($"시스템별 CPU 시간 [부하 세계: 소행성 5개 + 건물 {c.Cluster.Buildings.Count}개 + 운석 {meteors.Length}개, 탐지 그룹 고도2000~2200m(5초 내 격추/충돌 없이60개 유지), 에디터 PlayMode, 시스템마다 Update 진입 메서드를 실행 순서대로 직접 불러 Stopwatch 로 잰 {n}프레임 평균, 프레임당 µs]: " +
                        $"행성 자전+게임 시계 {us[SysPlanet]:F1} / 소행성 궤도 갱신(5개) {us[SysOrbit]:F1} / 운석 낙하 Advance(60개, 소행성·보호막 충돌 검사 포함) {us[SysMeteor]:F1} / 송전 평가 {us[SysTransmission]:F1} / 탐지 Refresh {us[SysDetection]:F1} / " +
                        $"방어시설 틱: 포탑 {turrets.Length}개 {us[SysTurret]:F1} · 레이저 {lasers.Length}개 {us[SysLaser]:F1} · 미사일 발사대 {launchers.Length}개 {us[SysMissile]:F1} · 보호막 {shields.Length}개 {us[SysShield]:F1} / 전력망 Refresh(수동 구동에서는 프레임 번호가 안 바뀌어 다시 풀지 않는다) {us[SysPower]:F1} / " +
                        $"HUD 갱신 {us[SysHud]:F1} / HUD 탐지 마커 투영+낙하 지점 표시 {us[SysMarkers]:F1} / 지표 청크 갱신 {us[SysSurface]:F1} / 플레이어+카메라 {us[SysPlayer]:F1} => 합계 {sum:F1}µs ({sum / 1000.0:F3}ms), 실제 루프는 프레임마다 전력망을 한 번 다시 풀므로(PowerNetwork.Refresh 의 프레임 번호 조건) 아래 강제 재계산 시간을 더하면 약 {sum + powerForced:F1}µs ({(sum + powerForced) / 1000.0:F3}ms)");
@@ -1228,24 +1229,48 @@ namespace ProjectMeteor.Tests
             double scripts = update.PerFrameMean + late.PerFrameMean;
             Metric.Log($"실제 Unity 루프의 스크립트 합계 [같은 부하 세계(플레이어 시점 A, 소행성 5개 켬), ProfilerRecorder {Frames}프레임 평균]: 프레임 시간 평균 {frame.Mean:F3}ms ({FrameStats.Fps(frame.Mean):F1} fps), 메인 스레드 {(main.Valid ? main.PerFrameMean.ToString("F3") + "ms" : "사용 불가")}, " +
                        $"Update 스크립트 합계 {update.PerFrameMean:F3}ms + LateUpdate 스크립트 합계 {late.PerFrameMean:F3}ms = {scripts:F3}ms; 수동 구동 합계 {sum / 1000.0:F3}ms 와의 차이 {scripts - sum / 1000.0:+0.000;-0.000}ms " +
-                       "(차이에는 Unity 의 컴포넌트 호출 오버헤드 · 위 목록에 없는 Update(Fx · 전선/송전탑/송수신기 연결선 표시 · 별 · 플레이어 입력/상호작용 · 권총 · 건설 컨트롤러 · 웨이브 · 우주선 · 파편)가 섞여 있어 정확히 가르지 못한다)");
+                       "(차이에는 Unity 의 컴포넌트 호출 오버헤드 · 위 목록에 없는 Update(Fx · 전선/송전탑/송수신기 연결선 표시 · 별 · 플레이어 입력/상호작용 · 권총 · 건설 컨트롤러 · 웨이브 · 우주선 · 파편)가 섞여 있어 정확히 가르지 못한다. 3차4단계: 실제 루프는 기존 고도450~1100m, 수동 구동은 고도2000~2200m이므로 이 차이를 최적화 전후 수치로 쓰지 않는다)");
 
             for (int i = 0; i < SysCount; i++) AssertFinitePositive(us[i] + 1e-9, "시스템 " + i + " 시간");
             AssertFinitePositive(collision, "충돌 검사 시간");
             AssertFinitePositive(scripts, "스크립트 합계");
         }
 
+        /// <summary>
+        /// 수동 시스템 비용 시험만의 배치: 새 레이저600m가 기존450~1100m의 일부 운석을 격추하므로 탐지 그룹을2000~2200m로 올린다.
+        /// 가장 빠른 소형45m/s도300틱(5초)에225m만 내려가며, 최저1775m는 미사일1500m 밖이고 최고2200m는 저궤도 소행성 껍질 아래다.
+        /// 게임 설정/낙하속도/체력은 바꾸지 않는다. 기존 렌더 회차의 배치도 건드리지 않는다.
+        /// </summary>
+        static void ResetSystemMeasurementState(Ctx c)
+        {
+            ResetState(c);
+            Planet planet = c.Planet;
+            for (int i = 0; i < PerfMeteors.DetectedGroup; i++)
+            {
+                Meteor meteor = c.Meteors.Items[i];
+                float originalAltitude = Vector3.Distance(meteor.transform.position, planet.Center) - planet.Radius;
+                float u = Mathf.InverseLerp(PerfMeteors.DetectedAltitudeMin, PerfMeteors.DetectedAltitudeMax, originalAltitude);
+                float altitude = Mathf.Lerp(2000f, 2200f, u);
+                float fallSeconds = DropZoneMath.FallSeconds(altitude, meteor.Settings.visualRadius, meteor.Settings.fallSpeed);
+                Vector3 direction = DropZoneMath.SpawnDirection(meteor.PredictedImpactLocal, planet.Axis, planet.SpinDegrees, planet.RotationSpeedDeg, fallSeconds);
+                meteor.transform.position = planet.Center + direction.normalized * (planet.Radius + altitude);
+                meteor.SetPredictedImpact(meteor.PredictedImpactLocal);
+            }
+            c.Gm.Detection.Invalidate();
+        }
+
         /// <summary>운석 Advance 60개의 프레임당 µs (소행성을 켠/끈 세계). 측정마다 운석 고도를 처음 값으로 되돌린다.</summary>
         static double TimeAdvance(Ctx c, Meteor[] meteors, int n, float dt, bool asteroidsOn)
         {
             SetAsteroids(c, asteroidsOn);
-            ResetState(c);
+            ResetSystemMeasurementState(c);
             long ticks = 0;
             for (int it = 0; it < n; it++)
             {
                 long t = Now();
                 for (int i = 0; i < meteors.Length; i++) meteors[i].Advance(dt);
                 ticks += Now() - t;
+                Assert.AreEqual(60, Meteor.Active.Count, "운석 Advance 비용 측정의 모든 틱에60개 유지");
             }
             return Micros(ticks, n);
         }

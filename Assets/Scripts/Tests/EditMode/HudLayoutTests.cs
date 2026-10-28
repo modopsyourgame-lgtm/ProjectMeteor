@@ -7,7 +7,7 @@ using UnityEngine;
 namespace ProjectMeteor.Tests
 {
     /// <summary>
-    /// 전역 HUD 배치 (2차 10단계, 순수 계산): 해상도 1280x720 · 1920x1080 · 2560x1440 · 4:3 1024x768 에서 CanvasScaler 기준 캔버스 크기를 구하고,
+    /// 전역 HUD 배치 (2차 10단계, 순수 계산): 해상도 1280x720 · 1920x1080 · 2560x1440 · 4:3 1024x768 · 21:9 2560x1080/3440x1440 에서 CanvasScaler 기준 캔버스 크기를 구하고,
     /// 모든 패널 사각형이 화면 안에 있고 서로 겹치지 않는지 단정한다. 가장 큰 상태(보호막 줄 최대, 조준 패널 큰 것, 건설 메뉴 열림, 안내/알림, 우주선 계기 패널)를 가정한다.
     /// 실제 화면에 놓인 사각형이 이 계산과 같은지는 PlayMode <c>HudLayoutPlayTests</c> 가 본다.
     /// </summary>
@@ -16,6 +16,7 @@ namespace ProjectMeteor.Tests
         static readonly Vector2Int[] Resolutions =
         {
             new Vector2Int(1280, 720), new Vector2Int(1920, 1080), new Vector2Int(2560, 1440), new Vector2Int(1024, 768),
+            new Vector2Int(2560, 1080), new Vector2Int(3440, 1440),
         };
 
         [Test]
@@ -35,6 +36,13 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(768.0 / scale, c43.y, 0.05);
             Assert.Greater(c43.y, 1080f, "4:3 은 세로가 참조보다 길다");
             Assert.Less(c43.x, 1920f, "4:3 은 가로가 참조보다 좁다");
+            foreach (Vector2Int r in UltraWideResolutions)
+            {
+                Vector2 wide = HudLayout.CanvasSize(r.x, r.y);
+                Assert.AreEqual(1080f, wide.y, 0.01f, "21:9 는 세로 기준 배율");
+                Assert.AreEqual(r.x * 1080f / r.y, wide.x, 0.01f);
+                Assert.AreEqual(1f, HudLayout.MatchForScreen(r.x, r.y));
+            }
             Metric.Log($"캔버스 크기(참조 1920x1080, 가로/세로 반반): 1280x720 -> {HudLayout.CanvasSize(1280f, 720f)} / 1920x1080 -> {HudLayout.CanvasSize(1920f, 1080f)} / 2560x1440 -> {HudLayout.CanvasSize(2560f, 1440f)} / 1024x768 -> ({c43.x:F2}, {c43.y:F2})");
         }
 
@@ -120,7 +128,7 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void EveryPanel_IsInsideTheScreen_AndNoTwoPanelsOverlap_AtTheFourResolutions()
+        public void EveryPanel_IsInsideTheScreen_AndNoTwoPanelsOverlap_AtTheSixResolutions()
         {
             var hud = new HudConfig();
             var report = new StringBuilder();
@@ -163,7 +171,7 @@ namespace ProjectMeteor.Tests
         // ── 보호막 목록 줄 수의 허용 범위 (2차 10단계 수정 라운드 11) ──────────
 
         [Test]
-        public void EveryAllowedShieldListLength_KeepsEveryPanelInsideAndDisjoint_AtTheFourResolutions()
+        public void EveryAllowedShieldListLength_KeepsEveryPanelInsideAndDisjoint_AtTheSixResolutions()
         {
             // shieldListMaxLines 의 허용 범위(0 ~ HudConfig.ShieldListLimit)의 모든 값에서, 가장 큰 상태(상태 패널 최대 줄 + 큰 조준 패널 + 건설 메뉴 + 안내 + 알림)가 겹치지 않는다.
             // (기본값 4 에서만 보던 이전 테스트로는 에셋에서 줄 수를 늘려도 못 잡았다.)
@@ -183,7 +191,7 @@ namespace ProjectMeteor.Tests
                 report.Append(res.x).Append('x').Append(res.y).Append(": 상태 패널 y ").Append(status.yMin.ToString("F0")).Append('~').Append(status.yMax.ToString("F0"))
                       .Append(" / 조준 패널 위 끝 ").Append(target.yMin.ToString("F1")).Append(" (여유 ").Append((target.yMin - status.yMax).ToString("F1")).Append("); ");
             }
-            Metric.Log("보호막 목록 줄 수 0~" + HudConfig.ShieldListLimit + " 전부 4개 해상도 겹침 0 (목록 " + HudConfig.ShieldListLimit + "줄 최악): " + report);
+            Metric.Log("보호막 목록 줄 수 0~" + HudConfig.ShieldListLimit + " 전부 6개 해상도 겹침 0 (목록 " + HudConfig.ShieldListLimit + "줄 최악): " + report);
         }
 
         [Test]
@@ -250,7 +258,7 @@ namespace ProjectMeteor.Tests
 
         // ── 건설 메뉴 도구 14개 · 조준 패널의 전선 줄 (3차 3단계) ─────────────────
 
-        /// <summary>해상도 목록 밖의 아주 넓은 화면 (21:9). 건설 메뉴 하나만 본다 - 아래 TheBuildMenu_... 시험의 설명 참고</summary>
+        /// <summary>3차 4단계: 전체 패널 검증에도 포함하는 21:9 두 해상도</summary>
         static readonly Vector2Int[] UltraWideResolutions = { new Vector2Int(2560, 1080), new Vector2Int(3440, 1440) };
 
         [Test]
@@ -314,17 +322,14 @@ namespace ProjectMeteor.Tests
         [Test]
         public void TheBuildMenu_IsInsideTheScreen_AndClearOfEveryOtherPanel_AtTheUltraWideResolutionsToo()
         {
-            // 도구가 14개가 되어 602px 가 된 건설 메뉴가 4개 해상도 말고 21:9 (2560x1080, 3440x1440: 캔버스 높이 약 935 / 932) 에서도 화면 안이고 다른 패널과 안 겹친다.
+            // 3차 4단계: 21:9도 세로 1080 캔버스로 계산해서 상태/조준 패널을 포함한 전체 겹침 검사를 한다.
             // 메뉴는 세로 가운데에 있어 위 끝 = (캔버스 높이 - 602) / 2 가 좌상단 패널 아래 끝(148) 이하여야 하므로 캔버스 높이는 898 이상이 필요하다.
-            // 전체 패널의 겹침(EveryPanel_IsInsideTheScreen...)을 이 해상도로 넓히지 않은 이유: 21:9 에서는 상태 패널(최대 줄)과 조준 패널(큰 것)이 건설 메뉴와 상관없이 원래 겹친다 (아래 Metric 참고).
             var hud = new HudConfig();
-            var all = new List<Vector2Int>(Resolutions);
-            all.AddRange(UltraWideResolutions);
             var report = new StringBuilder();
             float topLeftBottom = HudLayout.TopLeft.ToRect(new Vector2(1920f, 1080f)).yMax;   // 148 (위쪽 패널이라 캔버스 크기와 무관)
             float neededHeight = 2f * topLeftBottom + HudLayout.BuildMenu.Size.y;
             Assert.AreEqual(898f, neededHeight, 1e-4f, "좌상단 패널 아래 끝 148 x 2 + 메뉴 602");
-            foreach (Vector2Int res in all)
+            foreach (Vector2Int res in Resolutions)
             {
                 Vector2 canvas = HudLayout.CanvasSize(res.x, res.y);
                 Rect menu = HudLayout.BuildMenu.ToRect(canvas);
@@ -340,12 +345,12 @@ namespace ProjectMeteor.Tests
             }
             Metric.Log("건설 메뉴 602px 가 6개 해상도에서 화면 안 · 겹침 0: " + report);
 
-            // 정보: 21:9 의 원래 겹침. 건설 메뉴와 무관하고 3차 3단계 전(조준 패널 큰 것 540x160)에도 같다 - 단정하지 않고 기록만 한다
+            // 이전 반반 배율에서는 겹쳤던 상태/조준 패널도 이제 겹치지 않는다.
             Vector2 wide = HudLayout.CanvasSize(2560f, 1080f);
             Rect statusWide = HudLayout.Status(hud, HudLayout.StatusMaxRows(hud)).ToRect(wide);
             Rect targetWide = HudLayout.Target(HudLayout.TargetSizeLarge).ToRect(wide);
-            Rect targetBefore = HudLayout.Target(new Vector2(540f, 160f)).ToRect(wide);
-            Metric.Log($"21:9 원래 겹침(정보): 2560x1080 캔버스 {wide} 에서 상태 패널 최대 줄 {statusWide} 와 조준 패널(큰 것) {targetWide} 겹침 = {HudLayout.Overlaps(statusWide, targetWide)} (3차 3단계 전 크기 540x160: {HudLayout.Overlaps(statusWide, targetBefore)}) - 상태 패널 아래 끝 {statusWide.yMax:F0} > 조준 패널 위 끝 {targetWide.yMin:F0}");
+            Assert.IsFalse(HudLayout.Overlaps(statusWide, targetWide), "21:9 상태/조준 패널 겹침 해소");
+            Metric.Log($"21:9 세로 기준 배율: 2560x1080 캔버스 {wide}, 상태 아래 끝 {statusWide.yMax:F0}, 조준 위 끝 {targetWide.yMin:F0}, 겹침 0");
         }
 
         // ── 우주선 계기 패널 (3차 2단계) ─────────────────────────

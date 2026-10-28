@@ -66,6 +66,7 @@ namespace ProjectMeteor.EditorTools
             catalog.wireMaterial = m.Wire;
             catalog.wireInvalidMaterial = m.WireInvalid;   // 3차 3단계: 전선 도구 미리보기의 거부(빨강) 선
             catalog.tracerMaterial = m.Tracer;
+            catalog.defenseRangeMaterial = m.DefenseRange;
             catalog.sparkMaterial = m.Spark;
             catalog.impactMaterial = m.Impact;
             catalog.previewValidMaterial = m.PreviewValid;

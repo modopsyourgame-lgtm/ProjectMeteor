@@ -126,6 +126,15 @@ namespace ProjectMeteor.EditorTools
                 if (Mathf.Approximately(footprint.transmitter, 3.0f)) footprint.transmitter = fresh.transmitter;
                 if (Mathf.Approximately(footprint.receiver, 3.2f)) footprint.receiver = fresh.receiver;
             }),
+            new Step(17, "3차 4단계: 방어 사거리 300/600/1500m, 송수신 15000m 및 사거리·연출·넓은 화면 설정", c =>
+            {
+                if (c.turret.range == 60f) c.turret.range = 300f;
+                if (c.laser.range == 70f) c.laser.range = 600f;
+                if (c.missileLauncher.range == 90f) c.missileLauncher.range = 1500f;
+                if (c.transmission.maxDistance == 9000f) c.transmission.maxDistance = 15000f;
+                // 새 필드의 초기값을 직렬화한다. 이미 사용자 값이 있다면 대입하지 않는다.
+                if (c.defenseRange == null) c.defenseRange = new DefenseRangeConfig();
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

@@ -48,7 +48,7 @@ namespace ProjectMeteor
     }
 
     /// <summary>
-    /// 전역 HUD 의 화면 배치 (2차 10단계, 순수 계산). 참조 해상도 1920x1080 에서 <c>CanvasScaler(ScaleWithScreenSize, 가로/세로 반반)</c> 가 만드는 캔버스 크기와
+    /// 전역 HUD 의 화면 배치 (2차 10단계, 순수 계산). 참조 해상도 1920x1080 에서 <c>HudCanvasScaler</c> 가 만드는 캔버스 크기와
     /// 패널 사각형을 계산해, 어떤 해상도에서도 패널이 화면 안에 있고 서로 겹치지 않는지 EditMode 에서 단정한다.
     ///
     /// 배치 표 (캔버스 좌표, 모서리 기준):
@@ -60,6 +60,12 @@ namespace ProjectMeteor
     {
         public static readonly Vector2 ReferenceResolution = new Vector2(1920f, 1080f);
         public const float MatchWidthOrHeight = 0.5f;
+
+        /// <summary>16:9보다 넓으면 세로 기준(1): 캔버스 높이를 1080으로 유지한다. 그 밖에는 기존 가로/세로 반반 배율을 보존한다.</summary>
+        public static float MatchForScreen(float width, float height)
+        {
+            return width * ReferenceResolution.y > height * ReferenceResolution.x ? 1f : MatchWidthOrHeight;
+        }
 
         // 이전 단계에서 정한 패널 (HudView 의 상수였던 것을 옮겼다. 값은 그대로)
         public static readonly UiBox TopLeft = new UiBox(0f, 1f, 0f, 1f, 24f, -24f, 460f, 124f);
@@ -189,13 +195,14 @@ namespace ProjectMeteor
 
         /// <summary>
         /// 화면 크기(px)에서 캔버스 크기(캔버스 단위)를 구한다. <c>CanvasScaler.ScaleMode.ScaleWithScreenSize</c>:
-        /// scale = 2^(lerp(log2(화면 가로/1920), log2(화면 세로/1080), 0.5)), 캔버스 = 화면 / scale.
+        /// scale = 2^(lerp(log2(화면 가로/1920), log2(화면 세로/1080), match)), 캔버스 = 화면 / scale.
+        /// match는 16:9보다 넓은 화면에서 1(세로 기준), 그 밖에는 기존 0.5(반반)이다.
         /// </summary>
         public static Vector2 CanvasSize(float screenWidth, float screenHeight)
         {
             float logW = Mathf.Log(screenWidth / ReferenceResolution.x, 2f);
             float logH = Mathf.Log(screenHeight / ReferenceResolution.y, 2f);
-            float scale = Mathf.Pow(2f, Mathf.Lerp(logW, logH, MatchWidthOrHeight));
+            float scale = Mathf.Pow(2f, Mathf.Lerp(logW, logH, MatchForScreen(screenWidth, screenHeight)));
             return new Vector2(screenWidth / scale, screenHeight / scale);
         }
 

@@ -8,7 +8,7 @@ namespace ProjectMeteor.Tests
     /// <summary>
     /// 탐지와 방어시설 (2차 5단계): 미탐지 운석은 포탑 · 미사일 발사대 · 레이저가 조준 · 발사 · 피해하지 않고, 탐지되는 순간(레이더 건설) 바로 시작하며, 탐지가 풀리면(레이더 파괴) 표적에서 빠진다.
     /// 세 시설 모두 <c>TargetSelector</c> -> <c>Meteor.IsTargetable</c> 한 곳을 거치므로 시설 코드에 따로 분기가 없다. 권총(플레이어 사격)은 <c>IsTargetable</c> 을 쓰지 않아 미탐지 운석도 맞힌다.
-    /// 시설의 기본 사거리(60~90m)는 기본 탐지 고도(500m)보다 짧아서 평소에는 탐지에 걸릴 일이 없으므로, 이 클래스는 사거리를 3000m 로 늘려 높은 고도의 운석이 사거리 안에 오게 한다.
+    /// 기본 사거리(포탑300/레이저600/미사일1500m)에서 레이더 영향을 확인하고, 전력 되먹임 경계 시험만 사거리를 3000m로 늘린다.
     /// </summary>
     public class DetectionTargetingPlayTests
     {
@@ -41,6 +41,35 @@ namespace ProjectMeteor.Tests
         }
 
         static Vector3 Arc(Vector3 center, double meters, float azimuthDeg) => DropZoneTestUtil.AroundCenter(center, meters, R, azimuthDeg);
+
+        [TestCase(true, 550f)]
+        [TestCase(false, 900f)]
+        public void AtDefaultDefenseRanges_LaserAndMissileRequireRadarAboveBaseDetection(bool useLaser, float altitude)
+        {
+            world = TestWorld.Create(c => c.GetMeteor(MeteorSize.Large).fallSpeed = 0f);
+            world.Planet.RotationSpeedDeg = 0f;
+            Building defense = useLaser ? (Building)world.SpawnLaser(Zone) : world.SpawnMissileLauncher(Zone);
+            Extractor supply = world.SpawnExtractor(world.Offset(Zone, 40f, Vector3.right), 5);
+            world.Gm.Power.Connect(supply, defense);
+            Meteor meteor = Hover(MeteorSize.Large, Zone, altitude);
+            void Tick() { if (defense is Laser l) l.Tick(1f / 60f); else ((MissileLauncher)defense).Tick(1f / 60f); }
+            Meteor Target() => defense is Laser l ? l.Target : ((MissileLauncher)defense).Target;
+            Tick();
+            Assert.IsFalse(meteor.IsDetected);
+            Assert.IsNull(Target(), "기본 탐지 고도 밖: 사거리 안이어도 조준 불가");
+            Radar radar = world.SpawnRadar(world.Offset(Zone, 40f, Vector3.forward));
+            world.Gm.Power.Connect(supply, radar);
+            Tick();
+            Assert.AreSame(meteor, Target(), "기본 사거리 그대로: 전원이 있는 레이더가 탐지하면 조준");
+            if (defense is Laser laser) Assert.IsTrue(laser.BeamActive);
+            else Assert.AreEqual(1, ((MissileLauncher)defense).MissilesLaunched);
+            radar.Break();
+            Tick();
+            Assert.IsFalse(meteor.IsDetected);
+            Assert.IsNull(Target(), "레이더 파괴 즉시 새 조준 중단");
+            if (defense is Laser stoppedLaser) Assert.IsFalse(stoppedLaser.BeamActive);
+            Metric.Log($"기본 사거리 레이더 영향: {defense.DisplayName}, 고도 {altitude}m, 레이더 없음=조준0 -> 전원 레이더=조준/발사 -> 레이더 파괴=조준중단 (레이저600/미사일1500m)");
+        }
 
         // ── 같은 장면에서: 미탐지 -> 레이더 건설 -> 레이더 파괴 ─
 
@@ -90,7 +119,8 @@ namespace ProjectMeteor.Tests
             Assert.IsNull(turret.Target, "레이더가 부서진 직후 첫 틱에 포탑이 표적을 놓는다");
             Assert.IsNull(launcher.Target);
             Assert.IsNull(laser.Target);
-            Assert.IsFalse(laser.IsEngaging);
+            Assert.IsTrue(laser.IsEngaging, "3차 4단계: 이미 확보한 운석이 살아 있고 사거리 안이면 전력 예약은 유지한다");
+            Assert.IsFalse(laser.BeamActive, "레이더를 잃어 미탐지이면 예약 중이어도 빔은 나가지 않는다");
             Metric.Log($"미탐지 운석과 방어시설(사거리 3000m, 고도 800m 대형 운석): 미탐지 120틱 동안 포탑·미사일 발사대·레이저 표적 모두 없음(레이저 교전 {laser.IsEngaging}, 피해 {1e5f - meteor.Health}) -> 레이더 건설 직후 첫 틱에 세 시설 모두 조준 시작(레이저 소비 {world.Config.laser.energyConsumption}) -> 레이더 파괴 직후 첫 틱에 모두 표적을 놓음");
         }
 
@@ -167,7 +197,7 @@ namespace ProjectMeteor.Tests
             Metric.Log($"미탐지 운석 건너뛰기: 미탐지 운석 {nearDistance:F1}m 거리 · {undetectedNear.SecondsToImpact:F2}초 후 지표 / 탐지된 운석 {farDistance:F1}m · {detectedFar.SecondsToImpact:F2}초 -> Nearest 와 EarliestImpact 모두 탐지된 운석 선택 (탐지 고도: 탐지된 운석 {det.DetectionAltitudeFor(detectedFar):F0}m, 미탐지 {det.DetectionAltitudeFor(undetectedNear):F0}m)");
         }
 
-        // ── 레이저(교전 중에만 소비)와 전력이 연결된 레이더가 한 전력망에 있을 때 (알려진 한계) ──
+        // ── 레이저의 교전 전력 예약: 같은 전력망의 레이더와 되먹임을 만들지 않는다 ──
 
         struct LaserRadarRun
         {
@@ -225,18 +255,17 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void ALaserAndAPoweredRadarOnOneGrid_ToggleEveryTick_WhenEngagingDropsTheRadarBelowTheMeteor_AKnownLimitation()
+        public void ALaserAndAPoweredRadarOnOneGrid_ReservePowerWithoutToggling_AndDoNotFireAtAnUndetectedMeteor()
         {
             // 한 전력망(추출기 Lv1, 생산 10)에 레이더(소비 10)와 레이저(교전 중 18)가 있고 고도 1200m 운석이 레이더 구역 위에 있다.
             // 유휴: 충족률 10/10 = 1 -> 탐지 고도 500 + 1000 = 1500m >= 1200m -> 탐지 -> 레이저가 교전을 시작
             // 교전: 충족률 10/28 = 0.357 -> 탐지 고도 500 + 357 = 857m < 1200m -> 미탐지 -> 다음 틱에 레이저가 표적을 놓음 -> 유휴로 돌아가 다시 탐지 ...
-            // 이 되먹임(교전 -> 소비 -> 레이더 효율 -> 탐지 -> 교전)은 막지 않고 알려진 한계로 기록했다(Phase2Log 5단계 '정한 방식' 4 · '막힘 / 미해결').
-            // 기본 설정에서는 닿지 않는다(레이저 사거리 70m < 기본 탐지 고도 500m). 이 테스트는 현재 동작을 고정하고, 어떤 구성에서 안정적인지 대조군으로 함께 보인다.
+            // 3차 4단계: 최초 탐지 표적에 전력을 예약하므로 탐지 상실로 소비를 풀지 않는다. 소비 직후 새 탐지를 확인해 미탐지 운석에는 한 틱도 빔을 쏘지 않는다.
             LaserRadarRun shared = RunLaserNextToARadar(null, oneGrid: true, radarPowerLevel: 1, altitude: 1200f);
-            Assert.AreEqual(120, shared.Flips, "알려진 한계: 레이저의 교전 상태가 매 틱 바뀐다 (켜짐/꺼짐 번갈아)");
-            Assert.AreEqual(60, shared.BeamTicks, "빔은 두 틱에 한 번 나간다");
+            Assert.AreEqual(1, shared.Flips, "교전 시작 한 번 뒤 전력 예약을 유지한다 (매 틱 깜박임 없음)");
+            Assert.AreEqual(0, shared.BeamTicks, "예약 전력을 반영하면 미탐지인 운석에는 빔을 쏘지 않는다");
             Assert.AreEqual(10f / 28f, shared.MinRadarEfficiency, 1e-5f, "교전 중 레이더 효율 = 생산 10 / 소비 (10 + 18)");
-            Assert.AreEqual(1f, shared.MaxRadarEfficiency, 1e-6f, "유휴일 때 레이더 효율 100%");
+            Assert.AreEqual(10f / 28f, shared.MaxRadarEfficiency, 1e-5f, "전력 예약은 매 틱 같은 충족률을 유지한다");
 
             // 대조군 1: 레이더 소비전력 0 설정 (전력과 무관하게 효율 100%) -> 교전을 한 번 시작하고 계속 유지
             LaserRadarRun free = RunLaserNextToARadar(c => c.radar.energyConsumption = 0f, oneGrid: true, radarPowerLevel: 1, altitude: 1200f);
@@ -262,7 +291,46 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(120, low.BeamTicks);
             Assert.AreEqual(10f / 28f, low.MinRadarEfficiency, 1e-5f, "효율은 내려가지만 탐지 고도 857m >= 800m");
 
-            Metric.Log($"레이저 + 전력 연결 레이더 한 전력망(알려진 한계; 사거리 3000m, 생산 10 / 레이더 10 / 레이저 교전 시 18, 120틱): 고도 1200m 운석(유휴 탐지 고도 1500m, 교전 중 {500f + 1000f * shared.MinRadarEfficiency:F3}m) 교전 상태 전환 {shared.Flips}번 · 빔 {shared.BeamTicks}틱 / 대조 레이더 소비 0: 전환 {free.Flips} · 빔 {free.BeamTicks} / 전력망 분리: 전환 {separate.Flips} · 빔 {separate.BeamTicks} / 생산 90: 전환 {strong.Flips} · 빔 {strong.BeamTicks} / 고도 800m 운석(교전 중 탐지 고도 {500f + 1000f * low.MinRadarEfficiency:F3}m 이하): 전환 {low.Flips} · 빔 {low.BeamTicks}");
+            Metric.Log($"레이저 + 레이더 한 전력망 되먹임 제거(생산 10 / 레이더 10 / 레이저 18, 120틱): 고도 1200m, 예약 후 탐지 고도 {500f + 1000f * shared.MinRadarEfficiency:F3}m, 교전 전환 {shared.Flips}회 · 빔 {shared.BeamTicks}틱 / 레이더 소비 0: 전환 {free.Flips} · 빔 {free.BeamTicks} / 전력망 분리: 전환 {separate.Flips} · 빔 {separate.BeamTicks} / 생산 90: 전환 {strong.Flips} · 빔 {strong.BeamTicks} / 고도 800m: 전환 {low.Flips} · 빔 {low.BeamTicks}");
+        }
+
+        [Test]
+        public void AReservedLaser_ResumesWhenTheMeteorBecomesDetected_ThenReleasesPowerWhenItLeavesRange()
+        {
+            world = TestWorld.Create(c =>
+            {
+                c.laser.range = 3000f;
+                c.GetMeteor(MeteorSize.Large).health = 1e5f;
+                c.GetMeteor(MeteorSize.Large).fallSpeed = 0f;
+            });
+            world.Planet.RotationSpeedDeg = 0f;
+            Laser laser = world.SpawnLaser(Zone);
+            Radar radar = world.SpawnRadar(world.Offset(Zone, 40f, Vector3.forward));
+            Extractor power = world.SpawnExtractor(world.Offset(Zone, 40f, Vector3.right), 1);
+            world.Gm.Power.Connect(power, radar);
+            world.Gm.Power.Connect(power, laser);
+            Meteor meteor = Hover(MeteorSize.Large, Zone, 1200f);
+            laser.Tick(1f / 60f);
+            Assert.IsTrue(laser.IsEngaging);
+            Assert.IsFalse(laser.BeamActive);
+            Assert.AreEqual(0d, laser.TotalDamageDealt, "처음 예약할 때도 미탐지이면 피해를 주지 않는다");
+
+            meteor.transform.position = world.Planet.Center + Zone * (R + 800f);
+            world.Gm.Detection.Refresh();
+            laser.Tick(1f / 60f);
+            Assert.IsTrue(laser.BeamActive, "예약된 전력을 유지한 채 고도가 낮아져 탐지되면 즉시 빔 재개");
+            Assert.AreSame(meteor, laser.Target);
+            Assert.Greater(laser.TotalDamageDealt, 0d);
+            Assert.AreEqual(10f / 28f, radar.Efficiency, 1e-5f);
+
+            meteor.transform.position = world.Planet.Center + Zone * (R + 4000f);
+            world.Gm.Detection.Refresh();
+            laser.Tick(1f / 60f);
+            Assert.IsFalse(laser.IsEngaging, "예약 표적이 사거리 밖이면 전력 해제");
+            Assert.IsFalse(laser.BeamActive);
+            Assert.AreEqual(0f, laser.Consumption);
+            Assert.AreEqual(1f, radar.Efficiency, 1e-5f);
+            Metric.Log("레이저 전력 예약: 고도1200m 미탐지 대기(피해0) -> 800m 탐지 즉시 사격(효율35.714%) -> 4000m 사거리 이탈 시 예약 해제·레이더 효율100%");
         }
 
         // ── 이미 날고 있는 미사일 ───────────────────────────────
