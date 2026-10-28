@@ -27,6 +27,7 @@ namespace ProjectMeteor.Tests
             switch (kind)
             {
                 case BuildingKind.MissileLauncher: return typeof(MissileLauncher);
+                case BuildingKind.NukeSilo: return typeof(NukeSilo);
                 case BuildingKind.Laser: return typeof(Laser);
                 case BuildingKind.ShieldGenerator: return typeof(ShieldGenerator);
                 case BuildingKind.Turret: return typeof(Turret);

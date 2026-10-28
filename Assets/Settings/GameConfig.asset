@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 18
+  schemaVersion: 19
   planet:
     radius: 6000
     gravity: 22
@@ -123,6 +123,12 @@ MonoBehaviour:
     turnSpeedDeg: 360
     missileLifetime: 8
     hitMargin: 0.5
+  nuke:
+    buildCost: 600
+    energyConsumption: 30
+    hatchOpenDegrees: 110
+    stowDepth: 3.77
+    safeExitHeight: 10
   laser:
     energyConsumption: 18
     range: 600
@@ -252,6 +258,7 @@ MonoBehaviour:
       transmitter: 2.3
       receiver: 2.5
       wirePole: 0.5
+      nukeSilo: 7.1
     extractorCost: 60
     turretCost: 80
     missileLauncherCost: 120

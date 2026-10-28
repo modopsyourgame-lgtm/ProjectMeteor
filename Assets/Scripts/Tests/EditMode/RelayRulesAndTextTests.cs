@@ -41,12 +41,12 @@ namespace ProjectMeteor.Tests
                     }
                 }
             }
-            // 종류 13개: 송신기-수신기 2가지 순서 = 짝짓기 2, 송신기-송신기 · 수신기-수신기 = 같은 종류 거부 2, 송수신기 2종 x 나머지 11종 x 2가지 순서 = 일반 전선 44, 나머지 11종끼리 121 = 일반 전선
-            Assert.AreEqual(169, total);
+            // 4차 사일로 추가: 종류 14개. 총196, 짝2, 동일종2, 송수신+일반48, 일반끼리144. 이전 종류 13개: 송신기-수신기 2가지 순서 = 짝짓기 2, 송신기-송신기 · 수신기-수신기 = 같은 종류 거부 2, 송수신기 2종 x 나머지 11종 x 2가지 순서 = 일반 전선 44, 나머지 11종끼리 121 = 일반 전선
+            Assert.AreEqual(196, total);
             Assert.AreEqual(2, pair);
             Assert.AreEqual(2, sameKind);
-            Assert.AreEqual(44, relayWithOrdinary);
-            Assert.AreEqual(121, ordinaryOnly);
+            Assert.AreEqual(48, relayWithOrdinary);
+            Assert.AreEqual(144, ordinaryOnly);
             Assert.AreEqual(RelayClick.Pair, RelayRules.Classify(BuildingKind.Transmitter, BuildingKind.Receiver));
             Assert.AreEqual(RelayClick.Pair, RelayRules.Classify(BuildingKind.Receiver, BuildingKind.Transmitter), "클릭 순서 무관");
             Assert.AreEqual(RelayClick.RejectSameKind, RelayRules.Classify(BuildingKind.Transmitter, BuildingKind.Transmitter));
@@ -119,7 +119,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(0, (int)BuildTool.None);
             // 3차 3단계: 전선 기둥 Mk1 / Mk2 / Mk3 가 더해져 도구 14개 + 없음 = 휠 순환 15칸, 건물 종류 13개 (기존 번호는 그대로, 새 번호는 뒤에: BuildingKind 10~12, BuildTool 12~14)
             Assert.AreEqual(15, Enum.GetValues(typeof(BuildTool)).Length, "도구 14개 + 없음");
-            Assert.AreEqual(13, Enum.GetValues(typeof(BuildingKind)).Length);
+            Assert.AreEqual(14, Enum.GetValues(typeof(BuildingKind)).Length);
             Assert.AreEqual(10, (int)BuildingKind.WirePoleMk1, "3차 3단계: BuildingKind 10~12 = 전선 기둥 Mk1~Mk3 (수신기 9 뒤)");
             Assert.AreEqual(12, (int)BuildingKind.WirePoleMk3);
             Assert.AreEqual(12, (int)BuildTool.WirePoleMk1, "BuildTool 12~14 = 전선 기둥 Mk1~Mk3 (= [ ] 키)");

@@ -44,6 +44,7 @@ namespace ProjectMeteor
             switch (kind)
             {
                 case BuildingKind.Extractor: return cfg.extractorCost;
+                case BuildingKind.NukeSilo: return gm.Config.nuke.buildCost;
                 case BuildingKind.Turret: return cfg.turretCost;
                 case BuildingKind.MissileLauncher: return cfg.missileLauncherCost;
                 case BuildingKind.Laser: return cfg.laserCost;

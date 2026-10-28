@@ -19,7 +19,7 @@ namespace ProjectMeteor.Tests
         {
             (BuildingKind.Extractor, 1, "Extractor_Lv1"), (BuildingKind.Extractor, 2, "Extractor_Lv2"), (BuildingKind.Extractor, 3, "Extractor_Lv3"),
             (BuildingKind.Extractor, 4, "Extractor_Lv4"), (BuildingKind.Extractor, 5, "Extractor_Lv5"),
-            (BuildingKind.Turret, 1, "Turret"), (BuildingKind.MissileLauncher, 1, "MissileLauncher"), (BuildingKind.Laser, 1, "Laser"),
+            (BuildingKind.NukeSilo, 1, "NukeSilo"), (BuildingKind.Turret, 1, "Turret"), (BuildingKind.MissileLauncher, 1, "MissileLauncher"), (BuildingKind.Laser, 1, "Laser"),
             (BuildingKind.ShieldGenerator, 1, "ShieldGenerator"), (BuildingKind.Radar, 1, "Radar"), (BuildingKind.Pylon, 1, "PowerTower"),
             (BuildingKind.LaunchPad, 1, "LaunchPad"), (BuildingKind.Transmitter, 1, "InterplanetaryTransmitter"), (BuildingKind.Receiver, 1, "InterplanetaryReceiver"),
             (BuildingKind.WirePoleMk1, 1, "WirePole"), (BuildingKind.WirePoleMk2, 1, "WirePole"), (BuildingKind.WirePoleMk3, 1, "WirePole"),

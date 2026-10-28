@@ -39,6 +39,7 @@ namespace ProjectMeteor
         public EnergyConfig energy = new EnergyConfig();
         public TurretConfig turret = new TurretConfig();
         public MissileLauncherConfig missileLauncher = new MissileLauncherConfig();
+        public NukeConfig nuke = new NukeConfig();
         public LaserConfig laser = new LaserConfig();
         public DefenseRangeConfig defenseRange = new DefenseRangeConfig();
         public ShieldConfig shield = new ShieldConfig();
@@ -225,6 +226,16 @@ namespace ProjectMeteor
     /// 미사일 발사대 (2차 4단계). 사거리 안 운석(표적 선정: 가장 가까운 운석 고정)에 유도 미사일을 쏜다. 재장전 시간이 있고, 전력 효율이 낮으면 재장전이 그만큼 느려진다.
     /// 기본값은 기관총 포탑(소비 12 / 사거리 60 / 비용 80)과 비슷한 수준으로 정했다.
     /// </summary>
+    [Serializable]
+    public class NukeConfig
+    {
+        public int buildCost = 600;
+        public float energyConsumption = 30f;
+        public float hatchOpenDegrees = 110f;
+        public float stowDepth = 3.77f;
+        public float safeExitHeight = 10f;
+    }
+
     [Serializable]
     public class MissileLauncherConfig
     {
@@ -538,6 +549,7 @@ namespace ProjectMeteor
         [Tooltip("송신기 (3.24x3.24, 원점에서 모서리까지 2.29m)")] [Min(0f)] public float transmitter = 2.3f;
         [Tooltip("수신기 (3.56x3.24, 원점에서 모서리까지 2.41m)")] [Min(0f)] public float receiver = 2.5f;
         [Tooltip("전선 기둥 Mk1~Mk3 (3차 3단계, 같은 모델 0.70x0.68m, 원점에서 모서리까지 0.49m)")] [Min(0f)] public float wirePole = 0.5f;
+        [Min(0f)] public float nukeSilo = 7.1f;
 
         /// <summary>건물 종류(와 추출기 레벨)의 점유 반경. 추출기 레벨은 1~5 로 맞춘다.</summary>
         public float RadiusOf(BuildingKind kind, int extractorLevel = 1)
@@ -547,6 +559,7 @@ namespace ProjectMeteor
                 case BuildingKind.Extractor:
                     if (extractorByLevel == null || extractorByLevel.Length == 0) return 0f;
                     return extractorByLevel[Mathf.Clamp(extractorLevel - 1, 0, extractorByLevel.Length - 1)];
+                case BuildingKind.NukeSilo: return nukeSilo;
                 case BuildingKind.Turret: return turret;
                 case BuildingKind.MissileLauncher: return missileLauncher;
                 case BuildingKind.Laser: return laser;

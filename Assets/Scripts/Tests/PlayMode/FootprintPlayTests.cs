@@ -107,7 +107,7 @@ namespace ProjectMeteor.Tests
             // 9.5m: 발사대(14.3m)만 안 된다 (레이더는 9.3m 라 된다)
             foreach (BuildingKind kind in Enum.GetValues(typeof(BuildingKind)))
             {
-                Assert.AreEqual(kind == BuildingKind.LaunchPad ? PlaceResult.TooClose : PlaceResult.Ok, At(9.5f, kind), kind + ": 포탑에서 9.5m");
+                Assert.AreEqual(kind == BuildingKind.LaunchPad || kind == BuildingKind.NukeSilo ? PlaceResult.TooClose : PlaceResult.Ok, At(9.5f, kind), kind + ": 포탑에서 9.5m");
             }
             Metric.Log($"같은 자리 판정: 포탑 옆 7m 에서 작은 건물 {smalls.Length}종(전선 기둥 3종 포함) Ok / 추출기 Lv1 · 레이더 · 발사대 TooClose, 9.5m 에서는 발사대만 TooClose (전역 8m 규칙에서는 모두 같은 결과였다)");
         }

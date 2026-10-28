@@ -22,6 +22,8 @@ namespace ProjectMeteor
         public GameObject shieldGeneratorPrefab;
         [Tooltip("미사일 발사대가 쏘는 유도 미사일 (Missile 컴포넌트)")]
         public GameObject missilePrefab;
+        public GameObject nukeSiloPrefab;
+        public GameObject nukeMissilePrefab;
         [Tooltip("2차 5단계 레이더. 건물마다 프리팹을 분리해 둔다 (임시 기본 도형 조합 + 연두/황록 발광)")]
         public GameObject radarPrefab;
         [Tooltip("2차 5단계 예상 낙하 지점 표시 (ImpactMarker 컴포넌트: 지표의 링 + 기둥). 풀링해서 쓴다")]
@@ -87,6 +89,7 @@ namespace ProjectMeteor
             switch (kind)
             {
                 case BuildingKind.Extractor: return GetExtractorPrefab(extractorLevel);
+                case BuildingKind.NukeSilo: return nukeSiloPrefab;
                 case BuildingKind.Turret: return turretPrefab;
                 case BuildingKind.MissileLauncher: return missileLauncherPrefab;
                 case BuildingKind.Laser: return laserPrefab;

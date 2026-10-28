@@ -142,6 +142,11 @@ namespace ProjectMeteor.EditorTools
                 if (c.economy.startingResources == 150) c.economy.startingResources = 400;
                 // exponent는 새 필드 초기값2를 직렬화한다. 이미 설정한 값은 덮어쓰지 않는다.
             }),
+            new Step(19, "4차 2단계: 핵 모델 설정과 점유반경 추가. 기존 사용자 값은 보존", c =>
+            {
+                if (c.nuke == null) c.nuke = new NukeConfig();
+                // 새 footprint.nukeSilo 초기값7.1을 직렬화한다. 이미 설정한 값은 보존한다.
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

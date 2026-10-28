@@ -45,3 +45,7 @@ Spaceship_Metallic.png | 1469611 | 6fbe71bf057143b2752ad90f122530c2804317793ddc7
 Spaceship_MetallicSmoothness.png | 2240523 | 89f70d98896f0ff4eefa44038a15a1c097bf796554d0518a8872e0d438b6099e
 Spaceship_Normal.png | 373223 | 9879b31522534951becbdf7285959bd4fe99fc0d48ada310bf985abd643b29ef
 Spaceship_Roughness.png | 1373041 | ec9a80710c2ab240652e7010f113bb415bb574cc439cf59c7b3fe15396d94ab7
+
+# 4차 2단계: 핵 모델 (원본 모델 변경 없이 복사)
+NukeSilo.fbx | stage4 | 1029996 | 1653148d6144042e6bbbcb859bb28d8781f3d8ca2f0503fc792ec55ed946b108
+NukeMissile.fbx | stage4 | 151308 | d5cc2f998342c8f6d93e8fd60b45bda7991881c1ead1f6527b9465d40b9312d1

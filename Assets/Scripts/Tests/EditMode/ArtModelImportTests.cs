@@ -9,7 +9,7 @@ using UnityEngine;
 namespace ProjectMeteor.Tests
 {
     /// <summary>
-    /// 에셋 연결 1단계(3차 2단계에서 우주선이 더해져 31종): 아트(MeteorArt) 모델 31종의 가져오기 규칙 검증 (Scale Factor 1 / Bake Axis Conversion OFF / 애니메이션 OFF / Player 만 Humanoid / 공유 재질 4종 자동 연결 / 크기 / 노드 / 소켓).
+    /// 에셋 연결 1단계(3차 2단계에서 우주선이 더해져 33종): 아트(MeteorArt) 모델 33종의 가져오기 규칙 검증 (Scale Factor 1 / Bake Axis Conversion OFF / 애니메이션 OFF / Player 만 Humanoid / 공유 재질 4종 자동 연결 / 크기 / 노드 / 소켓).
     /// 크기와 노드 목록은 아트 쪽 manifest(<c>C:\Unity\MeteorArt\manifests</c>)의 값을 옮겨 적은 것이다 (테스트가 프로젝트 밖 폴더를 읽지 않게).
     /// 3차 2단계: Spaceship 이 31번째 모델로 들어왔다 - 이 모델만 탄젠트를 계산하고 PBR 텍스처 6장(가져오기 규칙)과 전용 재질 4종(Art_Ship_*)을 쓴다. Rocket 은 연결하지 않는다.
     /// 3차 3단계: 전선 기둥 등급을 가르는 Accent 변형 재질 2종(Art_Accent_Mk2 · Art_Accent_Mk3)이 공유/변형 재질 목록에 더해졌다 (15 -> 17종). 모델 파일의 재질 연결(슬롯 이름 -> 공유 재질)은 그대로다.
@@ -34,6 +34,7 @@ namespace ProjectMeteor.Tests
             { "Laser", new Vector3(3.142f, 2.564f, 4.000f) }, { "Missile", new Vector3(0.420f, 1.200f, 0.420f) }, { "MissileLauncher", new Vector3(2.890f, 2.230f, 3.000f) },
             { "Radar", new Vector3(8.120f, 7.359f, 6.000f) }, { "ShieldGenerator", new Vector3(2.900f, 2.900f, 4.000f) }, { "Turret", new Vector3(2.875f, 3.006f, 3.000f) },
             { "LaunchPad", new Vector3(15.000f, 15.000f, 3.000f) },
+            { "NukeSilo", new Vector3(10f, 10f, 19f) }, { "NukeMissile", new Vector3(.8f, 6f, .8f) },
             { "Spaceship", new Vector3(10.000f, 14.000f, 4.500f) },   // 3차 2단계: 길이 14m x 폭 10m x 착륙 다리를 펼친 높이 4.5m (manifest dimensions)
         };
 
@@ -55,7 +56,8 @@ namespace ProjectMeteor.Tests
                     foreach (string n in new[] { "MissileLauncher_Yaw", "MissileLauncher_Pitch", "Socket_Missile_01", "Socket_Missile_02", "Socket_Missile_03", "Socket_Missile_04" }) yield return n; break;
                 case "Laser": foreach (string n in new[] { "Laser_Yaw", "Laser_Pitch", "Socket_Beam" }) yield return n; break;
                 case "Radar": yield return "Radar_Dish"; break;
-                case "Missile": yield return "Socket_Exhaust"; break;
+                case "Missile": case "NukeMissile": yield return "Socket_Exhaust"; break;
+                case "NukeSilo": yield return "NukeSilo_Hatch_L"; yield return "NukeSilo_Hatch_R"; yield return "Socket_Launch"; break;
                 case "InterplanetaryTransmitter": yield return "InterplanetaryTransmitter_Yaw"; yield return "InterplanetaryTransmitter_Dish"; yield return "Socket_Beam"; break;
                 case "InterplanetaryReceiver": yield return "InterplanetaryReceiver_Yaw"; yield return "InterplanetaryReceiver_Dish"; yield return "Socket_Beam"; break;
                 case "PowerTower": yield return "Socket_Wire"; break;
@@ -92,8 +94,8 @@ namespace ProjectMeteor.Tests
         [Test]
         public void TheThirtyOneModels_ExistInTheModelFolder_SpaceshipIsConnected_AndRocketIsNot()
         {
-            Assert.AreEqual(31, ArtModels.All.Length);
-            Assert.AreEqual(31, ArtModels.All.Distinct().Count(), "모델 이름 중복 없음");
+            Assert.AreEqual(33, ArtModels.All.Length);
+            Assert.AreEqual(33, ArtModels.All.Distinct().Count(), "모델 이름 중복 없음");
             foreach (string model in ArtModels.All)
             {
                 Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<GameObject>(ArtModels.PathOf(model)), model + " FBX 가 모델 폴더에 있다");
@@ -104,8 +106,8 @@ namespace ProjectMeteor.Tests
             Assert.IsNull(AssetDatabase.LoadAssetAtPath<Object>(ArtModels.ModelDir + "/Rocket.fbx"), "Rocket 은 복사하지 않는다");
             Assert.IsFalse(ArtModels.All.Contains("Rocket"));
             int fbxInFolder = AssetDatabase.FindAssets("t:Model", new[] { ArtModels.ModelDir }).Length;
-            Assert.AreEqual(31, fbxInFolder, "폴더 안 모델은 정확히 31종");
-            Metric.Log("아트 모델 31종 연결: 폴더 안 FBX " + fbxInFolder + "개, Spaceship 있음 / Rocket 없음");
+            Assert.AreEqual(33, fbxInFolder, "폴더 안 모델은 정확히 33종");
+            Metric.Log("아트 모델 33종 연결: 폴더 안 FBX " + fbxInFolder + "개, Spaceship 있음 / Rocket 없음");
         }
 
         [Test]
@@ -134,7 +136,7 @@ namespace ProjectMeteor.Tests
                 }
             }
             Assert.AreEqual(1, human);
-            Metric.Log("가져오기 설정: 31종 모두 Scale Factor 1 / Bake Axis Conversion OFF / 애니메이션 OFF, Humanoid 1종(Player) + Rig None 30종, 탄젠트는 Spaceship 만 MikkTSpace 계산(나머지 30종 없음)");
+            Metric.Log("가져오기 설정: 33종 모두 Scale Factor 1 / Bake Axis Conversion OFF / 애니메이션 OFF, Humanoid 1종(Player) + Rig None 30종, 탄젠트는 Spaceship 만 MikkTSpace 계산(나머지 30종 없음)");
         }
 
         [Test]
@@ -274,7 +276,7 @@ namespace ProjectMeteor.Tests
                     if (rel > worst) { worst = rel; worstName = model + " 축 " + axis; }
                 }
             }
-            Metric.Log("모델 크기: 31종 x 3축이 manifest 와 최대 " + (worst * 100.0).ToString("F3") + "% 차이 (" + worstName + ", 허용 1.5%)");
+            Metric.Log("모델 크기: 33종 x 3축이 manifest 와 최대 " + (worst * 100.0).ToString("F3") + "% 차이 (" + worstName + ", 허용 1.5%)");
         }
 
         [Test]
@@ -290,7 +292,7 @@ namespace ProjectMeteor.Tests
                     nodes++;
                 }
             }
-            Metric.Log("노드/소켓: 필요한 이름 있는 노드 " + nodes + "개를 31종 모델 안에서 모두 찾았다 (루트 · Yaw/Pitch · Dish · Drill/Gear/Piston/Slider · Spaceship_Gear · Socket_*)");
+            Metric.Log("노드/소켓: 필요한 이름 있는 노드 " + nodes + "개를 33종 모델 안에서 모두 찾았다 (루트 · Yaw/Pitch · Dish · Drill/Gear/Piston/Slider · Spaceship_Gear · Socket_*)");
         }
 
         [Test]
@@ -361,8 +363,8 @@ namespace ProjectMeteor.Tests
         public void ThePowerSockets_ExistOnThe13PoweredBuildings_AtTerminalHeight_PointingOutward_AsFixedChildrenOfTheRoot()
         {
             // 3차 1단계: 아트 핸드오프 "전원 단자 13개" - 각 모델 Root 의 고정 자식 Socket_Power, 높이 1.5~2.5m, 로컬 +Z(= socket.forward)가 바깥(= 모델 앞쪽 Unity +Z).
-            Assert.AreEqual(13, ArtModels.PowerSocketModels.Length);
-            Assert.AreEqual(13, ArtModels.PowerSocketModels.Distinct().Count());
+            Assert.AreEqual(14, ArtModels.PowerSocketModels.Length);
+            Assert.AreEqual(14, ArtModels.PowerSocketModels.Distinct().Count());
             var lines = new List<string>();
             foreach (string model in ArtModels.PowerSocketModels)
             {

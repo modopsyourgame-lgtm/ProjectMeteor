@@ -41,6 +41,8 @@ namespace ProjectMeteor.Tests
             yield return ("WirePole_Mk2", catalog.wirePoleMk2Prefab, "WirePole");
             yield return ("WirePole_Mk3", catalog.wirePoleMk3Prefab, "WirePole");
             yield return ("Missile", catalog.missilePrefab, "Missile");
+            yield return ("NukeSilo", catalog.nukeSiloPrefab, "NukeSilo");
+            yield return ("NukeMissile", catalog.nukeMissilePrefab, "NukeMissile");
         }
 
         static string SourceModelPath(GameObject instance)
@@ -104,7 +106,7 @@ namespace ProjectMeteor.Tests
         public void TheRootColliders_AreBasicShapesFittingTheModel_NeverMeshColliders_AndOnlyTheGroundPart()
         {
             var lines = new List<string>();
-            foreach ((string name, GameObject prefab, string model) in Replaced().Where(r => r.name != "Missile"))
+            foreach ((string name, GameObject prefab, string model) in Replaced().Where(r => r.name != "Missile" && r.name != "NukeMissile"))
             {
                 Assert.IsEmpty(prefab.GetComponentsInChildren<MeshCollider>(true), name + ": 메시 콜라이더 없음");
                 Collider[] cols = prefab.GetComponents<Collider>();
@@ -116,7 +118,11 @@ namespace ProjectMeteor.Tests
                 Bounds mb = info.Bounds;
                 Bounds cb = cols[0] is BoxCollider box ? new Bounds(box.center, box.size) : new Bounds(((CapsuleCollider)cols[0]).center, new Vector3(((CapsuleCollider)cols[0]).radius * 2f, ((CapsuleCollider)cols[0]).height, ((CapsuleCollider)cols[0]).radius * 2f));
                 Assert.AreEqual(0f, cb.min.y, 0.01f, name + ": 콜라이더는 지면(y=0)에서 시작한다 (지하 드릴 부분을 감싸지 않는다)");
-                if (name == "LaunchPad")
+                if (name == "NukeSilo")
+                {
+                    Assert.That(cb.max.y, Is.InRange(4.85f, 4.88f), "덮개가 이동하는 전체 지상 공간 (완전 열린 자세보다 중간 자세가 더 높다)");
+                }
+                else if (name == "LaunchPad")
                 {
                     // 3차 2단계: 우주선 건조소의 콜라이더는 모델 전체(3m)가 아니라 갑판(1.1m)까지만이다 (플레이어가 갑판에 올라서 우주선 옆에 설 수 있게; 모서리의 방출 탑은 단단하지 않다)
                     float deck = new SpaceshipConfig().shipyardDeckHeight;
@@ -160,7 +166,7 @@ namespace ProjectMeteor.Tests
             // 소켓은 모델 루트의 고정 자식이라 Yaw / Pitch / 접시가 돌아도 움직이지 않고, 프리팹의 고정점은 모델 에셋의 같은 소켓과 같은 자리다.
             int power = 0, wire = 0;
             float lowest = float.MaxValue, highest = 0f;
-            foreach ((string name, GameObject prefab, string model) in Replaced().Where(r => r.name != "Missile"))
+            foreach ((string name, GameObject prefab, string model) in Replaced().Where(r => r.name != "Missile" && r.name != "NukeMissile"))
             {
                 var building = prefab.GetComponent<Building>();
                 Assert.IsNotNull(building, name);
@@ -198,7 +204,7 @@ namespace ProjectMeteor.Tests
                     wire++;
                 }
             }
-            Assert.AreEqual(13, power, "전원 단자를 쓰는 건물 프리팹 13개");
+            Assert.AreEqual(14, power, "전원 단자를 쓰는 건물 프리팹 13개");
             Assert.AreEqual(4, wire, "자기 Socket_Wire 를 쓰는 프리팹: 송전탑 1 + 전선 기둥 3");
             Metric.Log("전선 고정점: 건물 프리팹 " + power + "개는 모델의 Socket_Power (높이 " + lowest.ToString("F3") + "~" + highest.ToString("F3") + "m, 건물 옆 전선 기둥 없음), 송전탑은 PowerTower 꼭대기 Socket_Wire(12m), 전선 기둥 Mk1~Mk3 는 WirePole 꼭대기 Socket_Wire(2m)");
         }
@@ -212,8 +218,8 @@ namespace ProjectMeteor.Tests
         [Test]
         public void EveryBuildingKind_HasItsOwnPrefabAsset_SeventeenInAll()
         {
-            var assets = Replaced().Where(r => r.name != "Missile").Select(r => r.prefab).ToList();
-            Assert.AreEqual(17, assets.Count, "추출기 5 + 포탑 · 미사일 발사대 · 레이저 · 보호막 · 레이더 · 송전탑 · 발사대 · 송신기 · 수신기 + 전선 기둥 Mk1 · Mk2 · Mk3 (3차 3단계)");
+            var assets = Replaced().Where(r => r.name != "Missile" && r.name != "NukeMissile").Select(r => r.prefab).ToList();
+            Assert.AreEqual(18, assets.Count, "추출기 5 + 포탑 · 미사일 발사대 · 레이저 · 보호막 · 레이더 · 송전탑 · 발사대 · 송신기 · 수신기 + 전선 기둥 Mk1 · Mk2 · Mk3 (3차 3단계)");
             Assert.AreEqual(assets.Count, assets.Distinct().Count(), "건물마다 프리팹 분리");
             Assert.AreEqual(assets.Count, assets.Select(AssetDatabase.GetAssetPath).Distinct().Count());
         }
@@ -443,7 +449,7 @@ namespace ProjectMeteor.Tests
         {
             var lines = new List<string>();
             int totalOriginal = 0, totalDrawn = 0;
-            foreach ((string name, GameObject prefab, string model) in Replaced().Where(r => r.name != "Missile"))
+            foreach ((string name, GameObject prefab, string model) in Replaced().Where(r => r.name != "Missile" && r.name != "NukeMissile"))
             {
                 var renderers = prefab.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.name != BuildPreview.IgnoredPartName && r.GetComponent<MeshFilter>() != null).ToList();
                 var drawn = renderers.Where(r => r.enabled).ToList();

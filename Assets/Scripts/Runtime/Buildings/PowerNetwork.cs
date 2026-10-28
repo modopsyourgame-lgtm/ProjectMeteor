@@ -152,6 +152,7 @@ namespace ProjectMeteor
             }
         }
 
+        float seenNukeUse;
         void ObserveSettings()
         {
             GameConfig settings = configSource != null ? configSource() : null;
@@ -166,6 +167,7 @@ namespace ProjectMeteor
             powerChanged |= Observe(ref seenAsteroidMultiplier, hasSettings ? settings.asteroid.extractorOutputMultiplier : 0f);
             powerChanged |= Observe(ref seenTurretUse, hasSettings ? settings.turret.energyConsumption : 0f);
             powerChanged |= Observe(ref seenLauncherUse, hasSettings ? settings.missileLauncher.energyConsumption : 0f);
+            powerChanged |= Observe(ref seenNukeUse, hasSettings ? settings.nuke.energyConsumption : 0f);
             powerChanged |= Observe(ref seenLaserUse, hasSettings ? settings.laser.energyConsumption : 0f);
             powerChanged |= Observe(ref seenShieldUse, hasSettings ? settings.shield.energyConsumption : 0f);
             powerChanged |= Observe(ref seenRadarUse, hasSettings ? settings.radar.energyConsumption : 0f);

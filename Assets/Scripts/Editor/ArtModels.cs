@@ -28,7 +28,7 @@ namespace ProjectMeteor.EditorTools
         {
             "Extractor_Lv1", "Extractor_Lv2", "Extractor_Lv3", "Extractor_Lv4", "Extractor_Lv5",
             "Turret", "MissileLauncher", "Laser", "ShieldGenerator", "Radar",
-            "InterplanetaryTransmitter", "InterplanetaryReceiver", "LaunchPad",
+            "InterplanetaryTransmitter", "InterplanetaryReceiver", "LaunchPad", "NukeSilo",
         };
 
         /// <summary>연결하는 모델 31종. Rocket 은 복사도 연결도 하지 않는다 (3차 2단계에서 우주선 Spaceship 으로 교체됐다). Spaceship 은 3차 2단계에서 복사해 연결했다.</summary>
@@ -42,7 +42,7 @@ namespace ProjectMeteor.EditorTools
             "Extractor_Lv1", "Extractor_Lv2", "Extractor_Lv3", "Extractor_Lv4", "Extractor_Lv5",
             "WirePole", "PowerTower", "InterplanetaryTransmitter", "InterplanetaryReceiver",
             "Turret", "MissileLauncher", "Missile", "Laser", "ShieldGenerator", "Radar",
-            "LaunchPad", "Spaceship",
+            "LaunchPad", "Spaceship", "NukeSilo", "NukeMissile",
         };
 
         public static string PathOf(string modelName) => ModelDir + "/" + modelName + ".fbx";
