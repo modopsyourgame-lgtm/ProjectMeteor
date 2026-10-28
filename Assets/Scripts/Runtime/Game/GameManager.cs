@@ -143,6 +143,8 @@ namespace ProjectMeteor
         /// 3차 2단계에서 그 화면이 없어져 지금은 이 값을 켜는 곳이 없다 - 이후 모달 화면을 위해 장치만 남겨 두었다.
         /// </summary>
         public bool ModalOpen { get; set; }
+        public SettingsMenu Settings { get; private set; }
+        string settingsPrefix = EffectPreferences.DefaultPrefix;
 
         /// <summary>플레이어 조작이 살아 있는가: 입력 장치가 살아 있고(<see cref="InputLive"/>) 모달 패널이 열려 있지 않을 때.</summary>
         public bool PlayerControlActive => InputLive && !ModalOpen;
@@ -159,6 +161,7 @@ namespace ProjectMeteor
             gm.runWaves = withWaves;
             gm.spawnAsteroids = withAsteroids; // 소행성은 운석 낙하 경로 · Nearest 천체 목록에 끼어들므로 기존 테스트는 기본으로 끈다 (소행성 테스트만 켠다)
             gm.lockCursor = false;
+            gm.settingsPrefix = "ProjectMeteor.Tests." + Guid.NewGuid(); // 실제 사용자의 PlayerPrefs와 시험을 분리한다.
             go.SetActive(true);
             return gm;
         }
@@ -201,6 +204,8 @@ namespace ProjectMeteor
             fxGo.transform.SetParent(transform, false);
             fxGo.AddComponent<FxRunner>().Init(config, catalog);
             fxGo.AddComponent<NukeEffects>().Init(this);
+            Settings = gameObject.AddComponent<SettingsMenu>();
+            Settings.Init(this, settingsPrefix);
 
             if (catalog != null && catalog.starMaterial != null && config.fx.starCount > 0)
             {
@@ -327,6 +332,7 @@ namespace ProjectMeteor
         void Update()
         {
             AdvancePlayTime(Time.deltaTime);
+            if (Settings != null && Settings.HandleInput()) return;
 
             if (State == GameState.GameOver)
             {

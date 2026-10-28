@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 21
+  schemaVersion: 22
   planet:
     radius: 6000
     gravity: 22
@@ -192,6 +192,9 @@ MonoBehaviour:
     shockWidth: 6
     shockSegments: 96
     shockColor: {r: 3, g: 1.1, b: 0.3, a: 0.8}
+  accessibility:
+    defaultFlashStrength: 1
+    defaultShakeStrength: 1
   laser:
     energyConsumption: 18
     range: 600

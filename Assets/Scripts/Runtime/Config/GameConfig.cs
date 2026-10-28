@@ -41,6 +41,7 @@ namespace ProjectMeteor
         public MissileLauncherConfig missileLauncher = new MissileLauncherConfig();
         public NukeConfig nuke = new NukeConfig();
         public NukeFxConfig nukeFx = new NukeFxConfig();
+        public AccessibilityConfig accessibility = new AccessibilityConfig();
         public LaserConfig laser = new LaserConfig();
         public DefenseRangeConfig defenseRange = new DefenseRangeConfig();
         public ShieldConfig shield = new ShieldConfig();

@@ -20,6 +20,7 @@ namespace ProjectMeteor
         bool TargetModePressed { get; } // T (바라보는 포탑의 조준 기준 전환)
         bool RestartPressed { get; }    // R
         bool UnlockCursorPressed { get; } // Esc
+        bool SettingsPressed { get; } // F10
         int NumberPressed { get; }      // 1~9를 누른 프레임에 그 숫자, 0 키는 10, 마이너스(-) 키는 11 (건설 메뉴의 10번째 · 11번째 도구, 2차 9단계), 아니면 0
         float Scroll { get; }           // 마우스 휠
 
@@ -77,6 +78,7 @@ namespace ProjectMeteor
         public static bool TargetModePressed => Source.TargetModePressed;
         public static bool RestartPressed => Source.RestartPressed;
         public static bool UnlockCursorPressed => Source.UnlockCursorPressed;
+        public static bool SettingsPressed => Source.SettingsPressed;
         public static int NumberPressed => Source.NumberPressed;
         public static float Scroll => Source.Scroll;
         public static bool AscendHeld => Source.AscendHeld;
@@ -117,6 +119,7 @@ namespace ProjectMeteor
         public bool TargetModePressed => Keyboard.current != null && Keyboard.current.tKey.wasPressedThisFrame;
         public bool RestartPressed => Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame;
         public bool UnlockCursorPressed => Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
+        public bool SettingsPressed => Keyboard.current != null && Keyboard.current.f10Key.wasPressedThisFrame;
 
         static bool WasPressedThisFrame(Key key)
         {

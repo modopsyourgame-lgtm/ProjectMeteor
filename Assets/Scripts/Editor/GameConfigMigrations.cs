@@ -155,6 +155,10 @@ namespace ProjectMeteor.EditorTools
             {
                 if (c.nukeFx == null) c.nukeFx = new NukeFxConfig();
             }),
+            new Step(22, "4차 5단계: 섬광/진동 기본100% 설정 직렬화. GameConfig와 저장된 개인 설정 모두 보존", c =>
+            {
+                if (c.accessibility == null) c.accessibility = new AccessibilityConfig();
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

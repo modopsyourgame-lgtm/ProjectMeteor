@@ -255,7 +255,8 @@ namespace ProjectMeteor
 
             // 좌하단: 카메라 모드
             RectTransform bl = UiKit.Panel(root, "BottomLeft", HudLayout.BottomLeft, UiKit.PanelColor);
-            cameraText = UiKit.Label(bl, "Camera", 22, TextAnchor.MiddleLeft, UiKit.TextMain, 16, 0, 300, 52);
+            cameraText = UiKit.Label(bl, "Camera", 22, TextAnchor.MiddleLeft, UiKit.TextMain, 16, 0, 300, 32);
+            UiKit.Label(bl, "SettingsHint", 13, TextAnchor.MiddleLeft, UiKit.Dim, 16, 31, 300, 18).text = "[F10] 설정";
 
             // 십자선 (우주선을 조종하는 동안은 숨는다)
             UiBox crossBox = HudLayout.Crosshair;

@@ -1,0 +1,111 @@
+using System.Collections;
+using System.IO;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace ProjectMeteor.Tests
+{
+    public class SettingsMenuPlayTests
+    {
+        TestWorld world;
+        float savedScale;
+        [SetUp] public void Setup() => savedScale = Time.timeScale;
+        [TearDown]
+        public void Cleanup()
+        {
+            var prefs = world?.Gm?.Settings?.Preferences;
+            world?.Dispose(); Time.timeScale = savedScale;
+            if (prefs != null) { PlayerPrefs.DeleteKey(prefs.FlashKey); PlayerPrefs.DeleteKey(prefs.ShakeKey); PlayerPrefs.Save(); }
+        }
+        [UnityTest]
+        public IEnumerator F10Opens_EscapeCloses_ClicksDoNotRelockCursor_AndSlidersSave()
+        {
+            world = TestWorld.Create(withPlayer: true); world.CreateCamera();
+            var gm = world.Gm; var menu = gm.Settings; var input = new FakeInput(); GameInput.Source = input;
+            var cursor = new FakeCursor { LockState = CursorLockMode.Locked, Visible = false };
+            gm.CursorControl = cursor; gm.CursorLockEnabled = true;
+            yield return null;
+            input.SettingsPressed = true; yield return null; input.SettingsPressed = false;
+            Assert.IsTrue(menu.IsOpen); Assert.IsTrue(gm.ModalOpen); Assert.IsFalse(gm.PlayerControlActive);
+            Assert.AreEqual(0, Time.timeScale); Assert.AreEqual(CursorLockMode.None, cursor.LockState); Assert.IsTrue(cursor.Visible);
+            input.FirePressed = true; yield return null; input.FirePressed = false;
+            Assert.AreEqual(CursorLockMode.None, cursor.LockState, "설정 클릭이 게임 커서 잠금으로 새지 않는다");
+            menu.FlashSlider.value = 37; menu.ShakeSlider.value = 0;
+            Assert.AreEqual(.37f, NukeEffects.Instance.FlashStrength, .0001); Assert.AreEqual(0, NukeEffects.Instance.ShakeStrength);
+            var axis = new AxisEventData(EventSystem.current) { moveDir = MoveDirection.Right };
+            ExecuteEvents.Execute(menu.FlashSlider.gameObject, axis, ExecuteEvents.moveHandler);
+            Assert.AreEqual(38, menu.FlashSlider.value, "키보드 방향키 슬라이더 조작");
+            input.UnlockCursorPressed = true; yield return null; input.UnlockCursorPressed = false;
+            Assert.IsFalse(menu.IsOpen); Assert.IsFalse(gm.ModalOpen);
+            Assert.AreEqual(savedScale, Time.timeScale); Assert.AreEqual(CursorLockMode.Locked, cursor.LockState);
+            var reloaded = new EffectPreferences(gm.Config.accessibility, menu.Preferences.FlashKey.Substring(0, menu.Preferences.FlashKey.Length - ".Flash".Length));
+            Assert.AreEqual(.38f, reloaded.Flash, .00001); Assert.AreEqual(0, reloaded.Shake);
+            menu.Open(); menu.CloseButton.onClick.Invoke(); Assert.IsFalse(menu.IsOpen);
+        }
+        [Test]
+        public void ZeroPercentImmediatelyRemovesFlashAndCameraMotion_ButKeepsCloudAndAudio()
+        {
+            world = TestWorld.Create(withPlayer: true); world.Planet.RotationSpeedDeg = 0; world.CreateCamera();
+            var rig = world.Gm.Player.GetComponent<PlayerCameraRig>(); rig.Place(1);
+            var fx = NukeEffects.Instance;
+            fx.Burst(world.Camera.transform.position + world.Camera.transform.forward * 340); fx.Tick(.1f);
+            Assert.Greater(fx.FlashAlpha, 0); Assert.Greater(fx.ShakeVector.magnitude, 0);
+            world.Gm.Settings.SetStrengths(0, 0);
+            Assert.AreEqual(0, fx.FlashAlpha); Assert.AreEqual(Vector3.zero, fx.ShakeVector);
+            foreach (Image image in fx.GetComponentsInChildren<Image>()) Assert.AreEqual(0, image.color.a);
+            rig.Place(0); Vector3 position = world.Camera.transform.position; Quaternion rotation = world.Camera.transform.rotation;
+            NukeEffects.ApplyCamera(world.Camera);
+            Assert.AreEqual(position, world.Camera.transform.position); Assert.AreEqual(rotation, world.Camera.transform.rotation);
+            fx.Tick(.9f); Assert.AreEqual(1, fx.ExplosionSounds); Assert.AreEqual(1, fx.ActiveCloudCount);
+            world.Gm.Settings.SetStrengths(1, 1); fx.Burst(world.Camera.transform.position + world.Camera.transform.forward * 340); fx.Tick(.1f);
+            Assert.Greater(fx.FlashAlpha, 0); Assert.Greater(fx.ShakeVector.magnitude, 0, "100% 복원");
+        }
+        [Test]
+        public void DestroyingOpenMenuRestoresTime_AndUnlockedCursorStaysUnlocked()
+        {
+            world = TestWorld.Create();
+            var gm = world.Gm; var cursor = new FakeCursor(); gm.CursorControl = cursor;
+            gm.Settings.Open(); gm.Settings.Close();
+            Assert.AreEqual(CursorLockMode.None, cursor.LockState);
+            gm.Settings.Open(); Object.DestroyImmediate(gm.Settings);
+            Assert.AreEqual(savedScale, Time.timeScale); Assert.IsFalse(gm.ModalOpen);
+        }
+        [UnityTest]
+        public IEnumerator ActualSlidersRenderInsideTheScreen_At1080pAndUltraWide()
+        {
+            world = TestWorld.Create(); var cam = world.CreateCamera();
+            cam.backgroundColor = new Color(.03f, .06f, .1f); cam.clearFlags = CameraClearFlags.SolidColor;
+            var menu = world.Gm.Settings; menu.Open(); menu.SetStrengths(65, .4f); // 이상 입력은100%로 제한
+            Assert.AreEqual(100, menu.FlashSlider.value); Assert.AreEqual(40, menu.ShakeSlider.value);
+            menu.AttachToCamera(cam);
+            string dir = Path.GetFullPath("TestResults/phase4/settings"); Directory.CreateDirectory(dir);
+            foreach (var size in new[] { new Vector2Int(1920, 1080), new Vector2Int(2560, 1080), new Vector2Int(3440, 1440) })
+            {
+                var target = new RenderTexture(size.x, size.y, 24); target.Create(); cam.targetTexture = target;
+                try
+                {
+                    yield return null; yield return null;
+                    Canvas.ForceUpdateCanvases();
+                    var panel = (RectTransform)menu.Canvas.transform.Find("Settings");
+                    var corners = new Vector3[4]; panel.GetWorldCorners(corners);
+                    foreach (var corner in corners)
+                    {
+                        Vector3 p = cam.WorldToViewportPoint(corner);
+                        Assert.That(p.x, Is.InRange(0, 1)); Assert.That(p.y, Is.InRange(0, 1));
+                    }
+                    Assert.Less(((RectTransform)menu.FlashSlider.transform).rect.yMin, ((RectTransform)menu.FlashSlider.transform).rect.yMax);
+                    var old = RenderTexture.active; RenderTexture.active = target;
+                    var tex = new Texture2D(size.x, size.y, TextureFormat.RGB24, false);
+                    tex.ReadPixels(new Rect(0, 0, size.x, size.y), 0, 0); tex.Apply(); RenderTexture.active = old;
+                    File.WriteAllBytes(Path.Combine(dir, "settings-" + size.x + "x" + size.y + ".png"), tex.EncodeToPNG()); Object.Destroy(tex);
+                }
+                finally { cam.targetTexture = null; target.Release(); Object.Destroy(target); }
+            }
+            menu.Close();
+        }
+    }
+}

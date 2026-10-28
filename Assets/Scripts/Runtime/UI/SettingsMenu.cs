@@ -1,0 +1,133 @@
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
+
+namespace ProjectMeteor
+{
+    /// <summary>F10 설정 모달. GM.Update가 게임 입력보다 먼저 열고 닫아 클릭이 사격/커서 잠금으로 새지 않게 한다.</summary>
+    public sealed class SettingsMenu : MonoBehaviour
+    {
+        GameManager gm;
+        Canvas canvas;
+        GameObject ownedEventSystem;
+        Text flashLabel, shakeLabel;
+        float previousTimeScale;
+        CursorLockMode previousLock;
+        bool previousVisible;
+        public EffectPreferences Preferences { get; private set; }
+        public bool IsOpen { get; private set; }
+        public Slider FlashSlider { get; private set; }
+        public Slider ShakeSlider { get; private set; }
+        public Canvas Canvas => canvas;
+        public Button CloseButton { get; private set; }
+        public void Init(GameManager manager, string prefix = EffectPreferences.DefaultPrefix)
+        {
+            gm = manager; Preferences = new EffectPreferences(gm.Config.accessibility, prefix);
+            Apply();
+        }
+        public bool HandleInput()
+        {
+            if (GameInput.SettingsPressed)
+            {
+                if (IsOpen) Close(); else Open();
+                return true;
+            }
+            if (!IsOpen) return false;
+            if (GameInput.UnlockCursorPressed) Close();
+            return true;
+        }
+        public void Open()
+        {
+            if (IsOpen || gm.ModalOpen) return;
+            if (canvas == null) BuildUi();
+            previousTimeScale = Time.timeScale; previousLock = gm.CursorControl.LockState; previousVisible = gm.CursorControl.Visible;
+            IsOpen = gm.ModalOpen = true; Time.timeScale = 0; gm.UnlockCursor();
+            if (gm.Player != null) gm.Player.GetComponent<BuildController>()?.CloseMenu();
+            canvas.gameObject.SetActive(true);
+            if (ownedEventSystem != null) ownedEventSystem.SetActive(true);
+            Refresh();
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(FlashSlider.gameObject);
+        }
+        public void Close()
+        {
+            if (!IsOpen) return;
+            Preferences.Save(); IsOpen = false; Time.timeScale = previousTimeScale;
+            if (gm != null) gm.ModalOpen = false;
+            if (canvas != null) canvas.gameObject.SetActive(false);
+            if (ownedEventSystem != null) ownedEventSystem.SetActive(false);
+            if (gm == null) return;
+            if (previousLock == CursorLockMode.Locked && gm.State == GameState.Playing) gm.LockCursor();
+            else { gm.CursorControl.LockState = previousLock; gm.CursorControl.Visible = previousVisible; }
+        }
+        public void SetStrengths(float flash, float shake)
+        {
+            Preferences.Set(flash, shake); Apply(); Refresh();
+        }
+        void Apply()
+        {
+            var fx = NukeEffects.Instance;
+            if (fx == null) return;
+            fx.FlashStrength = Preferences.Flash; fx.ShakeStrength = Preferences.Shake;
+            fx.Tick(0); // 0% 선택은 다음 프레임을 기다리지 않고 현재 섬광/진동도 즉시 끈다.
+        }
+        void Refresh()
+        {
+            if (canvas == null) return;
+            FlashSlider.SetValueWithoutNotify(Preferences.Flash * 100);
+            ShakeSlider.SetValueWithoutNotify(Preferences.Shake * 100);
+            flashLabel.text = "섬광 세기  " + Mathf.RoundToInt(Preferences.Flash * 100) + "%";
+            shakeLabel.text = "화면 진동 세기  " + Mathf.RoundToInt(Preferences.Shake * 100) + "%";
+        }
+        void BuildUi()
+        {
+            var go = new GameObject("Settings Canvas", typeof(RectTransform)); go.transform.SetParent(transform, false);
+            canvas = go.AddComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 200;
+            go.AddComponent<GraphicRaycaster>();
+            var scaler = go.AddComponent<HudCanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080); scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight; scaler.matchWidthOrHeight = .5f;
+            var veil = UiKit.Panel(canvas.transform, "Veil", Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, new Color(0, 0, 0, .7f));
+            veil.anchorMax = Vector2.one; veil.offsetMax = Vector2.zero; veil.GetComponent<Image>().raycastTarget = true;
+            var panel = UiKit.Panel(canvas.transform, "Settings", Vector2.one * .5f, Vector2.one * .5f, Vector2.zero, new Vector2(680, 340), new Color(.02f, .05f, .09f, .98f));
+            UiKit.Label(panel, "Title", 30, TextAnchor.MiddleLeft, UiKit.Accent, 30, 16, 620, 44).text = "설정";
+            flashLabel = UiKit.Label(panel, "FlashLabel", 22, TextAnchor.MiddleLeft, UiKit.TextMain, 30, 78, 260, 40);
+            shakeLabel = UiKit.Label(panel, "ShakeLabel", 22, TextAnchor.MiddleLeft, UiKit.TextMain, 30, 144, 260, 40);
+            FlashSlider = MakeSlider(panel, "Flash", 86);
+            ShakeSlider = MakeSlider(panel, "Shake", 152);
+            FlashSlider.onValueChanged.AddListener(v => SetStrengths(v / 100, Preferences.Shake));
+            ShakeSlider.onValueChanged.AddListener(v => SetStrengths(Preferences.Flash, v / 100));
+            UiKit.Label(panel, "Hint", 18, TextAnchor.MiddleLeft, UiKit.Dim, 30, 210, 620, 32).text = "0%는 효과 끄기 · 변경 사항 자동 저장";
+            var close = UiKit.Panel(panel, "Close", new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, 22), new Vector2(220, 48), new Color(.12f, .28f, .35f, 1));
+            close.GetComponent<Image>().raycastTarget = true;
+            CloseButton = close.gameObject.AddComponent<Button>(); CloseButton.targetGraphic = close.GetComponent<Image>();
+            UiKit.Label(close, "Text", 22, TextAnchor.MiddleCenter, Color.white, 0, 0, 220, 48).text = "닫기  [Esc / F10]";
+            CloseButton.onClick.AddListener(Close);
+            if (EventSystem.current == null)
+            {
+                ownedEventSystem = new GameObject("Settings EventSystem");
+                ownedEventSystem.transform.SetParent(transform, false);
+                ownedEventSystem.AddComponent<EventSystem>();
+                ownedEventSystem.AddComponent<InputSystemUIInputModule>().AssignDefaultActions();
+            }
+        }
+        static Slider MakeSlider(Transform parent, string name, float y)
+        {
+            var rt = UiKit.Rect(parent, name, new Vector2(0, 1), new Vector2(0, 1), new Vector2(304, -y), new Vector2(336, 32));
+            var slider = rt.gameObject.AddComponent<Slider>(); slider.minValue = 0; slider.maxValue = 100; slider.wholeNumbers = true;
+            var bg = UiKit.Panel(rt, "Track", Vector2.one * .5f, Vector2.one * .5f, Vector2.zero, new Vector2(320, 10), new Color(.15f, .22f, .28f, 1));
+            bg.GetComponent<Image>().raycastTarget = true;
+            var area = UiKit.Rect(rt, "HandleArea", Vector2.zero, Vector2.zero, new Vector2(8, 0), new Vector2(320, 32));
+            var handle = UiKit.Panel(area, "Handle", Vector2.one * .5f, Vector2.one * .5f, Vector2.zero, new Vector2(20, 32), UiKit.Accent);
+            handle.GetComponent<Image>().raycastTarget = true; slider.handleRect = handle; slider.targetGraphic = handle.GetComponent<Image>();
+            return slider;
+        }
+        public void AttachToCamera(Camera camera)
+        {
+            if (canvas == null) return;
+            canvas.renderMode = RenderMode.ScreenSpaceCamera; canvas.worldCamera = camera; canvas.planeDistance = .4f;
+        }
+        void OnApplicationPause(bool paused) { if (paused) Preferences?.Save(); }
+        void OnApplicationQuit() => Preferences?.Save();
+        void OnDestroy() { if (IsOpen) Close(); Preferences?.Save(); }
+    }
+}

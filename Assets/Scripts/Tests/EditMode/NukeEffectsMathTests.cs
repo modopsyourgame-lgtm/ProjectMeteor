@@ -60,7 +60,7 @@ namespace ProjectMeteor.Tests
             try
             {
                 c.schemaVersion = 20; c.nukeFx.cloudHeight = 321; c.nukeFx.sirenVolume = .23f;
-                Assert.AreEqual(1, GameConfigMigrations.Apply(c));
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 20, GameConfigMigrations.Apply(c));
                 Assert.AreEqual(321, c.nukeFx.cloudHeight); Assert.AreEqual(.23f, c.nukeFx.sirenVolume);
                 Assert.AreEqual(0, GameConfigMigrations.Apply(c));
             }
