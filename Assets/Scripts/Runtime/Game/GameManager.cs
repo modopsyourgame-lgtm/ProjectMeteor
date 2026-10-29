@@ -37,6 +37,8 @@ namespace ProjectMeteor
         /// <summary>소행성에 부딪혀 사라진 운석 수 (2차 7단계). 행성 충돌(MeteorImpacts)과 따로 센다 - 행성 생명력은 줄지 않는다</summary>
         public int AsteroidImpacts;
         public int BuildingsDestroyed;
+        /// <summary>플레이어가 철거한 건물 수 (5차 1단계). 운석에 파괴된 것(<see cref="BuildingsDestroyed"/>)과 따로 센다</summary>
+        public int BuildingsDemolished;
         public int ResourcesCollected;
     }
 
@@ -76,6 +78,8 @@ namespace ProjectMeteor
         /// <summary>전선 규칙 서비스 (3차 3단계): 길이 · 연결 수 · 비용 판정, 지불 · 환불, 빈 땅 클릭 자동 기둥, 우클릭 철거 선택</summary>
         public WireService Wiring { get; private set; }
         public WaveManager Waves { get; private set; }
+        /// <summary>시간 배속 구동기 (5차 1단계, 실행 순서 -150): 개발 도구. 배율이 1 보다 클 때만 각 시스템의 갱신을 잘게 나눈 스텝으로 대신 돌린다</summary>
+        public SimulationLoop Sim { get; private set; }
         /// <summary>탐지 시스템 (2차 5단계): 레이더와 운석별 탐지 여부. <c>Meteor.IsTargetable</c> 이 이 결과를 쓴다.</summary>
         public DetectionSystem Detection { get; private set; }
         /// <summary>탐지된 운석의 예상 낙하 지점을 지표에 그리는 월드 표시 (2차 5단계)</summary>
@@ -235,6 +239,8 @@ namespace ProjectMeteor
             DefenseRanges = gameObject.AddComponent<DefenseRangeView>();
             DefenseRanges.Init(this);
             Ships.Init(this);
+            Sim = gameObject.AddComponent<SimulationLoop>();
+            Sim.Init(this);
 
             Camera cam = MainCamera;
             if (cam != null)
@@ -331,7 +337,9 @@ namespace ProjectMeteor
 
         void Update()
         {
-            AdvancePlayTime(Time.deltaTime);
+            // 5차 1단계: 시간 배속 키를 읽고 이 프레임을 구동기가 돌릴지 정한다. 구동기가 돌리면 PlayTime 도 그 하위 스텝에서 올린다.
+            if (Sim != null) Sim.BeginFrame();
+            if (!SimulationLoop.IsDriving) AdvancePlayTime(Time.deltaTime);
             if (Settings != null && Settings.HandleInput()) return;
 
             if (State == GameState.GameOver)

@@ -243,9 +243,69 @@ namespace ProjectMeteor
             GameObject go = Object.Instantiate(prefab, old.position, old.rotation, old.parent);
             go.name = prefab.name;
             var next = go.GetComponent<Extractor>();
+            next.UpgradeSpent = extractor.UpgradeSpent + cost;   // 5차 1단계: 옛 오브젝트는 파괴되므로 업그레이드에 쓴 누적 비용(철거 환불의 50%)을 새 추출기로 이어 준다
             gm.Power.Replace(extractor, next);
             extractor.Dismantle();
             message = "추출기 Lv." + next.Level + " 업그레이드 (-" + cost + ")";
+            return true;
+        }
+
+        // ── 철거 (5차 1단계) ─────────────────────────────────────
+
+        /// <summary>철거할 건물이 없을 때(null · 이미 사라짐)의 사유 문장</summary>
+        public const string NothingToDemolishMessage = "철거할 건물이 없습니다";
+
+        /// <summary>
+        /// 이 건물을 플레이어가 철거할 수 있는가: 철거할 수 있으면 null, 아니면 사유 문장 (건물이 없거나 이미 사라졌거나 <see cref="Building.DemolishBlockReason"/> 이 있을 때).
+        /// 사유는 상수 문자열이라 프레임마다 불러도 할당이 없다 (HUD 가 철거 안내를 보일지 정하는 데도 쓴다).
+        /// </summary>
+        public string CanDemolish(Building b)
+        {
+            if (b == null || b.IsDestroyed) return NothingToDemolishMessage;
+            return b.DemolishBlockReason;
+        }
+
+        /// <summary>
+        /// 이 건물을 철거했을 때 돌려받는 <b>건물 본체</b> 환불액: <c>round(CostOf(종류) × demolish.refundRatio) + round(UpgradeSpent × demolish.upgradeRefundRatio)</c>.
+        /// 손상과 상관없이 종류와 업그레이드에 쓴 비용만으로 정해진다 (전선 환불은 따로: 붙은 전선이 지불한 값을 그대로 돌려받는다 - <see cref="TryDemolish"/>).
+        /// 반올림은 <see cref="Mathf.RoundToInt(float)"/> (가장 가까운 정수, 정확히 .5 는 짝수 쪽). 건물이 없으면 0.
+        /// </summary>
+        public int RefundOf(Building b)
+        {
+            if (b == null) return 0;
+            DemolishConfig demolish = gm.Config.demolish;
+            // 회수 비율은 0~1 로 자른다: 에셋을 손으로 고쳐 1 을 넘기면 건설 -> 철거를 되풀이할 때마다 자원이 불어난다 (인스펙터의 Range 는 YAML 직접 수정을 막지 못한다). NaN 은 0.
+            float installRatio = Mathf.Clamp01(demolish.refundRatio);
+            float upgradeRatio = Mathf.Clamp01(demolish.upgradeRefundRatio);
+            int install = Mathf.RoundToInt(CostOf(b.Kind) * installRatio);
+            int upgrades = Mathf.RoundToInt(b.UpgradeSpent * upgradeRatio);
+            return Mathf.Max(0, install) + Mathf.Max(0, upgrades);
+        }
+
+        /// <summary>
+        /// 건물을 철거한다 (플레이어가 X 를 길게 눌러 끝낸 뒤 <see cref="PlayerInteractor"/> 가 부른다): 철거할 수 없으면(<see cref="CanDemolish"/>) 아무것도 바꾸지 않고 false, message 에 사유.
+        /// 철거하면 붙은 전선을 모두 지우고 전선이 지불한 값을 돌려받고(기존 환불 통로 - <see cref="PowerNetwork.RemoveBuilding"/>) 건물 본체 환불(<see cref="RefundOf"/>)을 지갑에 더한 뒤,
+        /// <b>합친 알림 한 문장</b> ("철거: 건물 +A, 전선 +B", 전선 환불이 없으면 "철거: 건물 +A")을 <b>마지막에</b> 띄운다 - 전선 환불 통로가 띄우는 "전선 환불 +N" 알림은 이 알림이 덮어쓴다 (알림은 한 칸, 마지막에 쓴 것이 남는다).
+        /// 전선 환불액은 <see cref="Building.Dismantle"/> 앞뒤의 지갑 차이로 알아낸다 (환불 통로가 이미 지갑에 더한 값). 철거는 파괴(<see cref="GameStats.BuildingsDestroyed"/>)가 아니라 따로 센다 (<see cref="GameStats.BuildingsDemolished"/>).
+        /// </summary>
+        public bool TryDemolish(Building b, out string message)
+        {
+            string reason = CanDemolish(b);
+            if (reason != null)
+            {
+                message = reason;
+                return false;
+            }
+
+            int bodyRefund = RefundOf(b);          // 종류 · 업그레이드 비용은 Dismantle 전에 읽어 둔다
+            int walletBefore = gm.Wallet.Amount;
+            b.Dismantle();                         // 전선 제거 + 전선 환불(지갑에 더하고 "전선 환불 +N" 알림)
+            int wireRefund = Mathf.Max(0, gm.Wallet.Amount - walletBefore);
+            gm.Wallet.Add(bodyRefund);
+            gm.Stats.BuildingsDemolished++;
+
+            message = wireRefund > 0 ? "철거: 건물 +" + bodyRefund + ", 전선 +" + wireRefund : "철거: 건물 +" + bodyRefund;
+            gm.Toast(message);                     // 마지막에 쓴다: 위의 전선 환불 알림을 덮어쓴다
             return true;
         }
     }

@@ -3,7 +3,12 @@ using UnityEngine;
 
 namespace ProjectMeteor
 {
-    /// <summary>이펙트 호출용 정적 입구. FxRunner(GameManager가 만든다)가 없으면 아무것도 하지 않는다.</summary>
+    /// <summary>
+    /// 이펙트 호출용 정적 입구. FxRunner(GameManager가 만든다)가 없으면 아무것도 하지 않는다.
+    /// 5차 1단계: 시간 배속 구동기가 한 프레임에 하위 스텝을 여러 번 돌리는 동안 마지막 스텝을 뺀 스텝에서는 순수 연출(예광 · 섬광 · 스파크 · 격추 폭발)을 만들지 않는다
+    /// (<see cref="SimulationLoop.CosmeticFxMuted"/>) - 64배에서 포탑 하나가 렌더 프레임마다 수십 발의 예광 · 섬광을 만들어 풀이 끝없이 커지는 것을 막는다.
+    /// 게임 규칙(피해 · 파편 · 통계)은 이 입구 밖에서 이미 처리되므로 영향이 없고, 지표 충돌 표시(<see cref="Impact"/>)와 핵 연출(<see cref="NukeBurst"/>)은 정보 · 핵심 연출이라 억제하지 않는다.
+    /// </summary>
     public static class Fx
     {
         public static void NukeBurst(Vector3 center)
@@ -12,23 +17,27 @@ namespace ProjectMeteor
         }
         public static void Tracer(Vector3 from, Vector3 to)
         {
+            if (SimulationLoop.CosmeticFxMuted) return; // 5차 1단계: 시간 배속 중 마지막이 아닌 하위 스텝
             if (FxRunner.Instance != null) FxRunner.Instance.Tracer(from, to);
         }
 
         public static void Spark(Vector3 point)
         {
+            if (SimulationLoop.CosmeticFxMuted) return; // 5차 1단계: 시간 배속 중 마지막이 아닌 하위 스텝
             if (FxRunner.Instance != null) FxRunner.Instance.Spark(point);
         }
 
         /// <summary>방어 포탑의 더 굵고 오래 남는 예광과 총구 소켓을 따라가는 섬광. 권총 예광과 분리된 연출 설정을 쓴다.</summary>
         public static void DefenseShot(Vector3 from, Vector3 to, Transform muzzle = null)
         {
+            if (SimulationLoop.CosmeticFxMuted) return; // 5차 1단계: 시간 배속 중 마지막이 아닌 하위 스텝
             if (FxRunner.Instance != null) FxRunner.Instance.DefenseShot(from, to, muzzle);
         }
 
         /// <summary>운석이 공중에서 격추된 위치에 퍼지는 불꽃. 피해와 파편 생성은 Meteor 의 기존 규칙 그대로다.</summary>
         public static void MeteorBurst(Vector3 point, float meteorRadius)
         {
+            if (SimulationLoop.CosmeticFxMuted) return; // 5차 1단계: 시간 배속 중 마지막이 아닌 하위 스텝
             if (FxRunner.Instance != null) FxRunner.Instance.MeteorBurst(point, meteorRadius);
         }
 

@@ -32,6 +32,11 @@ namespace ProjectMeteor
         bool RollRightHeld { get; }         // E (누르고 있는 동안): 오른쪽으로 롤 (E 를 누른 프레임은 InteractPressed 이기도 하다 - 착륙 상태에서는 하차)
         bool AssistTogglePressed { get; }   // X (누른 프레임): 감속 보조 켜고 끄기
         bool LevelTogglePressed { get; }    // H (누른 프레임): 수평 자동 보정 켜고 끄기
+
+        // 5차 1단계 (시간 배속 · 철거) 와 5단계 (수리). 세 멤버를 한꺼번에 추가한다 (FakeInput 도 같이 고친다).
+        int TimeScaleStepPressed { get; }   // ] 를 누른 프레임 +1, [ 를 누른 프레임 -1, 아니면(둘 다 눌렀어도) 0 - 개발 도구 시간 배속. 건설 메뉴가 열려 있으면 [ ] 는 도구 선택이다(소비하는 쪽이 거른다)
+        bool DemolishHeld { get; }          // X (누르고 있는 동안): 바라보는 건물 철거 (우주선을 몰고 있지 않을 때)
+        bool RepairPressed { get; }         // R (누른 프레임): 바라보는 손상된 건물 수리 (5단계, 게임 중에만 - 게임오버의 R 은 RestartPressed 가 읽는다)
     }
 
     public static class GameInput
@@ -65,6 +70,19 @@ namespace ProjectMeteor
             return 0;
         }
 
+        /// <summary>
+        /// 시간 배속 키 매핑 (순수 함수, 5차 1단계): ] 를 누른 프레임 +1, [ 를 누른 프레임 -1, 아무 키도 없거나 둘 다 눌렀으면 0.
+        /// <c>NumberFromKeys</c> 와 달리 건설 도구 번호와 무관하다 (같은 키가 건설 메뉴가 열려 있을 때는 도구 13 · 14 로 읽힌다 - 어느 쪽으로 쓸지는 읽는 쪽의 상황이 정한다).
+        /// 실제 장치 구현(<c>DeviceInputSource</c>)이 이 함수를 쓰므로 키보드 장치 없이 매핑을 시험할 수 있다.
+        /// </summary>
+        public static int TimeScaleStepFromKeys(Func<Key, bool> pressedThisFrame)
+        {
+            bool down = pressedThisFrame(Key.LeftBracket);
+            bool up = pressedThisFrame(Key.RightBracket);
+            if (down == up) return 0;
+            return up ? 1 : -1;
+        }
+
         public static Vector2 Move => Source.Move;
         public static Vector2 Look => Source.Look;
         public static bool JumpPressed => Source.JumpPressed;
@@ -88,6 +106,9 @@ namespace ProjectMeteor
         public static bool RollRightHeld => Source.RollRightHeld;
         public static bool AssistTogglePressed => Source.AssistTogglePressed;
         public static bool LevelTogglePressed => Source.LevelTogglePressed;
+        public static int TimeScaleStepPressed => Source.TimeScaleStepPressed;
+        public static bool DemolishHeld => Source.DemolishHeld;
+        public static bool RepairPressed => Source.RepairPressed;
     }
 
     /// <summary>Input System 패키지로 키보드/마우스를 직접 읽는다. (장치가 없으면 전부 0/false)</summary>
@@ -140,5 +161,9 @@ namespace ProjectMeteor
         public bool RollRightHeld => Keyboard.current != null && Keyboard.current.eKey.isPressed;
         public bool AssistTogglePressed => Keyboard.current != null && Keyboard.current.xKey.wasPressedThisFrame;
         public bool LevelTogglePressed => Keyboard.current != null && Keyboard.current.hKey.wasPressedThisFrame;
+
+        public int TimeScaleStepPressed => GameInput.TimeScaleStepFromKeys(WasPressedFunc);
+        public bool DemolishHeld => Keyboard.current != null && Keyboard.current.xKey.isPressed;
+        public bool RepairPressed => Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame;
     }
 }

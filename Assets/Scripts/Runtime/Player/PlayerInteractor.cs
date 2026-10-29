@@ -6,6 +6,8 @@ namespace ProjectMeteor
     /// <summary>
     /// 바라보는 건물을 찾고(업그레이드/전선 대상), E키를 쓴다 (3차 2단계): <b>우주선의 탑승 소켓 5m 안이면 탑승, 우주선 건조소를 바라보고 있으면(interactRange 안) 우주선 건조 / 호출이 우선</b>이고
     /// (<see cref="SpaceshipSystem.TryInteract"/>), 아니면 근처 파편을 줍는다.
+    /// 5차 1단계: <b>바라보는 건물을 X 로 길게 눌러(<c>demolish.holdSeconds</c>, 1초) 철거한다</b> - 진행 규칙은 <see cref="HoldProgress"/>, 철거 규칙은 <see cref="BuildingService.TryDemolish"/>,
+    /// 진행 상태는 <see cref="DemolishProgress"/> · <see cref="DemolishHolding"/> · <see cref="DemolishTarget"/> 으로 HUD 에 내놓는다.
     /// </summary>
     public sealed class PlayerInteractor : MonoBehaviour
     {
@@ -13,16 +15,36 @@ namespace ProjectMeteor
         PlayerController player;
         readonly List<Debris> scratch = new List<Debris>();
 
+        // 철거 길게 누르기 (5차 1단계). 시간은 실제 Time.deltaTime 이다 - 시간 배속은 Time.timeScale 을 바꾸지 않으므로 배속과 무관하고, F10 일시정지에서는 0 이다.
+        readonly HoldProgress demolishHold = new HoldProgress();
+        Building demolishTarget;
+
         /// <summary>십자선이 가리키는 건물(사거리 안). 없으면 null.</summary>
         public Building AimedBuilding { get; private set; }
 
         public int NearbyDebrisCount { get; private set; }
         public int NearbyDebrisAmount { get; private set; }
 
+        /// <summary>철거 진행률 0~1 (5차 1단계). X 를 길게 누르는 중이 아니면 0. HUD 의 진행 막대가 읽는다.</summary>
+        public float DemolishProgress => demolishHold.Active ? demolishHold.Progress : 0f;
+
+        /// <summary>X 를 길게 눌러 철거를 진행하는 중인가 (5차 1단계). 새로 눌렀을 때 시작 조건에 맞아야 true 가 된다 - <see cref="HoldProgress"/> 규칙.</summary>
+        public bool DemolishHolding => demolishHold.Active;
+
+        /// <summary>철거를 진행 중인 건물 (5차 1단계). 진행 중이 아니거나 대상이 이미 사라졌으면 null.</summary>
+        public Building DemolishTarget => demolishHold.Active && demolishTarget != null && !demolishTarget.IsDestroyed ? demolishTarget : null;
+
         void Awake()
         {
             rig = GetComponent<PlayerCameraRig>();
             player = GetComponent<PlayerController>();
+        }
+
+        void OnDisable()
+        {
+            // 꺼지는 동안 진행 표시가 남지 않게 한다 (누름 상태는 HoldProgress 가 기억하므로 다시 켜져도 누른 채로는 시작하지 않는다)
+            demolishHold.Cancel();
+            demolishTarget = null;
         }
 
         void Update()
@@ -43,6 +65,80 @@ namespace ProjectMeteor
             {
                 if (!ToggleAimedNukeAutomatic()) CycleAimedTurretMode();
             }
+
+            // X: 바라보는 건물을 길게 눌러 철거 (5차 1단계). 우주선을 몰 때의 X 는 감속 보조 토글이라 DemolishAllowed 가 거른다. 건설 메뉴가 열려 있어도 같은 방식으로 동작한다 (U · T 와 같다).
+            StepDemolish(Time.deltaTime, GameInput.DemolishHeld, DemolishAllowed, AimedBuilding);
+        }
+
+        // ── 철거 (5차 1단계) ─────────────────────────────────────
+
+        /// <summary>
+        /// 지금 철거를 시작하고 이어 갈 수 있는 상황인가: 조작이 살아 있고(<see cref="GameManager.PlayerControlActive"/>: 모달 · 커서 해제가 아님) 게임 중이고 우주선을 몰고 있지 않을 때.
+        /// 우주선에서는 X 가 감속 보조 토글이라 철거와 겹치지 않는다 (타고 있는 동안 허용이 꺼지고, X 를 누른 채 내려도 새로 누르기 전에는 시작하지 않는다).
+        /// </summary>
+        public bool DemolishAllowed
+        {
+            get
+            {
+                GameManager gm = GameManager.Instance;
+                bool riding = player != null && player.IsRiding;
+                return gm != null && gm.PlayerControlActive && gm.State == GameState.Playing && !riding;
+            }
+        }
+
+        /// <summary>
+        /// 철거 길게 누르기 한 틱 (5차 1단계): 누름 · 허용 · 조준 건물을 값으로 받는 이음매라 시험이 프레임 없이 직접 부른다 (<see cref="Update"/> 는 실제 입력 · 시간으로 부른다).
+        /// 시작과 취소의 규칙은 <see cref="HoldProgress"/> 가 정한다 (새로 누른 순간에 허용 + 건물을 보고 있을 때만 시작, 떼기 · 허용 해제 · 대상 바뀜 · 대상 없음은 취소).
+        /// 여기서는 철거할 수 없는 건물(<see cref="BuildingService.CanDemolish"/>)만 더 거른다: 새로 눌렀을 때나 누르는 동안(핵 사일로가 경보를 시작한 경우) 막히면 사유를 한 번 알리고 거둔다 -
+        /// 누름 상태는 <see cref="HoldProgress"/> 가 기억하므로 키를 계속 눌러도 다시 시작하지도 다시 알리지도 않는다.
+        /// 끝까지 눌렀으면 <see cref="BuildingService.TryDemolish"/> 로 철거한다 - 성공하면 그쪽이 합친 알림("철거: 건물 +A, 전선 +B")을 이미 띄웠으므로 여기서 또 띄우지 않고, 거절되면 사유를 알린다.
+        /// 철거를 마쳤으면 true.
+        /// </summary>
+        /// <param name="dt">지난 실제 시간 (초)</param>
+        /// <param name="held">X 를 누르고 있는가</param>
+        /// <param name="allowed">조작이 허용되는가 (<see cref="DemolishAllowed"/>)</param>
+        /// <param name="aimed">지금 조준한 건물 (없으면 null). 사라진 건물은 조준 대상이 아니다</param>
+        public bool StepDemolish(float dt, bool held, bool allowed, Building aimed)
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm == null)
+            {
+                demolishHold.Cancel();
+                demolishTarget = null;
+                return false;
+            }
+
+            // Destroy 는 프레임 끝에 반영되므로 Break/Dismantle 된 건물은 가짜 null 이 되기 전에도 IsDestroyed 로 거른다
+            int key = (aimed != null && !aimed.IsDestroyed) ? aimed.NodeId : 0;
+            bool wasActive = demolishHold.Active;
+            demolishHold.Tick(dt, held, allowed, key, gm.Config.demolish.holdSeconds);
+
+            if (demolishHold.Completed)
+            {
+                Building target = demolishTarget;
+                demolishTarget = null;
+                if (target == null) return false;
+                bool demolished = gm.Buildings.TryDemolish(target, out string message);
+                if (!demolished) gm.Toast(message);
+                return demolished;
+            }
+
+            if (!demolishHold.Active)
+            {
+                demolishTarget = null;   // 시작하지 않았거나 이번 틱에 취소됐다
+                return false;
+            }
+
+            // 진행 중이다. 방금 시작한 틱에는 지금 조준한 건물이 대상이고, 이어지는 틱에는 처음 잡은 대상이다 (HoldProgress 가 같은 건물인지 이미 확인했다)
+            if (!wasActive) demolishTarget = aimed;
+            string reason = gm.Buildings.CanDemolish(demolishTarget);   // 상수 문자열을 돌려주므로 프레임마다 불러도 할당이 없다
+            if (reason != null)
+            {
+                demolishHold.Cancel();
+                demolishTarget = null;
+                gm.Toast(reason);
+            }
+            return false;
         }
 
         /// <summary>

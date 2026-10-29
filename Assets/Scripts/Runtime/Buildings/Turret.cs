@@ -83,6 +83,7 @@ namespace ProjectMeteor
 
         void Update()
         {
+            if (SimulationLoop.IsDriving) return; // 5차 1단계: 시간 배속 중에는 SimulationLoop 가 하위 스텝마다 Tick 을 부른다
             Tick(Time.deltaTime);
         }
 

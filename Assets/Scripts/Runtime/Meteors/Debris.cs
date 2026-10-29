@@ -86,7 +86,7 @@ namespace ProjectMeteor
 
         void Update()
         {
-            Fall(Time.deltaTime);
+            if (!SimulationLoop.IsDriving) Fall(Time.deltaTime); // 5차 1단계: 시간 배속 중에는 낙하를 SimulationLoop 가 하위 스텝마다 돌리고, 자전 연출만 여기서 한다
             if (fx != null) transform.Rotate(spinAxis, fx.debrisSpinDeg * Time.deltaTime, Space.World);
         }
 

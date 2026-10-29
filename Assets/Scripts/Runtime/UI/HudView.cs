@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace ProjectMeteor
 {
     /// <summary>
-    /// HUD. 자원량 / 전력망 생산·소비 / 행성 생명력 바 / 다음 웨이브까지 시간 / 카메라 모드 + 건설 메뉴, 조준 정보, 게임오버 화면.
+    /// HUD. 자원량 / 전력망 생산·소비 / 행성 생명력 바 / 웨이브 번호와 운석 착탄까지 시간 / 카메라 모드 + 건설 메뉴, 조준 정보, 게임오버 화면.
     /// 캔버스를 코드로 만들어서 씬 파일이 단순하다.
     /// 2차 5단계: 탐지된 운석에 화면 마커(운석 위치의 작은 마름모 + 고도 · 낙하까지 남은 시간 라벨)를 그린다.
     /// 2차 10단계: 전역 HUD 정리. 우상단(웨이브 패널 아래)에 <b>상태 패널</b>(<see cref="HudStatusPanel"/>: 현재 있는 천체 · 낙하 허용 구역 반경 · 탐지 운석 수 · 보호막 상태 / 재가동 시간)을 모았다.
@@ -23,6 +23,9 @@ namespace ProjectMeteor
     /// 탐지 마커만 <c>LateUpdate</c> 에서 그린다: 카메라는 <see cref="PlayerCameraRig"/> 의 LateUpdate(순서 0)에서 놓이므로, 그 뒤(30)에 투영해야
     /// 이번 프레임에 렌더되는 자세로 운석을 화면 좌표로 바꾼다 (Update 에서 투영하면 지난 프레임의 카메라 자세라 시점을 돌리거나 행성이 자전하면 한 프레임 뒤처진다).
     /// 나머지 갱신(Refresh*)은 카메라와 무관해서 Update 에 둔다.
+    /// 5차 1단계: 우상단 웨이브 패널의 2줄이 "다음 웨이브까지" 에서 <b>"운석 착탄까지 N초"</b> 로 바뀌었고(<see cref="ImpactEta"/>: 떨어지는 운석 · 생성 대기 중인 운석 중 가장 먼저 지표에 닿을 것, 없으면 다음 웨이브 첫 운석의 예상 '약 N초'),
+    /// 1줄에는 시간 배속이 1 이 아닐 때 굵은 배속 태그(<c>x16</c>, 구동이 잘리면 <c>x16 (실제 x9.8)</c>)가 붙는다. 패널 크기는 그대로다. 십자선 아래에는 철거(X 길게 누르기) 진행 막대(<see cref="HudHoldBar"/>)가 생겼고
+    /// 그 라벨("철거 62%  기관총 포탑")은 하단 안내 줄에 뜬다. 철거할 수 있는 건물을 바라보면(조종 중이 아닐 때) 같은 안내 줄에 "[X] 길게 눌러 철거" 안내가 가장 낮은 우선순위로 뜬다.
     /// </summary>
     [DefaultExecutionOrder(30)]
     public sealed class HudView : MonoBehaviour
@@ -35,6 +38,16 @@ namespace ProjectMeteor
 
         /// <summary>하단 안내 줄: 조작이 막혀 있을 때(커서가 풀렸을 때)의 문구</summary>
         public const string PausedPromptText = "화면을 클릭하면 조작이 재개됩니다";
+
+        /// <summary>
+        /// 하단 안내 줄: 건물을 바라보고 있을 때(우주선을 몰고 있지 않고 조작이 살아 있을 때)의 철거 안내 (5차 1단계). 우선순위가 가장 낮다 -
+        /// 조작 재개 · 길게 누르는 중 진행 라벨 · 우주선 탑승 / 건조 / 호출 · 파편 줍기 안내가 있으면 그것이 먼저 보인다.
+        /// 철거할 수 없는 건물(<see cref="BuildingService.CanDemolish"/> 가 사유를 돌려주는 경보 · 발사 중인 핵 사일로 등)을 바라볼 때는 뜨지 않는다.
+        /// </summary>
+        public const string DemolishHintText = "[X] 길게 눌러 철거";
+
+        /// <summary>실제 배속이 선택한 배속보다 이 비율 아래로 내려가면(= 5% 넘게 모자라면) 웨이브 패널 태그에 실제 배속을 괄호로 붙인다</summary>
+        const float EffectiveShownBelow = 0.95f;
 
         GameManager gm;
         BuildController build;
@@ -53,13 +66,22 @@ namespace ProjectMeteor
         HudStatusPanel status;
         HudShipPanel shipPanel;
 
+        // 길게 누르기 진행 막대 (5차 1단계): 십자선 아래, 철거(X)가 쓰고 4단계 채집이 재사용한다
+        HudHoldBar holdBar;
+
         // 위 막대 · 안내 줄의 값 캐시 (같은 값이면 문자열을 다시 만들지 않는다)
         int lastWallet = int.MinValue;
         float lastProduction = float.NaN, lastConsumption = float.NaN;
         int lastGridCount = -1;
         float lastLife = float.NaN, lastMaxLife = float.NaN;
-        int lastWaveNumber = -1, lastWaveTenths = int.MinValue;
+        // 우상단 웨이브 패널의 키 (5차 1단계): 글자를 정하는 정수만 - 웨이브 번호 · 게임오버 · 배속(배율 값) · 실제 배속의 10분의 1(0 = 태그에 안 붙임) ·
+        // 착탄 줄(종류 · 값 · 10분의 1초 모드). 하나라도 바뀔 때만 문자열을 새로 만든다 (정상 상태 프레임은 할당 0).
+        int lastWaveNumber = -1;
         bool lastWaveOver;
+        int lastWaveMultiplier = int.MinValue, lastWaveEffectiveTenths = -1;
+        int lastWaveEta = -1, lastWaveEtaValue = int.MinValue;
+        bool lastWaveEtaTenths;
+        string warnHex = string.Empty;
         int lastCameraMode = -1;
         string shipyardPrompt = string.Empty, debrisPrompt = string.Empty;
         int shipyardPromptCost = -1, shipyardPromptAffordable = -1, debrisPromptAmount = -1;
@@ -183,7 +205,10 @@ namespace ProjectMeteor
         /// <summary>우상단 상태 패널 (현재 천체 · 낙하 구역 · 탐지 운석 · 보호막, 2차 10단계)</summary>
         public HudStatusPanel Status => status;
 
-        /// <summary>하단 중앙 안내 줄의 현재 문구 (우주선 탑승 · 건조 · 호출 안내 · 파편 줍기 안내 · 조작 재개 안내). 조종 중에는 비어 있다 (조종 안내는 계기 패널이 한다).</summary>
+        /// <summary>
+        /// 하단 중앙 안내 줄의 현재 문구 (우주선 탑승 · 건조 · 호출 안내 · 파편 줍기 안내 · 조작 재개 안내, 5차 1단계: 철거 진행 라벨 · 철거 안내). 조종 중에는 비어 있다 (조종 안내는 계기 패널이 한다).
+        /// 우선순위: 조작 재개 &gt; (조종 중이면 비움) &gt; 길게 누르는 중 진행 라벨 &gt; 우주선 탑승 &gt; 건조소 건조 / 호출 &gt; 파편 줍기 &gt; 철거 안내 (철거할 수 있는 건물을 바라볼 때만).
+        /// </summary>
         public string PromptContent => promptText != null ? promptText.text : string.Empty;
 
         /// <summary>건설 메뉴 패널의 글자 (테스트용: 메뉴가 닫혀 있으면 마지막 내용)</summary>
@@ -191,6 +216,15 @@ namespace ProjectMeteor
 
         /// <summary>건설 메뉴 글자를 새로 만든 횟수 (관찰용: 키가 그대로인 프레임에는 올라가지 않는다)</summary>
         public int MenuWriteCount { get; private set; }
+
+        /// <summary>우상단 웨이브 패널의 글자 전체 (2줄: "웨이브 N  [배속 태그]" 줄바꿈 "운석 착탄까지 ..." 또는 "종료", 5차 1단계)</summary>
+        public string WaveContent => waveText != null ? waveText.text : string.Empty;
+
+        /// <summary>웨이브 패널 글자를 새로 만든 횟수 (관찰용: 키가 그대로인 프레임에는 올라가지 않는다)</summary>
+        public int WaveWriteCount { get; private set; }
+
+        /// <summary>길게 누르기 진행 막대 (십자선 아래, 5차 1단계). 테스트가 보임 · 채움 · 라벨을 읽는다</summary>
+        public HudHoldBar HoldBar => holdBar;
 
         void Start()
         {
@@ -268,6 +302,10 @@ namespace ProjectMeteor
             UiKit.Panel(cross, "CrossU", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0f), new Vector2(0, 6), new Vector2(2, 10), crossColor);
             UiKit.Panel(cross, "CrossD", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 1f), new Vector2(0, -6), new Vector2(2, 10), crossColor);
 
+            // 길게 누르기 진행 막대 (십자선 아래, 철거 X 길게 누르기 - 5차 1단계). 평소에는 꺼져 있고 라벨은 하단 안내 줄에 뜬다
+            holdBar = new HudHoldBar(root);
+            warnHex = UiKit.Hex(UiKit.Warn);
+
             // 조준한 건물 정보 (십자선 오른쪽)
             RectTransform tp = UiKit.Panel(root, "Target", HudLayout.Target(TargetPanelSize), UiKit.PanelColor);
             targetPanel = tp.gameObject;
@@ -294,6 +332,7 @@ namespace ProjectMeteor
             markerPanels.Add(tl); markerPanels.Add(tc); markerPanels.Add(tr); markerPanels.Add(bl);
             markerPanels.Add(cross); markerPanels.Add(tp); markerPanels.Add(mp);
             markerPanels.Add(status.Rect); markerPanels.Add(shipPanel.Rect);
+            markerPanels.Add(holdBar.Rect);   // 5차 1단계: 길게 누르는 동안에만 켜진다 (꺼져 있으면 마커 회피에서 빠진다)
             markerPanels.Add((RectTransform)promptText.transform.parent);
             markerPanels.Add((RectTransform)toastText.transform.parent);
 
@@ -338,6 +377,7 @@ namespace ProjectMeteor
             RefreshTopBars();
             status.Refresh(ship);
             RefreshTarget(piloting);
+            holdBar.Refresh(interactor, piloting);   // 5차 1단계: 철거 길게 누르기 진행 막대 (라벨은 아래 RefreshPrompts 가 안내 줄에 쓴다)
             RefreshPrompts(piloting);
             RefreshMenu(piloting);
             shipPanel.Refresh(ship);
@@ -407,18 +447,7 @@ namespace ProjectMeteor
                 lifeFillImage.color = Color.Lerp(UiKit.Warn, UiKit.Good, ratio);
             }
 
-            WaveManager waves = gm.Waves;
-            bool over = gm.State == GameState.GameOver;
-            int tenths = HudText.Tenths(waves.TimeToNextWave);
-            if (waves.WaveNumber != lastWaveNumber || over != lastWaveOver || (!over && tenths != lastWaveTenths))
-            {
-                lastWaveNumber = waves.WaveNumber;
-                lastWaveOver = over;
-                lastWaveTenths = tenths;
-                waveText.text = over
-                    ? "웨이브 " + waves.WaveNumber + "\n종료"
-                    : "웨이브 " + waves.WaveNumber + "\n다음 웨이브까지 <b>" + (tenths / 10).ToString(Inv) + "." + (tenths % 10).ToString(Inv) + "</b>초";
-            }
+            RefreshWavePanel();
 
             // 조종 중에는 카메라를 우주선 시스템이 맡는다: V 로 바뀌는 조종석(1인칭) / 추적(3인칭) 시점을 보여 준다
             SpaceshipSystem ships = gm.Ships;
@@ -432,6 +461,57 @@ namespace ProjectMeteor
                     ? "카메라  <b>1인칭</b>   [V] 전환"
                     : "카메라  <b>3인칭</b>   [V] 전환";
             }
+        }
+
+        /// <summary>
+        /// 우상단 웨이브 패널 (5차 1단계). 1줄 "웨이브 N" + 시간 배속 태그, 2줄 "운석 착탄까지 N초" (게임오버면 "종료").
+        /// 배속 태그: <c>gm.Sim.Multiplier</c> 가 1 이 아닐 때만 굵게 <c>x16</c>. 구동이 <c>maxStepsPerFrame</c> 에 잘려 <c>EffectiveMultiplier</c> 가 선택한 배율보다 5% 넘게 낮으면 <c>x16 (실제 x9.8)</c>.
+        /// 착탄 줄: 떨어지는 운석 중 가장 먼저 닿을 것과 생성 대기 중인 운석 중 가장 먼저 닿을 것의 최솟값이 정확한 시간이고(탐지되지 않은 먼 운석도 센다), 둘 다 없으면 다음 웨이브 첫 운석의 예상('약'), 그것도 없으면 '-'.
+        /// 10초 미만은 소수 첫째 자리까지, 이상은 정수 초 - 규칙은 <see cref="ImpactEta"/>. 글자를 정하는 정수가 하나라도 바뀔 때만 문자열을 새로 만든다 (정수 초라 1초에 한 번, 10초 미만에서만 0.1초에 한 번).
+        /// </summary>
+        void RefreshWavePanel()
+        {
+            WaveManager waves = gm.Waves;
+            int waveNumber = waves.WaveNumber;
+            bool over = gm.State == GameState.GameOver;
+
+            SimulationLoop sim = gm.Sim;
+            int multiplier = sim != null ? sim.Multiplier : 1;
+            int effectiveTenths = 0;
+            if (multiplier != 1)
+            {
+                if (gm.Ships != null && gm.Ships.IsPiloting)
+                {
+                    effectiveTenths = -1;   // 조종 중: 구동기가 일부러 멈춘다 ("x16 (조종 중 x1)") - 성능 때문에 실제 배속이 낮아진 것과 구분한다
+                }
+                else
+                {
+                    float effective = sim.EffectiveMultiplier;
+                    if (effective < multiplier * EffectiveShownBelow) effectiveTenths = Mathf.Max(1, HudText.Tenths(effective));   // NaN · 무한대는 비교가 거짓이라 여기 오지 않는다
+                }
+            }
+
+            EtaKind eta = EtaKind.None;
+            int etaValue = 0;
+            bool etaTenths = false;
+            if (!over)
+            {
+                eta = ImpactEta.Compute(ImpactEta.LiveMin(Meteor.Active), waves.EarliestPendingImpactSeconds, waves.NextWaveImpactEstimateSeconds, out float etaSeconds);
+                if (eta != EtaKind.None) etaValue = ImpactEta.DisplayValue(etaSeconds, out etaTenths);
+            }
+
+            if (waveNumber == lastWaveNumber && over == lastWaveOver && multiplier == lastWaveMultiplier && effectiveTenths == lastWaveEffectiveTenths
+                && (int)eta == lastWaveEta && etaValue == lastWaveEtaValue && etaTenths == lastWaveEtaTenths) return;
+
+            lastWaveNumber = waveNumber;
+            lastWaveOver = over;
+            lastWaveMultiplier = multiplier;
+            lastWaveEffectiveTenths = effectiveTenths;
+            lastWaveEta = (int)eta;
+            lastWaveEtaValue = etaValue;
+            lastWaveEtaTenths = etaTenths;
+            waveText.text = HudText.WavePanel(waveNumber, multiplier, effectiveTenths, warnHex, over, eta, etaValue, etaTenths);
+            WaveWriteCount++;
         }
 
         void RefreshTarget(bool piloting)
@@ -1023,6 +1103,11 @@ namespace ProjectMeteor
             {
                 prompt = string.Empty; // 조종 중에는 하차 안내 등을 우주선 계기 패널이 대신한다
             }
+            else if (holdBar.Visible)
+            {
+                // 5차 1단계: X 를 길게 누르는 중(철거)이면 진행 라벨이 다른 안내보다 먼저다 - 지금 하고 있는 동작이라 탑승 · 건조 · 줍기 안내보다 중요하다
+                prompt = holdBar.Label;
+            }
             else if (ships != null && player != null && ships.CanBoard(player, out _))
             {
                 // 우주선 탑승 소켓 가까이: E = 탑승 (건조소를 바라보고 있어도 탑승이 우선이고, 파편 줍기보다도 먼저다)
@@ -1057,6 +1142,12 @@ namespace ProjectMeteor
                     debrisPrompt = "[E] 파편 줍기  (+" + amount + ")";
                 }
                 prompt = debrisPrompt;
+            }
+            else if (interactor != null && gm.PlayerControlActive && gm.Buildings.CanDemolish(interactor.AimedBuilding) == null)
+            {
+                // 5차 1단계: 건물을 바라보면 철거 안내 - 가장 낮은 우선순위 (위의 어떤 안내도 없을 때만). 조작이 죽어 있으면(모달 · 게임오버) X 가 듣지 않으므로 안내도 없다.
+                // X 를 눌렀을 때 시작할 수 있는 건물에만 안내한다: 같은 판정(CanDemolish)이라 경보 · 발사 중인 핵 사일로(와 5단계의 본부)처럼 철거할 수 없는 건물에는 헛된 안내가 뜨지 않는다 (사유는 상수 문자열이라 할당 0)
+                prompt = DemolishHintText;
             }
             promptText.text = prompt;
             bool nukeWarning = NukeEffects.Instance != null && NukeEffects.Instance.WarningActive;

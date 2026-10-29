@@ -58,6 +58,8 @@ namespace ProjectMeteor
         [Tooltip("기계 부품(추출기 드릴 · 기어 · 피스톤, 레이더 접시)의 움직임 속도 (에셋 연결 4단계)")] public MotionConfig motion = new MotionConfig();
         [Tooltip("플레이어 모델의 자세와 권총 위치 (에셋 연결 5단계)")] public AvatarConfig avatar = new AvatarConfig();
         [Tooltip("전선 (3차 3단계, 새티스팩토리식): 최대 길이 · 길이당 비용 · 연결 수 한도 · 처짐 · 철거 선택. 전선 기둥 건설 비용은 build.wirePoleMk1Cost 등")] public WireConfig wire = new WireConfig();
+        [Tooltip("개발 도구 (5차 1단계): 시간 배속([ ] 키). 에디터와 개발 빌드에서만 동작한다 - 출시 빌드에서는 이 값과 무관하게 꺼진다")] public DevToolsConfig devTools = new DevToolsConfig();
+        [Tooltip("건물 철거 (5차 1단계): X 를 길게 누르는 시간과 회수 비율")] public DemolishConfig demolish = new DemolishConfig();
 
         public MeteorConfig GetMeteor(MeteorSize size) => meteors[(int)size];
 
@@ -434,6 +436,31 @@ namespace ProjectMeteor
         [Tooltip("전선이 지표 위로 남겨 두는 최소 높이 (m, 제안값)")] [Min(0f)] public float groundClearance = 0.3f;
         [Tooltip("우클릭 철거 선택 거리 (m, 제안값): 시선이 전선 곡선과 이 거리 안이면 그 전선을 고른다")] [Min(0f)] public float pickRadius = 0.6f;
         [Tooltip("전선 도구의 건물 조준 · 빈 땅 클릭 가능 거리 (m, 제안값). 건설 거리(build.buildRange 30m)와 같다")] [Min(0f)] public float aimRange = 30f;
+    }
+
+    /// <summary>
+    /// 개발 도구 (5차 1단계). 시간 배속 단계와 하위 스텝 크기. 배속은 <c>Time.timeScale</c> 이 아니라 <see cref="SimulationLoop"/> 가 같은 갱신 순서를 잘게 나눈 스텝으로 여러 번 돌려 만든다
+    /// (그래야 총알 · 미사일 · 레이저가 표적을 건너뛰지 않고 게임 시간 결과가 1배와 같다). 에디터와 개발 빌드(<c>UNITY_EDITOR || DEVELOPMENT_BUILD</c>)에서만 동작한다.
+    /// </summary>
+    [Serializable]
+    public class DevToolsConfig
+    {
+        [Tooltip("개발 도구(시간 배속 등) 사용. 에디터·개발 빌드에서만 의미가 있고 출시 빌드에서는 이 값과 무관하게 꺼진다")] public bool enabled = true;
+        [Tooltip("시간 배속 단계 (] 키가 다음 단계, [ 키가 이전 단계). 첫 값은 1 이어야 한다")] public int[] timeMultipliers = { 1, 2, 4, 8, 16, 32, 64 };
+        [Tooltip("하위 스텝 최대 길이 (게임 초). 1/60 = 1배속 60fps 한 프레임과 같은 스텝. 배속 스텝은 이 길이 이하로 잘게 나뉜다")] [Min(0.001f)] public float maxSubstepSeconds = 1f / 60f;
+        [Tooltip("렌더 프레임 하나에서 돌리는 하위 스텝 상한. 넘으면 남은 시간은 버리고(밀리지 않는다) 실제 배속이 낮아진다 - HUD 에 실제 배속이 표시된다")] [Min(1)] public int maxStepsPerFrame = 128;
+    }
+
+    /// <summary>
+    /// 건물 철거 (5차 1단계). 건물을 바라보고 X 를 <see cref="holdSeconds"/> 동안 길게 누르면 철거된다. 설치비는 손상 여부와 상관없이 <see cref="refundRatio"/> 만큼 돌려받고(기본 100%),
+    /// 업그레이드에 쓴 비용은 <see cref="upgradeRefundRatio"/> 만큼 돌려받는다 (기본 50%, 추출기 업그레이드가 생기는 2단계부터 쓰인다). 연결된 전선은 지불액을 그대로 돌려받는다.
+    /// </summary>
+    [Serializable]
+    public class DemolishConfig
+    {
+        [Tooltip("X 를 길게 눌러야 하는 시간 (초, 실시간). 이보다 짧게 누르고 떼면 취소된다")] [Min(0.05f)] public float holdSeconds = 1f;
+        [Tooltip("설치비 회수 비율 (1 = 100%). 손상돼 있어도 같다")] [Range(0f, 1f)] public float refundRatio = 1f;
+        [Tooltip("업그레이드에 쓴 비용의 회수 비율 (0.5 = 50%)")] [Range(0f, 1f)] public float upgradeRefundRatio = 0.5f;
     }
 
     [Serializable]

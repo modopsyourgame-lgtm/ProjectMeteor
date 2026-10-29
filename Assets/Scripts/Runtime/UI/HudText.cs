@@ -10,6 +10,7 @@ namespace ProjectMeteor
     /// 그래서 함수의 입력은 '화면에 보이는 정수'다 (실수를 받으면 같은 문구에 다른 입력이 생겨 키와 문구가 어긋난다).
     /// 3차 2단계: 로켓 목적지 선택 화면과 비행 중 줄의 문구는 없어졌고, 우주선 계기 패널(<see cref="HudShipPanel"/>)의 문구가 생겼다.
     /// 3차 3단계: 전선 도구 안내(<see cref="WireHint"/>) · 전선 미리보기 정보 줄(<see cref="WirePreviewLine"/>, 정수 미터 키 <see cref="WireMeters"/>) · 조준 건물의 전선 줄(<see cref="WireUsage"/>)의 문구가 새 전선 규칙으로 바뀌거나 생겼다.
+    /// 5차 1단계: 우상단 웨이브 패널의 문구(<see cref="WavePanel"/>: 1줄 웨이브 번호 + 시간 배속 태그, 2줄 '운석 착탄까지') 와 길게 누르기 진행 라벨(<see cref="HoldLabel"/>)이 생겼다.
     /// </summary>
     public static class HudText
     {
@@ -26,7 +27,10 @@ namespace ProjectMeteor
             return "현재 천체  " + (string.IsNullOrEmpty(bodyName) ? NoBodyName : bodyName);
         }
 
-        /// <summary>초를 10분의 1초 정수로 (반올림, 음수는 0). 웨이브 패널의 '다음 웨이브까지' 줄의 키이자 문구의 입력이다.</summary>
+        /// <summary>
+        /// 초(또는 배율)를 10분의 1 정수로 (반올림, 음수는 0). 5차 1단계부터 웨이브 패널의 착탄 줄은 <see cref="ImpactEta.DisplayValue"/> 의 키를 쓰고, 이 함수는 '실제 배속' 의 10분의 1 키에 쓴다.
+        /// 입력이 NaN · 무한대면 정의되지 않은 캐스트가 되므로 호출하는 쪽이 먼저 거른다 (<see cref="ImpactEta"/> 가 거른다).
+        /// </summary>
         public static int Tenths(float seconds)
         {
             return (int)Math.Floor(Math.Max(0.0, seconds) * 10.0 + 0.5);
@@ -321,6 +325,94 @@ namespace ProjectMeteor
         public static string WireUsage(int used, int capacity)
         {
             return "전선 연결 " + Math.Max(0, used).ToString(Inv) + "/" + Math.Max(0, capacity).ToString(Inv);
+        }
+
+        // ── 우상단 웨이브 패널 (5차 1단계) ──────────────────────
+
+        /// <summary>착탄 줄의 앞머리 (뒤에 시간 또는 '-')</summary>
+        public const string ImpactPrefix = "운석 착탄까지 ";
+
+        /// <summary>게임오버일 때 착탄 줄 대신 보이는 문구 (예전 '다음 웨이브까지' 줄도 게임오버에는 이렇게 끝났다)</summary>
+        public const string WaveEnded = "종료";
+
+        /// <summary>
+        /// 착탄 시간의 숫자. 입력은 <see cref="ImpactEta.DisplayValue"/> 가 정한 화면에 보이는 정수와 모드다:
+        /// 10분의 1초 모드(tenths=true)면 95 -> "9.5", 정수 초 모드면 203 -> "203". 음수는 0.
+        /// </summary>
+        public static string ImpactNumber(int value, bool tenths)
+        {
+            int v = Math.Max(0, value);
+            return tenths ? (v / 10).ToString(Inv) + "." + (v % 10).ToString(Inv) : v.ToString(Inv);
+        }
+
+        /// <summary>
+        /// 웨이브 패널 2줄 (게임오버가 아닐 때). 숫자 부분만 굵게 한다.
+        ///   Exact     "운석 착탄까지 <b>N</b>초"            떨어지는 운석 / 생성 대기 중인 운석 중 가장 먼저 닿을 것
+        ///   Estimate  "운석 착탄까지 약 <b>N</b>초"         운석이 없을 때 다음 웨이브 첫 운석의 예상 ('약' 이 맨 앞 글자라 예상임이 한눈에 보인다)
+        ///   None      "운석 착탄까지 -"                      보여 줄 값이 없다
+        /// 10초 미만은 소수 첫째 자리까지("4.5"), 이상은 정수 초("203") - 모드와 값은 <see cref="ImpactEta.DisplayValue"/> 가 정한다. None 이면 value · tenths 는 쓰지 않는다.
+        /// </summary>
+        public static string ImpactLine(EtaKind kind, int value, bool tenths)
+        {
+            switch (kind)
+            {
+                case EtaKind.Exact:
+                    return ImpactPrefix + "<b>" + ImpactNumber(value, tenths) + "</b>초";
+                case EtaKind.Estimate:
+                    return ImpactPrefix + "약 <b>" + ImpactNumber(value, tenths) + "</b>초";
+                default:
+                    return ImpactPrefix + "-";
+            }
+        }
+
+        /// <summary>
+        /// 웨이브 패널 1줄: "웨이브 N" 뒤에, 시간 배속이 1 이 아니면 굵은 배속 태그를 붙인다 ("웨이브 3  x16").
+        /// 구동이 잘려 실제 배속이 더 낮으면(effectiveTenths &gt; 0, 실제 배속의 10분의 1 정수) 태그가 "x16 (실제 x9.8)" 이 된다 - 괄호까지 한 덩어리 굵은 글씨라 글자가 끊기지 않는다.
+        /// tagColorHex 는 태그 색의 RRGGBB (UiKit.Hex 결과, 비우면 색 없이 굵게만).
+        /// </summary>
+        public static string WaveTitle(int waveNumber, int multiplier, int effectiveTenths, string tagColorHex)
+        {
+            string title = "웨이브 " + waveNumber.ToString(Inv);
+            if (multiplier == 1) return title;
+
+            var sb = new StringBuilder(title, 96);
+            sb.Append("  ");
+            bool colored = !string.IsNullOrEmpty(tagColorHex);
+            if (colored) sb.Append("<color=#").Append(tagColorHex).Append('>');
+            sb.Append("<b>x").Append(multiplier.ToString(Inv));
+            if (effectiveTenths > 0)
+            {
+                sb.Append(" (실제 x").Append((effectiveTenths / 10).ToString(Inv)).Append('.').Append((effectiveTenths % 10).ToString(Inv)).Append(')');
+            }
+            else if (effectiveTenths < 0)
+            {
+                // 우주선을 조종하는 동안에는 구동기가 일부러 멈춘다 (선택한 배속은 그대로). 성능이 못 따라가 실제 배속이 낮아진 "(실제 x...)" 와 구분한다 (검토에서 발견: 두 뜻이 겹쳤다)
+                sb.Append(" (조종 중 x1)");
+            }
+            sb.Append("</b>");
+            if (colored) sb.Append("</color>");
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// 웨이브 패널 글자 전체 = 1줄(<see cref="WaveTitle"/>) + 줄바꿈 + 2줄. 게임오버(over)면 2줄은 "종료" 다 (착탄 줄 입력은 쓰지 않는다).
+        /// HUD 는 이 함수의 입력인 정수들이 하나라도 바뀔 때만 부른다.
+        /// </summary>
+        public static string WavePanel(int waveNumber, int multiplier, int effectiveTenths, string tagColorHex, bool over, EtaKind kind, int value, bool tenths)
+        {
+            return WaveTitle(waveNumber, multiplier, effectiveTenths, tagColorHex) + "\n" + (over ? WaveEnded : ImpactLine(kind, value, tenths));
+        }
+
+        // ── 길게 누르기 진행 (5차 1단계) ────────────────────────
+
+        /// <summary>
+        /// 길게 누르는 동작의 진행 라벨 (기존 안내 줄에 뜬다). 예: "철거 62%  기관총 포탑". 대상 이름이 없으면 "철거 62%".
+        /// 퍼센트는 0~100 으로 자른 정수 (<see cref="HudHoldBar.PercentOf"/>) - 라벨의 키이기도 하다.
+        /// </summary>
+        public static string HoldLabel(string verb, int percent, string targetName)
+        {
+            string head = (verb ?? string.Empty) + " " + Math.Min(100, Math.Max(0, percent)).ToString(Inv) + "%";
+            return string.IsNullOrEmpty(targetName) ? head : head + "  " + targetName;
         }
     }
 }

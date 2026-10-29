@@ -101,6 +101,19 @@ namespace ProjectMeteor
             }
         }
 
+        /// <summary>
+        /// 플레이어가 이 건물을 철거할 수 없는 사유 문장 (5차 1단계). 철거할 수 있으면 null - 기본은 언제나 철거할 수 있다.
+        /// 경보 · 발사 중인 핵 사일로(<see cref="NukeSilo"/>)가 사유를 돌려주고, 본부(5단계)도 이것을 override 한다. 철거 규칙(<see cref="BuildingService.CanDemolish"/>)이 읽는다.
+        /// 사유는 상수 문자열이라 프레임마다 읽어도 할당이 없다. 플레이어의 철거만 막는다 - 파괴(<see cref="Break"/>)와 업그레이드 교체(<see cref="Dismantle"/>)는 이 사유와 무관하다.
+        /// </summary>
+        public virtual string DemolishBlockReason => null;
+
+        /// <summary>
+        /// 이 건물에 업그레이드로 쓴 누적 비용 (5차 1단계). 철거하면 <c>demolish.upgradeRefundRatio</c> (50%) 만큼 돌려준다 (<see cref="BuildingService.RefundOf"/>).
+        /// 업그레이드가 새 오브젝트로 교체하는 방식이면 <see cref="BuildingService.TryUpgrade"/> 가 새 건물로 이어 준다 (옛 오브젝트는 파괴된다). 업그레이드가 없는 건물은 0.
+        /// </summary>
+        public int UpgradeSpent { get; set; }
+
         public event Action<Building> Destroyed;
 
         /// <summary>
@@ -145,7 +158,7 @@ namespace ProjectMeteor
         {
         }
 
-        /// <summary>운석 충돌 등으로 파괴된다. 연결된 전선도 함께 사라진다.</summary>
+        /// <summary>운석 충돌 등으로 파괴된다. 연결된 전선도 함께 사라지고 지불액을 돌려주지만 건물 자체의 설치비는 돌려주지 않는다 (5차 1단계의 설치비 환불은 플레이어의 철거 <see cref="BuildingService.TryDemolish"/> 에만 있다).</summary>
         public void Break()
         {
             if (IsDestroyed) return;
@@ -164,7 +177,10 @@ namespace ProjectMeteor
             Destroy(gameObject);
         }
 
-        /// <summary>업그레이드 교체처럼 연출/전선 정리 없이 조용히 제거한다.</summary>
+        /// <summary>
+        /// 업그레이드 교체처럼 연출 없이 조용히 제거한다. 붙은 전선은 함께 지우고 지불액을 돌려주지만 건물 자체의 설치비는 돌려주지 않는다 -
+        /// 5차 1단계에서 전선 기둥 본체도 100% 돌려받게 된 것은 플레이어의 철거(<see cref="BuildingService.TryDemolish"/>)에만 해당하고, 이 호출(시험의 정리 · 업그레이드 교체 · 기둥 롤백)은 그대로다.
+        /// </summary>
         public void Dismantle()
         {
             if (IsDestroyed) return;

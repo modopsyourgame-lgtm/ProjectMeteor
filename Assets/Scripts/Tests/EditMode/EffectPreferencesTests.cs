@@ -37,7 +37,8 @@ namespace ProjectMeteor.Tests
             try
             {
                 c.schemaVersion = 21; c.accessibility.defaultFlashStrength = .3f; c.accessibility.defaultShakeStrength = 0;
-                Assert.AreEqual(1, GameConfigMigrations.Apply(c));
+                // 22단계 이후에 항목이 더 생겨도(5차 23단계 ...) 적용 수를 "최신 - 21"로 엄격히 단정한다 (예전에는 22단계가 마지막이라 1 로 박혀 있었다)
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 21, GameConfigMigrations.Apply(c));
                 Assert.AreEqual(.3f, c.accessibility.defaultFlashStrength); Assert.AreEqual(0, c.accessibility.defaultShakeStrength);
                 Assert.AreEqual(0, GameConfigMigrations.Apply(c));
             }

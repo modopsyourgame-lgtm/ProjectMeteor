@@ -34,6 +34,11 @@ namespace ProjectMeteor.Tests
         public bool RollRightHeld { get; set; }
         public bool AssistTogglePressed { get; set; }
         public bool LevelTogglePressed { get; set; }
+
+        // 5차: 시간 배속 키(-1 / 0 / +1), X 길게 누르기(철거), R(수리)
+        public int TimeScaleStepPressed { get; set; }
+        public bool DemolishHeld { get; set; }
+        public bool RepairPressed { get; set; }
     }
 
     /// <summary>
@@ -312,6 +317,56 @@ namespace ProjectMeteor.Tests
             }
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = fps;
+        }
+
+        // ── 시간 배속 구동기 (5차 1단계) ────────────────────────
+
+        /// <summary>
+        /// 시뮬레이션 구동기(<see cref="SimulationLoop"/>)의 하위 스텝 하나: PlayTime -> 행성 자전 -> 소행성 -> 웨이브 · 운석 · 보호막 -> 전력 · 탐지 -> 포탑 · 레이저 · 발사대 · 사일로 -> 미사일 -> 파편을 dt 초 진행한다.
+        /// 프레임이 없는 [Test] 가 손으로 쓰던 갱신 순서(<see cref="StepFrame"/> + Advance + Tick + Step ...)를 이 한 줄로 대신한다 (<see cref="StepFrame"/> 은 하늘만 움직인다).
+        /// </summary>
+        public void StepWorld(float dt) => Gm.Sim.Step(dt);
+
+        /// <summary>배율 사다리(GameConfig.devTools.timeMultipliers)에서 multiplier 의 번호. 사다리에 없으면 테스트를 실패시킨다.</summary>
+        public int MultiplierIndexOf(int multiplier)
+        {
+            int[] ladder = Config.devTools.timeMultipliers;
+            int index = ladder == null ? -1 : Array.IndexOf(ladder, multiplier);
+            Assert.GreaterOrEqual(index, 0, "배율 사다리에 x" + multiplier + " 가 없습니다");
+            return index;
+        }
+
+        /// <summary>
+        /// 시간 배속을 multiplier 로 맞추고 (forceDriver 면) 배율 1 이어도 구동기가 돌리게 한다. 프레임이 없는 [Test] 는 이 뒤에 <see cref="RunSimFrames"/> 로 프레임을 돌린다.
+        /// 개발 도구가 꺼진 설정에서는 배율을 바꿀 수 없으므로 테스트를 실패시킨다.
+        /// </summary>
+        public void UseMultiplier(int multiplier, bool forceDriver = true)
+        {
+            SimulationLoop sim = Gm.Sim;
+            Assert.IsTrue(sim.Available, "개발 도구가 꺼져 있어 배율을 바꿀 수 없습니다");
+            Assert.IsTrue(sim.SetMultiplierIndex(MultiplierIndexOf(multiplier)));
+            Assert.AreEqual(multiplier, sim.Multiplier);
+            sim.ForceDriver = forceDriver;
+        }
+
+        /// <summary>실제 프레임 길이 realDt 인 프레임을 frames 번 구동기로 돌린다 (프레임마다 <see cref="SimulationLoop.RunFrame"/> = 배율 x 하위 스텝). 구동기를 돌리는 쪽은 먼저 <see cref="UseMultiplier"/> 를 부른다.</summary>
+        public void RunSimFrames(int frames, float realDt)
+        {
+            for (int i = 0; i < frames; i++) Gm.Sim.RunFrame(realDt);
+        }
+
+        /// <summary>
+        /// 소비 시설들에 전력을 댄다 (5차 1단계 검증 도구): 추출기 Lv5(생산 90)를 멀리(경도 40 · 위도 80, 지표를 따라 약 1km) 세우고 규칙 없는 <see cref="PowerNetwork.Connect"/> 로 모두 잇는다.
+        /// 포탑 12 · 레이더 10 · 발사대 14 · 레이저 18 · 보호막 15 · 핵 30 은 이 생산 하나로 효율 100% 가 된다. 시설이 같은 천체(행성) 위에 있어야 한다.
+        /// </summary>
+        public Extractor PowerUp(params Building[] consumers)
+        {
+            Extractor source = SpawnExtractor(Dir(40f, 80f), 5);
+            for (int i = 0; i < consumers.Length; i++)
+            {
+                Assert.IsTrue(Gm.Power.Connect(source, consumers[i]), "전선을 잇지 못했다: " + consumers[i].DisplayName);
+            }
+            return source;
         }
 
         // ── 정리 ────────────────────────────────────────────────

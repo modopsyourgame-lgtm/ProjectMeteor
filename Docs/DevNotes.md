@@ -77,12 +77,13 @@
 |---|---|---|
 | `TopLeft` | 24~484 x 24~148 | 자원 / 전력 생산 · 소비 / 전력망 수 |
 | `TopCenter` | 640~1280 x 24~116 | 행성 생명력 + 막대 |
-| `TopRight` | 1466~1896 x 24~116 | 웨이브 번호 / 다음 웨이브까지 |
+| `TopRight` | 1466~1896 x 24~116 | 웨이브 번호 + 시간 배속 태그(`x16`, 개발 도구) / **운석 착탄까지 N초** (5차 1단계: 떨어지는 운석 · 생성 대기 운석 중 가장 먼저 닿을 시간, 없으면 '약 N초' 예상, 게임오버 '종료') |
 | **`Status` (2차 10단계)** | 오른쪽 끝 1896 고정, 가로 580~800(가장 긴 줄에 맞춘다: x 1316~1896 ~ 1096~1896), 세로 124~(124 + 위아래 여백 8 x 2 + 줄 높이 30 x 줄 수) | ① 현재 천체 (`현재 천체  행성`; 우주선을 조종 중이면 그 우주선에서 가장 가까운 천체 - 3차 2단계에서 로켓 비행 줄 `비행 중 → 목적지 (12.3s)` 이 이것으로 바뀌었다) ② 낙하 구역 (`낙하 구역 반경 1,250 m / 행성 전체 18,850 m (6.6%)`, 최대면 `행성 전체 (18,850 m)`) ③ 탐지 운석 (`탐지 운석 12 / 전체 15`) ④ 보호막(지은 것이 있을 때만): 요약 1줄(`보호막 3기: 가동 2 · 재가동 1 (가장 빠른 9:42) · 가장 낮은 체력 35%`) + 재가동 중인 보호막 최대 4줄(`  · 행성 #2  재가동 9:42`, 남은 시간 짧은 순) + `  · 외 k기`. 최대 줄 수 = 고정 3 + 요약 1 + 목록 N + 외 k기 1 (N 기본 4 -> 9줄 세로 286, 허용 한계 N=5 -> 10줄 세로 316 = y 124~440) |
 | `BottomLeft` | 24~354 x 1004~1056 | 카메라 모드 |
 | `Crosshair` | 944~976 x 524~556 | 십자선 (우주선을 조종하는 동안 숨는다) |
+| `HoldBar` (5차 1단계) | 십자선 아래 80x8 (앵커 .5,.5 · 피벗 .5,1 · 위치 0,-36) | 철거(X 길게 누르기) 진행 막대. 4단계 채집이 같은 막대를 쓴다. `HudLayout.Panels()` 에는 넣지 않았다(개수 11 유지) - 겹치지 않음은 `WavePanelAndHoldBarTests` 가 6개 해상도에서 따로 확인 |
 | `Target` | 1006~(1476 / 1546) x (460 / 474)~(620 / 606) | 조준한 건물 정보 (보통 470x132, 한 줄 더 있는 시설 540x160; 조준 중일 때만) |
-| `Prompt` / `Toast` | 510~1410 x 890~930 / 836~880 | 하단 안내 줄(조작 재개 · 우주선 탑승 · 건조 · 호출 · 파편 줍기; 조종 중에는 비어 있다) / 알림 |
+| `Prompt` / `Toast` | 510~1410 x 890~930 / 836~880 | 하단 안내 줄(조작 재개 · 우주선 탑승 · 건조 · 호출 · 파편 줍기 · **철거 진행 라벨 "철거 62%  이름" · "[X] 길게 눌러 철거" 힌트**(5차 1단계, 가장 낮은 우선순위); 조종 중에는 비어 있다) / 알림 |
 | `BuildMenu` | 24~504 x 287~793 | 건설 메뉴 (B, 도구 11개 480x506) |
 | `ShipPanel` (3차 2단계, 조종 중에만) | 오른쪽 끝 1896 · 위쪽 끝 y 654 고정, 알림 줄(y 836~880) 위 16px: 5줄(착륙해 있을 때) 최대 가로 x 1336~1896 y 654~820 / 4줄(날고 있을 때) 최소 가로 x 1456~1896 y 654~790 | 우주선 계기: 속도 · 가장 가까운 천체와 고도 · 착륙 가능 여부 · 감속 보조 / 수평 보정 · (착륙해 있을 때) `[E] 하차`. 떠 있는 동안 `Crosshair` · `Target` · `BuildMenu` 는 숨는다 |
 | `GameOver` | 전체 덮개 4000x4000 | 게임 오버 (`R` 로 재시작) |
@@ -99,6 +100,7 @@
 | 순서 | 컴포넌트 | 이유 |
 |---|---|---|
 | -200 | `GameManager` | 설정/서비스(전력망 · 탐지 · 웨이브)를 만든다 |
+| -150 | `SimulationLoop` (5차 1단계, 개발 도구) | GameManager(-200) 다음, 행성(-100) 앞. 배율이 1 보다 크거나 시험이 강제할 때만 기존 시스템의 `Update` 대신 **같은 순서를 잘게 나눈 하위 스텝**을 프레임마다 여러 번 돈다 (게임 진행 시간 -> 행성 -> 소행성 -> [웨이브 -> 운석 -> 보호막] -> 송수신 평가 -> 탐지 -> [포탑 · 레이저 · 발사대 · 사일로] -> 미사일 -> 파편 낙하). 구동 중에는 각 시스템의 `Update` 첫 줄 `if (SimulationLoop.IsDriving) return;` 이 비켜선다. 배율 1 에서는 구동하지 않으므로 이 표의 나머지 행이 그대로 맞다 |
 | -100 | `Planet` | 자전이 가장 먼저(건물 · 돔 · 레이더 · 낙하 지점 표시는 자식이라 따라 돈다). 운석은 이미 돈 행성에서 충돌 접촉 시각을 보간한다 |
 | -50 | `Asteroid` (2차 7단계) | 행성(-100) 다음, 운석(0) 앞: 게임 시계(GameManager -200)가 올린 PlayTime 의 해석 위치로 이동하고, 그 직후 운석이 '이번 프레임의 소행성 이동 구간(`PreviousCenterD` -> `CenterD`)'과 충돌 판정을 한다. 거꾸로면 한 프레임 전 위치로 판정해 접촉 지점이 소행성 이동량(0.7m @60fps)만큼 어긋난다 |
 | -40 | `SpaceshipSystem` (3차 2단계; 2차 8단계에는 `RocketSystem`) | 행성(-100) · 소행성(-50) 다음, 플레이어 · `PlayerInteractor` · 운석(0) 앞: 두 천체가 이번 프레임 위치로 간 뒤에 우주선이 지표 기준 속도(`VelocityAt`)와 접지 판정을 풀어야 이번 프레임의 천체 위치를 보고, 하차 · 탑승한 프레임의 E 소비(`consumedFrame`)가 E 를 읽는 `PlayerInteractor` 보다 먼저 정해진다(`SpaceshipConfigTests.TheUpdateOrder_...` 가 숫자를, `ShipyardPlayTests.PressingE_...` · `ALongFrame_...` 가 실제 루프를 지킨다) |
@@ -355,3 +357,15 @@ NukeEffects는 기존 Fx 진입점에서 호출하며 카메라 진동은 Player
 설정 F10: GM.Update가 모달 입력을 먼저 처리, Time.timeScale/커서 복원. PlayerPrefs와 GameConfig 기본값은 별개다. TestWorld는 고유 설정 접두어를 사용해 실제 사용자의 설정을 보존한다. 이미지 검사는 HUD.Start 이후 AttachToCamera, yield null 후 RenderTexture.ReadPixels를 사용하며 WaitForEndOfFrame은 배치에서 사용하지 않는다.
 
 실행은 Tools/unity-run.ps1 -Mode build/edit/play -Tag <tag>. 그래픽 PlayMode는 -NoGraphics 없이, 동시에 Unity1개. 핵/설정 집중 필터는 ProjectMeteor.Tests.Nuke 또는 ProjectMeteor.Tests.SettingsMenu. 단계 커밋 전 전체 EditMode/PlayMode와 컴파일 C#0/0이 필요하다.
+
+
+## 5차 1단계: 시간 배속 · 착탄 HUD · 철거 (기록은 Phase5Log.md)
+
+- **시간 배속(개발 도구)**: `[ ]` 키가 1 -> 2 -> 4 -> 8 -> 16 -> 32 -> 64배 (`GameConfig.devTools`; 에디터 · 개발 빌드(`UNITY_EDITOR || DEVELOPMENT_BUILD`)에서만, 출시 빌드는 `#if` 로 통째로 빠진다). **`Time.timeScale` 은 건드리지 않는다.** 배율이 1 보다 크거나 시험이 `ForceDriver` 로 강제할 때만 `SimulationLoop`(`gm.Sim`, 실행 순서 -150)가 기존 `Update` 순서를 **잘게 나눈 하위 스텝**(기본 1/60초, 프레임당 최대 128개)으로 프레임마다 여러 번 돌린다. 구동 중에는 각 시스템 `Update()` 첫 줄 `if (SimulationLoop.IsDriving) return;` 이 비켜선다(정적 플래그가 아니라 현재 GameManager 인스턴스 상태를 읽는다). 배율 1 에서는 구동하지 않으므로 기존 동작과 같다.
+- 한 스텝의 순서: PlayTime -> 행성 `Step` -> 소행성 `UpdateOrbit` -> [웨이브 `Tick` -> 운석 `Advance` -> 보호막 `Tick` -> 등록된 World] -> 송수신 `Evaluate` -> 탐지 `Refresh` -> [포탑 · 레이저 · 발사대 · 사일로 `Tick` -> 등록된 Defense] -> 미사일 `Step` -> [등록된 Projectile] -> 파편 `Fall`. 운석 · 미사일 · 파편은 스텝 맨 앞에서 목록을 복사해 그 복사본만 움직인다(이번 스텝에 생긴 것은 다음 스텝부터). 비활성(`enabled=false`)이거나 파괴된 것은 건너뛴다. **시스템 하나의 예외는 `Debug.LogException` 으로 남기고 스텝을 이어 간다**(기존 Unity `Update` 의 컴포넌트별 격리와 같게). 새 월드 시스템(4~7단계)은 `ISimStep.SimStep(h)` 를 구현하고 `gm.Sim.Register(system, SimPhase.World/Defense/Projectile)` 로 등록한다.
+- 플레이어 · 카메라 · 권총 · 우주선 · HUD · 연출은 구동기 밖에서 **실제 `Time.deltaTime`** 으로 돈다(배속에도 조작감이 그대로). 우주선을 조종하는 동안은 구동하지 않고(배속 키 무시, 선택한 배율은 유지, 태그 `x16 (조종 중 x1)`) 내리면 돌아온다. F10 설정(`Time.timeScale` 0)은 `Time.deltaTime` 0 이라 자연히 멈춘다. 마지막이 아닌 하위 스텝에서는 순수 연출(예광 · 섬광 · 스파크 · 격추 폭발)을 만들지 않는다(`Fx` 입구 4곳; 피해 · 통계는 그대로).
+- 스텝 수 계획은 순수 `SimStepPlans.Compute(realDt, 배율, 최대 스텝, 프레임당 상한, 강제)`: 프레임이 최대 스텝 길이의 1.05 배 이하면 한 조각(60Hz 프레임 시간 흔들림에도 스텝 수가 64 <-> 128 을 오가지 않는다), 넘으면 `k` 조각. 상한에 걸리면 남은 시간은 버리고(밀리지 않는다) HUD 가 `x16 (실제 x9.8)` 을 보여 준다.
+- **세계 시간 타이머는 `PlayTime` 마감 시각이나 `SimStep(h)` 누적, 플레이어가 직접 누르는 시간(X 철거 1초 · 채집 · 권총)은 실시간 `Time.deltaTime`.** `WaveManager.elapsed` 는 30분 뒤 float 오차를 피하려고 double 이다. 키: `[ ]` 는 건설 메뉴가 닫혀 있을 때만(`IInputSource.TimeScaleStepPressed`; 메뉴가 열려 있으면 기존 도구 13 · 14 = 전선 기둥 Mk2 · Mk3), 숫자 1 · 2 무기 전환(4단계)도 같은 방식. 새 `IInputSource` 멤버를 더하면 `FakeInput`(TestWorld.cs) 도 같이 고친다.
+- **착탄 HUD**: 우측 위 웨이브 패널(크기 불변) 2줄 = 떨어지는 운석(`Meteor.Active` 의 `SecondsToImpact` 최솟값, 탐지 여부와 무관) · 생성 대기 운석(`WaveManager.EarliestPendingImpactSeconds`) 중 가장 빠른 것(정확), 둘 다 없으면 `WaveManager.NextWaveImpactEstimateSeconds`(다음 웨이브까지 + 나올 수 있는 크기 중 가장 빠른 낙하 시간 = 하한, '약'), 게임오버 '종료'. 순수 규칙은 `Core/ImpactEta`. 글자는 정수 키(10초 미만 0.1초, 이상 1초)가 바뀔 때만 다시 만든다.
+- **철거**: 건물을 바라보고(`PlayerInteractor.AimedBuilding`) X 를 `demolish.holdSeconds`(1초) 누르면 `BuildingService.TryDemolish`. 상태기계는 순수 `Core/HoldProgress`(새로 누른 순간 `allowed` 일 때만 시작 - 우주선에서 눌러 둔 채 내려도 시작하지 않음; 해제 · 대상 변경 · `allowed` 해제로 취소). 환불 = `round(CostOf(종류) x refundRatio)` + `round(UpgradeSpent x upgradeRefundRatio)`(비율은 0~1 로 자른다) + 붙은 전선의 지불액(`Dismantle` 안의 기존 환불 통로). **전선 기둥 본체도 100%** (이전의 '기둥 본체 환불 없음'은 운석 파괴 `Break` 와 업그레이드 교체 `Dismantle` 에는 그대로, 플레이어 철거에만 새 규칙). 철거 불가 사유는 `Building.DemolishBlockReason`(핵 사일로 경보 · 발사 중; 5단계의 본부가 override). 알림은 한 칸이라 "철거: 건물 +A, 전선 +B" 한 문장으로 마지막에 쓴다.
+- 시험 도구: `TestWorld.StepWorld(dt)` / `UseMultiplier(m)` / `RunSimFrames`, `SimHarness`(같은 장면을 배율 1 · 8 · 64 로 돌려 사건 목록 · 시각 · 지점이 같은지 견준다; 거친 스텝 하나짜리 음성 대조군이 열화를 잡아내는지도 확인). 엔진 없이 구문만 확인하려면 scratchpad 의 `syntaxcheck` dotnet 프로젝트가 쓸 만하다.

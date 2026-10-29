@@ -159,6 +159,11 @@ namespace ProjectMeteor.EditorTools
             {
                 if (c.accessibility == null) c.accessibility = new AccessibilityConfig();
             }),
+            new Step(23, "5차 1단계: 개발 도구(시간 배속)·철거(길게 누르기 1초, 회수 100%/50%) 설정 직렬화. 기존 값은 바꾸지 않는다", c =>
+            {
+                if (c.devTools == null) c.devTools = new DevToolsConfig();
+                if (c.demolish == null) c.demolish = new DemolishConfig();
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

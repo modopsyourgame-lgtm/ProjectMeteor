@@ -19,6 +19,7 @@ namespace ProjectMeteor.Tests
     /// 3차 2단계: 우주선 옆의 탑승 안내 · 조종 중(착륙해 있음 / 날고 있음)의 우주선 계기 패널도 같은 정상 상태는 0 바이트다 (로켓 목적지 선택 화면 · 비행 중 구간은 없어졌다).
     /// 3차 3단계: 건설 메뉴가 도구 14개(전선 기둥 줄 3개 더)가 되었고, 전선 도구로 첫 건물을 고르면 메뉴 맨 아래에 미리보기 정보 줄(길이 · 최대 · 비용 / 이유)이 뜬다 - 정수 키(판정 · 정수 미터 · 최대 · 비용 · 빈 땅 여부)가
     /// 그대로이면 이 상태도 0 바이트다. 조준 건물 정보 패널의 '전선 연결 n/m' 줄도 정수 둘이 그대로이면 같은 문자열을 쓴다.
+    /// 5차 1단계: 우상단 웨이브 패널('운석 착탄까지' · 배속 태그) · 철거 진행 막대 · 철거 안내의 정상 상태는 <see cref="HudTimerPlayTests"/> 가 이 파일의 측정 도구(<c>MeasureMinBytes</c>)로 잰다.
     /// </summary>
     public class HudAllocationPlayTests
     {
@@ -102,8 +103,9 @@ namespace ProjectMeteor.Tests
 
         /// <summary>
         /// body 를 count 번 부르며 힙 사용량 증가를 잰다. 도중에 수집(GC)이 일어나면(증가가 줄거나 수집 횟수가 변함) 그 시도는 버리고 최대 5번 다시 한다.
+        /// 5차 1단계: <c>HudTimerPlayTests</c>(웨이브 패널 · 철거 막대)가 같은 측정 도구를 쓰도록 internal 로 열었다 (본문은 그대로).
         /// </summary>
-        static long MeasureBytes(int count, Action body, bool prime = true)
+        internal static long MeasureBytes(int count, Action body, bool prime = true)
         {
             if (prime) PrimeHeap();
             for (int attempt = 0; attempt < 5; attempt++)
@@ -121,7 +123,7 @@ namespace ProjectMeteor.Tests
         /// <summary>
         /// '할당이 없어야 한다' 는 측정용: 같은 측정을 세 번 해서 가장 작은 값을 쓴다. 진짜 할당은 세 번 모두 잡히고, 다른 스레드(에디터 · 테스트 러너)의 우연한 할당은 한 번에만 섞이기 때문이다.
         /// </summary>
-        static long MeasureMinBytes(int count, Action body)
+        internal static long MeasureMinBytes(int count, Action body)
         {
             long min = long.MaxValue;
             for (int trial = 0; trial < 3; trial++) min = Math.Min(min, MeasureBytes(count, body));

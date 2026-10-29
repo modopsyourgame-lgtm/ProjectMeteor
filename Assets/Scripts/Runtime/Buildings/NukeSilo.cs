@@ -23,6 +23,16 @@ namespace ProjectMeteor
         public override BuildingKind Kind => BuildingKind.NukeSilo;
         public override string DisplayName => "핵 사일로";
         public override float Consumption => Settings.energyConsumption;
+
+        /// <summary>경보 · 발사 중일 때 철거를 막는 사유 문장 (5차 1단계). 상수라 프레임마다 읽어도 할당이 없다</summary>
+        public const string DemolishBlockedMessage = "경보 · 발사 진행 중인 핵 사일로는 철거할 수 없습니다";
+
+        /// <summary>
+        /// 경보(<see cref="NukeState.Warning"/>)나 발사(<see cref="NukeState.Launching"/>)가 진행 중이면 플레이어가 철거할 수 없다 (5차 1단계): 발사관을 열고 탄이 나가는 도중에 사라지면 안 된다.
+        /// 대기(Idle)와 재장전(Reloading) 중에는 철거할 수 있다 (재장전 중에는 탄이 이미 안전하게 나가 천체 위를 독립해서 날아간다).
+        /// </summary>
+        public override string DemolishBlockReason => State == NukeState.Warning || State == NukeState.Launching ? DemolishBlockedMessage : null;
+
         public NukeConfig Settings => GameManager.Instance != null ? GameManager.Instance.Config.nuke : Defaults;
         public Transform LeftHatch => leftHatch;
         public Transform RightHatch => rightHatch;
@@ -39,7 +49,11 @@ namespace ProjectMeteor
         public Missile FlyingMissile => round != null ? round.GetComponent<Missile>() : null;
 
         void Start() { Initialize(); EnsureRound(); }
-        void Update() => Tick(Time.deltaTime);
+        void Update()
+        {
+            if (SimulationLoop.IsDriving) return; // 5차 1단계: 시간 배속 중에는 SimulationLoop 가 하위 스텝마다 Tick 을 부른다
+            Tick(Time.deltaTime);
+        }
 
         void Initialize()
         {

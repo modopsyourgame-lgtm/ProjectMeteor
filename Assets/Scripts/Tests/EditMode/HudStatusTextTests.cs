@@ -55,7 +55,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void TheTenths_RoundToTheNearestTenthOfASecond()
         {
-            // 웨이브 패널의 '다음 웨이브까지' 줄이 쓰는 키 (3차 2단계: 비행 중 줄은 없어졌지만 10분의 1초 키는 그대로 쓰인다)
+            // 10분의 1 단위 키 (5차 1단계: 웨이브 패널의 '다음 웨이브까지' 줄은 '운석 착탄까지' 로 바뀌어 ImpactEta.DisplayValue 의 키를 쓰고, 이 함수는 '실제 배속' 꼬리표의 10분의 1 키에 쓰인다)
             Assert.AreEqual(123, HudText.Tenths(12.34f));
             Assert.AreEqual(124, HudText.Tenths(12.36f), "반올림");
             Assert.AreEqual(0, HudText.Tenths(-1f), "음수는 0");

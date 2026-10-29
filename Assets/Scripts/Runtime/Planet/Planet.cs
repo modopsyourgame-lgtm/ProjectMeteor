@@ -112,7 +112,14 @@ namespace ProjectMeteor
 
         void Update()
         {
-            if (RotationSpeedDeg != 0f && !IsDead) Rotate(RotationSpeedDeg * Time.deltaTime);
+            if (SimulationLoop.IsDriving) return; // 5차 1단계: 시간 배속 중에는 SimulationLoop 가 하위 스텝마다 Step 을 부른다
+            Step(Time.deltaTime);
+        }
+
+        /// <summary>자전을 dt(초) 만큼 진행한다. 자전 속도가 0 이거나 행성이 파괴됐으면 아무것도 하지 않는다. Update 와 시간 배속 구동기, 테스트가 같은 경로를 쓴다.</summary>
+        public void Step(float dt)
+        {
+            if (RotationSpeedDeg != 0f && !IsDead) Rotate(RotationSpeedDeg * dt);
         }
 
         /// <summary>행성 지표에 고정된 점의 월드 속도: 자전 각속도(자전축 둘레, 도/초 -> 라디안/초) x 중심에서 그 점까지의 벡터. 자전이 멈췄거나(RotationSpeedDeg 0 · 행성 파괴) 0 이다.</summary>

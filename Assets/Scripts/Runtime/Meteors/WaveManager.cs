@@ -13,7 +13,7 @@ namespace ProjectMeteor
     {
         struct Pending
         {
-            public float Time;
+            public double Time;
             public MeteorSize Size;
             public Vector3 LocalTarget; // 충돌 목표 방향 (행성 로컬). 월드 생성 방향은 실제 생성 시각에 계산한다.
         }
@@ -21,7 +21,8 @@ namespace ProjectMeteor
         GameConfig cfg;
         GameManager gm;
         System.Random rng;
-        float elapsed;
+        // 5차 1단계: float 누적은 30분(1800초)쯤 되면 한 칸이 1.2e-4 초가 되고 1/60 초를 더할 때마다 한쪽으로 치우쳐 PlayTime(double)과 어긋난다. double 로 누적한다.
+        double elapsed;
         readonly List<Pending> pending = new List<Pending>();
 
         /// <summary>지금까지 시작한 웨이브 수</summary>
@@ -46,7 +47,57 @@ namespace ProjectMeteor
 
         void Update()
         {
+            if (SimulationLoop.IsDriving) return; // 5차 1단계: 시간 배속 중에는 SimulationLoop 가 하위 스텝마다 Tick 을 부른다
             Tick(Time.deltaTime);
+        }
+
+        /// <summary>
+        /// 대기 중(웨이브가 정했지만 아직 생성되지 않은) 운석 중 가장 먼저 지표에 닿을 것의 남은 시간 (초) = (생성까지 남은 시간) + 낙하 시간.
+        /// 대기 중인 운석이 없으면 +무한대. HUD 의 "운석 착탄까지" 가 이미 떨어지는 운석과 함께 최솟값을 고른다 (생성 흩어짐 12초 동안에는 대기 중인 소형이 떨어지는 중형 · 대형보다 먼저 닿을 수 있다).
+        /// </summary>
+        public float EarliestPendingImpactSeconds
+        {
+            get
+            {
+                if (cfg == null || pending.Count == 0) return float.PositiveInfinity;
+                float best = float.PositiveInfinity;
+                for (int i = 0; i < pending.Count; i++)
+                {
+                    MeteorConfig ms = cfg.GetMeteor(pending[i].Size);
+                    if (!(ms.fallSpeed > 0f)) continue; // 떨어지지 않는 운석(낙하 속도 0 · NaN)은 착탄 시간이 없다 - 살아 있는 운석 경로(Meteor.SecondsToImpact 가 +무한대)와 같게
+                    float untilSpawn = (float)System.Math.Max(0.0, pending[i].Time - elapsed);
+                    float seconds = untilSpawn + DropZoneMath.FallSeconds(cfg.wave.spawnAltitude, ms.visualRadius, ms.fallSpeed);
+                    if (seconds < best) best = seconds;
+                }
+                return best;
+            }
+        }
+
+        /// <summary>
+        /// 다음 웨이브의 첫 운석이 지표에 닿을 시간의 예상 (초) = (다음 웨이브까지 남은 시간) + (다음 웨이브에 나올 수 있는 크기 중 가장 빨리 떨어지는 크기의 낙하 시간).
+        /// 크기와 생성 시각은 웨이브가 시작될 때 뽑으므로 실제 값은 이 예상보다 같거나 늦다 (하한). 웨이브가 멈춰 있거나 설정이 없으면 +무한대.
+        /// </summary>
+        public float NextWaveImpactEstimateSeconds
+        {
+            get
+            {
+                if (!Running || cfg == null) return float.PositiveInfinity;
+                int nextWave = WaveNumber + 1;
+                float fastest = float.PositiveInfinity;
+                for (int i = 0; i < cfg.meteors.Length; i++)
+                {
+                    if (cfg.meteors[i].firstWave > nextWave || !(cfg.meteors[i].spawnWeight > 0f) || !(cfg.meteors[i].fallSpeed > 0f)) continue;
+                    float fall = DropZoneMath.FallSeconds(cfg.wave.spawnAltitude, cfg.meteors[i].visualRadius, cfg.meteors[i].fallSpeed);
+                    if (fall < fastest) fastest = fall;
+                }
+                if (float.IsPositiveInfinity(fastest))
+                {
+                    // PickSize 와 같은 규칙: 고를 수 있는 크기가 하나도 없으면 소형
+                    MeteorConfig small = cfg.GetMeteor(MeteorSize.Small);
+                    fastest = DropZoneMath.FallSeconds(cfg.wave.spawnAltitude, small.visualRadius, small.fallSpeed);
+                }
+                return Mathf.Max(0f, TimeToNextWave) + fastest;
+            }
         }
 
         public void Tick(float dt)
@@ -79,7 +130,7 @@ namespace ProjectMeteor
             {
                 pending.Add(new Pending
                 {
-                    Time = elapsed + (float)rng.NextDouble() * Mathf.Max(0f, cfg.wave.spawnSpreadSeconds),
+                    Time = elapsed + (double)((float)rng.NextDouble() * Mathf.Max(0f, cfg.wave.spawnSpreadSeconds)), // 흩어짐 값은 예전과 같은 float 식 (난수 소비 순서도 같다)
                     Size = PickSize(WaveNumber),
                     LocalTarget = zone.SampleTarget(BeltCenter, cfg.wave.beltHalfAngleDeg, now, rng),
                 });
