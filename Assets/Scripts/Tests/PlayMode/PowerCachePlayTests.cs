@@ -95,7 +95,7 @@ namespace ProjectMeteor.Tests
             Power.Refresh();
             Assert.AreEqual(30f, Power.TotalProduction);
             Assert.AreEqual(before + 2, Power.SolveCount);
-            world.Gm.Wallet.Add(1000);
+            TestWorld.Fund(world.Gm.Wallet, 500, 500);
             Assert.IsTrue(world.Gm.Buildings.TryUpgrade(second, out _));
             Assert.AreEqual(1, Power.Grids.Count);
             Assert.AreEqual(45f, Power.TotalProduction);

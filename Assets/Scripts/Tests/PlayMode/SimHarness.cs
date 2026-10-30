@@ -151,6 +151,7 @@ namespace ProjectMeteor.Tests
         // ── 통계 · 지갑 · 파편 ──────────────────────────────────
         public int MeteorsSpawned, MeteorsShotDown, MeteorImpacts, MeteorsAbsorbed, AsteroidImpacts, BuildingsDestroyed;
         public int Wallet;
+        public int WalletWood, WalletOre;
         public int DebrisCount, DebrisLanded, DebrisAmount;
         /// <summary>파편이 땅에 내려앉은 시각 (착지마다 하나, 관찰한 순서). 파편은 천체 중력으로 떨어지므로 스냅샷 · 스텝 길이가 어긋나면 착지 시각이 달라진다</summary>
         public readonly List<SimDebrisLanding> DebrisLandings = new List<SimDebrisLanding>();
@@ -704,6 +705,8 @@ namespace ProjectMeteor.Tests
             t.AsteroidImpacts = stats.AsteroidImpacts;
             t.BuildingsDestroyed = stats.BuildingsDestroyed;
             t.Wallet = Gm.Wallet.Amount;
+            t.WalletWood = Gm.Wallet.Wood;
+            t.WalletOre = Gm.Wallet.Ore;
 
             List<Debris> debris = Debris.All;
             t.DebrisCount = debris.Count;
@@ -1065,6 +1068,7 @@ namespace ProjectMeteor.Tests
             if (e.AsteroidImpacts != a.AsteroidImpacts) return "소행성 충돌 통계 " + e.AsteroidImpacts + " / " + a.AsteroidImpacts;
             if (e.BuildingsDestroyed != a.BuildingsDestroyed) return "파괴된 건물 수 " + e.BuildingsDestroyed + " / " + a.BuildingsDestroyed;
             if (e.Wallet != a.Wallet) return "지갑 " + e.Wallet + " / " + a.Wallet;
+            if (e.WalletWood != a.WalletWood || e.WalletOre != a.WalletOre) return "지갑 성분 나무 " + e.WalletWood + "/" + a.WalletWood + " 광석 " + e.WalletOre + "/" + a.WalletOre;
             if (e.WaveNumber != a.WaveNumber) return "웨이브 번호 " + e.WaveNumber + " / " + a.WaveNumber;
             if (e.PendingMeteors != a.PendingMeteors) return "대기 중인 운석 수 " + e.PendingMeteors + " / " + a.PendingMeteors;
             if (e.LiveMeteors != a.LiveMeteors) return "떠 있는 운석 수 " + e.LiveMeteors + " / " + a.LiveMeteors;

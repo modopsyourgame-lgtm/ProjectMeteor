@@ -30,10 +30,12 @@ namespace ProjectMeteor.Tests
         {
             world = TestWorld.Create(asteroids: asteroids);
             world.Planet.RotationSpeedDeg = 0f;
-            Wallet.Add(100000);
+            world.Fund(50000, 50000);
         }
 
         static BuildingKind KindOf(int tier) => tier == 1 ? BuildingKind.Extractor : tier == 2 ? BuildingKind.ExtractorTier2 : BuildingKind.ExtractorTier3;
+
+        static ResourceCost InstallCost(int tier) => tier == 1 ? new ResourceCost(20, 40) : tier == 2 ? new ResourceCost(80, 160) : new ResourceCost(240, 480);
 
         Extractor Place(int tier, Vector3 direction)
         {
@@ -51,6 +53,7 @@ namespace ProjectMeteor.Tests
             for (int tier = 1; tier <= 3; tier++)
             {
                 int before = Wallet.Amount;
+                ResourceCost beforeBalance = Wallet.Balance;
                 Extractor extractor = Place(tier, TestWorld.Dir(tier * 70f, 20f));
                 Assert.IsNotNull(extractor);
                 Assert.AreEqual(tier, extractor.Tier);
@@ -58,7 +61,9 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(KindOf(tier), extractor.Kind);
                 Assert.AreEqual("추출기 " + tier + "단 Lv.1", extractor.DisplayName);
                 Assert.AreEqual("Extractor_L" + (tier * 2 - 1), extractor.gameObject.name);
-                Assert.AreEqual(before - Service.CostOf(KindOf(tier)), Wallet.Amount);
+                Assert.AreEqual(before - Service.CostOf(KindOf(tier)).Total, Wallet.Amount);
+                Assert.AreEqual(InstallCost(tier), Service.CostOf(KindOf(tier)));
+                Assert.AreEqual(beforeBalance - InstallCost(tier), Wallet.Balance);
                 Assert.AreSame(world.Planet, extractor.Body);
             }
             Assert.AreEqual(3, Building.All.Count);
@@ -76,19 +81,21 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(123f, extractor.Grid.Production, "같은 프레임의 표 원소 변경도 전력 캐시를 무효화한다");
             Assert.Greater(Power.SolveCount, solved);
             world.Config.energy.upgradeCostRatios[0] = .25f;
-            Assert.AreEqual(60, extractor.NextUpgradeCost);
+            Assert.AreEqual(60, extractor.NextUpgradeCost.Total);
+            Assert.AreEqual(new ResourceCost(20, 40), extractor.NextUpgradeCost);
             world.Config.energy.maxLevel = 1;
             world.Config.energy.upgradeBaseCost = 9999f;
             world.Config.energy.upgradeCostMultiplier = 9999f;
             world.Config.energy.outputByLevel[0] = 9999f;
             Assert.IsFalse(extractor.IsMaxLevel);
-            Assert.AreEqual(60, extractor.NextUpgradeCost);
+            Assert.AreEqual(60, extractor.NextUpgradeCost.Total);
+            Assert.AreEqual(new ResourceCost(20, 40), extractor.NextUpgradeCost);
             Assert.AreEqual(123f, extractor.Grid.Production);
             world.Config.energy.outputByTier = new[] { 77f };
             Assert.AreEqual(77f, extractor.Grid.Production, "표 배열과 길이를 바꿔도 반영된다");
             world.Config.energy.tierMaxLevel = 1;
             Assert.IsTrue(extractor.IsMaxLevel);
-            Assert.AreEqual(0, extractor.NextUpgradeCost);
+            Assert.AreEqual(0, extractor.NextUpgradeCost.Total);
         }
 
         [Test]
@@ -142,17 +149,24 @@ namespace ProjectMeteor.Tests
             Transform[] model = extractor.GetComponentsInChildren<Transform>();
             int count = Building.All.Count;
             int spent = 0;
-            int install = Service.CostOf(KindOf(tier));
+            ResourceCost spentPair = ResourceCost.Zero;
+            int install = Service.CostOf(KindOf(tier)).Total;
             foreach (int level in new[] { 2, 3 })
             {
                 int expectedCost = level == 2 ? Mathf.RoundToInt(install * .6f) : install;
-                Assert.AreEqual(expectedCost, extractor.NextUpgradeCost);
+                ResourceCost expectedPair = InstallCost(tier).ScaleRounded(level == 2 ? .6f : 1f);
+                ResourceCost beforeBalance = Wallet.Balance;
+                Assert.AreEqual(expectedPair, extractor.NextUpgradeCost);
+                Assert.AreEqual(expectedCost, extractor.NextUpgradeCost.Total);
                 Assert.IsNull(Service.UpgradeBlocker(extractor));
                 int before = Wallet.Amount;
                 Assert.IsTrue(Service.TryUpgrade(extractor, out string message), message);
                 spent += expectedCost;
+                spentPair += expectedPair;
                 Assert.AreEqual(before - expectedCost, Wallet.Amount);
-                Assert.AreEqual(spent, extractor.UpgradeSpent);
+                Assert.AreEqual(beforeBalance - expectedPair, Wallet.Balance);
+                Assert.AreEqual(spentPair, extractor.UpgradeSpent);
+                Assert.AreEqual(spent, extractor.UpgradeSpent.Total);
                 Assert.AreEqual(level, extractor.Level);
                 Assert.AreSame(original, extractor.gameObject);
                 Assert.IsFalse(extractor.IsDestroyed);
@@ -165,45 +179,53 @@ namespace ProjectMeteor.Tests
                 Assert.AreSame(wire, Power.LinkBetween(extractor, consumer));
                 Assert.AreSame(extractor.Grid, consumer.Grid);
                 Assert.AreEqual(extractor.Production, consumer.Grid.Production);
-                Assert.AreEqual(extractor.DisplayName + " 업그레이드 (-" + expectedCost + ")", message);
+                Assert.AreEqual(extractor.DisplayName + " 업그레이드 (-" + expectedPair + ")", message);
             }
             int finalWallet = Wallet.Amount;
             Assert.IsTrue(extractor.IsMaxLevel);
             Assert.AreEqual(3, extractor.MaxLevel);
-            Assert.AreEqual(0, extractor.NextUpgradeCost);
+            Assert.AreEqual(0, extractor.NextUpgradeCost.Total);
             Assert.IsFalse(Service.TryUpgrade(extractor, out string maxMessage));
             Assert.AreEqual("이미 최대 레벨입니다", maxMessage);
             Assert.AreEqual(finalWallet, Wallet.Amount);
-            Assert.AreEqual(spent, extractor.UpgradeSpent);
+            Assert.AreEqual(spent, extractor.UpgradeSpent.Total);
             Assert.AreEqual(3, extractor.Level);
         }
 
-        [TestCase(1)]
-        [TestCase(2)]
-        [TestCase(3)]
-        public void InsufficientFunds_AtEitherUpgrade_LeaveLevelSpentPowerAndVisualsUntouched(int tier)
+        [TestCase(1, ResourceKind.Wood)]
+        [TestCase(1, ResourceKind.Ore)]
+        [TestCase(2, ResourceKind.Wood)]
+        [TestCase(2, ResourceKind.Ore)]
+        [TestCase(3, ResourceKind.Wood)]
+        [TestCase(3, ResourceKind.Ore)]
+        public void InsufficientFunds_AtEitherUpgrade_LeaveLevelSpentPowerAndVisualsUntouched(int tier, ResourceKind lacking)
         {
             Make();
             Extractor extractor = Place(tier, Home);
             for (int level = 1; level <= 2; level++)
             {
-                Wallet.TrySpend(Wallet.Amount);
-                Wallet.Add(extractor.NextUpgradeCost - 1);
+                ResourceCost missing = world.LeaveShort(extractor.NextUpgradeCost, lacking);
+                ResourceCost beforeBalance = Wallet.Balance;
+                ResourceCost spentPair = extractor.UpgradeSpent;
+                Assert.AreEqual(extractor.NextUpgradeCost.Total - 1, Wallet.Amount);
                 int wallet = Wallet.Amount;
-                int spent = extractor.UpgradeSpent;
+                int spent = extractor.UpgradeSpent.Total;
                 int version = Power.Version;
                 float production = extractor.Production;
                 Color emission = ReadGlow(GlowRenderer(extractor));
                 Assert.IsFalse(Service.TryUpgrade(extractor, out string message));
                 StringAssert.Contains("자원이 부족합니다", message);
                 Assert.AreEqual(wallet, Wallet.Amount);
+                Assert.AreEqual(beforeBalance, Wallet.Balance);
+                Assert.AreEqual(spentPair, extractor.UpgradeSpent);
                 Assert.AreEqual(level, extractor.Level);
-                Assert.AreEqual(spent, extractor.UpgradeSpent);
+                Assert.AreEqual(spent, extractor.UpgradeSpent.Total);
                 Assert.AreEqual(version, Power.Version);
                 Assert.AreEqual(production, extractor.Production);
                 Assert.AreEqual(emission, ReadGlow(GlowRenderer(extractor)));
-                Wallet.Add(10000);
+                Wallet.Add(missing);
                 Assert.IsTrue(Service.TryUpgrade(extractor, out message), message);
+                Assert.AreEqual(ResourceCost.Zero, Wallet.Balance, "부족한 성분만 보충하면 정확 비용으로 성공");
             }
         }
 
@@ -220,20 +242,28 @@ namespace ProjectMeteor.Tests
         {
             Make();
             Extractor extractor = Place(tier, Home);
-            int install = Service.CostOf(KindOf(tier));
+            int install = Service.CostOf(KindOf(tier)).Total;
             int actualSpent = 0;
+            ResourceCost actualSpentPair = ResourceCost.Zero;
             for (int level = 1; level < targetLevel; level++)
             {
                 int before = Wallet.Amount;
+                ResourceCost beforeBalance = Wallet.Balance;
                 Assert.IsTrue(Service.TryUpgrade(extractor, out string upgraded), upgraded);
                 actualSpent += before - Wallet.Amount;
+                actualSpentPair += beforeBalance - Wallet.Balance;
             }
-            Assert.AreEqual(actualSpent, extractor.UpgradeSpent);
+            Assert.AreEqual(actualSpent, extractor.UpgradeSpent.Total);
+            Assert.AreEqual(actualSpentPair, extractor.UpgradeSpent);
             int refund = install + Mathf.RoundToInt(actualSpent * .5f);
-            Assert.AreEqual(refund, Service.RefundOf(extractor));
+            ResourceCost refundPair = InstallCost(tier) + actualSpentPair.ScaleRounded(.5f);
+            Assert.AreEqual(refund, Service.RefundOf(extractor).Total);
+            Assert.AreEqual(refundPair, Service.RefundOf(extractor));
             int wallet = Wallet.Amount;
+            ResourceCost beforeRefund = Wallet.Balance;
             Assert.IsTrue(Service.TryDemolish(extractor, out string message), message);
             Assert.AreEqual(wallet + refund, Wallet.Amount);
+            Assert.AreEqual(beforeRefund + refundPair, Wallet.Balance);
             Assert.IsTrue(extractor.IsDestroyed);
             Assert.AreEqual(0, Building.All.Count);
         }
@@ -251,9 +281,11 @@ namespace ProjectMeteor.Tests
             for (int i = 0; i < 3; i++)
             {
                 int before = Wallet.Amount;
+                int oreBefore = Wallet.Ore;
                 Assert.IsTrue(world.Gm.Wiring.TryConnect(extractor, consumers[i], out WireCheck result), result.ToString());
                 Assert.Greater(before - Wallet.Amount, 0);
                 Assert.AreEqual(before - Wallet.Amount, Power.LinkBetween(extractor, consumers[i]).Cost);
+                Assert.AreEqual(oreBefore, Wallet.Ore, "전선은 광석을 쓰지 않는다");
             }
             Assert.AreEqual(3, Power.WireCountOf(extractor));
             int wallet = Wallet.Amount;
@@ -333,12 +365,15 @@ namespace ProjectMeteor.Tests
                 for (int level = 2; level <= 3; level++)
                 {
                     int wallet = Wallet.Amount;
-                    int cost = extractor.NextUpgradeCost;
+                    int cost = extractor.NextUpgradeCost.Total;
+                    ResourceCost costPair = extractor.NextUpgradeCost;
+                    ResourceCost beforeBalance = Wallet.Balance;
                     input.UpgradePressed = true;
                     yield return null;
                     input.UpgradePressed = false;
                     Assert.AreEqual(level, extractor.Level);
                     Assert.AreEqual(wallet - cost, Wallet.Amount);
+                    Assert.AreEqual(beforeBalance - costPair, Wallet.Balance);
                     Assert.AreSame(extractor, interactor.AimedBuilding);
                     yield return null;
                 }

@@ -221,29 +221,29 @@ namespace ProjectMeteor.Tests
         public void TheShipPrompts_AreAsAgreed_AndNeverMentionTheRocket()
         {
             Assert.AreEqual("[E] 우주선 탑승", HudView.ShipBoardPromptText);
-            Assert.AreEqual("[E] 우주선 건조 (비용 250)", HudView.ShipBuildPromptText(250, true), "명세 예시 그대로");
+            Assert.AreEqual("[E] 우주선 건조 (비용 나무 100 · 광석 150)", HudView.ShipBuildPromptText(new ResourceCost(100, 150), true), "명세 예시 그대로");
             Assert.AreEqual("우주선이 이미 이 건조소 위에 있습니다", HudView.ShipHerePromptText);
             Assert.AreEqual("[E] 우주선 호출", HudView.ShipCallPromptText);
 
-            foreach (string text in new[] { HudView.ShipBoardPromptText, HudView.ShipBuildPromptText(250, true), HudView.ShipBuildPromptText(250, false), HudView.ShipHerePromptText, HudView.ShipCallPromptText })
+            foreach (string text in new[] { HudView.ShipBoardPromptText, HudView.ShipBuildPromptText(new ResourceCost(100, 150), true), HudView.ShipBuildPromptText(new ResourceCost(100, 150), false), HudView.ShipHerePromptText, HudView.ShipCallPromptText })
             {
                 StringAssert.DoesNotContain("로켓", text);
                 StringAssert.DoesNotContain("목적지", text);
                 StringAssert.DoesNotContain("발사", text);
             }
-            Metric.Log($"우주선 안내 줄: '{HudView.ShipBoardPromptText}' / '{HudView.ShipBuildPromptText(250, true)}' / '{HudView.ShipHerePromptText}' / '{HudView.ShipCallPromptText}'");
+            Metric.Log($"우주선 안내 줄: '{HudView.ShipBoardPromptText}' / '{HudView.ShipBuildPromptText(new ResourceCost(100, 150), true)}' / '{HudView.ShipHerePromptText}' / '{HudView.ShipCallPromptText}'");
         }
 
         [Test]
         public void TheBuildPrompt_ShowsTheCostInTheWarningColor_OnlyWhenTheWalletIsShort()
         {
-            string ok = HudView.ShipBuildPromptText(250, true);
-            string poor = HudView.ShipBuildPromptText(250, false);
+            string ok = HudView.ShipBuildPromptText(new ResourceCost(100, 150), true);
+            string poor = HudView.ShipBuildPromptText(new ResourceCost(100, 150), false);
             StringAssert.DoesNotContain("<color", ok, "살 수 있으면 색 표시가 없다");
-            Assert.AreEqual("[E] 우주선 건조 (비용 <color=#" + UiKit.Hex(UiKit.Warn) + ">250</color>)", poor, "모자라면 비용 숫자만 건설 메뉴와 같은 경고색");
+            Assert.AreEqual("[E] 우주선 건조 (비용 <color=#" + UiKit.Hex(UiKit.Warn) + ">나무 100 · 광석 150</color>)", poor, "모자라면 비용 숫자만 건설 메뉴와 같은 경고색");
             Assert.AreEqual(ok, Regex.Replace(poor, "<.*?>", string.Empty), "색 표시를 빼면 두 문구는 같다");
-            Assert.AreEqual("[E] 우주선 건조 (비용 0)", HudView.ShipBuildPromptText(0, true), "비용 설정이 0 이어도 같은 형식");
-            Assert.AreEqual("[E] 우주선 건조 (비용 1000)", HudView.ShipBuildPromptText(1000, true), "천 단위 구분 없음 (건설 메뉴의 비용과 같은 표기)");
+            Assert.AreEqual("[E] 우주선 건조 (비용 나무 0 · 광석 0)", HudView.ShipBuildPromptText(ResourceCost.Zero, true), "비용 설정이 0 이어도 같은 형식");
+            Assert.AreEqual("[E] 우주선 건조 (비용 나무 1000 · 광석 1500)", HudView.ShipBuildPromptText(new ResourceCost(1000, 1500), true), "천 단위 구분 없음 (건설 메뉴의 비용과 같은 표기)");
         }
     }
 }

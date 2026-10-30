@@ -970,7 +970,7 @@ namespace ProjectMeteor.Tests
             Assert.IsNotNull(hud, "HUD");
             yield return null;
             hud.AttachToCamera(cam);
-            gm.Wallet.Add(5000);
+            TestWorld.Fund(gm.Wallet, 2500, 2500);
             Vector3 sunToward = -RenderSettings.sun.transform.forward;
             Transform panel = hud.Canvas.transform.Find("Target");
             Assert.IsNotNull(panel, "조준 건물 정보 패널");
@@ -1168,7 +1168,7 @@ namespace ProjectMeteor.Tests
             Assert.IsNotNull(hud, "HUD");
             yield return null;
             hud.AttachToCamera(cam);
-            gm.Wallet.Add(600);
+            TestWorld.Fund(gm.Wallet, 300, 300);
             float[] saved = new float[3];
             for (int i = 0; i < 3; i++) saved[i] = gm.Config.meteors[i].fallSpeed;
             float savedRegen = gm.Config.shield.regenPerSecond;
@@ -1336,7 +1336,7 @@ namespace ProjectMeteor.Tests
             Assert.IsNotNull(hud, "HUD");
             yield return null;
             hud.AttachToCamera(cam);
-            gm.Wallet.Add(1000);
+            TestWorld.Fund(gm.Wallet, 500, 500);
             var input = new FakeInput();
             GameInput.Source = input;
             try

@@ -86,7 +86,7 @@ namespace ProjectMeteor.Tests
             gm.Power.Connect(extractors[0], extractors[1]);
             gm.Power.Connect(extractors[1], extractors[2]);
             gm.Power.Connect(extractors[2], turret);
-            gm.Wallet.Add(150);
+            TestWorld.Fund(gm.Wallet, 75, 75);
 
             for (int i = 0; i < 3; i++)
             {

@@ -1,34 +1,29 @@
 using System;
-
 namespace ProjectMeteor
 {
-    /// <summary>플레이어가 가진 자원(파편). 건설/업그레이드 비용을 여기서 지불한다.</summary>
     public sealed class Wallet
     {
-        public int Amount { get; private set; }
-
-        public event Action<int> Changed;
-
-        public Wallet(int startAmount)
+        public int Wood { get; private set; }
+        public int Ore { get; private set; }
+        public int Amount => Wood + Ore;
+        public ResourceCost Balance => new ResourceCost(Wood, Ore);
+        public event Action<ResourceCost> Changed;
+        public Wallet(ResourceCost initial)
         {
-            Amount = startAmount;
+            if (!initial.IsValid) throw new ArgumentOutOfRangeException(nameof(initial));
+            Wood = initial.Wood; Ore = initial.Ore;
         }
-
-        public bool CanAfford(int cost) => Amount >= cost;
-
-        public void Add(int amount)
+        public bool CanAfford(ResourceCost cost) => cost.IsValid && Wood >= cost.Wood && Ore >= cost.Ore;
+        public void Add(ResourceCost amount)
         {
-            if (amount == 0) return;
-            Amount += amount;
-            Changed?.Invoke(Amount);
+            if (!amount.IsValid) throw new ArgumentOutOfRangeException(nameof(amount));
+            if (amount.IsZero) return;
+            Wood += amount.Wood; Ore += amount.Ore; Changed?.Invoke(Balance);
         }
-
-        /// <summary>충분하면 차감하고 true. 부족하면 아무것도 바꾸지 않고 false.</summary>
-        public bool TrySpend(int cost)
+        public bool TrySpend(ResourceCost cost)
         {
-            if (cost < 0 || Amount < cost) return false;
-            Amount -= cost;
-            Changed?.Invoke(Amount);
+            if (!CanAfford(cost)) return false;
+            Wood -= cost.Wood; Ore -= cost.Ore; Changed?.Invoke(Balance);
             return true;
         }
     }

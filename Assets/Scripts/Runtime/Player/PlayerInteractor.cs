@@ -226,7 +226,7 @@ namespace ProjectMeteor
             if (total > 0)
             {
                 gm.Stats.ResourcesCollected += total;
-                gm.Toast("자원 +" + total);
+                gm.Toast("광석 +" + total);
             }
             return total;
         }

@@ -286,7 +286,7 @@ namespace ProjectMeteor.Tests
             PlanetSurface surface = planet.Surface;
             PlayerController p = world.SpawnPlayer(StartDirection);
             surface.Rebuild(Eye(p));
-            world.Gm.Wallet.Add(100000);
+            TestWorld.Fund(world.Gm.Wallet, 50000, 50000);
 
             Vector3 up = p.transform.up;
             float worstBuilding = 0f, worstBase = 0f;

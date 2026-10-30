@@ -101,7 +101,7 @@ namespace ProjectMeteor
                 // 경보 동안 사라지거나 자원이 다른 곳에 쓰였을 수 있다. 발사 직전에 다시 검증하고 한 번만 결제한다.
                 if (!targeting.TrySelect(LaunchSocket.position, Settings, 0, out aim)) { CancelWarning(); return; }
                 if (EnsureRound() == null || FlyingMissile == null) { CancelWarning(); return; }
-                if (!gm.Wallet.TrySpend(Settings.warheadCost)) { NotifyInsufficient(gm); CancelWarning(); return; }
+                if (!gm.Wallet.TrySpend(new ResourceCost(0, Settings.warheadCost))) { NotifyInsufficient(gm); CancelWarning(); return; }
                 Launch();
                 return;
             }
@@ -112,7 +112,7 @@ namespace ProjectMeteor
             if (refresh > 0) return;
             refresh = Mathf.Max(.01f, Settings.targetRefreshSeconds);
             if (!targeting.TrySelect(LaunchSocket.position, Settings, Settings.warningSeconds, out aim)) return;
-            if (!gm.Wallet.CanAfford(Settings.warheadCost)) { NotifyInsufficient(gm); return; }
+            if (!gm.Wallet.CanAfford(new ResourceCost(0, Settings.warheadCost))) { NotifyInsufficient(gm); return; }
             State = NukeState.Warning;
             warning = Mathf.Max(0, Settings.warningSeconds);
         }
@@ -146,7 +146,7 @@ namespace ProjectMeteor
         void NotifyInsufficient(GameManager gm)
         {
             if (notice > 0) return;
-            gm.Toast("핵탄두 자원 부족 (필요 " + Settings.warheadCost + ")");
+            gm.Toast("핵탄두 광석 부족 (필요 광석 " + Settings.warheadCost + ")");
             notice = Settings.resourceNoticeInterval;
         }
 

@@ -34,8 +34,8 @@ namespace ProjectMeteor.Tests
 
         void SetWallet(int amount)
         {
-            Gm.Wallet.TrySpend(Gm.Wallet.Amount);
-            Gm.Wallet.Add(amount);
+            // 작은 금액은 전선 경계 시험용 나무만, 큰 준비금은 총점을 보존해 두 성분을 마련한다.
+            world.SetFunds(amount <= 3 ? amount : amount / 2, amount <= 3 ? 0 : amount - amount / 2);
         }
 
         /// <summary>from 방향에서 지표를 따라 meters 만큼 앞(월드 +Z 쪽)으로 간 곳에 건물을 세운다 (점유 검사 없이 바로)</summary>
@@ -352,13 +352,15 @@ namespace ProjectMeteor.Tests
             Placement spot = PoleSpot(origin, 40f);
             Assert.IsTrue(spot.IsValid, "구성: 40m 앞 빈 땅은 기둥을 세울 수 있다 (" + spot.Result + ")");
 
-            WireCheck check = Wiring.CheckNewPole(first, spot, out double length, out int wireCost, out int total);
+            WireCheck check = Wiring.CheckNewPole(first, spot, out double length, out int wireCost, out ResourceCost total);
             Assert.AreEqual(WireCheck.Ok, check);
-            int poleCost = Gm.Buildings.CostOf(BuildingKind.WirePoleMk1);
-            Assert.AreEqual(poleCost + wireCost, total, "합계 = 기둥 + 전선");
+            int poleCost = Gm.Buildings.CostOf(BuildingKind.WirePoleMk1).Total;
+            Assert.AreEqual(poleCost + wireCost, total.Total, "합계 = 기둥 + 전선");
+            Assert.AreEqual(Gm.Buildings.CostOf(BuildingKind.WirePoleMk1) + new ResourceCost(wireCost,0), total, "합계의 두 성분 = 기둥 두 성분 + 전선 나무");
             Assert.AreEqual(Mathf.CeilToInt((float)length / 25f), wireCost);
 
             int wallet = Gm.Wallet.Amount;
+            ResourceCost balanceBeforeBuild = Gm.Wallet.Balance;
             int buildings = Building.All.Count;
             Assert.IsTrue(Wiring.TryConnectNewPole(first, spot, out WireCheck result, out Building pole), result.ToString());
             Assert.IsNotNull(pole);
@@ -366,7 +368,8 @@ namespace ProjectMeteor.Tests
             Assert.IsNotNull(wirePole, "자동으로 세운 것은 전선 기둥");
             Assert.AreEqual(1, wirePole.Tier, "Mk1");
             Assert.AreEqual(buildings + 1, Building.All.Count);
-            Assert.AreEqual(wallet - total, Gm.Wallet.Amount, "기둥 비용 + 전선 비용을 차감");
+            Assert.AreEqual(wallet - total.Total, Gm.Wallet.Amount, "기둥 비용 + 전선 비용을 차감");
+            Assert.AreEqual(balanceBeforeBuild - total, Gm.Wallet.Balance, "나무·광석 각각 차감");
             Assert.IsTrue(Gm.Power.IsLinked(first, pole));
             Assert.AreEqual(wireCost, Gm.Power.LinkBetween(first, pole).Cost, "전선 지불액만 전선에 저장된다 (기둥 자체는 환불 없음)");
             Assert.AreEqual(Gm.Planet, pole.Body);
@@ -390,12 +393,12 @@ namespace ProjectMeteor.Tests
 
             // 자원이 기둥 + 전선 합계보다 1 모자라다
             Placement near = PoleSpot(origin, 40f);
-            Wiring.CheckNewPole(first, near, out _, out _, out int total);
-            SetWallet(total - 1);
+            Wiring.CheckNewPole(first, near, out _, out _, out ResourceCost total);
+            world.LeaveShort(total);
             Assert.AreEqual(WireCheck.Funds, Wiring.CheckNewPole(first, near, out _, out _, out _));
             Assert.IsFalse(Wiring.TryConnectNewPole(first, near, out result, out pole));
             Assert.AreEqual(WireCheck.Funds, result);
-            Assert.AreEqual(total - 1, Gm.Wallet.Amount);
+            Assert.AreEqual(total.Total - 1, Gm.Wallet.Amount);
 
             // 첫 건물이 가득 찼다
             SetWallet(1000);

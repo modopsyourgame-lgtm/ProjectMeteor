@@ -148,10 +148,10 @@ namespace ProjectMeteor.Tests
         [Test]
         public void TheExtractorUpgradeLine_OnlyDependsOnMaxLevelAndCost()
         {
-            Assert.AreEqual("[U] 업그레이드  비용 <b>72</b>", HudView.ExtractorUpgradeLine(false, 72), "공간이 있으면 예전과 같은 줄");
-            Assert.AreEqual("[U] 업그레이드  비용 <b>72</b>", HudView.ExtractorUpgradeLine(false, 72), "이웃이 있어도 공간 부족 안내 없음");
-            Assert.AreEqual("최대 레벨", HudView.ExtractorUpgradeLine(true, 0));
-            Assert.AreEqual("최대 레벨", HudView.ExtractorUpgradeLine(true, 0), "최대 레벨에서는 올릴 곳이 없으므로 공간 안내가 없다");
+            Assert.AreEqual("[U] 업그레이드  비용 <b>나무 24 · 광석 48</b>", HudView.ExtractorUpgradeLine(false, new ResourceCost(24, 48)), "공간이 있으면 예전과 같은 줄");
+            Assert.AreEqual("[U] 업그레이드  비용 <b>나무 48 · 광석 24</b>", HudView.ExtractorUpgradeLine(false, new ResourceCost(48, 24)), "합계가 같아도 두 성분을 각각 표시한다");
+            Assert.AreEqual("최대 레벨", HudView.ExtractorUpgradeLine(true, ResourceCost.Zero));
+            Assert.AreEqual("최대 레벨", HudView.ExtractorUpgradeLine(true, new ResourceCost(24, 48)), "최대 레벨에서는 비용을 표시하지 않는다");
         }
 
         [Test]

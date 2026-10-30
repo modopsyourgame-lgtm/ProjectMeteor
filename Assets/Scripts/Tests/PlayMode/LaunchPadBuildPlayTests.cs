@@ -28,7 +28,7 @@ namespace ProjectMeteor.Tests
             var input = new FakeInput();
             GameInput.Source = input;
             world.CreateCamera();
-            world.Gm.Wallet.Add(1000);
+            world.Fund(500, 500);
             PlayerController player = world.SpawnPlayer(Vector3.up);
             var build = player.GetComponent<BuildController>();
 
@@ -55,6 +55,7 @@ namespace ProjectMeteor.Tests
             Assert.AreSame(world.Catalog.previewValidMaterial, build.Preview.CurrentMaterial, "미리보기: 초록");
 
             int wallet = world.Gm.Wallet.Amount;
+            ResourceCost beforeBalance = world.Gm.Wallet.Balance;
             int count = Building.All.Count;
             input.FirePressed = true;
             yield return null;
@@ -64,6 +65,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(BuildingKind.LaunchPad, placed.Kind);
             Assert.IsInstanceOf<LaunchPad>(placed);
             Assert.AreEqual(wallet - world.Config.build.launchPadCost, world.Gm.Wallet.Amount, "비용 지불");
+            Assert.AreEqual(beforeBalance - new ResourceCost(60, 40), world.Gm.Wallet.Balance);
             Assert.AreEqual(100, wallet - world.Gm.Wallet.Amount);
             Assert.AreSame(world.Planet, placed.Body, "행성의 자식으로 세워진다");
             Assert.AreEqual(0, player.GetComponent<PistolWeapon>().ShotsFired, "설치 클릭으로 총이 나가면 안 된다");
@@ -82,23 +84,24 @@ namespace ProjectMeteor.Tests
         {
             BuildingService svc = world.Gm.Buildings;
             Vector3 dir = TestWorld.Dir(10f, 10f);
-            world.Gm.Wallet.Add(10000);
+            world.Fund(5000, 5000);
             Placement ok = svc.EvaluateAt(world.SurfacePoint(dir), Vector3.forward, null, BuildingKind.LaunchPad);
             Assert.AreEqual(PlaceResult.Ok, ok.Result);
-            int cost = svc.CostOf(BuildingKind.LaunchPad);
+            int cost = svc.CostOf(BuildingKind.LaunchPad).Total;
             Assert.AreEqual(world.Config.build.launchPadCost, cost);
 
-            int wallet = world.Gm.Wallet.Amount;
-            world.Gm.Wallet.TrySpend(wallet - (cost - 1)); // 비용보다 1 모자라게
+            ResourceCost missing = world.LeaveShort(svc.CostOf(BuildingKind.LaunchPad));
+            Assert.AreEqual(cost - 1, world.Gm.Wallet.Amount);
             Placement poor = svc.EvaluateAt(world.SurfacePoint(dir), Vector3.forward, null, BuildingKind.LaunchPad);
             Assert.AreEqual(PlaceResult.NotEnoughResources, poor.Result);
             Assert.IsNull(svc.Place(BuildingKind.LaunchPad, poor));
-            world.Gm.Wallet.Add(1);
+            world.Gm.Wallet.Add(missing);
             Building placed = svc.Place(BuildingKind.LaunchPad, svc.EvaluateAt(world.SurfacePoint(dir), Vector3.forward, null, BuildingKind.LaunchPad));
             Assert.IsNotNull(placed);
             Assert.AreEqual(0, world.Gm.Wallet.Amount, "정확히 비용만큼 지불");
+            Assert.AreEqual(ResourceCost.Zero, world.Gm.Wallet.Balance);
 
-            world.Gm.Wallet.Add(10000);
+            world.Fund(5000, 5000);
             // 에셋 연결 3단계: 전역 최소 간격 8m -> 같은 종류 둘의 점유 반경 합 + 여백
             float min = svc.FootprintOf(BuildingKind.LaunchPad) * 2f + world.Config.build.footprint.gap;
             Placement tooClose = svc.EvaluateAt(world.SurfacePoint(world.Offset(dir, min - 1f, Vector3.forward)), Vector3.forward, null, BuildingKind.LaunchPad);

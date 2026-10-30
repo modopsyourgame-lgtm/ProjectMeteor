@@ -370,6 +370,26 @@ namespace ProjectMeteor.Tests
         /// 소비 시설들에 전력을 댄다 (5차 1단계 검증 도구): 추출기 Lv5(생산 90)를 멀리(경도 40 · 위도 80, 지표를 따라 약 1km) 세우고 규칙 없는 <see cref="PowerNetwork.Connect"/> 로 모두 잇는다.
         /// 포탑 12 · 레이더 10 · 발사대 14 · 레이저 18 · 보호막 15 · 핵 30 은 이 생산 하나로 효율 100% 가 된다. 시설이 같은 천체(행성) 위에 있어야 한다.
         /// </summary>
+        public void Fund(int wood, int ore) => Fund(Gm.Wallet, wood, ore);
+        public static void Fund(Wallet wallet, int wood, int ore) => wallet.Add(new ResourceCost(wood, ore));
+        public void Drain() => Drain(Gm.Wallet);
+        public static void Drain(Wallet wallet) => wallet.TrySpend(wallet.Balance);
+        public void SetFunds(int wood, int ore) => SetFunds(Gm.Wallet, wood, ore);
+        public static void SetFunds(Wallet wallet, int wood, int ore) { Drain(wallet); Fund(wallet, wood, ore); }
+        public ResourceCost LeaveShort(ResourceCost cost, ResourceKind lacking = ResourceKind.Ore, int shortage = 1)
+            => LeaveShort(Gm.Wallet, cost, lacking, shortage);
+        public static ResourceCost LeaveShort(Wallet wallet, ResourceCost cost, ResourceKind lacking = ResourceKind.Ore, int shortage = 1)
+        {
+            if (cost.IsZero || !cost.IsValid) throw new ArgumentException("A valid positive cost is required");
+            if (lacking == ResourceKind.Ore && cost.Ore == 0) lacking = ResourceKind.Wood;
+            else if (lacking == ResourceKind.Wood && cost.Wood == 0) lacking = ResourceKind.Ore;
+            int wood = cost.Wood, ore = cost.Ore;
+            if (lacking == ResourceKind.Wood) wood = Mathf.Max(0, wood - Mathf.Max(1, shortage));
+            else ore = Mathf.Max(0, ore - Mathf.Max(1, shortage));
+            SetFunds(wallet, wood, ore);
+            return cost - new ResourceCost(wood, ore);
+        }
+
         public Extractor PowerUp(params Building[] consumers)
         {
             Extractor source = SpawnExtractor(Dir(40f, 80f), 2, 1);

@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 24
+  schemaVersion: 25
   planet:
     radius: 6000
     gravity: 22
@@ -56,7 +56,7 @@ MonoBehaviour:
     range: 400
   wave:
     firstWaveDelay: 25
-    waveInterval: 40
+    waveInterval: 300
     baseMeteorCount: 3
     meteorCountGrowth: 1
     maxMeteorCount: 24
@@ -171,6 +171,7 @@ MonoBehaviour:
     exhaustColor: {r: 1, g: 0.35, b: 0.06, a: 1}
     trailSeconds: 1.2
     trailWidth: 2
+    buildWood: 100
   nukeFx:
     effectDistance: 3000
     flashSeconds: 0.65
@@ -318,6 +319,7 @@ MonoBehaviour:
     cameraFollowRate: 7
     exhaustMaxRate: 140
     worldLimit: 40000
+    buildWood: 100
   transmission:
     maxDistance: 15000
     antennaHeight: 6
@@ -358,8 +360,24 @@ MonoBehaviour:
     wirePoleMk3Cost: 70
     extractorTier2Cost: 240
     extractorTier3Cost: 720
+    extractorWood: 20
+    extractorTier2Wood: 80
+    extractorTier3Wood: 240
+    turretWood: 20
+    missileLauncherWood: 20
+    laserWood: 10
+    shieldGeneratorWood: 30
+    radarWood: 30
+    pylonWood: 50
+    launchPadWood: 60
+    transmitterWood: 40
+    receiverWood: 40
+    wirePoleMk1Wood: 15
+    wirePoleMk2Wood: 30
+    wirePoleMk3Wood: 50
   economy:
     startingResources: 400
+    startingWood: 150
   fx:
     tracerSeconds: 0.06
     tracerWidth: 0.07

@@ -70,7 +70,7 @@ namespace ProjectMeteor
         HudHoldBar holdBar;
 
         // 위 막대 · 안내 줄의 값 캐시 (같은 값이면 문자열을 다시 만들지 않는다)
-        int lastWallet = int.MinValue;
+        int lastWood = int.MinValue, lastOre = int.MinValue;
         float lastProduction = float.NaN, lastConsumption = float.NaN;
         int lastGridCount = -1;
         float lastLife = float.NaN, lastMaxLife = float.NaN;
@@ -84,19 +84,20 @@ namespace ProjectMeteor
         string warnHex = string.Empty;
         int lastCameraMode = -1;
         string shipyardPrompt = string.Empty, debrisPrompt = string.Empty;
-        int shipyardPromptCost = -1, shipyardPromptAffordable = -1, debrisPromptAmount = -1;
+        ResourceCost shipyardPromptCost = new ResourceCost(-1, -1);
+        int shipyardPromptAffordable = -1, debrisPromptAmount = -1;
         int lastGameOverWave = -1, lastGameOverShot = -1, lastGameOverImpacts = -1, lastGameOverDestroyed = -1;
 
         // 건설 메뉴의 값 캐시 (2차 10단계 수정 라운드 11): 메뉴를 열어 두고 짓는 것이 가장 흔한 상태다.
-        // 키 = [도구, 설치 판정 결과(설치 도구일 때, 아니면 -1), 전선 도구의 첫 건물 종류(없으면 -1), 도구별 비용 x 14, 살 수 없는 도구의 비트 마스크,
+        // 키 = [도구, 설치 판정 결과(설치 도구일 때, 아니면 -1), 전선 도구의 첫 건물 종류(없으면 -1), 도구별 나무/광석 비용 x 17, 살 수 없는 도구의 비트 마스크,
         //       (3차 3단계) 짝짓기 안내 중인가 0/1, 전선 미리보기 정보 줄: 판정(정보 줄이 없으면 -1) · 빈 땅이면 1 · 정수 미터 길이 · 정수 미터 최대 · 비용]
         // 글자를 정하는 값이 하나도 안 바뀌면 문자열을 새로 만들지 않는다. 전선 미리보기는 조준점이 움직여도 정수 미터와 판정이 그대로이면 같은 키다.
         const int MenuToolCount = HudLayout.BuildMenuToolCount;
         const int MenuKeyTool = 0, MenuKeyPlacement = 1, MenuKeyWireFirst = 2, MenuKeyCosts = 3;
-        const int MenuKeyAfford = MenuKeyCosts + MenuToolCount;
+        const int MenuKeyAfford = MenuKeyCosts + MenuToolCount * 2;
         const int MenuKeyPairing = MenuKeyAfford + 1;
         const int MenuKeyInfo = MenuKeyPairing + 1, MenuKeyGround = MenuKeyInfo + 1, MenuKeyMeters = MenuKeyGround + 1, MenuKeyMax = MenuKeyMeters + 1, MenuKeyWireCost = MenuKeyMax + 1;
-        const int MenuKeyLength = MenuKeyWireCost + 1;
+        const int MenuKeyLength = MenuKeyWireCost + 2;
         int[] menuKey = new int[MenuKeyLength], menuLastKey = new int[MenuKeyLength];
         bool menuKeyValid;
 
@@ -415,12 +416,13 @@ namespace ProjectMeteor
             float prod = net.TotalProduction;
             float cons = net.TotalConsumption;
             int gridCount = net.Grids.Count;
-            int wallet = gm.Wallet.Amount;
+            int wood = gm.Wallet.Wood, ore = gm.Wallet.Ore;
 
-            if (wallet != lastWallet)
+            if (wood != lastWood || ore != lastOre)
             {
-                lastWallet = wallet;
-                resourceText.text = "자원  <b>" + wallet + "</b>";
+                lastWood = wood;
+                lastOre = ore;
+                resourceText.text = "나무 <b>" + wood + "</b>  광석 <b>" + ore + "</b>";
             }
 
             if (prod != lastProduction || cons != lastConsumption || gridCount != lastGridCount)
@@ -566,7 +568,7 @@ namespace ProjectMeteor
                     + "\n소비  " + F(nuke.Consumption) + "   효율  " + (efficiency * 100f).ToString("0", Inv) + "%"
                     + "\n" + grid + "\n" + wires
                     + "\n상태  " + NukeStateText(nuke.State) + " / 재장전 " + remaining
-                    + "\n탄두 비용 " + gm.Config.nuke.warheadCost + " / 표적 " + nuke.CandidateCount;
+                    + "\n탄두 비용 광석 " + gm.Config.nuke.warheadCost + " / 표적 " + nuke.CandidateCount;
                 return;
             }
 
@@ -690,7 +692,12 @@ namespace ProjectMeteor
                 if (extractor.OnAsteroid) targetKey.Add(extractor.AsteroidMultiplier);
                 else targetKey.Add(gm.Planet.LifeRatio * 100f, "0");
                 targetKey.Add(extractor.IsMaxLevel);
-                if (!extractor.IsMaxLevel) targetKey.Add(extractor.NextUpgradeCost);
+                if (!extractor.IsMaxLevel)
+                {
+                    ResourceCost cost = extractor.NextUpgradeCost;
+                    targetKey.Add(cost.Wood);
+                    targetKey.Add(cost.Ore);
+                }
                 return;
             }
 
@@ -1065,12 +1072,11 @@ namespace ProjectMeteor
         public const string ShipCallPromptText = "[E] 우주선 호출";
 
         /// <summary>
-        /// 우주선이 아직 없을 때 건조소를 바라본 안내. 예: "[E] 우주선 건조 (비용 250)".
-        /// 자원이 모자라면 비용 숫자를 경고색으로 한다 (건설 메뉴가 살 수 없는 도구의 비용을 경고색으로 보이는 것과 같은 표시).
+        /// 우주선이 아직 없을 때 건조소를 바라본 안내. 나무/광석 두 가격 중 하나라도 부족하면 가격을 경고색으로 한다.
         /// </summary>
-        public static string ShipBuildPromptText(int cost, bool affordable)
+        public static string ShipBuildPromptText(ResourceCost cost, bool affordable)
         {
-            string number = cost.ToString(Inv);
+            string number = cost.ToString();
             if (affordable) return "[E] 우주선 건조 (비용 " + number + ")";
             return "[E] 우주선 건조 (비용 <color=#" + UiKit.Hex(UiKit.Warn) + ">" + number + "</color>)";
         }
@@ -1078,7 +1084,7 @@ namespace ProjectMeteor
         /// <summary>
         /// 추출기 조준 패널의 업그레이드 줄 (순수 함수). 같은 종류의 레벨은 제자리에서 오르므로 공간 판정은 없다.
         /// </summary>
-        public static string ExtractorUpgradeLine(bool isMaxLevel, int nextCost)
+        public static string ExtractorUpgradeLine(bool isMaxLevel, ResourceCost nextCost)
         {
             if (isMaxLevel) return "최대 레벨";
             return "[U] 업그레이드  비용 <b>" + nextCost + "</b>";
@@ -1113,7 +1119,7 @@ namespace ProjectMeteor
                 // E 키는 건조소를 바라보고 있을 때 건조 / 호출이 우선이다 (파편 줍기보다)
                 if (!ships.Exists)
                 {
-                    int cost = ships.BuildCost;
+                    ResourceCost cost = ships.BuildCost;
                     int affordable = gm.Wallet.CanAfford(cost) ? 1 : 0;
                     if (cost != shipyardPromptCost || affordable != shipyardPromptAffordable)
                     {
@@ -1134,7 +1140,7 @@ namespace ProjectMeteor
                 if (amount != debrisPromptAmount)
                 {
                     debrisPromptAmount = amount;
-                    debrisPrompt = "[E] 파편 줍기  (+" + amount + ")";
+                    debrisPrompt = "[E] 파편 줍기  (광석 +" + amount + ")";
                 }
                 prompt = debrisPrompt;
             }
@@ -1168,7 +1174,8 @@ namespace ProjectMeteor
             bool info = wireFirst != null && !pairing && build.WirePreviewActive;
             WireCheck check = info ? build.WirePreviewCheck : WireCheck.Ok;
             bool toGround = info && build.WirePreviewToGround;
-            int lengthShown = 0, maxShown = 0, wireCost = 0;
+            int lengthShown = 0, maxShown = 0;
+            ResourceCost wireCost = ResourceCost.Zero;
             if (info)
             {
                 HudText.WireMeters(build.WirePreviewLength, WirePreviewMax(wireFirst, toGround), check == WireCheck.TooLong, out lengthShown, out maxShown);
@@ -1182,8 +1189,9 @@ namespace ProjectMeteor
             int cannotAfford = 0;
             for (int i = 0; i < MenuToolCount; i++)
             {
-                int cost = MenuCost(i);
-                menuKey[MenuKeyCosts + i] = cost;
+                ResourceCost cost = MenuCost(i);
+                menuKey[MenuKeyCosts + i * 2] = cost.Wood;
+                menuKey[MenuKeyCosts + i * 2 + 1] = cost.Ore;
                 if (!gm.Wallet.CanAfford(cost)) cannotAfford |= 1 << i;
             }
             menuKey[MenuKeyAfford] = cannotAfford;
@@ -1192,7 +1200,8 @@ namespace ProjectMeteor
             menuKey[MenuKeyGround] = toGround ? 1 : 0;
             menuKey[MenuKeyMeters] = lengthShown;
             menuKey[MenuKeyMax] = maxShown;
-            menuKey[MenuKeyWireCost] = wireCost;
+            menuKey[MenuKeyWireCost] = wireCost.Wood;
+            menuKey[MenuKeyWireCost + 1] = wireCost.Ore;
             if (menuKeyValid && SameKey(menuKey, menuLastKey)) return;
             int[] swap = menuLastKey;
             menuLastKey = menuKey;
@@ -1247,14 +1256,14 @@ namespace ProjectMeteor
         /// 건설 메뉴 i 번째 줄(0 부터)의 비용. 추출기 2단 · 3단은 마지막 두 줄이다.
         /// 건설 비용은 한 곳, <see cref="BuildingService.CostOf"/> 가 정한다.
         /// </summary>
-        int MenuCost(int index)
+        ResourceCost MenuCost(int index)
         {
             BuildingService service = gm.Buildings;
             switch (index)
             {
                 case 0: return service.CostOf(BuildingKind.Extractor);
                 case 1: return service.CostOf(BuildingKind.Turret);
-                case 2: return 0;   // 전선 도구: 고정 비용이 없다 (길이마다 다르다) - 줄에 비용이 안 보이고 살 수 있는지도 보지 않는다
+                case 2: return ResourceCost.Zero;   // 전선 도구: 고정 비용이 없다 (길이마다 다르다)
                 case 3: return service.CostOf(BuildingKind.MissileLauncher);
                 case 4: return service.CostOf(BuildingKind.Laser);
                 case 5: return service.CostOf(BuildingKind.ShieldGenerator);
@@ -1284,23 +1293,23 @@ namespace ProjectMeteor
         /// <summary>도구를 아무것도 들지 않았을 때의 건설 메뉴 안내 (숫자 키 1~9, 0, 마이너스. 전선 기둥 도구의 = [ ] 키는 각 줄에 보인다)</summary>
         public const string MenuSelectHint = "1 ~ 9, 0, - 키로 도구 선택";
 
-        /// <summary>건설 메뉴 한 줄: 선택 표시 + 키 + 이름 + 비용 (자원이 모자라면 비용을 경고색으로). 10번째 도구의 키는 0, 11번째는 마이너스(-), 12~14번째 전선 기둥은 = [ ]</summary>
+        /// <summary>건설 메뉴 한 줄: 선택 표시 + 키 + 이름 + 나무/광석 가격 (하나라도 부족하면 가격을 경고색으로). 두 가격은 18px로 써서 기존 메뉴 폭 안에 둔다.</summary>
         string MenuLine(bool selected, string key, string paddedName, BuildingKind kind)
         {
-            int cost = gm.Buildings.CostOf(kind);
+            ResourceCost cost = gm.Buildings.CostOf(kind);
             bool affordable = gm.Wallet.CanAfford(cost);
             string open = affordable ? "" : "<color=#" + UiKit.Hex(UiKit.Warn) + ">";
             string close = affordable ? "" : "</color>";
-            return Mark(selected) + " [" + key + "]  " + paddedName + "  비용 " + open + cost + close;
+            return Mark(selected) + " [" + key + "]  " + paddedName + "  <size=18>" + open + cost + close + "</size>";
         }
 
         // ── 전선 도구 미리보기 정보 (3차 3단계) ─────────────────────
 
         /// <summary>
         /// 건설 메뉴 마지막 줄의 전선 미리보기 정보 (순수 함수, 문구는 <see cref="HudText.WirePreviewLine"/>): 이을 수 있으면 보통 글자, 이을 수 없으면 이유를 경고색으로.
-        /// 글자 크기 20 (메뉴 글자 22 보다 작다) - 가장 긴 줄('길이 100m / 최대 100m · 기둥 포함 비용 24', 약 440px)이 메뉴 글자 폭(450px) 안에 여유 있게 들어가게 한다. 보여 줄 정보가 없으면 빈 문자열.
+        /// 글자 크기 20 (메뉴 글자 22 보다 작다). 길이와 두 자원 가격을 두 줄로 써서 메뉴 글자 폭(450px) 안에 둔다. 보여 줄 정보가 없으면 빈 문자열.
         /// </summary>
-        public static string WirePreviewInfoText(WireCheck check, int lengthMeters, int maxMeters, int cost, bool toGround)
+        public static string WirePreviewInfoText(WireCheck check, int lengthMeters, int maxMeters, ResourceCost cost, bool toGround)
         {
             string line = HudText.WirePreviewLine(check, lengthMeters, maxMeters, cost, toGround);
             if (line.Length == 0) return string.Empty;

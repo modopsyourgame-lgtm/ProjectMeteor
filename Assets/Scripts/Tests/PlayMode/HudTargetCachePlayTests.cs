@@ -39,7 +39,7 @@ namespace ProjectMeteor.Tests
             interactor = Gm.Player.GetComponent<PlayerInteractor>();
             interactor.enabled = false;
             label = hud.Canvas.transform.Find("Target/TargetText").GetComponent<Text>();
-            Gm.Wallet.Add(10000);
+            world.Fund(10000, 10000);
         }
 
         [TearDown]
@@ -106,9 +106,13 @@ namespace ProjectMeteor.Tests
             Change(() => Gm.Config.energy.outputByTier[0] = 30.06f);
             Change(() => world.Planet.SetLife(world.Planet.MaxLife * 0.5f));
             Change(() => Gm.Config.energy.upgradeCostRatios[0] = 0.75f);
-            StringAssert.Contains("비용 <b>45</b>", label.text);
+            StringAssert.Contains("비용 <b>나무 15 · 광석 30</b>", label.text);
             Change(() => Gm.Config.build.extractorCost = 80);
-            StringAssert.Contains("비용 <b>60</b>", label.text);
+            StringAssert.Contains("비용 <b>나무 15 · 광석 45</b>", label.text);
+            int totalCost = Gm.Config.build.extractorCost;
+            Change(() => Gm.Config.build.extractorWood += 4);
+            Assert.AreEqual(totalCost, Gm.Config.build.extractorCost, "설치 총점은 그대로다");
+            StringAssert.Contains("비용 <b>나무 18 · 광석 42</b>", label.text);
             Change(() => Gm.Config.energy.tierMaxLevel = 2);
             Change(() => Gm.Config.energy.tierMaxLevel = 3);
             Change(() => Gm.Config.energy.upgradeBaseCost = 50f, false);

@@ -141,7 +141,7 @@ namespace ProjectMeteor
     public class WaveConfig
     {
         [Tooltip("게임 시작 후 첫 웨이브까지 (초)")] public float firstWaveDelay = 25f;
-        [Tooltip("웨이브 간격 (초)")] [Min(1f)] public float waveInterval = 40f;
+        [Tooltip("웨이브 간격 (초)")] [Min(1f)] public float waveInterval = 300f;
         [Tooltip("1웨이브 운석 수")] public int baseMeteorCount = 3;
         [Tooltip("웨이브마다 늘어나는 운석 수")] public int meteorCountGrowth = 1;
         public int maxMeteorCount = 24;
@@ -272,6 +272,7 @@ namespace ProjectMeteor
         public Color exhaustColor = new Color(1f, .35f, .06f, 1f);
         public float trailSeconds = 1.2f;
         public float trailWidth = 2f;
+        public int buildWood = 100;
     }
 
     [Serializable]
@@ -541,6 +542,7 @@ namespace ProjectMeteor
         // ── 제안값: 배기 · 세계 경계 (명세에 없음) ────────────────
         [Tooltip("배기 효과의 초당 입자 수 최댓값 (추력 100% 일 때, 배기구 하나당). 추력에 비례해 줄어든다")] [Min(0f)] public float exhaustMaxRate = 140f;
         [Tooltip("세계 중심에서 이 거리(m)를 넘으면 우주선이 더 나가지 못한다 (부드러운 경계: 넘어서려는 속도 성분을 없앤다). 좌표 정밀도(float 한 칸)를 지키기 위한 임시 경계다 - 보고서의 '먼 거리 이동' 방안 참고")] [Min(1000f)] public float worldLimit = 40000f;
+        public int buildWood = 100;
     }
 
     [Serializable]
@@ -563,6 +565,10 @@ namespace ProjectMeteor
         [Tooltip("전선 기둥 Mk3 건설 비용 (3차 3단계, 제안값). 연결 10개")] public int wirePoleMk3Cost = 70;
         public int extractorTier2Cost = 240;
         public int extractorTier3Cost = 720;
+        public int extractorWood = 20, extractorTier2Wood = 80, extractorTier3Wood = 240;
+        public int turretWood = 20, missileLauncherWood = 20, laserWood = 10, shieldGeneratorWood = 30;
+        public int radarWood = 30, pylonWood = 50, launchPadWood = 60, transmitterWood = 40, receiverWood = 40;
+        public int wirePoleMk1Wood = 15, wirePoleMk2Wood = 30, wirePoleMk3Wood = 50;
     }
 
     /// <summary>
@@ -651,6 +657,7 @@ namespace ProjectMeteor
     public class EconomyConfig
     {
         public int startingResources = 400;
+        public int startingWood = 150;
     }
 
     [Serializable]

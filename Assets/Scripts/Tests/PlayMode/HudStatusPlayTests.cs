@@ -529,7 +529,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(WireCheck.Ok, build.WirePreviewCheck, "포탑 - 수신기: 이을 수 있다");
             string wireInfo = ExpectedWireInfo(build, maxLength);
             StringAssert.EndsWith(wireInfo, hud.MenuContent, "메뉴 맨 아래가 전선 미리보기 정보 줄");
-            StringAssert.Contains("최대 100m · 비용 1", wireInfo);   // 약 16m = 25m 이하 = 자원 1
+            StringAssert.Contains("최대 100m\n비용 나무 1 · 광석 0", wireInfo);   // 약 16m = 25m 이하 = 나무 1
             AssertTheMenuTextFits("포탑 첫 클릭");
 
             // 클릭을 취소하고 송신기를 첫 클릭: 수신기를 조준해도 Shift 를 누르지 않으면 일반 전선 미리보기다.
@@ -656,7 +656,7 @@ namespace ProjectMeteor.Tests
             string ok = ExpectedWireInfo(build, maxLength);
             StringAssert.EndsWith(ok, hud.MenuContent);
             StringAssert.DoesNotContain(warnTag, ok, "이을 수 있으면 경고색이 아니다");
-            StringAssert.Contains("최대 100m · 비용 1", ok, "약 16m = 25m 이하 = 자원 1");
+            StringAssert.Contains("최대 100m\n비용 나무 1 · 광석 0", ok, "약 16m = 25m 이하 = 나무 1");
             AssertTheMenuTextFits("정보 줄: 이을 수 있음");
             int writesOk = hud.MenuWriteCount;
             hud.RefreshNow();
@@ -692,16 +692,16 @@ namespace ProjectMeteor.Tests
 
             // ④ 자원이 모자란다 (비용 1): 지갑을 비운다
             Assert.IsTrue(Gm.Power.Disconnect(target, helper));
-            Gm.Wallet.TrySpend(Gm.Wallet.Amount);
+            world.Drain();
             yield return null;
             yield return null;
             hud.RefreshNow();
             Assert.AreEqual(WireCheck.Funds, build.WirePreviewCheck, "지갑이 비었다");
             StringAssert.EndsWith(ExpectedWireInfo(build, maxLength), hud.MenuContent);
-            StringAssert.Contains(warnTag + "자원 부족 (필요 1)", hud.MenuContent);
+            StringAssert.Contains(warnTag + "자원 부족 (필요 나무 1 · 광석 0)", hud.MenuContent);
 
             // ⑤ 이미 전선으로 이어진 쌍을 다시 가리킨다
-            Gm.Wallet.Add(100);
+            world.Fund(100, 0);
             Assert.IsTrue(Gm.Wiring.TryConnect(near, target, out WireCheck connected), "구성: 시작 건물과 정면 포탑을 이어 둔다 (" + connected + ")");
             yield return null;
             yield return null;
@@ -727,10 +727,10 @@ namespace ProjectMeteor.Tests
             Turret far = world.SpawnTurret(world.Offset(playerDir, 130f, -forward));      // 등 뒤 130m: 너무 먼 시작 건물
             Extractor helper = world.SpawnExtractor(world.Offset(playerDir, 90f, player.transform.right));
             float maxLength = Gm.Config.wire.maxLength;
-            int poleCost = Gm.Buildings.CostOf(BuildingKind.WirePoleMk1);
+            ResourceCost poleCost = Gm.Buildings.CostOf(BuildingKind.WirePoleMk1);
             string warnTag = "<color=#" + UiKit.Hex(UiKit.Warn) + ">";
-            Gm.Wallet.TrySpend(Gm.Wallet.Amount);
-            Gm.Wallet.Add(500);
+            world.Drain();
+            world.Fund(500, 500);
 
             build.OpenMenu();
             build.SelectTool(BuildTool.Wire);
@@ -745,23 +745,23 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(build.WirePreviewActive, "빈 땅을 가리키는 동안 전선 미리보기 정보가 있다");
             Assert.IsTrue(build.WirePreviewToGround);
             Assert.AreEqual(WireCheck.Ok, build.WirePreviewCheck, "기둥 자리가 유효하고 자원이 충분하다");
-            Assert.AreEqual(poleCost + 1, build.WirePreviewCost, "기둥 Mk1 값 + 전선(25m 이하 = 1)");
+            Assert.AreEqual(poleCost + new ResourceCost(1, 0), build.WirePreviewCost, "기둥 Mk1 값 + 전선(25m 이하 = 1)");
             string ok = ExpectedWireInfo(build, maxLength);
             StringAssert.EndsWith(ok, hud.MenuContent);
-            StringAssert.Contains("기둥 포함 비용 " + (poleCost + 1), ok);
+            StringAssert.Contains("기둥 포함 비용 " + (poleCost + new ResourceCost(1, 0)), ok);
             StringAssert.Contains("최대 100m", ok, "자동으로 세우는 기둥 Mk1 은 송전탑이 아니라 최대 100m");
             AssertTheMenuTextFits("정보 줄: 빈 땅까지");
 
             // ② 자원 부족: 기둥 + 전선 합계가 필요한 값으로 보인다
-            Gm.Wallet.TrySpend(Gm.Wallet.Amount);
-            Gm.Wallet.Add(5);
+            world.Drain();
+            world.Fund(5, 5);
             yield return null;
             yield return null;
             hud.RefreshNow();
             Assert.AreEqual(WireCheck.Funds, build.WirePreviewCheck);
             StringAssert.EndsWith(ExpectedWireInfo(build, maxLength), hud.MenuContent);
-            StringAssert.Contains(warnTag + "자원 부족 (필요 " + (poleCost + 1) + ")", hud.MenuContent);
-            Gm.Wallet.Add(500);
+            StringAssert.Contains(warnTag + "자원 부족 (필요 " + (poleCost + new ResourceCost(1, 0)) + ")", hud.MenuContent);
+            world.Fund(500, 500);
 
             // ③ 너무 길다: 시작 건물이 130m 뒤
             build.HandleWireClick(first);   // 선택 취소
@@ -794,7 +794,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(WireCheck.NoPlacement, build.WirePreviewCheck, "다른 건물과 너무 가까워 기둥을 세울 수 없다");
             StringAssert.Contains(warnTag + "자리 없음", hud.MenuContent);
             Assert.IsNotNull(blocker);
-            Metric.Log($"전선 미리보기 정보 줄(빈 땅): 이을 수 있음 '{ok}' / 자원 부족 · 너무 김 · 시작 건물 연결 가득 · 자리 없음 (경고색), 기둥 Mk1 {poleCost} + 전선 1 = {poleCost + 1}");
+            Metric.Log($"전선 미리보기 정보 줄(빈 땅): 이을 수 있음 '{ok}' / 자원 부족 · 너무 김 · 시작 건물 연결 가득 · 자리 없음 (경고색), 기둥 Mk1 {poleCost} + 전선 1 = {poleCost + new ResourceCost(1, 0)}");
         }
 
         [UnityTest]
@@ -957,15 +957,16 @@ namespace ProjectMeteor.Tests
             }
             Assert.AreEqual("  [3]  전선 연결 / 철거 (우클릭)", lines[3], "전선 줄: 좌클릭으로 잇고 우클릭으로 철거한다 (예전의 '끊기'가 아니다)");
             // 전선 기둥 세 줄: 비용은 BuildingService.CostOf (설정 build.wirePoleMk1~3Cost), Mk1 < Mk2 < Mk3
-            Assert.AreEqual("  [=]  전선 기둥 Mk1  비용 " + Gm.Buildings.CostOf(BuildingKind.WirePoleMk1), lines[12]);
-            Assert.AreEqual("  [[]  전선 기둥 Mk2  비용 " + Gm.Buildings.CostOf(BuildingKind.WirePoleMk2), lines[13]);
-            Assert.AreEqual("  []]  전선 기둥 Mk3  비용 " + Gm.Buildings.CostOf(BuildingKind.WirePoleMk3), lines[14]);
-            Assert.AreEqual(cost.wirePoleMk1Cost, Gm.Buildings.CostOf(BuildingKind.WirePoleMk1));
+            Assert.AreEqual("  [=]  전선 기둥 Mk1  <size=18>" + Gm.Buildings.CostOf(BuildingKind.WirePoleMk1) + "</size>", lines[12]);
+            Assert.AreEqual("  [[]  전선 기둥 Mk2  <size=18>" + Gm.Buildings.CostOf(BuildingKind.WirePoleMk2) + "</size>", lines[13]);
+            Assert.AreEqual("  []]  전선 기둥 Mk3  <size=18>" + Gm.Buildings.CostOf(BuildingKind.WirePoleMk3) + "</size>", lines[14]);
+            Assert.AreEqual(cost.wirePoleMk1Cost, Gm.Buildings.CostOf(BuildingKind.WirePoleMk1).Total);
+            Assert.AreEqual(new ResourceCost(15, 5), Gm.Buildings.CostOf(BuildingKind.WirePoleMk1));
             Assert.Less(cost.wirePoleMk1Cost, cost.wirePoleMk2Cost, "Mk1 < Mk2");
             Assert.Less(cost.wirePoleMk2Cost, cost.wirePoleMk3Cost, "Mk2 < Mk3");
-            StringAssert.EndsWith("비용 " + cost.extractorCost, lines[1]);
-            StringAssert.EndsWith("비용 " + cost.extractorTier2Cost, lines[16]);
-            StringAssert.Contains("비용 " + warnTag + cost.extractorTier3Cost + "</color>", lines[17]);
+            StringAssert.EndsWith(Gm.Buildings.CostOf(BuildingKind.Extractor) + "</size>", lines[1]);
+            StringAssert.EndsWith(Gm.Buildings.CostOf(BuildingKind.ExtractorTier2) + "</size>", lines[16]);
+            StringAssert.Contains(warnTag + Gm.Buildings.CostOf(BuildingKind.ExtractorTier3) + "</color>", lines[17]);
             Assert.AreEqual(string.Empty, lines[18], "도구 줄과 안내 사이의 빈 줄");
             Assert.AreEqual(HudView.MenuSelectHint, lines[19], "도구를 안 든 상태의 안내");
             Assert.AreEqual(HudView.MenuFooter, lines[20], "마지막 줄: 우클릭 안내");
@@ -986,27 +987,41 @@ namespace ProjectMeteor.Tests
 
             // 살 수 있는 도구 비트 마스크가 17비트까지 간다: 기둥 Mk1 값만 있으면 Mk1 만 살 수 있고 Mk2 · Mk3 · 상위 추출기 비용은 경고색이다
             build.SelectTool(BuildTool.None);
-            Gm.Wallet.TrySpend(Gm.Wallet.Amount);
-            Gm.Wallet.Add(cost.wirePoleMk1Cost);
+            world.Drain();
+            Gm.Wallet.Add(Gm.Buildings.CostOf(BuildingKind.WirePoleMk1));
             hud.RefreshNow();
             lines = hud.MenuContent.Split('\n');
             StringAssert.DoesNotContain(warnTag, lines[12], "Mk1 은 살 수 있다");
             StringAssert.Contains(warnTag, lines[13], "Mk2 는 살 수 없다");
             StringAssert.Contains(warnTag, lines[14], "Mk3 는 살 수 없다");
-            StringAssert.Contains(warnTag + cost.wirePoleMk3Cost + "</color>", lines[14], "경고색은 비용 숫자에만 쓴다");
+            StringAssert.Contains(warnTag + Gm.Buildings.CostOf(BuildingKind.WirePoleMk3) + "</color>", lines[14], "경고색은 두 성분의 비용에만 쓴다");
             StringAssert.DoesNotContain(warnTag, lines[3], "전선 줄은 고정 비용이 없어 언제나 살 수 있다");
-            StringAssert.Contains(warnTag + cost.extractorTier2Cost + "</color>", lines[16]);
-            StringAssert.Contains(warnTag + cost.extractorTier3Cost + "</color>", lines[17]);
-            Gm.Wallet.TrySpend(Gm.Wallet.Amount);
-            Gm.Wallet.Add(cost.extractorTier2Cost);
+            StringAssert.Contains(warnTag + Gm.Buildings.CostOf(BuildingKind.ExtractorTier2) + "</color>", lines[16]);
+            StringAssert.Contains(warnTag + Gm.Buildings.CostOf(BuildingKind.ExtractorTier3) + "</color>", lines[17]);
+            world.Drain();
+            Gm.Wallet.Add(Gm.Buildings.CostOf(BuildingKind.ExtractorTier2));
             hud.RefreshNow();
             lines = hud.MenuContent.Split('\n');
             StringAssert.DoesNotContain(warnTag, lines[16], "2단 값으로 2단을 살 수 있다");
             StringAssert.Contains(warnTag, lines[17], "3단은 아직 살 수 없다");
-            Gm.Wallet.Add(cost.extractorTier3Cost - cost.extractorTier2Cost);
+            Gm.Wallet.Add(Gm.Buildings.CostOf(BuildingKind.ExtractorTier3) - Gm.Buildings.CostOf(BuildingKind.ExtractorTier2));
             hud.RefreshNow();
             lines = hud.MenuContent.Split('\n');
             StringAssert.DoesNotContain(warnTag, lines[17], "3단 값에 이르면 17번째 비용 경고도 사라진다");
+            ResourceCost turretCost = Gm.Buildings.CostOf(BuildingKind.Turret);
+            foreach (ResourceCost funds in new[] { new ResourceCost(turretCost.Wood - 1, turretCost.Ore + 1000), new ResourceCost(turretCost.Wood + 1000, turretCost.Ore - 1) })
+            {
+                world.SetFunds(funds.Wood, funds.Ore);
+                hud.RefreshNow();
+                Assert.Greater(Gm.Wallet.Amount, turretCost.Total, "합계는 충분한 구성이다");
+                Assert.IsFalse(Gm.Wallet.CanAfford(turretCost));
+                StringAssert.Contains(warnTag + turretCost + "</color>", hud.MenuContent.Split('\n')[2], "어느 성분이든 하나가 부족하면 경고색이다");
+            }
+            world.SetFunds(turretCost.Wood, turretCost.Ore);
+            hud.RefreshNow();
+            StringAssert.DoesNotContain(warnTag, hud.MenuContent.Split('\n')[2], "두 성분이 정확히 충분하면 경고가 사라진다");
+            AssertTheMenuTextFits("나무/광석 두 가격");
+            lines = hud.MenuContent.Split('\n');
             Metric.Log($"건설 메뉴 17줄: '{string.Join(" | ", lines)}' (선택 없음, 자원 {Gm.Wallet.Amount})");
         }
 

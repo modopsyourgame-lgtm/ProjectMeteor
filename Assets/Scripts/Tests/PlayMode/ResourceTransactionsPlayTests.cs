@@ -1,0 +1,238 @@
+using System;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace ProjectMeteor.Tests
+{
+    /// <summary>실제 거래 경로가 총점 대신 나무·광석 두 성분을 함께 지키는지 확인한다.</summary>
+    public sealed class ResourceTransactionsPlayTests
+    {
+        TestWorld world;
+        Wallet Wallet => world.Gm.Wallet;
+        BuildingService Service => world.Gm.Buildings;
+        static readonly Vector3 Home = TestWorld.Dir(30f, 20f);
+
+        [TearDown] public void Cleanup() => world?.Dispose();
+
+        void Make()
+        {
+            world = TestWorld.Create(c => { foreach (MeteorConfig meteor in c.meteors) meteor.fallSpeed = 0f; });
+            world.Planet.RotationSpeedDeg = 0f;
+            world.SetFunds(10000, 10000);
+        }
+
+        static int ConfiguredTotal(GameConfig c, BuildingKind kind)
+        {
+            switch (kind)
+            {
+                case BuildingKind.Extractor: return c.build.extractorCost;
+                case BuildingKind.ExtractorTier2: return c.build.extractorTier2Cost;
+                case BuildingKind.ExtractorTier3: return c.build.extractorTier3Cost;
+                case BuildingKind.Turret: return c.build.turretCost;
+                case BuildingKind.MissileLauncher: return c.build.missileLauncherCost;
+                case BuildingKind.Laser: return c.build.laserCost;
+                case BuildingKind.ShieldGenerator: return c.build.shieldGeneratorCost;
+                case BuildingKind.Radar: return c.build.radarCost;
+                case BuildingKind.Pylon: return c.build.pylonCost;
+                case BuildingKind.LaunchPad: return c.build.launchPadCost;
+                case BuildingKind.Transmitter: return c.build.transmitterCost;
+                case BuildingKind.Receiver: return c.build.receiverCost;
+                case BuildingKind.WirePoleMk1: return c.build.wirePoleMk1Cost;
+                case BuildingKind.WirePoleMk2: return c.build.wirePoleMk2Cost;
+                case BuildingKind.WirePoleMk3: return c.build.wirePoleMk3Cost;
+                case BuildingKind.NukeSilo: return c.nuke.buildCost;
+                default: throw new ArgumentOutOfRangeException(nameof(kind));
+            }
+        }
+
+        [Test]
+        public void AllSixteenBuildingPrices_MatchTheIndependentWoodOreTable_AndPreserveConfiguredTotals()
+        {
+            Make();
+            ResourceCost[] expected =
+            {
+                new ResourceCost(20,40), new ResourceCost(20,60), new ResourceCost(20,100), new ResourceCost(10,90),
+                new ResourceCost(30,120), new ResourceCost(30,60), new ResourceCost(50,20), new ResourceCost(60,40),
+                new ResourceCost(40,160), new ResourceCost(40,160), new ResourceCost(15,5), new ResourceCost(30,10),
+                new ResourceCost(50,20), new ResourceCost(100,500), new ResourceCost(80,160), new ResourceCost(240,480),
+            };
+            Array kinds = Enum.GetValues(typeof(BuildingKind));
+            Assert.AreEqual(16, kinds.Length);
+            foreach (BuildingKind kind in kinds)
+            {
+                ResourceCost actual = Service.CostOf(kind);
+                Assert.AreEqual(expected[(int)kind], actual, kind + ": 두 성분의 독립 명세");
+                Assert.AreEqual(ConfiguredTotal(world.Config, kind), actual.Total, kind + ": 기존 총점 설정 유지");
+            }
+            Assert.AreEqual(new ResourceCost(100,150), world.Gm.Ships.BuildCost);
+            Assert.AreEqual(world.Config.spaceship.buildCost, world.Gm.Ships.BuildCost.Total);
+        }
+
+        [TestCase(ResourceKind.Wood)]
+        [TestCase(ResourceKind.Ore)]
+        public void Building_WithEitherComponentShort_RefusesWithoutPayment_AndExactPairBuilds(ResourceKind lacking)
+        {
+            Make();
+            ResourceCost price = Service.CostOf(BuildingKind.ExtractorTier3);
+            world.SetFunds(lacking == ResourceKind.Wood ? price.Wood - 1 : price.Wood + 999, lacking == ResourceKind.Ore ? price.Ore - 1 : price.Ore + 999);
+            ResourceCost before = Wallet.Balance;
+            int events = 0;
+            Wallet.Changed += _ => events++;
+            Placement refused = Service.EvaluateAt(world.SurfacePoint(Home), Vector3.forward, null, BuildingKind.ExtractorTier3);
+            Assert.AreEqual(PlaceResult.NotEnoughResources, refused.Result);
+            Assert.IsNull(Service.Place(BuildingKind.ExtractorTier3, refused));
+            Assert.AreEqual(before, Wallet.Balance);
+            Assert.AreEqual(0, events);
+            Assert.AreEqual(0, Building.All.Count);
+            world.SetFunds(price.Wood, price.Ore);
+            Placement valid = Service.EvaluateAt(world.SurfacePoint(Home), Vector3.forward, null, BuildingKind.ExtractorTier3);
+            Assert.IsNotNull(Service.Place(BuildingKind.ExtractorTier3, valid));
+            Assert.AreEqual(ResourceCost.Zero, Wallet.Balance);
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        public void UpgradesAndDemolition_PreserveEachComponent_AndRoundComponentsBeforeSumming(int tier)
+        {
+            Make();
+            Extractor extractor = world.SpawnExtractor(Home, tier);
+            ResourceCost install = Service.CostOf(extractor.Kind);
+            ResourceCost spent = ResourceCost.Zero;
+            for (int level = 1; level < 3; level++)
+            {
+                ResourceCost price = level == 1 ? install.ScaleRounded(.6f) : install;
+                Assert.AreEqual(price, extractor.NextUpgradeCost);
+                foreach (ResourceKind lacking in new[] { ResourceKind.Wood, ResourceKind.Ore })
+                {
+                    world.LeaveShort(price, lacking);
+                    ResourceCost shortBalance = Wallet.Balance;
+                    Assert.IsFalse(Service.TryUpgrade(extractor, out _));
+                    Assert.AreEqual(shortBalance, Wallet.Balance);
+                    Assert.AreEqual(level, extractor.Level);
+                    Assert.AreEqual(spent, extractor.UpgradeSpent);
+                }
+                world.SetFunds(price.Wood, price.Ore);
+                Assert.IsTrue(Service.TryUpgrade(extractor, out string message), message);
+                Assert.AreEqual(ResourceCost.Zero, Wallet.Balance);
+                spent += price;
+                Assert.AreEqual(spent, extractor.UpgradeSpent);
+            }
+            ResourceCost refund = install + spent.ScaleRounded(.5f);
+            Assert.AreEqual(refund, Service.RefundOf(extractor));
+            Assert.IsTrue(Service.TryDemolish(extractor, out string demolished), demolished);
+            Assert.AreEqual(refund, Wallet.Balance);
+            StringAssert.Contains("나무 " + refund.Wood, demolished);
+            StringAssert.Contains("광석 " + refund.Ore, demolished);
+            Assert.AreEqual(new ResourceCost(2,4), EnergyMath.TierUpgradeCost(new ResourceCost(5,7), new[] { .5f }, 1));
+        }
+
+        [Test]
+        public void Wires_RequireOnlyWood_AndRefundThePaidWoodWithoutChangingOre()
+        {
+            Make();
+            Building first = world.SpawnTurret(Home);
+            Building second = world.SpawnTurret(world.Offset(Home, 60f, Vector3.forward));
+            world.SetFunds(2, 9999);
+            ResourceCost before = Wallet.Balance;
+            Assert.AreEqual(WireCheck.Funds, world.Gm.Wiring.Check(first, second, out _, out int price));
+            Assert.AreEqual(3, price);
+            Assert.IsFalse(world.Gm.Wiring.TryConnect(first, second, out _));
+            Assert.AreEqual(before, Wallet.Balance);
+            world.Fund(1,0);
+            Assert.IsTrue(world.Gm.Wiring.TryConnect(first, second, out _));
+            Assert.AreEqual(new ResourceCost(0,9999), Wallet.Balance);
+            Assert.AreEqual(3, world.Gm.Power.LinkBetween(first, second).Cost);
+            world.Config.wire.metersPerCost = 1f;
+            Assert.IsTrue(world.Gm.Wiring.TryRemove(first, second, out int refund));
+            Assert.AreEqual(3, refund, "설정이 바뀌어도 실제 지불한 나무를 돌려준다");
+            Assert.AreEqual(new ResourceCost(3,9999), Wallet.Balance);
+        }
+
+        [Test]
+        public void AutomaticPole_ChecksPolePairAndWireWoodTogether_BeforeCreatingAnything()
+        {
+            Make();
+            Building first = world.SpawnTurret(Home);
+            Placement spot = Service.EvaluateAt(world.SurfacePoint(world.Offset(Home,40f,Vector3.forward)), Vector3.forward, null, BuildingKind.WirePoleMk1);
+            Assert.AreEqual(WireCheck.Ok, world.Gm.Wiring.CheckNewPole(first,spot,out _,out int wire,out ResourceCost price));
+            Assert.AreEqual(new ResourceCost(15 + wire,5), price);
+            foreach (ResourceKind lacking in new[] { ResourceKind.Wood, ResourceKind.Ore })
+            {
+                world.SetFunds(lacking == ResourceKind.Wood ? price.Wood - 1 : price.Wood + 999, lacking == ResourceKind.Ore ? price.Ore - 1 : price.Ore + 999);
+                ResourceCost before = Wallet.Balance;
+                int count = Building.All.Count;
+                Assert.IsFalse(world.Gm.Wiring.TryConnectNewPole(first,spot,out WireCheck result,out Building pole));
+                Assert.AreEqual(WireCheck.Funds,result);
+                Assert.IsNull(pole);
+                Assert.AreEqual(count,Building.All.Count);
+                Assert.AreEqual(before,Wallet.Balance);
+            }
+            world.SetFunds(price.Wood,price.Ore);
+            Assert.IsTrue(world.Gm.Wiring.TryConnectNewPole(first,spot,out _,out Building built));
+            Assert.AreEqual(ResourceCost.Zero,Wallet.Balance);
+            Assert.AreEqual(wire,world.Gm.Power.LinkBetween(first,built).Cost);
+            Assert.IsTrue(Service.TryDemolish(built,out _));
+            Assert.AreEqual(price,Wallet.Balance,"기둥 두 성분과 전선 나무가 각각 전액 회수된다");
+        }
+
+        [Test]
+        public void NuclearWarheads_CannotSubstituteWoodForOre_AndChargeOreOnlyAtLaunch()
+        {
+            Make();
+            var silo = (NukeSilo)world.SpawnBuilding(BuildingKind.NukeSilo,Vector3.up);
+            Extractor source = world.SpawnExtractor(world.Offset(Vector3.up,25f,Vector3.right),2);
+            Assert.IsTrue(world.Gm.Wiring.TryConnect(source,silo,out _));
+            silo.EnsureRound();
+            for (int i=0;i<3;i++) world.SpawnMeteor(MeteorSize.Small,silo.LaunchSocket.position + Vector3.up * 300f + Vector3.right * ((i-1)*20f));
+            world.SetFunds(999,199);
+            silo.Tick(world.Config.nuke.targetRefreshSeconds);
+            silo.Tick(10f);
+            Assert.AreEqual(NukeState.Idle,silo.State);
+            Assert.AreEqual(0,silo.LaunchCount);
+            Assert.AreEqual(new ResourceCost(999,199),Wallet.Balance);
+            world.Fund(0,1);
+            silo.Tick(world.Config.nuke.targetRefreshSeconds);
+            Assert.AreEqual(NukeState.Warning,silo.State);
+            Assert.AreEqual(new ResourceCost(999,200),Wallet.Balance,"경보 시작에는 지불하지 않는다");
+            silo.Tick(world.Config.nuke.warningSeconds);
+            Assert.AreEqual(1,silo.LaunchCount);
+            Assert.AreEqual(new ResourceCost(999,0),Wallet.Balance);
+        }
+
+        [Test]
+        public void Debris_GrantsOnlyOre_AndCannotBeCollectedTwice()
+        {
+            Make();
+            world.SetFunds(17,23);
+            Debris debris = Debris.Spawn(world.SurfacePoint(Home),25);
+            Assert.IsNotNull(debris);
+            Assert.AreEqual(25,debris.Collect(Wallet));
+            Assert.AreEqual(new ResourceCost(17,48),Wallet.Balance);
+            Assert.AreEqual(0,debris.Collect(Wallet));
+            Assert.AreEqual(new ResourceCost(17,48),Wallet.Balance);
+        }
+
+        [TestCase(ResourceKind.Wood)]
+        [TestCase(ResourceKind.Ore)]
+        public void ShipConstruction_RequiresBothComponents_AndChargesTheExactPairOnce(ResourceKind lacking)
+        {
+            Make();
+            LaunchPad pad = world.SpawnLaunchPad(Home);
+            PlayerController player = world.SpawnPlayer(world.Offset(Home,20f,Vector3.forward));
+            ResourceCost price = world.Gm.Ships.BuildCost;
+            world.SetFunds(lacking == ResourceKind.Wood ? price.Wood - 1 : price.Wood + 999, lacking == ResourceKind.Ore ? price.Ore - 1 : price.Ore + 999);
+            ResourceCost before = Wallet.Balance;
+            Assert.IsTrue(world.Gm.Ships.UseShipyard(pad,player));
+            Assert.IsFalse(world.Gm.Ships.Exists);
+            Assert.AreEqual(before,Wallet.Balance);
+            world.SetFunds(price.Wood,price.Ore);
+            Assert.IsTrue(world.Gm.Ships.UseShipyard(pad,player));
+            Assert.IsTrue(world.Gm.Ships.Exists);
+            Assert.AreEqual(ResourceCost.Zero,Wallet.Balance);
+            Assert.IsTrue(world.Gm.Ships.UseShipyard(pad,player));
+            Assert.AreEqual(1,world.Gm.Ships.BuildCount);
+            Assert.AreEqual(ResourceCost.Zero,Wallet.Balance,"같은 건조소에서 다시 호출해도 이중 결제하지 않는다");
+        }
+    }
+}

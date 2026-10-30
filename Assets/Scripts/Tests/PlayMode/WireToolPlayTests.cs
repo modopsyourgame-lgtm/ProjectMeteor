@@ -39,8 +39,8 @@ namespace ProjectMeteor.Tests
 
         void SetWallet(int amount)
         {
-            Gm.Wallet.TrySpend(Gm.Wallet.Amount);
-            Gm.Wallet.Add(amount);
+            // 작은 금액은 전선 경계 시험용 나무만, 큰 준비금은 총점을 보존해 두 성분을 마련한다.
+            world.SetFunds(amount <= 3 ? amount : amount / 2, amount <= 3 ? 0 : amount - amount / 2);
         }
 
         /// <summary>플레이어를 세우고 전선 도구를 든 건설 컨트롤러 (프레임 없이 HandleWireClick 등을 직접 부르는 시험용)</summary>
@@ -127,7 +127,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(before - expectedCost, Gm.Wallet.Amount, meters + "m 의 비용");
             Assert.AreEqual(expectedCost, Power.LinkBetween(a, b).Cost, "지불액은 전선에 저장된다");
             StringAssert.StartsWith("전선을 연결했습니다", Gm.ToastText);
-            StringAssert.Contains("-" + expectedCost, Gm.ToastText, "알림에 비용이 보인다");
+            StringAssert.Contains("-나무 " + expectedCost, Gm.ToastText, "알림에 비용이 보인다");
             Assert.IsNull(build.WireFirst, "연결하면 선택이 풀린다");
         }
 
@@ -241,7 +241,7 @@ namespace ProjectMeteor.Tests
             Assert.IsFalse(Power.IsLinked(a, b));
             Assert.AreEqual(2, Gm.Wallet.Amount, "모자라면 차감 0");
             StringAssert.Contains("자원이 부족합니다", Gm.ToastText);
-            StringAssert.Contains("필요 3", Gm.ToastText, "필요한 양을 알려 준다");
+            StringAssert.Contains("필요 나무 3", Gm.ToastText, "필요한 양을 알려 준다");
             Assert.AreSame(a, build.WireFirst, "거부되면 선택이 남는다");
 
             SetWallet(3);
@@ -378,7 +378,7 @@ namespace ProjectMeteor.Tests
             build.HandleWireClick(first);
             Placement spot1 = PoleSpot(Origin, 40f);
             Assert.IsTrue(spot1.IsValid, "구성: 40m 앞 빈 땅은 기둥을 세울 수 있다 (" + spot1.Result + ")");
-            int poleCost = Gm.Buildings.CostOf(BuildingKind.WirePoleMk1);
+            int poleCost = Gm.Buildings.CostOf(BuildingKind.WirePoleMk1).Total;
             int wallet = Gm.Wallet.Amount;
             int buildings = Building.All.Count;
 
@@ -392,7 +392,7 @@ namespace ProjectMeteor.Tests
             Assert.Greater(wireCost1, 0);
             Assert.AreEqual(wallet - poleCost - wireCost1, Gm.Wallet.Amount, "기둥 비용 + 전선 비용을 차감");
             StringAssert.Contains("전선 기둥을 세우고 연결했습니다", Gm.ToastText);
-            StringAssert.Contains("-" + (poleCost + wireCost1), Gm.ToastText, "알림의 비용은 기둥 + 전선 합계");
+            StringAssert.Contains("-" + (Gm.Buildings.CostOf(BuildingKind.WirePoleMk1) + new ResourceCost(wireCost1, 0)), Gm.ToastText, "알림의 두 성분 비용은 기둥 + 전선 합계");
 
             // 이어서 땅을 클릭하면 새 기둥에서 전선이 뻗어 나간다 (체인)
             wallet = Gm.Wallet.Amount;
@@ -416,7 +416,7 @@ namespace ProjectMeteor.Tests
             Building first = world.SpawnBuilding(BuildingKind.Turret, Origin);
             build.HandleWireClick(first);
             Placement near = PoleSpot(Origin, 40f);
-            Wiring.CheckNewPole(first, near, out _, out _, out int total);
+            Wiring.CheckNewPole(first, near, out _, out _, out ResourceCost total);
 
             void AssertNothingHappened(string label, string toastPart)
             {
@@ -435,9 +435,9 @@ namespace ProjectMeteor.Tests
             Assert.AreSame(first, build.WireFirst);
 
             // 자원이 기둥 + 전선 합계보다 1 모자란다
-            SetWallet(total - 1);
+            world.LeaveShort(total);
             AssertNothingHappened("자원 부족", "자원이 부족합니다");
-            Assert.AreEqual(total - 1, Gm.Wallet.Amount);
+            Assert.AreEqual(total.Total - 1, Gm.Wallet.Amount);
             SetWallet(wallet);
 
             // 자리가 막혔다 (다른 건물과 너무 가깝다)
@@ -486,7 +486,7 @@ namespace ProjectMeteor.Tests
             Assert.IsFalse(Power.IsLinked(c, d), "가리킨 전선만 철거");
             Assert.IsTrue(Power.IsLinked(a, b), "다른 전선은 그대로");
             Assert.AreEqual(start - costAb, Gm.Wallet.Amount, "가리킨 전선의 지불액만 돌려받는다");
-            StringAssert.Contains("전선 환불 +" + costCd, Gm.ToastText);
+            StringAssert.Contains("전선 환불 나무 +" + costCd, Gm.ToastText);
             Assert.AreEqual(1, Gm.Wires.LineCount, "선도 하나 줄었다");
 
             var empty = new Ray(a.transform.position + a.transform.up * 50f, a.transform.up);   // 하늘을 향한 광선: 가리키는 전선이 없다
@@ -514,7 +514,7 @@ namespace ProjectMeteor.Tests
             build.HandleWireClick(t2);                       // 기둥 - 포탑
             Click(build, pole, t3);
             Assert.AreEqual(3, Power.WireCountOf(pole), "기둥에 전선 셋");
-            int poleCost = Gm.Buildings.CostOf(BuildingKind.WirePoleMk1);
+            int poleCost = Gm.Buildings.CostOf(BuildingKind.WirePoleMk1).Total;
             int wires = Power.Links.Sum(l => l.Cost);
             Assert.AreEqual(start - poleCost - wires, Gm.Wallet.Amount, "기둥 비용 + 전선 셋의 비용");
 
@@ -523,7 +523,7 @@ namespace ProjectMeteor.Tests
 
             Assert.AreEqual(0, Power.Links.Count, "기둥에 붙은 전선이 모두 사라진다");
             Assert.AreEqual(start - poleCost, Gm.Wallet.Amount, "전선 지불액은 전부 환불, 기둥 자체의 건설 비용은 돌려주지 않는다");
-            StringAssert.Contains("전선 환불 +" + wires, Gm.ToastText);
+            StringAssert.Contains("전선 환불 나무 +" + wires, Gm.ToastText);
             Assert.AreEqual(0, Power.WireCountOf(first), "첫 건물의 연결 자리가 다시 비었다");
             Assert.AreEqual(0, Gm.Wires.LineCount);
             Metric.Log($"기둥 {how}: 붙은 전선 3개의 지불액 {wires} 를 한 번에 환불 (자원 {start - poleCost - wires} -> {Gm.Wallet.Amount}), 기둥 비용 {poleCost} 은 환불 없음");
@@ -611,7 +611,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(WireCheck.Ok, build.WirePreviewCheck);
             Assert.IsFalse(build.WirePreviewToGround, "건물 조준");
             Assert.That(build.WirePreviewLength, Is.InRange(55.0, 65.0), "두 전선 고정점 사이 약 60m");
-            Assert.AreEqual(3, build.WirePreviewCost, "60m = 자원 3");
+            Assert.AreEqual(new ResourceCost(3, 0), build.WirePreviewCost, "60m = 자원 3");
             Assert.IsNotNull(Gm.Wires.PreviewLine);
             Assert.IsTrue(Gm.Wires.PreviewLine.gameObject.activeSelf);
             Assert.AreSame(Gm.Catalog.wireMaterial, Gm.Wires.PreviewLine.sharedMaterial, "이을 수 있으면 청록 미리보기");
@@ -647,12 +647,13 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(build.Preview.IsVisible, "Mk1 기둥 유령");
             Assert.AreSame(Gm.Catalog.previewValidMaterial, build.Preview.CurrentMaterial, "유령: 초록");
             Assert.AreSame(Gm.Catalog.wireMaterial, Gm.Wires.PreviewLine.sharedMaterial);
-            int poleCost = Gm.Buildings.CostOf(BuildingKind.WirePoleMk1);
-            Assert.Greater(build.WirePreviewCost, poleCost, "빈 땅의 비용 = 기둥 + 전선");
+            int poleCost = Gm.Buildings.CostOf(BuildingKind.WirePoleMk1).Total;
+            Assert.Greater(build.WirePreviewCost.Total, poleCost, "빈 땅의 비용 = 기둥 + 전선");
 
             int count = Building.All.Count;
             wallet = Gm.Wallet.Amount;
-            int previewedTotal = build.WirePreviewCost;
+            ResourceCost previewedTotal = build.WirePreviewCost;
+            ResourceCost beforePreviewedCharge = Gm.Wallet.Balance;
             input.FirePressed = true;
             yield return null;
             input.FirePressed = false;
@@ -662,7 +663,8 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(1, pole.Tier);
             Assert.AreSame(world.Planet, pole.Body);
             Assert.IsTrue(Power.IsLinked(c, pole));
-            Assert.AreEqual(wallet - previewedTotal, Gm.Wallet.Amount, "미리본 합계(기둥 + 전선)를 차감");
+            Assert.AreEqual(wallet - previewedTotal.Total, Gm.Wallet.Amount, "미리본 합계(기둥 + 전선)를 차감");
+            Assert.AreEqual(beforePreviewedCharge - previewedTotal, Gm.Wallet.Balance, "미리본 두 성분이 각각 차감된다");
             Assert.AreEqual(2, Gm.Wires.LineCount);
 
             // 4) 우클릭: 선택 중이면 선택만 취소 (도구 · 전선은 그대로) -> 하늘을 보고 우클릭: 철거할 전선이 없으니 도구 취소 -> 우클릭: 메뉴 닫기
@@ -739,7 +741,7 @@ namespace ProjectMeteor.Tests
             input.CancelPressed = false;
             Assert.IsFalse(Power.IsLinked(a, b), "우클릭: 가리킨 전선 철거");
             Assert.AreEqual(start, Gm.Wallet.Amount, "지불액 전액 환불");
-            StringAssert.Contains("전선 환불 +" + cost, Gm.ToastText);
+            StringAssert.Contains("전선 환불 나무 +" + cost, Gm.ToastText);
             Assert.AreEqual(BuildTool.Wire, build.Tool, "전선을 철거해도 도구는 그대로");
             Assert.IsTrue(build.MenuOpen);
             Assert.AreEqual(0, Gm.Wires.LineCount, "선도 사라졌다");
@@ -800,7 +802,7 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(i + 1, placed.Tier);
                 Assert.AreEqual(kind, placed.Kind);
                 Assert.AreEqual(capacities[i], placed.WireCapacity, "Mk" + (i + 1) + " 연결 수");
-                Assert.AreEqual(wallet - Gm.Buildings.CostOf(kind), Gm.Wallet.Amount, "비용 지불");
+                Assert.AreEqual(wallet - Gm.Buildings.CostOf(kind).Total, Gm.Wallet.Amount, "비용 지불");
                 Assert.AreSame(world.Planet, placed.Body, "행성의 자식으로 세워진다");
                 Assert.AreEqual(0, player.GetComponent<PistolWeapon>().ShotsFired, "설치 클릭으로 총이 나가면 안 된다");
                 lines.Add($"{placed.DisplayName} 비용 {wallet - Gm.Wallet.Amount} 연결 {placed.WireCapacity}");
@@ -844,7 +846,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(WireCheck.Ok, build.WirePreviewCheck);
             Assert.IsFalse(build.WirePreviewToGround);
             Assert.That(build.WirePreviewLength, Is.InRange(25.0, 35.0), "두 추출기 사이 약 30m");
-            Assert.AreEqual(2, build.WirePreviewCost, "30m = 자원 2");
+            Assert.AreEqual(new ResourceCost(2, 0), build.WirePreviewCost, "30m = 자원 2");
             Assert.IsTrue(line.gameObject.activeSelf);
             Assert.AreSame(Gm.Catalog.wireMaterial, line.sharedMaterial, "청록");
             Assert.IsTrue(Gm.Wires.PreviewIsValid);
@@ -885,7 +887,7 @@ namespace ProjectMeteor.Tests
             yield return null;
             yield return null;
             Assert.AreEqual(WireCheck.Funds, build.WirePreviewCheck);
-            Assert.AreEqual(2, build.WirePreviewCost, "필요한 비용은 그대로 보인다");
+            Assert.AreEqual(new ResourceCost(2, 0), build.WirePreviewCost, "필요한 비용은 그대로 보인다");
             Assert.AreSame(Gm.Catalog.wireInvalidMaterial, line.sharedMaterial);
             SetWallet(1000);
             yield return null;

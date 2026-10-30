@@ -90,7 +90,7 @@ namespace ProjectMeteor.Tests
         public void Upgrade_ChargesTheTierBuildCostRatio_AndKeepsTheSameObjectAndPrefab()
         {
             EnergyConfig energy = world.Config.energy;
-            world.Gm.Wallet.Add(100000);
+            world.Fund(50000, 50000);
             Extractor current = world.SpawnExtractor(Vector3.up, 1, 1);
             GameObject original = current.gameObject;
             string originalName = current.name;
@@ -100,12 +100,16 @@ namespace ProjectMeteor.Tests
             for (int level = 1; level < energy.tierMaxLevel; level++)
             {
                 int before = world.Gm.Wallet.Amount;
-                int cost = Mathf.RoundToInt(world.Gm.Buildings.CostOf(current.Kind) * energy.upgradeCostRatios[level - 1]);
-                Assert.AreEqual(cost, current.NextUpgradeCost, "HUD에 보이는 비용");
+                ResourceCost expectedCost = ResourceCost.FromTotal(world.Config.build.extractorCost, world.Config.build.extractorWood).ScaleRounded(energy.upgradeCostRatios[level - 1]);
+                int cost = expectedCost.Total;
+                ResourceCost beforeBalance = world.Gm.Wallet.Balance;
+                Assert.AreEqual(expectedCost, current.NextUpgradeCost);
+                Assert.AreEqual(cost, current.NextUpgradeCost.Total, "HUD에 보이는 비용");
 
                 Assert.IsTrue(world.Gm.Buildings.TryUpgrade(current, out string message), message);
                 int spent = before - world.Gm.Wallet.Amount;
                 Assert.AreEqual(cost, spent, $"Lv{level}->Lv{level + 1} 실제 지불");
+                Assert.AreEqual(beforeBalance - expectedCost, world.Gm.Wallet.Balance);
 
                 Assert.AreEqual(1, Building.All.Count, "제자리 업그레이드 뒤에도 시설은 하나");
                 Assert.AreSame(current, Building.All[0]);
@@ -127,12 +131,12 @@ namespace ProjectMeteor.Tests
         public void Upgrade_Fails_AndKeepsEverything_WhenNotEnoughResources()
         {
             Extractor e = world.SpawnExtractor(Vector3.up, 1, 1);
-            int cost = e.NextUpgradeCost;
+            int cost = e.NextUpgradeCost.Total;
             Assert.Greater(cost, 0);
-            world.Gm.Wallet.TrySpend(world.Gm.Wallet.Amount); // 전부 소진
+            world.Drain(); // 두 자원 모두 소진
 
             Assert.IsFalse(world.Gm.Buildings.TryUpgrade(e, out string message));
-            StringAssert.Contains(cost.ToString(), message);
+            StringAssert.Contains(e.NextUpgradeCost.ToString(), message);
             Assert.AreEqual(0, world.Gm.Wallet.Amount);
             Assert.AreEqual(1, e.Level);
             Assert.IsFalse(e.IsDestroyed);
@@ -143,7 +147,7 @@ namespace ProjectMeteor.Tests
         {
             Extractor ex = world.SpawnExtractor(TestWorld.Dir(0f, 90f), 1, 1);
             Turret turret = world.SpawnTurret(TestWorld.Dir(20f, 90f - 5f));
-            world.Gm.Wallet.Add(10000);
+            world.Fund(5000, 5000);
             Assert.IsTrue(world.Gm.Power.Connect(ex, turret));
 
             Assert.IsTrue(world.Gm.Buildings.TryUpgrade(ex, out _));

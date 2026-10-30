@@ -38,7 +38,7 @@ namespace ProjectMeteor.Tests
             world.Planet.RotationSpeedDeg = 0f;
             pad = world.SpawnLaunchPad(TestWorld.Dir(30f, 20f));
             player = world.SpawnPlayer(TestWorld.Dir(30.4f, 20f));
-            world.Gm.Wallet.Add(1000);
+            TestWorld.Fund(world.Gm.Wallet, 500, 500);
             Assert.IsTrue(Ships.UseShipyard(pad, player), "건조");
             Spaceship ship = Ships.Ship;
             player.transform.position = ship.BoardSocket.position + ship.transform.right * 2f;
@@ -54,7 +54,7 @@ namespace ProjectMeteor.Tests
             var input = new FakeInput();
             GameInput.Source = input;
             world.Planet.RotationSpeedDeg = 0f;
-            world.Gm.Wallet.Add(500);
+            TestWorld.Fund(world.Gm.Wallet, 250, 250);
             PlayerController player = world.SpawnPlayer(Vector3.up);
             world.CreateCamera();
             // 건조소 충돌체는 갑판 높이(1.1m)까지만이라 눈높이 수평 시선은 갑판 위로 지나간다: 8도 내려다보면 정면 10m 의 갑판 윗면(앞 가장자리 약 2.5m 앞)에 맞는다
@@ -307,7 +307,7 @@ namespace ProjectMeteor.Tests
             world.Planet.RotationSpeedDeg = 0f;
             LaunchPad pad = world.SpawnLaunchPad(TestWorld.Dir(30f, 20f));
             PlayerController player = world.SpawnPlayer(TestWorld.Dir(30.4f, 20f));
-            world.Gm.Wallet.Add(1000);
+            TestWorld.Fund(world.Gm.Wallet, 500, 500);
             Assert.IsTrue(Ships.UseShipyard(pad, player));
             Spaceship ship = Ships.Ship;
             float onDeck = (ship.transform.position - world.Planet.Center).magnitude - world.Planet.Radius;

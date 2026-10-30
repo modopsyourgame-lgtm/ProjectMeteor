@@ -24,7 +24,7 @@ namespace ProjectMeteor.Tests
             silo.EnsureRound();
         }
 
-        void Wallet(int amount) { world.Gm.Wallet.TrySpend(world.Gm.Wallet.Amount); world.Gm.Wallet.Add(amount); }
+        void Wallet(int amount) { world.Gm.Wallet.TrySpend(world.Gm.Wallet.Balance); world.SetFunds(0, amount); }
 
         List<Meteor> Cluster(int count, MeteorSize size = MeteorSize.Small, float altitude = 300)
         {
@@ -135,7 +135,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(NukeState.Idle, silo.State); Assert.IsFalse(silo.Automatic);
             silo.ToggleAutomatic(); silo.Tick(1);
             Assert.AreEqual(NukeState.Warning, silo.State);
-            world.Gm.Wallet.TrySpend(200); silo.Tick(3);
+            world.Gm.Wallet.TrySpend(new ResourceCost(0, 200)); silo.Tick(3);
             Assert.AreEqual(NukeState.Idle, silo.State); Assert.AreEqual(0, world.Gm.Wallet.Amount); Assert.AreEqual(0, silo.LaunchCount);
         }
 

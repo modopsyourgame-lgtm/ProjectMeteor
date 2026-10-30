@@ -38,28 +38,28 @@ namespace ProjectMeteor
             gm = manager;
         }
 
-        public int CostOf(BuildingKind kind)
+        public ResourceCost CostOf(BuildingKind kind)
         {
             BuildConfig cfg = gm.Config.build;
             switch (kind)
             {
-                case BuildingKind.Extractor: return cfg.extractorCost;
-                case BuildingKind.ExtractorTier2: return cfg.extractorTier2Cost;
-                case BuildingKind.ExtractorTier3: return cfg.extractorTier3Cost;
-                case BuildingKind.NukeSilo: return gm.Config.nuke.buildCost;
-                case BuildingKind.Turret: return cfg.turretCost;
-                case BuildingKind.MissileLauncher: return cfg.missileLauncherCost;
-                case BuildingKind.Laser: return cfg.laserCost;
-                case BuildingKind.ShieldGenerator: return cfg.shieldGeneratorCost;
-                case BuildingKind.Radar: return cfg.radarCost;
-                case BuildingKind.Pylon: return cfg.pylonCost;
-                case BuildingKind.LaunchPad: return cfg.launchPadCost;
-                case BuildingKind.Transmitter: return cfg.transmitterCost;
-                case BuildingKind.Receiver: return cfg.receiverCost;
-                case BuildingKind.WirePoleMk1: return cfg.wirePoleMk1Cost;
-                case BuildingKind.WirePoleMk2: return cfg.wirePoleMk2Cost;
-                case BuildingKind.WirePoleMk3: return cfg.wirePoleMk3Cost;
-                default: return cfg.turretCost;
+                case BuildingKind.Extractor: return ResourceCost.FromTotal(cfg.extractorCost, cfg.extractorWood);
+                case BuildingKind.ExtractorTier2: return ResourceCost.FromTotal(cfg.extractorTier2Cost, cfg.extractorTier2Wood);
+                case BuildingKind.ExtractorTier3: return ResourceCost.FromTotal(cfg.extractorTier3Cost, cfg.extractorTier3Wood);
+                case BuildingKind.NukeSilo: return ResourceCost.FromTotal(gm.Config.nuke.buildCost, gm.Config.nuke.buildWood);
+                case BuildingKind.Turret: return ResourceCost.FromTotal(cfg.turretCost, cfg.turretWood);
+                case BuildingKind.MissileLauncher: return ResourceCost.FromTotal(cfg.missileLauncherCost, cfg.missileLauncherWood);
+                case BuildingKind.Laser: return ResourceCost.FromTotal(cfg.laserCost, cfg.laserWood);
+                case BuildingKind.ShieldGenerator: return ResourceCost.FromTotal(cfg.shieldGeneratorCost, cfg.shieldGeneratorWood);
+                case BuildingKind.Radar: return ResourceCost.FromTotal(cfg.radarCost, cfg.radarWood);
+                case BuildingKind.Pylon: return ResourceCost.FromTotal(cfg.pylonCost, cfg.pylonWood);
+                case BuildingKind.LaunchPad: return ResourceCost.FromTotal(cfg.launchPadCost, cfg.launchPadWood);
+                case BuildingKind.Transmitter: return ResourceCost.FromTotal(cfg.transmitterCost, cfg.transmitterWood);
+                case BuildingKind.Receiver: return ResourceCost.FromTotal(cfg.receiverCost, cfg.receiverWood);
+                case BuildingKind.WirePoleMk1: return ResourceCost.FromTotal(cfg.wirePoleMk1Cost, cfg.wirePoleMk1Wood);
+                case BuildingKind.WirePoleMk2: return ResourceCost.FromTotal(cfg.wirePoleMk2Cost, cfg.wirePoleMk2Wood);
+                case BuildingKind.WirePoleMk3: return ResourceCost.FromTotal(cfg.wirePoleMk3Cost, cfg.wirePoleMk3Wood);
+                default: return ResourceCost.FromTotal(cfg.turretCost, cfg.turretWood);
             }
         }
 
@@ -214,7 +214,7 @@ namespace ProjectMeteor
                 return false;
             }
 
-            int cost = extractor.NextUpgradeCost;
+            ResourceCost cost = extractor.NextUpgradeCost;
             if (!gm.Wallet.TrySpend(cost))
             {
                 message = "자원이 부족합니다 (필요 " + cost + ")";
@@ -247,16 +247,16 @@ namespace ProjectMeteor
         /// 손상과 상관없이 종류와 업그레이드에 쓴 비용만으로 정해진다 (전선 환불은 따로: 붙은 전선이 지불한 값을 그대로 돌려받는다 - <see cref="TryDemolish"/>).
         /// 반올림은 <see cref="Mathf.RoundToInt(float)"/> (가장 가까운 정수, 정확히 .5 는 짝수 쪽). 건물이 없으면 0.
         /// </summary>
-        public int RefundOf(Building b)
+        public ResourceCost RefundOf(Building b)
         {
-            if (b == null) return 0;
+            if (b == null) return ResourceCost.Zero;
             DemolishConfig demolish = gm.Config.demolish;
             // 회수 비율은 0~1 로 자른다: 에셋을 손으로 고쳐 1 을 넘기면 건설 -> 철거를 되풀이할 때마다 자원이 불어난다 (인스펙터의 Range 는 YAML 직접 수정을 막지 못한다). NaN 은 0.
             float installRatio = Mathf.Clamp01(demolish.refundRatio);
             float upgradeRatio = Mathf.Clamp01(demolish.upgradeRefundRatio);
-            int install = Mathf.RoundToInt(CostOf(b.Kind) * installRatio);
-            int upgrades = Mathf.RoundToInt(b.UpgradeSpent * upgradeRatio);
-            return Mathf.Max(0, install) + Mathf.Max(0, upgrades);
+            ResourceCost install = CostOf(b.Kind).ScaleRounded(installRatio).NonNegative();
+            ResourceCost upgrades = b.UpgradeSpent.ScaleRounded(upgradeRatio).NonNegative();
+            return install + upgrades;
         }
 
         /// <summary>
@@ -274,14 +274,14 @@ namespace ProjectMeteor
                 return false;
             }
 
-            int bodyRefund = RefundOf(b);          // 종류 · 업그레이드 비용은 Dismantle 전에 읽어 둔다
-            int walletBefore = gm.Wallet.Amount;
+            ResourceCost bodyRefund = RefundOf(b); // 종류 · 업그레이드 비용은 Dismantle 전에 읽어 둔다
+            int woodBefore = gm.Wallet.Wood;
             b.Dismantle();                         // 전선 제거 + 전선 환불(지갑에 더하고 "전선 환불 +N" 알림)
-            int wireRefund = Mathf.Max(0, gm.Wallet.Amount - walletBefore);
+            int wireRefund = Mathf.Max(0, gm.Wallet.Wood - woodBefore);
             gm.Wallet.Add(bodyRefund);
             gm.Stats.BuildingsDemolished++;
 
-            message = wireRefund > 0 ? "철거: 건물 +" + bodyRefund + ", 전선 +" + wireRefund : "철거: 건물 +" + bodyRefund;
+            message = wireRefund > 0 ? "철거: 건물 +" + bodyRefund + ", 전선 +나무 " + wireRefund : "철거: 건물 +" + bodyRefund;
             gm.Toast(message);                     // 마지막에 쓴다: 위의 전선 환불 알림을 덮어쓴다
             return true;
         }

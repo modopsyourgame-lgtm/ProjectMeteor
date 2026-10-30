@@ -708,7 +708,7 @@ namespace ProjectMeteor.Tests
             DebrisCountProperty.SetValue(interactor, 2);
             DebrisAmountProperty.SetValue(interactor, 30);
             hud.RefreshNow();
-            Assert.AreEqual("[E] 파편 줍기  (+30)", hud.PromptContent, "파편 줍기가 철거 안내보다 먼저");
+            Assert.AreEqual("[E] 파편 줍기  (광석 +30)", hud.PromptContent, "파편 줍기가 철거 안내보다 먼저");
             DebrisCountProperty.SetValue(interactor, 0);
             DebrisAmountProperty.SetValue(interactor, 0);
             hud.RefreshNow();
@@ -717,7 +717,7 @@ namespace ProjectMeteor.Tests
             // 우주선 건조소를 바라보면 건조 안내가 더 높다
             LaunchPad pad = world.SpawnLaunchPad(TestWorld.Dir(60f, 40f));
             Aim(pad);
-            int cost = Gm.Ships.BuildCost;
+            ResourceCost cost = Gm.Ships.BuildCost;
             Assert.AreEqual(HudView.ShipBuildPromptText(cost, Gm.Wallet.CanAfford(cost)), hud.PromptContent, "건조소: 우주선 건조 안내가 철거 안내보다 먼저");
             Aim(turret);
 
@@ -729,7 +729,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual("철거 40%  " + turret.DisplayName, hud.PromptContent, "진행 라벨이 파편 줍기 안내보다 먼저");
             ReleaseDemolish(turret);
             hud.RefreshNow();
-            Assert.AreEqual("[E] 파편 줍기  (+30)", hud.PromptContent, "놓으면 다시 파편 줍기");
+            Assert.AreEqual("[E] 파편 줍기  (광석 +30)", hud.PromptContent, "놓으면 다시 파편 줍기");
 
             // 조작이 멈춰 있으면(커서가 풀렸으면) 조작 재개 안내가 가장 높고 철거 안내는 없다
             DebrisCountProperty.SetValue(interactor, 0);

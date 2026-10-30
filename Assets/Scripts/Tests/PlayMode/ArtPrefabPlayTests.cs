@@ -138,7 +138,7 @@ namespace ProjectMeteor.Tests
         {
             BuildingService svc = world.Gm.Buildings;
             var catalog = world.Catalog;
-            world.Gm.Wallet.Add(10000);   // 자원이 모자라면 유령이 무효 색이 된다
+            world.Fund(5000, 5000);   // 자원이 모자라면 유령이 무효 색이 된다
             Placement ok = svc.EvaluateAt(world.SurfacePoint(TestWorld.Dir(10f, 10f)), Vector3.forward, null, BuildingKind.Turret);
             Assert.IsTrue(ok.IsValid, ok.Result.ToString());
             int totalSlots = 0, models = 0;
@@ -199,12 +199,12 @@ namespace ProjectMeteor.Tests
                 BuildingKind kind = WirePole.KindOfTier(tier);
                 Assert.AreSame(poles[tier - 1], svc.PrefabOf(kind), kind + ": 건설 서비스가 등급의 프리팹을 준다");
                 Assert.AreSame(poles[tier - 1], catalog.GetBuildingPrefab(kind), kind + ": 카탈로그가 등급의 프리팹을 준다");
-                Assert.Greater(svc.CostOf(kind), 0, kind + ": 건설 비용");
+                Assert.Greater(svc.CostOf(kind).Total, 0, kind + ": 건설 비용");
                 Assert.AreEqual(build.footprint.wirePole, svc.FootprintOf(kind), 1e-4f, kind + ": 점유 반경은 설정의 전선 기둥 값");
-                lines.Add($"Mk{tier} 비용 {svc.CostOf(kind)}");
+                lines.Add($"Mk{tier} 비용 {svc.CostOf(kind).Total}");
             }
-            Assert.Less(svc.CostOf(BuildingKind.WirePoleMk1), svc.CostOf(BuildingKind.WirePoleMk2), "건설 비용 Mk1 < Mk2");
-            Assert.Less(svc.CostOf(BuildingKind.WirePoleMk2), svc.CostOf(BuildingKind.WirePoleMk3), "건설 비용 Mk2 < Mk3");
+            Assert.Less(svc.CostOf(BuildingKind.WirePoleMk1).Total, svc.CostOf(BuildingKind.WirePoleMk2).Total, "건설 비용 Mk1 < Mk2");
+            Assert.Less(svc.CostOf(BuildingKind.WirePoleMk2).Total, svc.CostOf(BuildingKind.WirePoleMk3).Total, "건설 비용 Mk2 < Mk3");
             Metric.Log($"전선 기둥 프리팹 3종: 같은 WirePole 모델 · 같은 메시, Accent 재질만 다름 (Art_Accent / Art_Accent_Mk2 / Art_Accent_Mk3), 모델 구성 [{shape}], 등급 1/2/3 · 연결 수 4/7/10 · 전선 고정점 Socket_Wire 높이 약 2m, {string.Join(" < ", lines)}, 점유 반경 {build.footprint.wirePole}m");
         }
 

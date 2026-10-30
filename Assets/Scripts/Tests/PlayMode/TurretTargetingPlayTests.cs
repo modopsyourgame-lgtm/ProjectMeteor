@@ -348,7 +348,7 @@ namespace ProjectMeteor.Tests
         public void NewTurrets_StartWithTheConfigDefault_OnBothConstructionPaths(TurretTargetMode configured)
         {
             world = TestWorld.Create(c => c.turret.defaultTargetMode = configured);
-            world.Gm.Wallet.Add(1000);
+            TestWorld.Fund(world.Gm.Wallet, 500, 500);
 
             Turret spawned = world.SpawnTurret(TestWorld.Dir(0f, 90f)); // 프리팹을 바로 세운 경로
             TurretTargetMode spawnedStart = spawned.TargetMode;

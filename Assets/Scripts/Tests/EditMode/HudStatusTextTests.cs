@@ -261,40 +261,40 @@ namespace ProjectMeteor.Tests
         [Test]
         public void TheWirePreviewLine_ShowsLengthMaxAndCost_WhenTheWireCanBeMade()
         {
-            Assert.AreEqual("길이 63m / 최대 100m · 비용 3", HudText.WirePreviewLine(WireCheck.Ok, 63, 100, 3, false), "건물까지: 명세 예시 그대로");
-            Assert.AreEqual("길이 63m / 최대 100m · 기둥 포함 비용 23", HudText.WirePreviewLine(WireCheck.Ok, 63, 100, 23, true), "빈 땅까지: 자동으로 세울 기둥 값이 비용에 들어 있다");
-            Assert.AreEqual("길이 250m / 최대 300m · 비용 10", HudText.WirePreviewLine(WireCheck.Ok, 250, 300, 10, false), "송전탑끼리는 최대 300m");
-            Assert.AreEqual("길이 0m / 최대 100m · 비용 0", HudText.WirePreviewLine(WireCheck.Ok, 0, 100, 0, false));
-            Assert.AreEqual("길이 100m / 최대 100m · 비용 4", HudText.WirePreviewLine(WireCheck.Ok, 100, 100, 4, false), "경계 100m 는 이을 수 있다");
+            Assert.AreEqual("길이 63m / 최대 100m\n비용 나무 3 · 광석 0", HudText.WirePreviewLine(WireCheck.Ok, 63, 100, new ResourceCost(3, 0), false), "건물까지: 명세 예시 그대로");
+            Assert.AreEqual("길이 63m / 최대 100m\n기둥 포함 비용 나무 18 · 광석 5", HudText.WirePreviewLine(WireCheck.Ok, 63, 100, new ResourceCost(18, 5), true), "빈 땅까지: 자동으로 세울 기둥 값이 비용에 들어 있다");
+            Assert.AreEqual("길이 250m / 최대 300m\n비용 나무 10 · 광석 0", HudText.WirePreviewLine(WireCheck.Ok, 250, 300, new ResourceCost(10, 0), false), "송전탑끼리는 최대 300m");
+            Assert.AreEqual("길이 0m / 최대 100m\n비용 나무 0 · 광석 0", HudText.WirePreviewLine(WireCheck.Ok, 0, 100, new ResourceCost(0, 0), false));
+            Assert.AreEqual("길이 100m / 최대 100m\n비용 나무 4 · 광석 0", HudText.WirePreviewLine(WireCheck.Ok, 100, 100, new ResourceCost(4, 0), false), "경계 100m 는 이을 수 있다");
             // 가장 긴 문구도 메뉴 글자 폭 안: 화면에서는 글자 20 (메뉴 글자 22 의 약 91%) 으로 그린다
-            string longest = HudText.WirePreviewLine(WireCheck.Ok, 100, 100, 24, true);
-            Assert.AreEqual("길이 100m / 최대 100m · 기둥 포함 비용 24", longest);
-            Assert.LessOrEqual(EstimatedWidth(longest) * 20f / 22f, MenuTextWidth * 0.95f, "글자 20 으로 그리면 메뉴 글자 폭 450px 안에 들어간다 (추정 " + (EstimatedWidth(longest) * 20f / 22f).ToString("F0") + "px)");
+            string longest = HudText.WirePreviewLine(WireCheck.Ok, 100, 100, new ResourceCost(19, 5), true);
+            Assert.AreEqual("길이 100m / 최대 100m\n기둥 포함 비용 나무 19 · 광석 5", longest);
+            foreach (string row in longest.Split('\n')) Assert.LessOrEqual(EstimatedWidth(row) * 20f / 22f, MenuTextWidth * 0.95f, "글자 20 으로 그리면 메뉴 글자 폭 450px 안에 들어간다 (추정 " + (EstimatedWidth(row) * 20f / 22f).ToString("F0") + "px)");
         }
 
         [Test]
         public void TheWirePreviewLine_NamesTheReason_WhenTheWireCannotBeMade()
         {
-            Assert.AreEqual("너무 김 (123m / 최대 100m)", HudText.WirePreviewLine(WireCheck.TooLong, 123, 100, 5, false), "명세 예시 그대로");
-            Assert.AreEqual("너무 김 (320m / 최대 300m)", HudText.WirePreviewLine(WireCheck.TooLong, 320, 300, 13, false));
-            Assert.AreEqual("시작 건물 연결 가득", HudText.WirePreviewLine(WireCheck.CapacityA, 40, 100, 2, false), "첫 번째로 고른 건물의 연결 수가 찼다");
-            Assert.AreEqual("대상 건물 연결 가득", HudText.WirePreviewLine(WireCheck.CapacityB, 40, 100, 2, false), "조준한 건물의 연결 수가 찼다");
-            Assert.AreEqual("자원 부족 (필요 3)", HudText.WirePreviewLine(WireCheck.Funds, 63, 100, 3, false));
-            Assert.AreEqual("자원 부족 (필요 23)", HudText.WirePreviewLine(WireCheck.Funds, 63, 100, 23, true), "빈 땅까지: 필요한 값은 기둥 + 전선 합계");
-            Assert.AreEqual("다른 천체", HudText.WirePreviewLine(WireCheck.DifferentBody, 0, 100, 0, false));
-            Assert.AreEqual("이미 이어짐", HudText.WirePreviewLine(WireCheck.Duplicate, 0, 100, 0, false));
-            Assert.AreEqual("자리 없음", HudText.WirePreviewLine(WireCheck.NoPlacement, 20, 100, 0, true));
-            Assert.AreEqual("송수신기끼리는 전선 불가", HudText.WirePreviewLine(WireCheck.RelayPair, 0, 100, 0, false));
-            Assert.AreEqual(string.Empty, HudText.WirePreviewLine(WireCheck.Self, 0, 100, 0, false), "첫 건물을 가리키는 중: 보여 줄 정보가 없다");
+            Assert.AreEqual("너무 김 (123m / 최대 100m)", HudText.WirePreviewLine(WireCheck.TooLong, 123, 100, new ResourceCost(5, 0), false), "명세 예시 그대로");
+            Assert.AreEqual("너무 김 (320m / 최대 300m)", HudText.WirePreviewLine(WireCheck.TooLong, 320, 300, new ResourceCost(13, 0), false));
+            Assert.AreEqual("시작 건물 연결 가득", HudText.WirePreviewLine(WireCheck.CapacityA, 40, 100, new ResourceCost(2, 0), false), "첫 번째로 고른 건물의 연결 수가 찼다");
+            Assert.AreEqual("대상 건물 연결 가득", HudText.WirePreviewLine(WireCheck.CapacityB, 40, 100, new ResourceCost(2, 0), false), "조준한 건물의 연결 수가 찼다");
+            Assert.AreEqual("자원 부족 (필요 나무 3 · 광석 0)", HudText.WirePreviewLine(WireCheck.Funds, 63, 100, new ResourceCost(3, 0), false));
+            Assert.AreEqual("자원 부족 (필요 나무 18 · 광석 5)", HudText.WirePreviewLine(WireCheck.Funds, 63, 100, new ResourceCost(18, 5), true), "빈 땅까지: 필요한 값은 기둥 + 전선 합계");
+            Assert.AreEqual("다른 천체", HudText.WirePreviewLine(WireCheck.DifferentBody, 0, 100, new ResourceCost(0, 0), false));
+            Assert.AreEqual("이미 이어짐", HudText.WirePreviewLine(WireCheck.Duplicate, 0, 100, new ResourceCost(0, 0), false));
+            Assert.AreEqual("자리 없음", HudText.WirePreviewLine(WireCheck.NoPlacement, 20, 100, new ResourceCost(0, 0), true));
+            Assert.AreEqual("송수신기끼리는 전선 불가", HudText.WirePreviewLine(WireCheck.RelayPair, 0, 100, new ResourceCost(0, 0), false));
+            Assert.AreEqual(string.Empty, HudText.WirePreviewLine(WireCheck.Self, 0, 100, new ResourceCost(0, 0), false), "첫 건물을 가리키는 중: 보여 줄 정보가 없다");
             foreach (WireCheck check in System.Enum.GetValues(typeof(WireCheck)))
             {
-                string line = HudText.WirePreviewLine(check, 50, 100, 2, false);
+                string line = HudText.WirePreviewLine(check, 50, 100, new ResourceCost(2, 0), false);
                 if (check == WireCheck.Self) Assert.IsEmpty(line);
                 else Assert.IsNotEmpty(line, check + " 은 보여 줄 문구가 있다");
                 if (check != WireCheck.Ok) StringAssert.DoesNotContain("길이", line, check + ": 못 이을 때는 길이/최대 요약이 아니라 이유");
             }
             Assert.AreEqual(10, System.Enum.GetValues(typeof(WireCheck)).Length, "판정 10가지(Ok 포함)가 모두 문구를 가진다 - 새 판정을 더하면 문구도 정한다");
-            Metric.Log($"전선 미리보기 정보 줄: 이을 수 있음 '{HudText.WirePreviewLine(WireCheck.Ok, 63, 100, 3, false)}' / 빈 땅 '{HudText.WirePreviewLine(WireCheck.Ok, 63, 100, 23, true)}' / 너무 김 '{HudText.WirePreviewLine(WireCheck.TooLong, 123, 100, 5, false)}' / 연결 가득 '{HudText.WirePreviewLine(WireCheck.CapacityB, 0, 100, 0, false)}' / 자원 부족 '{HudText.WirePreviewLine(WireCheck.Funds, 63, 100, 23, true)}'");
+            Metric.Log($"전선 미리보기 정보 줄: 이을 수 있음 '{HudText.WirePreviewLine(WireCheck.Ok, 63, 100, new ResourceCost(3, 0), false)}' / 빈 땅 '{HudText.WirePreviewLine(WireCheck.Ok, 63, 100, new ResourceCost(18, 5), true)}' / 너무 김 '{HudText.WirePreviewLine(WireCheck.TooLong, 123, 100, new ResourceCost(5, 0), false)}' / 연결 가득 '{HudText.WirePreviewLine(WireCheck.CapacityB, 0, 100, new ResourceCost(0, 0), false)}' / 자원 부족 '{HudText.WirePreviewLine(WireCheck.Funds, 63, 100, new ResourceCost(18, 5), true)}'");
         }
 
         [Test]

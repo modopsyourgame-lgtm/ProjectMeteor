@@ -53,7 +53,7 @@ namespace ProjectMeteor
             if (!WireMath.Within(length, MaxLengthOf(a, b))) return WireCheck.TooLong;
             if (gm.Power.WireCountOf(a) >= a.WireCapacity) return WireCheck.CapacityA;
             if (gm.Power.WireCountOf(b) >= b.WireCapacity) return WireCheck.CapacityB;
-            if (!gm.Wallet.CanAfford(cost)) return WireCheck.Funds;
+            if (!gm.Wallet.CanAfford(new ResourceCost(cost, 0))) return WireCheck.Funds;
             return WireCheck.Ok;
         }
 
@@ -62,14 +62,14 @@ namespace ProjectMeteor
         {
             result = Check(a, b, out _, out int cost);
             if (result != WireCheck.Ok) return false;
-            if (!gm.Wallet.TrySpend(cost))
+            if (!gm.Wallet.TrySpend(new ResourceCost(cost, 0)))
             {
                 result = WireCheck.Funds;
                 return false;
             }
             if (!gm.Power.Connect(a, b, cost))
             {
-                gm.Wallet.Add(cost);   // (판정과 연결 사이에 상태가 바뀐 경우 - 지출을 되돌린다)
+                gm.Wallet.Add(new ResourceCost(cost, 0)); // 판정과 연결 사이에 실패하면 나무를 되돌린다.
                 result = WireCheck.Self;
                 return false;
             }
@@ -85,7 +85,7 @@ namespace ProjectMeteor
         // ── 빈 땅 클릭: 전선 기둥 Mk1 자동 설치 + 연결 ─────────────
 
         /// <summary>전선 기둥(등급)의 건설 비용</summary>
-        public int PoleCost(int tier) => gm.Buildings.CostOf(WirePole.KindOfTier(tier));
+        public ResourceCost PoleCost(int tier) => gm.Buildings.CostOf(WirePole.KindOfTier(tier));
 
         /// <summary>
         /// 새로 세울 전선 기둥의 전선 고정점 월드 위치 (아직 세우기 전에 길이를 미리 재기 위해): 프리팹의 고정점(<c>Socket_Wire</c>)의 로컬 위치를 배치 자세에 얹는다.
@@ -104,11 +104,11 @@ namespace ProjectMeteor
         /// 첫 건물에서 빈 땅(배치 판정 placement)으로 전선을 뽑는다면 이을 수 있는가: Mk1 기둥 자리가 유효하고(점유 · 거리 · 프리팹) 첫 건물의 연결 수가 남고 길이가 최대 이하이고
         /// <b>기둥 비용 + 전선 비용</b> 합계를 낼 수 있어야 한다. NoPlacement / DifferentBody / CapacityA / TooLong / Funds / Ok.
         /// </summary>
-        public WireCheck CheckNewPole(Building first, Placement placement, out double length, out int wireCost, out int totalCost)
+        public WireCheck CheckNewPole(Building first, Placement placement, out double length, out int wireCost, out ResourceCost totalCost)
         {
             length = 0.0;
             wireCost = 0;
-            totalCost = 0;
+            totalCost = ResourceCost.Zero;
             if (first == null || first.IsDestroyed) return WireCheck.Self;
             if (placement.Result != PlaceResult.Ok && placement.Result != PlaceResult.NotEnoughResources) return WireCheck.NoPlacement;   // 자원은 아래에서 합계로 본다
             if (placement.Body == null || placement.Body != first.Body) return WireCheck.DifferentBody;
@@ -117,7 +117,7 @@ namespace ProjectMeteor
             BuildingKind kind = BuildingKind.WirePoleMk1;
             length = WireMath.Length(DVec3.From(first.WireAnchorPosition), DVec3.From(PoleAnchorAt(placement, kind)));
             wireCost = WireMath.Cost(length, Cfg.metersPerCost);
-            totalCost = gm.Buildings.CostOf(kind) + wireCost;
+            totalCost = gm.Buildings.CostOf(kind) + new ResourceCost(wireCost, 0);
             if (!WireMath.Within(length, Cfg.maxLength)) return WireCheck.TooLong;
             if (!gm.Wallet.CanAfford(totalCost)) return WireCheck.Funds;
             return WireCheck.Ok;
@@ -134,7 +134,7 @@ namespace ProjectMeteor
             if (result != WireCheck.Ok) return false;
 
             BuildingKind kind = BuildingKind.WirePoleMk1;
-            int poleCost = gm.Buildings.CostOf(kind);
+            ResourceCost poleCost = gm.Buildings.CostOf(kind);
             Building built = gm.Buildings.Place(kind, placement);
             if (built == null)
             {
@@ -194,6 +194,9 @@ namespace ProjectMeteor
         /// 판정 결과의 알림 문구 (한 번 눌렀을 때만 만든다 - 프레임마다 부르지 않는다). a · b 는 판정에 쓴 두 건물 (b 가 없으면 null), length = 직선거리, cost = 전선 비용 (자동 기둥이면 기둥 + 전선 합계).
         /// </summary>
         public string Describe(WireCheck check, Building a, Building b, double length, int cost)
+            => Describe(check, a, b, length, new ResourceCost(cost, 0));
+
+        public string Describe(WireCheck check, Building a, Building b, double length, ResourceCost cost)
         {
             switch (check)
             {

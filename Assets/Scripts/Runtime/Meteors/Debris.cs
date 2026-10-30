@@ -115,7 +115,7 @@ namespace ProjectMeteor
             if (Collected) return 0;
             Collected = true;
             All.Remove(this);
-            wallet.Add(Amount);
+            wallet.Add(new ResourceCost(0, Amount));
             Destroy(gameObject);
             return Amount;
         }

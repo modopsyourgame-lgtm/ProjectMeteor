@@ -343,10 +343,12 @@ namespace ProjectMeteor.Tests
             Debris far = LandedDebris(farDir, 40);
 
             int before = world.Gm.Wallet.Amount;
+            ResourceCost beforeBalance = world.Gm.Wallet.Balance;
             int got = interactor.CollectNearby();
 
             Assert.AreEqual(25, got);
             Assert.AreEqual(before + 25, world.Gm.Wallet.Amount);
+            Assert.AreEqual(beforeBalance + new ResourceCost(0, 25), world.Gm.Wallet.Balance);
             Assert.IsTrue(near.Collected);
             Assert.IsFalse(far.Collected, "반경 밖 파편은 줍지 않는다");
             Assert.AreEqual(25, world.Gm.Stats.ResourcesCollected);
@@ -355,6 +357,7 @@ namespace ProjectMeteor.Tests
             player.PlaceOnSurface(farDir);
             Assert.AreEqual(40, interactor.CollectNearby());
             Assert.AreEqual(before + 65, world.Gm.Wallet.Amount);
+            Assert.AreEqual(beforeBalance + new ResourceCost(0, 65), world.Gm.Wallet.Balance, "행성 파편도 나무는 지급하지 않는다");
             Metric.Log($"파편 줍기: 자원 {before} -> {world.Gm.Wallet.Amount} (반경 {pickupRadius}m 안 25, 밖 40은 이동 후 획득)");
         }
 

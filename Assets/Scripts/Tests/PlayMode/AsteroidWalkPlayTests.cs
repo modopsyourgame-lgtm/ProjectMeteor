@@ -525,9 +525,11 @@ namespace ProjectMeteor.Tests
             PlayerInteractor interactor = p.GetComponent<PlayerInteractor>();
             Frame(a, p, Vector2.zero);
             int before = world.Gm.Wallet.Amount;
+            ResourceCost beforeBalance = world.Gm.Wallet.Balance;
             int collected = interactor.CollectNearby();
             Assert.AreEqual(25, collected, "파편 수량");
             Assert.AreEqual(before + 25, world.Gm.Wallet.Amount);
+            Assert.AreEqual(beforeBalance + new ResourceCost(0, 25), world.Gm.Wallet.Balance, "소행성 파편은 광석만 지급한다");
             Assert.AreEqual(25, world.Gm.Stats.ResourcesCollected);
 
             // 행성 위 파편은 그대로 행성 소속 (소행성이 있어도 행성 쪽 동작 불변)

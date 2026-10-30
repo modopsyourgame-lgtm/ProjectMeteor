@@ -47,7 +47,7 @@ namespace ProjectMeteor
         public double WirePreviewLength { get; private set; }
 
         /// <summary>전선 비용 (자원). 빈 땅이면 새 Mk1 기둥 비용 + 전선 비용의 합계</summary>
-        public int WirePreviewCost { get; private set; }
+        public ResourceCost WirePreviewCost { get; private set; }
 
         /// <summary>빈 땅을 조준하고 있는가 (클릭하면 Mk1 기둥을 세워 잇는다). 건물을 조준하면 false</summary>
         public bool WirePreviewToGround { get; private set; }
@@ -332,7 +332,7 @@ namespace ProjectMeteor
             if (check == WireCheck.Ok && gm.Wiring.TryConnect(first, target, out check))
             {
                 ClearSelection();
-                gm.Toast("전선을 연결했습니다 (-" + cost + ")");
+                gm.Toast("전선을 연결했습니다 (-나무 " + cost + ")");
                 return;
             }
             gm.Toast(gm.Wiring.Describe(check, first, target, length, cost));
@@ -358,7 +358,7 @@ namespace ProjectMeteor
             }
 
             Building pole = null;
-            WireCheck check = gm.Wiring.CheckNewPole(first, placement, out double length, out _, out int total);
+            WireCheck check = gm.Wiring.CheckNewPole(first, placement, out double length, out _, out ResourceCost total);
             if (check == WireCheck.Ok && gm.Wiring.TryConnectNewPole(first, placement, out check, out pole))
             {
                 ClearSelection();
@@ -443,7 +443,7 @@ namespace ProjectMeteor
             {
                 preview.Hide();
                 WireCheck check = gm.Wiring.Check(first, hoverTarget, out double length, out int cost);
-                SetWirePreviewState(check, length, cost, false);
+                SetWirePreviewState(check, length, new ResourceCost(cost, 0), false);
                 wires.ShowPreview(first.WireAnchorPosition, hoverTarget.WireAnchorPosition, check == WireCheck.Ok);
                 return;
             }
@@ -451,7 +451,7 @@ namespace ProjectMeteor
             if (ground.Result != PlaceResult.NoSurface)
             {
                 // 빈 땅: 클릭하면 Mk1 기둥을 세우고 잇는다 -> 유령 + 첫 앵커에서 새 기둥 앵커까지의 곡선. 판정(기둥 자리 + 길이 + 연결 수 + 기둥 비용 합계)이 실패하면 둘 다 빨강
-                WireCheck check = gm.Wiring.CheckNewPole(first, ground, out double length, out _, out int total);
+                WireCheck check = gm.Wiring.CheckNewPole(first, ground, out double length, out _, out ResourceCost total);
                 SetWirePreviewState(check, length, total, true);
                 Placement ghost = ground;
                 if (check != WireCheck.Ok && ghost.IsValid) ghost.Result = PlaceResult.TooFar;   // 자리는 비었지만 전선을 이을 수 없다: 유령도 빨강
@@ -465,7 +465,7 @@ namespace ProjectMeteor
             wires.ShowPreview(first.WireAnchorPosition, ray.GetPoint(20f), true);
         }
 
-        void SetWirePreviewState(WireCheck check, double length, int cost, bool toGround)
+        void SetWirePreviewState(WireCheck check, double length, ResourceCost cost, bool toGround)
         {
             WirePreviewActive = true;
             WirePreviewCheck = check;
@@ -479,7 +479,7 @@ namespace ProjectMeteor
             WirePreviewActive = false;
             WirePreviewCheck = WireCheck.Ok;
             WirePreviewLength = 0.0;
-            WirePreviewCost = 0;
+            WirePreviewCost = ResourceCost.Zero;
             WirePreviewToGround = false;
         }
 

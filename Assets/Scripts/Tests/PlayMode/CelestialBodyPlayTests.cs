@@ -571,7 +571,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void Buildings_KnowTheirBody_AndOnlyBlockEachOtherOnTheSameBody()
         {
-            world.Gm.Wallet.Add(1000);
+            world.Fund(500, 500);
             Planet planet = world.Planet;
             TestBody rock = MakeTouchingRock();
             BuildingService svc = world.Gm.Buildings;
@@ -616,7 +616,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void Evaluate_PicksTheNearestBodyAlongTheAimRay()
         {
-            world.Gm.Wallet.Add(1000);
+            world.Fund(500, 500);
             Planet planet = world.Planet;
             TestBody rock = MakeTouchingRock();
             BuildingService svc = world.Gm.Buildings;
@@ -905,7 +905,7 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(build.WirePreviewActive, "건물이 아닌 땅을 가리키는 동안 판정이 켜진다");
             Assert.IsTrue(build.WirePreviewToGround, "빈 땅 조준");
             Assert.AreEqual(WireCheck.Ok, build.WirePreviewCheck, "25m 앞의 빈 땅: 기둥 + 전선을 이을 수 있다");
-            Assert.AreEqual(world.Gm.Buildings.CostOf(BuildingKind.WirePoleMk1) + world.Gm.Wiring.CostOf(build.WirePreviewLength), build.WirePreviewCost, "빈 땅이면 비용 = 기둥 + 전선");
+            Assert.AreEqual(world.Gm.Buildings.CostOf(BuildingKind.WirePoleMk1) + new ResourceCost(world.Gm.Wiring.CostOf(build.WirePreviewLength), 0), build.WirePreviewCost, "빈 땅이면 비용 = 기둥 + 전선");
             Assert.That(build.WirePreviewLength, Is.InRange(20.0, 30.0), "첫 건물에서 새 기둥까지 약 25m");
             Assert.IsTrue(build.Preview.IsVisible, "Mk1 기둥 유령");
             Assert.AreSame(world.Catalog.previewValidMaterial, build.Preview.CurrentMaterial, "유령: 초록");

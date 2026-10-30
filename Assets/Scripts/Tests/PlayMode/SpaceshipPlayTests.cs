@@ -35,7 +35,7 @@ namespace ProjectMeteor.Tests
         {
             pad = world.SpawnLaunchPad(TestWorld.Dir(lon, lat));
             player = world.SpawnPlayer(TestWorld.Dir(lon + 0.4f, lat));
-            world.Gm.Wallet.Add(1000);
+            TestWorld.Fund(world.Gm.Wallet, 500, 500);
             Assert.IsTrue(Ships.UseShipyard(pad, player), "건조소에서 E");
             Assert.IsTrue(Ships.Exists);
             return Ships.Ship;
@@ -81,8 +81,8 @@ namespace ProjectMeteor.Tests
         {
             LaunchPad pad = world.SpawnLaunchPad(TestWorld.Dir(30f, 20f));
             PlayerController player = world.SpawnPlayer(TestWorld.Dir(30.4f, 20f));
-            Assert.IsTrue(world.Gm.Wallet.TrySpend(world.Gm.Wallet.Amount), "자원을 모두 쓴다");
-            world.Gm.Wallet.Add(Cfg.buildCost - 1);
+            Assert.IsTrue(world.Gm.Wallet.TrySpend(world.Gm.Wallet.Balance), "자원을 모두 쓴다");
+            world.LeaveShort(Ships.BuildCost);
             int start = world.Gm.Wallet.Amount;
             Assert.AreEqual(Cfg.buildCost - 1, start, "건조 비용보다 딱 1 모자란다");
 
@@ -91,7 +91,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(start, world.Gm.Wallet.Amount, "차감 0");
             StringAssert.Contains("자원이 부족", Ships.LastMessage);
 
-            world.Gm.Wallet.Add(1);
+            TestWorld.Fund(world.Gm.Wallet, 0, 1);
             Assert.AreEqual(Cfg.buildCost, world.Gm.Wallet.Amount, "정확히 건조 비용만큼");
             Assert.IsTrue(Ships.UseShipyard(pad, player));
             Assert.IsTrue(Ships.Exists);
@@ -110,7 +110,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(1, Object.FindObjectsByType<Spaceship>(FindObjectsSortMode.None).Length, "우주선은 1대");
 
             // 이미 건조소 위에 있으면 알림만: 한 번 더 E 를 눌러도 새로 짓지 않고 비용도 없다
-            world.Gm.Wallet.Add(500);
+            TestWorld.Fund(world.Gm.Wallet, 250, 250);
             Assert.IsTrue(Ships.UseShipyard(pad, player));
             Assert.AreEqual(500, world.Gm.Wallet.Amount, "이미 있으면 비용 0");
             Assert.AreEqual(1, Object.FindObjectsByType<Spaceship>(FindObjectsSortMode.None).Length);
@@ -122,7 +122,7 @@ namespace ProjectMeteor.Tests
         public void CallingTheShip_FromAnotherShipyard_TeleportsTheSameShipWithoutCost_IncludingOntoAnOrbitingAsteroid()
         {
             Spaceship ship = BuildShip(out LaunchPad first, out PlayerController player);
-            world.Gm.Wallet.Add(100);
+            TestWorld.Fund(world.Gm.Wallet, 50, 50);
             int wallet = world.Gm.Wallet.Amount;
 
             LaunchPad second = world.SpawnLaunchPad(TestWorld.Dir(100f, -10f));

@@ -12,6 +12,47 @@ namespace ProjectMeteor.Tests
     public class Phase5ConfigTests
     {
         [Test]
+        public void AssetStoresTheTwoResourceDefaults_AndFiveMinuteWaveInterval()
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<GameConfig>(AssetPath);
+            Assert.AreEqual(300, asset.wave.waveInterval);
+            Assert.AreEqual(400, asset.economy.startingResources);
+            Assert.AreEqual(150, asset.economy.startingWood);
+            string yaml = System.IO.File.ReadAllText(AssetPath).Replace("\r\n", "\n");
+            StringAssert.Contains("startingWood: 150\n", yaml);
+            StringAssert.Contains("buildWood: 100\n", yaml);
+            StringAssert.Contains("extractorTier3Wood: 240\n", yaml);
+            Assert.AreEqual(JsonUtility.ToJson(new EconomyConfig()), JsonUtility.ToJson(asset.economy));
+        }
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Migration25_ChangesOnlyOldWaveInterval_AndPreservesResourceSplit(bool custom)
+        {
+            var c = GameConfig.CreateDefault();
+            try
+            {
+                c.schemaVersion = 24;
+                c.wave.waveInterval = custom ? 177 : 40;
+                c.economy.startingWood = 123;
+                c.build.extractorWood = 17;
+                c.build.extractorTier2Wood = 68;
+                c.build.extractorTier3Wood = 204;
+                c.nuke.buildWood = 91;
+                c.spaceship.buildWood = 81;
+                GameConfigMigrations.Apply(c);
+                Assert.AreEqual(custom ? 177 : 300, c.wave.waveInterval);
+                Assert.AreEqual(123, c.economy.startingWood);
+                Assert.AreEqual(17, c.build.extractorWood);
+                Assert.AreEqual(68, c.build.extractorTier2Wood);
+                Assert.AreEqual(204, c.build.extractorTier3Wood);
+                Assert.AreEqual(91, c.nuke.buildWood);
+                Assert.AreEqual(81, c.spaceship.buildWood);
+                Assert.AreEqual(400, c.economy.startingResources);
+                Assert.AreEqual(0, GameConfigMigrations.Apply(c));
+            }
+            finally { Object.DestroyImmediate(c); }
+        }
+        [Test]
         public void Migration24_PreservesLegacyAndCustomTierFields_AndIsIdempotent()
         {
             var c = GameConfig.CreateDefault();

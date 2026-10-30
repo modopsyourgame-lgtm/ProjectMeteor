@@ -168,6 +168,10 @@ namespace ProjectMeteor.EditorTools
             {
                 // 새 필드 초기값을 직렬화한다. 옛 표/비용은 바꾸지 않는다.
             }),
+            new Step(25, "5차3단계: 나무·광석 분배 직렬화, 웨이브 옛40초만300초로 교체", c =>
+            {
+                if (c.wave.waveInterval == 40f) c.wave.waveInterval = 300f;
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

@@ -43,7 +43,7 @@ namespace ProjectMeteor.Tests
             var silo = (NukeSilo)world.SpawnBuilding(BuildingKind.NukeSilo, Vector3.up);
             var source = world.SpawnExtractor(world.Offset(Vector3.up, 25, Vector3.right), 2, 1);
             Assert.IsTrue(world.Gm.Wiring.TryConnect(source, silo, out _));
-            world.Gm.Wallet.Add(200);
+            TestWorld.Fund(world.Gm.Wallet, 0, 200);
             var hudGo = new GameObject("Nuke alarm HUD"); world.Track(hudGo); var hud = hudGo.AddComponent<HudView>();
             yield return null;
             for (int i = 0; i < 3; i++) world.SpawnMeteor(MeteorSize.Small, Vector3.up * 6300 + Vector3.right * (i * 20));

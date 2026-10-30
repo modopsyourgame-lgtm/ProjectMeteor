@@ -51,7 +51,7 @@ namespace ProjectMeteor.Tests
             var input = new FakeInput();
             GameInput.Source = input;
             world.CreateCamera();
-            world.Gm.Wallet.Add(1000);
+            world.Fund(500, 500);
             PlayerController player = world.SpawnPlayer(Vector3.up);
             var build = player.GetComponent<BuildController>();
 
@@ -84,6 +84,7 @@ namespace ProjectMeteor.Tests
                 Assert.AreSame(world.Catalog.previewValidMaterial, build.Preview.CurrentMaterial, "미리보기: 초록");
 
                 int wallet = world.Gm.Wallet.Amount;
+                ResourceCost beforeBalance = world.Gm.Wallet.Balance;
                 int count = Building.All.Count;
                 input.FirePressed = true;
                 yield return null;
@@ -92,7 +93,8 @@ namespace ProjectMeteor.Tests
                 Building placed = Building.All[Building.All.Count - 1];
                 Assert.AreEqual(NewKinds[i], placed.Kind);
                 Assert.IsInstanceOf(ComponentOf(NewKinds[i]), placed);
-                Assert.AreEqual(wallet - world.Gm.Buildings.CostOf(NewKinds[i]), world.Gm.Wallet.Amount, "비용 지불");
+                Assert.AreEqual(wallet - world.Gm.Buildings.CostOf(NewKinds[i]).Total, world.Gm.Wallet.Amount, "비용 지불");
+                Assert.AreEqual(beforeBalance - world.Gm.Buildings.CostOf(NewKinds[i]), world.Gm.Wallet.Balance);
                 Assert.AreSame(world.Planet, placed.Body, "행성의 자식으로 세워진다");
                 Assert.AreEqual(0, player.GetComponent<PistolWeapon>().ShotsFired, "설치 클릭으로 총이 나가면 안 된다");
                 lines.Add($"{placed.DisplayName} 비용 {wallet - world.Gm.Wallet.Amount}");
@@ -146,27 +148,29 @@ namespace ProjectMeteor.Tests
         {
             BuildingService svc = world.Gm.Buildings;
             BuildConfig cfg = world.Config.build;
-            Assert.AreEqual(cfg.extractorCost, svc.CostOf(BuildingKind.Extractor));
-            Assert.AreEqual(cfg.turretCost, svc.CostOf(BuildingKind.Turret));
-            Assert.AreEqual(cfg.missileLauncherCost, svc.CostOf(BuildingKind.MissileLauncher));
-            Assert.AreEqual(cfg.laserCost, svc.CostOf(BuildingKind.Laser));
-            Assert.AreEqual(cfg.shieldGeneratorCost, svc.CostOf(BuildingKind.ShieldGenerator));
-            Assert.AreEqual(cfg.radarCost, svc.CostOf(BuildingKind.Radar), "5단계: 레이더");
-            Assert.AreEqual(cfg.pylonCost, svc.CostOf(BuildingKind.Pylon), "6단계: 송전탑");
-            Assert.AreEqual(cfg.launchPadCost, svc.CostOf(BuildingKind.LaunchPad), "8단계: 로켓 발사대");
-            Assert.AreEqual(cfg.transmitterCost, svc.CostOf(BuildingKind.Transmitter), "9단계: 송신기");
-            Assert.AreEqual(cfg.receiverCost, svc.CostOf(BuildingKind.Receiver), "9단계: 수신기");
-            Assert.AreEqual(cfg.wirePoleMk1Cost, svc.CostOf(BuildingKind.WirePoleMk1), "3차 3단계: 전선 기둥 Mk1");
-            Assert.AreEqual(cfg.wirePoleMk2Cost, svc.CostOf(BuildingKind.WirePoleMk2), "전선 기둥 Mk2");
-            Assert.AreEqual(cfg.wirePoleMk3Cost, svc.CostOf(BuildingKind.WirePoleMk3), "전선 기둥 Mk3");
+            Assert.AreEqual(cfg.extractorCost, svc.CostOf(BuildingKind.Extractor).Total);
+            Assert.AreEqual(cfg.turretCost, svc.CostOf(BuildingKind.Turret).Total);
+            Assert.AreEqual(cfg.missileLauncherCost, svc.CostOf(BuildingKind.MissileLauncher).Total);
+            Assert.AreEqual(cfg.laserCost, svc.CostOf(BuildingKind.Laser).Total);
+            Assert.AreEqual(cfg.shieldGeneratorCost, svc.CostOf(BuildingKind.ShieldGenerator).Total);
+            Assert.AreEqual(cfg.radarCost, svc.CostOf(BuildingKind.Radar).Total, "5단계: 레이더");
+            Assert.AreEqual(cfg.pylonCost, svc.CostOf(BuildingKind.Pylon).Total, "6단계: 송전탑");
+            Assert.AreEqual(cfg.launchPadCost, svc.CostOf(BuildingKind.LaunchPad).Total, "8단계: 로켓 발사대");
+            Assert.AreEqual(cfg.transmitterCost, svc.CostOf(BuildingKind.Transmitter).Total, "9단계: 송신기");
+            Assert.AreEqual(cfg.receiverCost, svc.CostOf(BuildingKind.Receiver).Total, "9단계: 수신기");
+            Assert.AreEqual(cfg.wirePoleMk1Cost, svc.CostOf(BuildingKind.WirePoleMk1).Total, "3차 3단계: 전선 기둥 Mk1");
+            Assert.AreEqual(cfg.wirePoleMk2Cost, svc.CostOf(BuildingKind.WirePoleMk2).Total, "전선 기둥 Mk2");
+            Assert.AreEqual(cfg.wirePoleMk3Cost, svc.CostOf(BuildingKind.WirePoleMk3).Total, "전선 기둥 Mk3");
             Assert.AreEqual(new[] { 60, 80, 120, 100, 150, 90, 70, 100, 200, 200, 20, 40, 70 },
                 new[] { cfg.extractorCost, cfg.turretCost, cfg.missileLauncherCost, cfg.laserCost, cfg.shieldGeneratorCost, cfg.radarCost, cfg.pylonCost, cfg.launchPadCost, cfg.transmitterCost, cfg.receiverCost, cfg.wirePoleMk1Cost, cfg.wirePoleMk2Cost, cfg.wirePoleMk3Cost });
             Assert.Less(cfg.wirePoleMk1Cost, cfg.wirePoleMk2Cost, "건설 비용 Mk1 < Mk2");
             Assert.Less(cfg.wirePoleMk2Cost, cfg.wirePoleMk3Cost, "Mk2 < Mk3");
 
+            var expectedPairs = new[] { new ResourceCost(20,40), new ResourceCost(20,60), new ResourceCost(20,100), new ResourceCost(10,90), new ResourceCost(30,120), new ResourceCost(30,60), new ResourceCost(50,20), new ResourceCost(60,40), new ResourceCost(40,160), new ResourceCost(40,160), new ResourceCost(15,5), new ResourceCost(30,10), new ResourceCost(50,20), new ResourceCost(100,500), new ResourceCost(80,160), new ResourceCost(240,480) };
             var prefabs = new List<GameObject>();
             foreach (BuildingKind kind in System.Enum.GetValues(typeof(BuildingKind)))
             {
+                Assert.AreEqual(expectedPairs[(int)kind], svc.CostOf(kind), kind + ": 나무/광석 재분배표");
                 GameObject prefab = svc.PrefabOf(kind);
                 Assert.IsNotNull(prefab, kind + " 프리팹");
                 Assert.IsNotNull(prefab.GetComponent(ComponentOf(kind)), kind + " 프리팹의 컴포넌트");
@@ -182,7 +186,7 @@ namespace ProjectMeteor.Tests
             // 신규 방어시설의 설치 비용은 기존 포탑(80)과 비슷한 수준 (0.5배 ~ 2배)
             foreach (BuildingKind kind in NewKinds)
             {
-                float ratio = svc.CostOf(kind) / (float)cfg.turretCost;
+                float ratio = svc.CostOf(kind).Total / (float)cfg.turretCost;
                 Assert.That(ratio, Is.InRange(0.5f, 2f), kind + " 비용 / 포탑 비용");
             }
             Metric.Log($"건설 비용: 추출기 {cfg.extractorCost} / 포탑 {cfg.turretCost} / 미사일 발사대 {cfg.missileLauncherCost} / 레이저 {cfg.laserCost} / 보호막 발생기 {cfg.shieldGeneratorCost}, 프리팹 {prefabs.Count}개 모두 다른 에셋 ({string.Join(", ", prefabs.Select(p => p.name))}) + 미사일 {world.Catalog.missilePrefab.name}");
@@ -195,24 +199,27 @@ namespace ProjectMeteor.Tests
             Vector3 dir = TestWorld.Dir(10f, 10f);
             foreach (BuildingKind kind in NewKinds)
             {
-                world.Gm.Wallet.Add(10000);
+                world.Fund(5000, 5000);
                 Placement ok = svc.EvaluateAt(world.SurfacePoint(dir), Vector3.forward, null, kind);
                 Assert.AreEqual(PlaceResult.Ok, ok.Result, kind.ToString());
 
-                int cost = svc.CostOf(kind);
-                int wallet = world.Gm.Wallet.Amount;
-                world.Gm.Wallet.TrySpend(wallet - (cost - 1)); // 비용보다 1 모자라게
+                int cost = svc.CostOf(kind).Total;
+                ResourceCost missing = world.LeaveShort(svc.CostOf(kind)); // 광석만 1 부족하게
+                Assert.AreEqual(cost - 1, world.Gm.Wallet.Amount);
                 Placement poor = svc.EvaluateAt(world.SurfacePoint(dir), Vector3.forward, null, kind);
                 Assert.AreEqual(PlaceResult.NotEnoughResources, poor.Result, kind + ": 비용 " + cost + " 보다 1 모자람");
                 Assert.IsNull(svc.Place(kind, poor));
-                world.Gm.Wallet.Add(1);
+                world.Gm.Wallet.Add(missing);
                 Placement exact = svc.EvaluateAt(world.SurfacePoint(dir), Vector3.forward, null, kind);
                 Assert.AreEqual(PlaceResult.Ok, exact.Result, kind + ": 비용과 같으면 가능");
+                ResourceCost exactBalance = world.Gm.Wallet.Balance;
                 Building placed = svc.Place(kind, exact);
+                Assert.AreEqual(svc.CostOf(kind), exactBalance);
                 Assert.IsNotNull(placed);
                 Assert.AreEqual(0, world.Gm.Wallet.Amount, "정확히 비용만큼 지불");
+                Assert.AreEqual(ResourceCost.Zero, world.Gm.Wallet.Balance);
 
-                world.Gm.Wallet.Add(10000);
+                world.Fund(5000, 5000);
                 // 에셋 연결 3단계: 전역 최소 간격 8m -> 같은 종류 둘의 점유 반경 합 + 여백
                 float min = svc.FootprintOf(kind) * 2f + world.Config.build.footprint.gap;
                 Placement tooClose = svc.EvaluateAt(world.SurfacePoint(world.Offset(dir, min - 1f, Vector3.forward)), Vector3.forward, null, kind);

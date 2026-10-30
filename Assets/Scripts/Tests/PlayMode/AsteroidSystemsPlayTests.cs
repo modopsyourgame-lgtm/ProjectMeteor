@@ -138,6 +138,7 @@ namespace ProjectMeteor.Tests
             Vector3 target = a.Center + targetDir * a.Radius;
             var aim = new Ray(eye, (target - eye).normalized);
             int startingResources = world.Gm.Wallet.Amount;
+            ResourceCost startingBalance = world.Gm.Wallet.Balance;
 
             // 9단계: 소행성 위에도 모든 건물을 지을 수 있다 (BuildingRules.AllowedOn). 8단계에는 포탑이 NotAllowedOnBody 로 거부돼 발사대로 이 흐름을 확인했고, 지금은 7단계처럼 포탑으로 확인한다.
             Placement placement = world.Gm.Buildings.Evaluate(aim, p.transform.position, forward, BuildingKind.Turret);
@@ -150,7 +151,8 @@ namespace ProjectMeteor.Tests
             Assert.IsNotNull(turret);
             Assert.AreSame(a.transform, turret.transform.parent, "소행성의 자식으로 세워진다");
             Assert.AreSame(a, turret.Body);
-            Assert.AreEqual(startingResources - world.Gm.Buildings.CostOf(BuildingKind.Turret), world.Gm.Wallet.Amount, "비용은 행성 위와 같다");
+            Assert.AreEqual(startingResources - world.Gm.Buildings.CostOf(BuildingKind.Turret).Total, world.Gm.Wallet.Amount, "비용은 행성 위와 같다");
+            Assert.AreEqual(startingBalance - new ResourceCost(20, 60), world.Gm.Wallet.Balance);
 
             // 간격 / 건설 가능 거리 규칙이 소행성 위에서도 같다
             Placement again = world.Gm.Buildings.Evaluate(aim, p.transform.position, forward, BuildingKind.Turret);

@@ -58,7 +58,14 @@ namespace ProjectMeteor
         }
 
         /// <summary>우주선 건조 비용 (설정)</summary>
-        public int BuildCost => gm != null ? gm.Config.spaceship.buildCost : new SpaceshipConfig().buildCost;
+        public ResourceCost BuildCost
+        {
+            get
+            {
+                SpaceshipConfig config = gm != null ? gm.Config.spaceship : new SpaceshipConfig();
+                return ResourceCost.FromTotal(config.buildCost, config.buildWood);
+            }
+        }
 
         /// <summary>마지막 건조 · 호출 · 탑승 시도가 실패한 이유 (알림 문구와 같다). 성공하면 빈 문자열</summary>
         public string LastMessage { get; private set; } = string.Empty;
@@ -114,7 +121,7 @@ namespace ProjectMeteor
 
             if (!exists)
             {
-                int cost = gm.Config.spaceship.buildCost;
+                ResourceCost cost = BuildCost;
                 GameObject prefab = gm.Catalog != null ? gm.Catalog.spaceshipPrefab : null;
                 if (prefab == null) return Fail("우주선 프리팹이 없습니다");
                 if (!gm.Wallet.TrySpend(cost)) return Fail("자원이 부족합니다 (우주선 건조 비용 " + cost + ")");

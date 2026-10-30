@@ -128,7 +128,7 @@ namespace ProjectMeteor.Tests
         public void ABuildingBuiltAfterThePylon_IsLinkedAutomatically_ThroughTheRealBuildPath()
         {
             BuildingService svc = world.Gm.Buildings;
-            world.Gm.Wallet.Add(10000);
+            TestWorld.Fund(world.Gm.Wallet, 5000, 5000);
             Pylon pylon = world.SpawnPylon(At(0f));
             Assert.AreEqual(0, Power.PylonLinks.Count, "아직 연결할 건물이 없다");
 
@@ -421,7 +421,7 @@ namespace ProjectMeteor.Tests
             // 3차 3단계: 예전에는 전선이 길이 제한도 비용도 없었다 (3000m 떨어진 건물도 무료로 이어졌다). 이제 일반 전선은 100m 까지, 25m 마다 자원 1 (올림).
             BuildingService svc = world.Gm.Buildings;
             WireService wiring = world.Gm.Wiring;
-            world.Gm.Wallet.Add(1000);
+            TestWorld.Fund(world.Gm.Wallet, 500, 500);
 
             Extractor a = world.SpawnExtractor(At(0f), 1, 1);
             Turret b = world.SpawnTurret(At(90f));
@@ -465,7 +465,7 @@ namespace ProjectMeteor.Tests
         public void APylonTakesFourWires_PylonsMayBeWiredThreeHundredMeters_ButAPylonAndABuildingOnlyOneHundred()
         {
             WireService wiring = world.Gm.Wiring;
-            world.Gm.Wallet.Add(1000);
+            TestWorld.Fund(world.Gm.Wallet, 500, 500);
             Vector3 dir1 = At(-1000f);
             Pylon p1 = world.SpawnPylon(dir1);
             Pylon p2 = world.SpawnPylon(At(-1280f));   // 호 길이 280m
@@ -635,7 +635,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(4, events);
 
             // 제자리 업그레이드는 생산만 바꾼다. 같은 객체/점유 반경이므로 근접 간선 재계산/변경 알림은 없다.
-            world.Gm.Wallet.Add(100000);
+            TestWorld.Fund(world.Gm.Wallet, 50000, 50000);
             int versionBeforeUpgrade = Power.PylonLinkVersion;
             Assert.IsTrue(world.Gm.Buildings.TryUpgrade(c.E, out _));
             Assert.IsFalse(c.E.IsDestroyed);

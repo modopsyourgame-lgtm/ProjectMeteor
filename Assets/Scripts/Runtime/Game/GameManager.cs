@@ -185,12 +185,12 @@ namespace ProjectMeteor
             State = GameState.Playing;
             PlayTime = 0.0;
 
-            Wallet = new Wallet(config.economy.startingResources);
+            Wallet = new Wallet(ResourceCost.FromTotal(config.economy.startingResources, config.economy.startingWood));
             // 송전탑 연결 반경은 설정 값을 재계산 때마다 읽는다 (2차 6단계). 지불한 전선이 철거 · 건물 파괴로 사라지면 그 자원을 지갑에 돌려주고 알린다 (3차 3단계)
             Power = new PowerNetwork(() => config.pylon.radius, refund =>
             {
-                Wallet.Add(refund);
-                Toast("전선 환불 +" + refund);
+                Wallet.Add(new ResourceCost(refund, 0));
+                Toast("전선 환불 나무 +" + refund);
             }, () => config);
             if (Building.All.Count > 0) Power.MarkLinksDirty();  // 게임보다 먼저 활성화된 건물(씬에 둔 건물)이 있으면 첫 질의 때 한 번 계산한다
             Buildings = new BuildingService(this);

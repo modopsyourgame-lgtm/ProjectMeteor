@@ -14,7 +14,7 @@ using Object = UnityEngine.Object;
 namespace ProjectMeteor.Tests
 {
     /// <summary>
-    /// 실제 Game 씬의 첫 5웨이브. 운석을 수동 배치하거나 속도/체력/낙하 구역/시각을 바꾸지 않는다.
+    /// 기존40초간격으로고정한 Game 씬 첫5웨이브 회귀. 운석을 수동 배치하거나 속도/체력/낙하 구역/시각을 바꾸지 않는다.
     /// 스폰 30m 안에서 정상 건설/전선 API로 포탑 3 + 추출기 1단 Lv.1 4 + Mk2 기둥을 설치하고 부족한 건설 준비금만 지급한다.
     /// 시드 20261028은 실행 전에 정한 단일 재현 표본이며 좋은 결과가 나올 때까지 다시 뽑지 않는다.
     /// 게임오버 때는 그대로 멈추고 남은 운석을 미결로 기록한다. 캡처 카메라 이동은 관찰만 바꾼다.
@@ -33,6 +33,8 @@ namespace ProjectMeteor.Tests
         Camera cam;
         RenderTexture target;
         DefenseScenarioObserver observer;
+        GameConfig scenarioConfig;
+        float originalInterval;
 
         static string OutputDirectory
         {
@@ -64,11 +66,12 @@ namespace ProjectMeteor.Tests
                 GameInput.Source = oldInput;
                 saved = false;
             }
+            if (scenarioConfig != null) { scenarioConfig.wave.waveInterval = originalInterval; scenarioConfig = null; }
             yield return GameSceneDecor.UnloadGameScene();
         }
 
         [UnityTest, Timeout(1800000)]
-        public IEnumerator DefaultGame_FirstFiveWaves_ThreePoweredTurrets_ReportActualInterceptions()
+        public IEnumerator Legacy40SecondInterval_FirstFiveWaves_ThreePoweredTurrets_ReportActualInterceptions()
         {
 #if UNITY_EDITOR
             oldCaptureDeltaTime = Time.captureDeltaTime;
@@ -88,6 +91,9 @@ namespace ProjectMeteor.Tests
             GameManager gm = GameManager.Instance;
             Assert.IsNotNull(gm);
             Assert.IsNotNull(gm.Player);
+            scenarioConfig = gm.Config; originalInterval = scenarioConfig.wave.waveInterval;
+            Assert.AreEqual(300, originalInterval, "새 기본 웨이브5분");
+            scenarioConfig.wave.waveInterval = 40; // 기존5wave회귀는같은간격을명시한다.기본5분흐름은별도시험/8단계로검증.
             Assert.AreEqual(5, gm.Asteroids.Count, "기본 Game 씬의 소행성 5개를 그대로 유지한다");
             Assert.AreEqual(0, Building.All.Count, "건물이 없는 기본 시작 상태");
             Assert.AreEqual(0, gm.Stats.MeteorsSpawned, "첫 웨이브 전에 준비한다");
@@ -185,7 +191,7 @@ namespace ProjectMeteor.Tests
             var anchors = new Vector3[kinds.Length];
             var buildings = new Building[kinds.Length];
             Transform player = gm.Player.transform;
-            int constructionCost = 0, wireCost = 0;
+            ResourceCost constructionCost = ResourceCost.Zero; int wireCost = 0;
             for (int i = 0; i < kinds.Length; i++)
             {
                 Vector3 dir = GameSceneDecor.Offset(gm.Planet,
@@ -200,12 +206,15 @@ namespace ProjectMeteor.Tests
                 constructionCost += gm.Buildings.CostOf(kinds[i]);
             }
             for (int i = 0; i < 7; i++) wireCost += gm.Wiring.CostOf(WireMath.Length(DVec3.From(anchors[i]), DVec3.From(anchors[7])));
-            int initial = gm.Wallet.Amount;
-            int grant = Math.Max(0, constructionCost + wireCost - initial);
-            Assert.AreEqual(529, constructionCost + wireCost, "3차와 같은 배치 비용");
-            Assert.AreEqual(129, grant, "시작400으로는 기존529 배치를 준비금 없이 지을 수 없다");
+            ResourceCost initial = gm.Wallet.Balance;
+            ResourceCost totalCost = constructionCost + new ResourceCost(wireCost, 0);
+            ResourceCost grant = (totalCost - initial).NonNegative();
+            Assert.AreEqual(new ResourceCost(179, 350), totalCost);
+            Assert.AreEqual(new ResourceCost(29, 100), grant);
+            Assert.AreEqual(529, totalCost.Total, "3차와 같은 배치 비용");
+            Assert.AreEqual(129, grant.Total, "시작400으로는 기존529 배치를 준비금 없이 지을 수 없다");
             // 일반 건설 API로 자금 부족 거부를 실제 확인한 뒤 비교용 준비금만 지급한다.
-            int spentWithoutGrant = 0;
+            ResourceCost spentWithoutGrant = ResourceCost.Zero;
             for (int i = 0; i < kinds.Length; i++)
             {
                 Placement unpaid = gm.Buildings.EvaluateAt(gm.Planet, placements[i].Point, player.forward, player.position, kinds[i]);
@@ -222,11 +231,11 @@ namespace ProjectMeteor.Tests
                 buildings[i] = built;
                 spentWithoutGrant += gm.Buildings.CostOf(kinds[i]);
             }
-            Assert.AreEqual(400 - spentWithoutGrant, gm.Wallet.Amount);
-            Assert.Less(spentWithoutGrant, constructionCost, "무보조로 전체 배치를 완성할 수 없음");
+            Assert.AreEqual(initial - spentWithoutGrant, gm.Wallet.Balance);
+            Assert.Less(spentWithoutGrant.Total, constructionCost.Total, "무보조로 전체 배치를 완성할 수 없음");
             for (int i = 0; i < buildings.Length; i++) if (buildings[i] != null) Object.DestroyImmediate(buildings[i].gameObject);
             gm.Wallet.Add(spentWithoutGrant); // 비교 시작 상태 복원. 준비금 없는 시험 결과를 성공으로 표현하지 않는다.
-            Metric.Log($"4차 동일배치 건설 가능 여부: 필요{constructionCost + wireCost}, 초기{initial}, 부족{grant}. 무보조 시 거부 확인. 아래 요격률 비교에만 +{grant} 사용.");
+            Metric.Log($"4차 동일배치 건설 가능 여부: 필요{totalCost}, 초기{initial}, 부족{grant}. 무보조 시 거부 확인. 아래 요격률 비교에만 +{grant} 사용.");
             gm.Wallet.Add(grant);
             for (int i = 0; i < kinds.Length; i++)
             {
@@ -244,11 +253,14 @@ namespace ProjectMeteor.Tests
                 actualWireCost += before - gm.Wallet.Amount;
             }
             Assert.AreEqual(wireCost, actualWireCost, "소켓으로 미리 산정한 전선비와 실제 지출이 같다");
-            Assert.AreEqual(initial + grant - constructionCost - actualWireCost, gm.Wallet.Amount);
-            probe.Report.InitialResources = initial;
-            probe.Report.BuildCost = constructionCost;
+            Assert.AreEqual(initial + grant - constructionCost - new ResourceCost(actualWireCost, 0), gm.Wallet.Balance);
+            probe.Report.InitialWood = initial.Wood; probe.Report.InitialOre = initial.Ore;
+            probe.Report.BuildWood = constructionCost.Wood; probe.Report.BuildOre = constructionCost.Ore;
+            probe.Report.GrantWood = grant.Wood; probe.Report.GrantOre = grant.Ore;
+            probe.Report.InitialResources = initial.Total;
+            probe.Report.BuildCost = constructionCost.Total;
             probe.Report.WireCost = actualWireCost;
-            probe.Report.PreparationGrant = grant;
+            probe.Report.PreparationGrant = grant.Total;
             probe.Report.BaseDescription = "스폰30m 내 포탑3(앞24m/좌우-10,0,10m), 추출기1단Lv.1 4(좌우±18m/앞뒤±12m), Mk2기둥1(앞12m), 전선7. 초기생산120/소비36. 행성피해에 따른 출력감소 유지.";
         }
 
@@ -282,7 +294,7 @@ namespace ProjectMeteor.Tests
             text.AppendLine("# 4차 기본 Game 씬 첫 5웨이브 — 동일 배치 비교(400자원만으로 건설 불가)");
             text.AppendLine("시드 20261028은 실행 전에 정한 단일 표본이다. 재추첨/운석 수동배치/웨이브·피해·낙하속도 변경 없음. 실제 Update 60Hz.");
             text.AppendLine(report.BaseDescription);
-            text.AppendLine($"자원: 초기 {report.InitialResources}, 준비금 +{report.PreparationGrant}, 건설 {report.BuildCost}, 전선 {report.WireCost}.");
+            text.AppendLine($"자원: 초기 나무{report.InitialWood}/광석{report.InitialOre}, 준비금 나무{report.GrantWood}/광석{report.GrantOre}, 건설 나무{report.BuildWood}/광석{report.BuildOre}, 전선 나무{report.WireCost}.");
             text.AppendLine($"게임시간 {F(report.GameSeconds)}초 / 관찰시간 {F(report.ObservedSeconds)}초, 게임오버 {report.GameOver}, 행성생명력 {F(report.PlanetLife)}, 파괴건물 {report.BuildingsDestroyed}.");
             text.AppendLine();
             text.AppendLine("| 웨이브 | 운석 | 실제300m진입 | 탐지된진입 | 요격 | 행성충돌 | 소행성충돌 | 미결 | 요격률 |");
@@ -316,6 +328,7 @@ namespace ProjectMeteor.Tests
     public sealed class DefenseScenarioReport
     {
         public int Seed, InitialResources, PreparationGrant, BuildCost, WireCost;
+        public int InitialWood, InitialOre, BuildWood, BuildOre, GrantWood, GrantOre;
         public float TurretRange, TurnSpeed, FirstWaveDelay, WaveInterval, SpawnAltitude, BaseDetectionAltitude;
         public string BaseDescription, CaptureNote, GraphicsDevice;
         public bool GameOver;

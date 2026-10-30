@@ -278,13 +278,13 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(442f, HudLayout.BuildMenuHeight(9), 1e-4f);
             Assert.AreEqual(506f, HudLayout.BuildMenuHeight(11), 1e-4f);
 
-            // 가장 긴 글자는 머리 1 + 도구 17 + 빈 줄 1 + 안내 2 + 마지막 줄 1 = 22줄 (전선 도구로 첫 건물을 고른 뒤의 안내 2줄 + 정보 1줄, 또는 송수신기 짝짓기 안내 2줄 + 우클릭 안내 1줄).
-            // 글자 22 의 실측 줄 높이는 28.1px (예전 11개 메뉴 15줄 = 421.5px, VisualSmokePlayTests 로그) 라 위 여백 14 를 더해도 한 줄 더 있는 23줄까지 들어간다.
+            // 가장 긴 글자는 머리 1 + 도구 17 + 빈 줄 1 + 안내 2 + 정보 2 = 23줄 (정보는 길이와 두 자원 가격으로 나눈다).
+            // 글자 22 의 실측 줄 높이는 28.1px (예전 11개 메뉴 15줄 = 421.5px, VisualSmokePlayTests 로그) 라 위 여백 14 를 더해도 한 줄 더 있는 24줄까지 들어간다.
             // 실제 글자 높이는 PlayMode HudStatusPlayTests / HudLayoutPlayTests 가 Text.preferredHeight 로 잰다.
             const float measuredLine = 28.1f;
-            int longest = 1 + HudLayout.BuildMenuToolCount + 1 + 2 + 1;
-            Assert.AreEqual(22, longest);
-            Assert.LessOrEqual(14f + longest * measuredLine, HudLayout.BuildMenu.Size.y, "가장 긴 상태 22줄이 패널 안에 들어간다");
+            int longest = 1 + HudLayout.BuildMenuToolCount + 1 + 2 + 2;
+            Assert.AreEqual(23, longest);
+            Assert.LessOrEqual(14f + longest * measuredLine, HudLayout.BuildMenu.Size.y, "가장 긴 상태 23줄이 패널 안에 들어간다");
             Assert.LessOrEqual(14f + (longest + 1) * measuredLine, HudLayout.BuildMenu.Size.y, "한 줄 더 있어도 들어간다 (여유)");
             Metric.Log($"건설 메뉴 세로: 도구 {HudLayout.BuildMenuToolCount}개 x {HudLayout.BuildMenuRowHeight}px + 틀 {HudLayout.BuildMenuFrameHeight}px = {HudLayout.BuildMenu.Size.y}px (예전 11개 506px); 가장 긴 글자 {longest}줄 x 28.1 + 14 = {14f + longest * measuredLine:F1}px");
         }

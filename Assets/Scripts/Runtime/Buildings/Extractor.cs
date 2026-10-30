@@ -58,13 +58,13 @@ namespace ProjectMeteor
         }
 
         /// <summary>그 종류 설치비의 60% / 100% (설정 비율), 반올림. 최대 레벨이면 0.</summary>
-        public int NextUpgradeCost
+        public ResourceCost NextUpgradeCost
         {
             get
             {
                 GameManager gm = GameManager.Instance;
-                if (gm == null || IsMaxLevel) return 0;
-                return EnergyMath.TierUpgradeCostInt(gm.Buildings.CostOf(Kind), EnergySettings.upgradeCostRatios, level);
+                if (gm == null || IsMaxLevel) return ResourceCost.Zero;
+                return EnergyMath.TierUpgradeCost(gm.Buildings.CostOf(Kind), EnergySettings.upgradeCostRatios, level);
             }
         }
 

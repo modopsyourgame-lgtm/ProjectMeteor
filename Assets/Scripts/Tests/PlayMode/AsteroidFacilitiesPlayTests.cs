@@ -86,7 +86,7 @@ namespace ProjectMeteor.Tests
             world = TestWorld.Create(asteroids: true);
             Asteroid a = world.AsteroidNamed("H2");
             world.SetSky(500.0);
-            world.Gm.Wallet.Add(5000);
+            world.Fund(2500, 2500);
             var ex = (Extractor)world.SpawnBuildingLocal(a, BuildingKind.Extractor, Home);
             Assert.AreEqual(15f, ex.Production);
             Assert.AreEqual(0.5f, ex.AsteroidMultiplier);
@@ -131,7 +131,7 @@ namespace ProjectMeteor.Tests
             world = TestWorld.Create(asteroids: true);
             Asteroid a = world.AsteroidNamed("H1");
             world.SetSky(0.0);
-            world.Gm.Wallet.Add(10000);
+            world.Fund(5000, 5000);
             PlayerController p = world.SpawnPlayer(Vector3.up);
             var kinds = (BuildingKind[])Enum.GetValues(typeof(BuildingKind));
             var built = new List<Building>();
@@ -306,7 +306,7 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(controlEnd.AsteroidImpact, "대조군: 소행성에 충돌");
 
             // 돔을 플레이어 건설 경로(BuildingService.Evaluate -> Place)로 접촉 지점에 짓는다: 소행성 추출기 1단 Lv.3(출력 30)가 전선으로 전력을 댄다
-            world.Gm.Wallet.Add(5000);
+            world.Fund(2500, 2500);
             world.SetSky(spawnTime);
             PlayerController player = world.SpawnPlayer(Vector3.up);
             Vector3 contact = truth.ContactDirection.ToFloat();

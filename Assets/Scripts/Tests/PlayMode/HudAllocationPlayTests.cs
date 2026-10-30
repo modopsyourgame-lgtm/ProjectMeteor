@@ -205,6 +205,50 @@ namespace ProjectMeteor.Tests
         }
 
         [UnityTest]
+        public IEnumerator ResourceAndShipCostPairs_RefreshWhenOnlyTheSplitChanges_AndStayAllocationFree()
+        {
+            yield return Setup();
+            var resources = hud.Canvas.transform.Find("TopLeft/Resources").GetComponent<UnityEngine.UI.Text>();
+            world.SetFunds(150, 250);
+            hud.RefreshNow();
+            Assert.AreEqual("나무 <b>150</b>  광석 <b>250</b>", resources.text);
+            string previous = resources.text;
+            world.SetFunds(151, 249);
+            hud.RefreshNow();
+            Assert.AreEqual(400, Gm.Wallet.Amount);
+            Assert.AreEqual("나무 <b>151</b>  광석 <b>249</b>", resources.text);
+            Assert.AreNotSame(previous, resources.text, "합계가 같아도 두 잔액을 새로 표시한다");
+
+            world.SetFunds(999999, 999999);
+            Warm();
+            Assert.LessOrEqual(resources.preferredWidth, resources.rectTransform.rect.width, "두 자원이 각각 여섯 자리여도 자원 줄 안에 들어간다");
+            Assert.LessOrEqual(resources.preferredHeight, resources.rectTransform.rect.height);
+            previous = resources.text;
+            Assert.AreEqual(0L, MeasureMinBytes(Iterations, RefreshBoth), "나무/광석 자원 표시의 정상 상태 할당 0");
+            Assert.AreSame(previous, resources.text);
+
+            var interactor = Gm.Player.GetComponent<PlayerInteractor>();
+            interactor.enabled = false;
+            LaunchPad pad = world.SpawnLaunchPad(Vector3.down);
+            typeof(PlayerInteractor).GetProperty("AimedBuilding").SetValue(interactor, pad);
+            hud.RefreshNow();
+            ResourceCost cost = Gm.Ships.BuildCost;
+            Assert.AreEqual(HudView.ShipBuildPromptText(cost, true), hud.PromptContent);
+            string before = hud.PromptContent;
+            Gm.Config.spaceship.buildWood++;
+            hud.RefreshNow();
+            Assert.AreEqual(cost.Total, Gm.Ships.BuildCost.Total);
+            Assert.AreEqual(cost.Wood + 1, Gm.Ships.BuildCost.Wood);
+            Assert.AreEqual(cost.Ore - 1, Gm.Ships.BuildCost.Ore);
+            Assert.AreEqual(HudView.ShipBuildPromptText(Gm.Ships.BuildCost, true), hud.PromptContent);
+            Assert.AreNotSame(before, hud.PromptContent, "우주선 총점이 같아도 두 가격을 새로 표시한다");
+            Warm();
+            previous = hud.PromptContent;
+            Assert.AreEqual(0L, MeasureMinBytes(Iterations, RefreshBoth), "두 성분 우주선 건조 안내도 정상 상태 할당 0");
+            Assert.AreSame(previous, hud.PromptContent);
+        }
+
+        [UnityTest]
         public IEnumerator InTheSteadyState_TheHudRefreshAllocatesNothing_WithAndWithoutShieldsAndDetectedMeteors()
         {
             yield return Setup();
@@ -303,34 +347,40 @@ namespace ProjectMeteor.Tests
 
             // ③ 지갑: 살 수 있는 도구가 바뀌면 다시 만든다 (비용이 모자란 줄은 경고색), 액수만 바뀌면 안 만든다
             string warnTag = "<color=#" + UiKit.Hex(UiKit.Warn) + ">";
-            Gm.Wallet.TrySpend(Gm.Wallet.Amount);
+            world.Drain();
             hud.RefreshNow();
             Assert.AreEqual(++expected, hud.MenuWriteCount, "지갑 0: 살 수 있는 도구가 바뀌었다");
             StringAssert.Contains(warnTag, hud.MenuContent);
-            Gm.Wallet.Add(cost.pylonCost);   // 송전탑 값만큼(70): 추출기(60) · 송전탑(70) · 전선 기둥 Mk1~Mk3(20 / 40 / 70)와 값이 없는 전선 도구만 살 수 있다
+            Gm.Wallet.Add(Gm.Buildings.CostOf(BuildingKind.Pylon));   // 송전탑과 나무 위주 기둥은 살 수 있고, 광석 60이 필요한 포탑은 살 수 없다.
             hud.RefreshNow();
             Assert.AreEqual(++expected, hud.MenuWriteCount);
             StringAssert.DoesNotContain(warnTag, LineWith(hud.MenuContent, "[8]"), "송전탑은 살 수 있다");
             StringAssert.Contains(warnTag, LineWith(hud.MenuContent, "[2]"), "포탑(80)은 살 수 없다");
-            Gm.Wallet.Add(1);                // 71: 살 수 있는 도구는 그대로 (어느 도구의 값도 71 이 아니다)
+            world.Fund(0, 1);                // 광석 20 -> 21: 살 수 있는 도구는 그대로다.
             hud.RefreshNow();
             Assert.AreEqual(expected, hud.MenuWriteCount, "지갑 액수만 바뀌고 살 수 있는 도구가 그대로이면 안 만든다");
 
             // ④ 비용 설정이 바뀌면 다시 만든다 (모두 살 수 있는 상태에서 비용 값만 바꿔 본다)
-            Gm.Wallet.Add(1000);
+            world.Fund(1000, 1000);
             hud.RefreshNow();
             Assert.AreEqual(++expected, hud.MenuWriteCount, "전부 살 수 있게 됨");
             StringAssert.DoesNotContain(warnTag, hud.MenuContent);
+            int totalBefore = cost.pylonCost;
+            cost.pylonWood++;
+            hud.RefreshNow();
+            Assert.AreEqual(++expected, hud.MenuWriteCount, "합계가 같은 나무/광석 재분배도 다시 만든다");
+            Assert.AreEqual(totalBefore, cost.pylonCost);
+            StringAssert.Contains(Gm.Buildings.CostOf(BuildingKind.Pylon).ToString(), LineWith(hud.MenuContent, "[8]"));
             cost.pylonCost += 1;
             hud.RefreshNow();
             Assert.AreEqual(++expected, hud.MenuWriteCount, "비용 설정 바뀜");
-            StringAssert.EndsWith("비용 " + cost.pylonCost, LineWith(hud.MenuContent, "[8]"), "새 비용이 보인다 (살 수 있으니 경고색 없음)");
+            StringAssert.EndsWith(Gm.Buildings.CostOf(BuildingKind.Pylon) + "</size>", LineWith(hud.MenuContent, "[8]"), "새 두 가격이 보인다 (살 수 있으니 경고색 없음)");
 
             // ④-2 전선 기둥 줄(12~14번째 도구, 키 = [ ] ): 비용 설정이 바뀌면 다시 만든다.
             cost.wirePoleMk2Cost += 1;
             hud.RefreshNow();
             Assert.AreEqual(++expected, hud.MenuWriteCount, "전선 기둥 Mk2 비용 설정 바뀜");
-            StringAssert.EndsWith("비용 " + cost.wirePoleMk2Cost, LineWith(hud.MenuContent, "[[]"), "새 비용이 보인다");
+            StringAssert.EndsWith(Gm.Buildings.CostOf(BuildingKind.WirePoleMk2) + "</size>", LineWith(hud.MenuContent, "[[]"), "새 두 가격이 보인다");
             StringAssert.Contains("전선 기둥 Mk2", LineWith(hud.MenuContent, "[[]"));
             hud.RefreshNow();
             Assert.AreEqual(expected, hud.MenuWriteCount, "같은 상태로 다시 갱신하면 안 만든다");
@@ -347,8 +397,8 @@ namespace ProjectMeteor.Tests
                 else cost.extractorTier3Cost++;
                 hud.RefreshNow();
                 Assert.AreEqual(++expected, hud.MenuWriteCount, "상위 추출기 비용 설정 바뀜");
-                int extractorCost = extractorTool == BuildTool.ExtractorTier2 ? cost.extractorTier2Cost : cost.extractorTier3Cost;
-                StringAssert.EndsWith("비용 " + extractorCost, LineWith(hud.MenuContent, key));
+                BuildingKind kind = extractorTool == BuildTool.ExtractorTier2 ? BuildingKind.ExtractorTier2 : BuildingKind.ExtractorTier3;
+                StringAssert.EndsWith(Gm.Buildings.CostOf(kind) + "</size>", LineWith(hud.MenuContent, key));
                 Warm();
                 Assert.AreEqual(0L, MeasureMinBytes(Iterations, RefreshBoth), "상위 추출기 선택 중에도 정상 상태 할당 0");
                 Assert.AreEqual(expected, hud.MenuWriteCount);
@@ -372,7 +422,7 @@ namespace ProjectMeteor.Tests
             build.CloseMenu();
             hud.RefreshNow();
             Assert.AreEqual(expected, hud.MenuWriteCount, "메뉴가 닫혀 있으면 글자를 만들지 않는다");
-            Metric.Log($"HUD 건설 메뉴 열림 할당(같은 프레임에서 갱신 {Iterations}번, GetTotalMemory 차이): 포탑 도구 {steady}바이트 / 전선 도구 {steadyWire}바이트 / 상위 추출기 2종 0바이트 (메뉴 글자를 새로 만든 횟수 0); 값이 바뀔 때 다시 만든 횟수: 도구 바꿈 1 · 지갑으로 살 수 있는 도구가 바뀜 3 · 액수만 바뀜 0 · 비용 설정 바뀜 1 · 전선 기둥 비용 설정 바뀜 1 · 상위 추출기 선택·비용 4 · 전선 도구 1 (합계 {expected - writes})");
+            Metric.Log($"HUD 건설 메뉴 열림 할당(같은 프레임에서 갱신 {Iterations}번, GetTotalMemory 차이): 포탑 도구 {steady}바이트 / 전선 도구 {steadyWire}바이트 / 상위 추출기 2종 0바이트 (메뉴 글자를 새로 만든 횟수 0); 값이 바뀔 때 다시 만든 횟수: 도구 바꿈 1 · 지갑으로 살 수 있는 도구가 바뀜 3 · 액수만 바뀜 0 · 가격 총점/분배 바뀜 2 · 전선 기둥 비용 설정 바뀜 1 · 상위 추출기 선택·비용 4 · 전선 도구 1 (합계 {expected - writes})");
         }
 
         [UnityTest]
@@ -389,8 +439,8 @@ namespace ProjectMeteor.Tests
             Vector3 forward = player.transform.forward;
             Turret first = world.SpawnTurret(world.Offset(playerDir, 12f, -forward));    // 등 뒤 12m: 시작 건물
             Turret far = world.SpawnTurret(world.Offset(playerDir, 130f, -forward));     // 등 뒤 130m: 너무 먼 시작 건물
-            Gm.Wallet.TrySpend(Gm.Wallet.Amount);
-            Gm.Wallet.Add(500);
+            world.Drain();
+            world.Fund(500, 500);
             build.OpenMenu();
             build.SelectTool(BuildTool.Wire);
             build.HandleWireClick(first);
@@ -403,7 +453,7 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(build.WirePreviewActive, "구성: 빈 땅까지 전선 미리보기가 있다");
             Assert.IsTrue(build.WirePreviewToGround);
             Assert.AreEqual(WireCheck.Ok, build.WirePreviewCheck, "구성: 이을 수 있다");
-            StringAssert.Contains("기둥 포함 비용 " + (Gm.Buildings.CostOf(BuildingKind.WirePoleMk1) + 1), hud.MenuContent, "구성: 정보 줄이 떠 있다");
+            StringAssert.Contains("기둥 포함 비용 " + (Gm.Buildings.CostOf(BuildingKind.WirePoleMk1) + new ResourceCost(1, 0)), hud.MenuContent, "구성: 정보 줄이 떠 있다");
 
             // ① 정상 상태: 정보 줄이 떠 있고 아무것도 안 바뀐 프레임은 0 바이트, 글자를 새로 만든 횟수도 0
             int writes = hud.MenuWriteCount;
@@ -411,22 +461,35 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(0L, steady, "전선 미리보기 정보 줄이 떠 있어도 내용이 그대로인 프레임은 할당 0바이트 (키 비교)");
             Assert.AreEqual(writes, hud.MenuWriteCount, "메뉴 글자를 새로 만든 횟수도 0");
 
+            // 메뉴의 고정 가격을 바꾸지 않고 미리보기 pair만 재분배해 두 성분 키를 독립적으로 확인한다.
+            ResourceCost previewCost = build.WirePreviewCost;
+            var previewCostProperty = typeof(BuildController).GetProperty("WirePreviewCost");
+            previewCostProperty.SetValue(build, previewCost + new ResourceCost(1, -1));
+            hud.RefreshNow();
+            Assert.AreEqual(writes + 1, hud.MenuWriteCount, "전선 미리보기 합계가 같은 재분배도 다시 만든다");
+            StringAssert.Contains((previewCost + new ResourceCost(1, -1)).ToString(), hud.MenuContent);
+            Warm();
+            Assert.AreEqual(0L, MeasureMinBytes(Iterations, RefreshBoth));
+            previewCostProperty.SetValue(build, previewCost);
+            hud.RefreshNow();
+            writes = hud.MenuWriteCount;
+
             // ② 판정이 바뀌면 (자원 부족: 경고색 이유) 다시 만들고, 그 상태도 정상 상태에서는 0 바이트
-            Gm.Wallet.TrySpend(Gm.Wallet.Amount);
-            Gm.Wallet.Add(5);
+            world.Drain();
+            world.Fund(5, 5);
             yield return null;
             yield return null;
             Warm();
             Assert.AreEqual(WireCheck.Funds, build.WirePreviewCheck, "구성: 자원이 모자란다");
             Assert.Greater(hud.MenuWriteCount, writes, "판정이 바뀌어 메뉴 글자를 다시 만들었다");
-            StringAssert.Contains("자원 부족 (필요 " + (Gm.Buildings.CostOf(BuildingKind.WirePoleMk1) + 1) + ")", hud.MenuContent);
+            StringAssert.Contains("자원 부족 (필요 " + (Gm.Buildings.CostOf(BuildingKind.WirePoleMk1) + new ResourceCost(1, 0)) + ")", hud.MenuContent);
             writes = hud.MenuWriteCount;
             long funds = MeasureMinBytes(Iterations, RefreshBoth);
             Assert.AreEqual(0L, funds, "자원 부족 이유가 떠 있어도 정상 상태는 할당 0바이트");
             Assert.AreEqual(writes, hud.MenuWriteCount);
 
             // ③ 너무 길다 (시작 건물이 130m 뒤)
-            Gm.Wallet.Add(500);
+            world.Fund(500, 500);
             build.HandleWireClick(first);   // 선택 취소
             build.HandleWireClick(far);
             yield return null;

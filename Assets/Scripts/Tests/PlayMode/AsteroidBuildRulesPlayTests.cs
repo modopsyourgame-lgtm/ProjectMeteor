@@ -41,7 +41,7 @@ namespace ProjectMeteor.Tests
             // 9단계 갱신: 8단계에는 발사대 외 모든 건물이 NotAllowedOnBody 로 거부됐다. 이제 건물 종류 전부(3차 3단계의 전선 기둥 Mk1~Mk3 를 더해 13개) Ok 이고 소행성의 자식으로 지어지며 비용은 행성 위와 같다.
             Asteroid a = world.AsteroidNamed("H1");
             world.SetSky(500.0);
-            world.Gm.Wallet.Add(5000);
+            world.Fund(2500, 2500);
             PlayerController p = world.SpawnPlayer(Vector3.up);
             p.EnterBody(a, StartDirection);
             Ray aim = AimAhead(p, a, 12f, out Vector3 target);
@@ -73,12 +73,14 @@ namespace ProjectMeteor.Tests
                 Placement placement = svc.Evaluate(ray, walker.transform.position, walker.transform.forward, kind);
                 Assert.AreEqual(PlaceResult.Ok, placement.Result, kind + " 자리 " + i);
                 int before = world.Gm.Wallet.Amount;
+                ResourceCost beforeBalance = world.Gm.Wallet.Balance;
                 Building built = svc.Place(kind, placement);
                 Assert.IsNotNull(built, kind.ToString());
                 Assert.AreEqual(kind, built.Kind);
                 Assert.AreSame(a.transform, built.transform.parent, kind + ": 소행성의 자식");
                 Assert.AreSame(a, built.Body);
-                Assert.AreEqual(svc.CostOf(kind), before - world.Gm.Wallet.Amount, kind + ": 비용은 행성 위와 같은 설정 값");
+                Assert.AreEqual(svc.CostOf(kind).Total, before - world.Gm.Wallet.Amount, kind + ": 비용은 행성 위와 같은 설정 값");
+                Assert.AreEqual(beforeBalance - svc.CostOf(kind), world.Gm.Wallet.Balance);
                 Assert.That(Vector3.Distance(built.transform.position, placement.Point), Is.LessThan(0.01f));
                 spent += before - world.Gm.Wallet.Amount;
                 i++;
@@ -93,7 +95,7 @@ namespace ProjectMeteor.Tests
         {
             Asteroid a = world.AsteroidNamed("L2");
             world.SetSky(200.0);
-            world.Gm.Wallet.Add(1000);
+            world.Fund(500, 500);
             PlayerController p = world.SpawnPlayer(Vector3.up);
             p.EnterBody(a, StartDirection);
             Ray aim = AimAhead(p, a, 10f, out _);
@@ -121,7 +123,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void OnThePlanet_EveryBuildingIsStillAllowed_AndTheRuleOnlyLooksAtTheBodyKind()
         {
-            world.Gm.Wallet.Add(5000);
+            world.Fund(2500, 2500);
             BuildingService svc = world.Gm.Buildings;
             int i = 0;
             var lines = new List<string>();
@@ -154,7 +156,7 @@ namespace ProjectMeteor.Tests
         {
             Asteroid a = world.AsteroidNamed("H2");
             world.SetSky(900.0);
-            world.Gm.Wallet.Add(5000);
+            world.Fund(2500, 2500);
             BuildingService svc = world.Gm.Buildings;
             Vector3 center = a.Center;
             Vector3 d0 = Vector3.up;
@@ -185,7 +187,8 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(PlaceResult.Ok, svc.EvaluateAt(a, center + farTurret * a.Radius, Vector3.forward, null, BuildingKind.Turret).Result);
 
             // 자원 부족은 그 종류의 비용 기준
-            world.Gm.Wallet.TrySpend(world.Gm.Wallet.Amount - (world.Config.build.launchPadCost - 1));
+            world.LeaveShort(svc.CostOf(BuildingKind.LaunchPad));
+            Assert.AreEqual(world.Config.build.launchPadCost - 1, world.Gm.Wallet.Amount);
             Assert.AreEqual(PlaceResult.NotEnoughResources, svc.EvaluateAt(a, center + far * a.Radius, Vector3.forward, null, BuildingKind.LaunchPad).Result);
             Metric.Log($"소행성 위 건물 판정(9단계, 3단계에서 점유 반경으로): 첫 발사대 Ok, {min - 1f}m 옆 TooClose, {min + 1f}m 옆 Ok, 플레이어 100m 밖 TooFar, 같은 자리 포탑도 같은 규칙(TooFar / TooClose / Ok; 8단계에는 NotAllowedOnBody), 자원 {world.Config.build.launchPadCost - 1} 이면 NotEnoughResources");
         }
@@ -196,7 +199,7 @@ namespace ProjectMeteor.Tests
             var input = new FakeInput();
             GameInput.Source = input;
             world.CreateCamera();
-            world.Gm.Wallet.Add(5000);
+            world.Fund(2500, 2500);
             world.Planet.RotationSpeedDeg = 0f;
             Asteroid a = world.AsteroidNamed("L1");
             world.SetSky(300.0);
@@ -237,6 +240,7 @@ namespace ProjectMeteor.Tests
 
                 int count = Building.All.Count;
                 int before = world.Gm.Wallet.Amount;
+                ResourceCost beforeBalance = world.Gm.Wallet.Balance;
                 input.FirePressed = true;
                 yield return null;
                 input.FirePressed = false;
@@ -244,7 +248,8 @@ namespace ProjectMeteor.Tests
                 Building built = Building.All[Building.All.Count - 1];
                 Assert.AreEqual(kinds[i], built.Kind);
                 Assert.AreSame(a, built.Body, "소행성의 자식");
-                Assert.AreEqual(world.Gm.Buildings.CostOf(kinds[i]), before - world.Gm.Wallet.Amount, "비용");
+                Assert.AreEqual(world.Gm.Buildings.CostOf(kinds[i]).Total, before - world.Gm.Wallet.Amount, "비용");
+                Assert.AreEqual(beforeBalance - world.Gm.Buildings.CostOf(kinds[i]), world.Gm.Wallet.Balance);
                 log.Add(keys[i] + "=" + kinds[i]);
             }
             Assert.AreEqual(keys.Length, Building.All.Count);
@@ -258,7 +263,7 @@ namespace ProjectMeteor.Tests
             // 8단계 EnterBody 로 플레이어가 행성 <-> 소행성을 오가도 건설 대상 천체는 현재 천체가 아니라 조준 광선이 처음 닿는 천체다 (BuildingService.Evaluate 가 CelestialBody.RaycastNearest 로 정한다)
             Asteroid a = world.AsteroidNamed("L1");
             world.SetSky(250.0);
-            world.Gm.Wallet.Add(5000);
+            world.Fund(2500, 2500);
             BuildingService svc = world.Gm.Buildings;
             PlayerController p = world.SpawnPlayer(Vector3.up);
             Assert.AreSame(world.Planet, p.CurrentBody, "처음에는 행성 위");

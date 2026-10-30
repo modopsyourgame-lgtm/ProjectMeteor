@@ -110,9 +110,9 @@ namespace ProjectMeteor
 
         /// <summary>
         /// 이 건물에 업그레이드로 쓴 누적 비용 (5차 1단계). 철거하면 <c>demolish.upgradeRefundRatio</c> (50%) 만큼 돌려준다 (<see cref="BuildingService.RefundOf"/>).
-        /// 업그레이드가 새 오브젝트로 교체하는 방식이면 <see cref="BuildingService.TryUpgrade"/> 가 새 건물로 이어 준다 (옛 오브젝트는 파괴된다). 업그레이드가 없는 건물은 0.
+        /// 제자리 업그레이드의 실제 나무·광석 지출을 성분별로 누적한다. 업그레이드가 없는 건물은 두 성분 모두0.
         /// </summary>
-        public int UpgradeSpent { get; set; }
+        public ResourceCost UpgradeSpent { get; set; }
 
         public event Action<Building> Destroyed;
 

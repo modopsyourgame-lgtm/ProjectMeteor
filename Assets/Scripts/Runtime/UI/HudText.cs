@@ -282,21 +282,21 @@ namespace ProjectMeteor
 
         /// <summary>
         /// 전선 도구로 첫 건물을 고른 뒤 조준하는 곳까지의 미리보기 정보 줄 (판정 <see cref="WireCheck"/> 별). 입력은 <see cref="WireMeters"/> 가 구한 화면에 보이는 정수다.
-        ///   Ok (건물)      "길이 63m / 최대 100m · 비용 3"
-        ///   Ok (빈 땅)     "길이 63m / 최대 100m · 기둥 포함 비용 23"   (cost = 전선 비용 + 자동으로 세울 전선 기둥 Mk1 비용)
+        ///   Ok (건물)      1줄 길이/최대, 2줄 "비용 나무 3 · 광석 0"
+        ///   Ok (빈 땅)     1줄 길이/최대, 2줄 "기둥 포함 비용 나무 18 · 광석 5" (기둥 + 전선)
         ///   TooLong        "너무 김 (123m / 최대 100m)"
         ///   CapacityA / B  "시작 건물 연결 가득" / "대상 건물 연결 가득"
-        ///   Funds          "자원 부족 (필요 23)"
+        ///   Funds          "자원 부족 (필요 나무 18 · 광석 5)"
         ///   DifferentBody  "다른 천체"    Duplicate  "이미 이어짐"    NoPlacement  "자리 없음"    RelayPair  "송수신기끼리는 전선 불가"
         ///   Self           빈 문자열 (보여 줄 정보가 없다 - 첫 건물을 가리키는 중)
         /// Ok 가 아닌 줄은 화면에서 경고색으로 쓴다.
         /// </summary>
-        public static string WirePreviewLine(WireCheck check, int lengthMeters, int maxMeters, int cost, bool toGround)
+        public static string WirePreviewLine(WireCheck check, int lengthMeters, int maxMeters, ResourceCost cost, bool toGround)
         {
             switch (check)
             {
                 case WireCheck.Ok:
-                    return "길이 " + lengthMeters.ToString(Inv) + "m / 최대 " + maxMeters.ToString(Inv) + "m · " + (toGround ? "기둥 포함 비용 " : "비용 ") + cost.ToString(Inv);
+                    return "길이 " + lengthMeters.ToString(Inv) + "m / 최대 " + maxMeters.ToString(Inv) + "m\n" + (toGround ? "기둥 포함 비용 " : "비용 ") + cost;
                 case WireCheck.TooLong:
                     return "너무 김 (" + lengthMeters.ToString(Inv) + "m / 최대 " + maxMeters.ToString(Inv) + "m)";
                 case WireCheck.CapacityA:
@@ -304,7 +304,7 @@ namespace ProjectMeteor
                 case WireCheck.CapacityB:
                     return "대상 건물 연결 가득";
                 case WireCheck.Funds:
-                    return "자원 부족 (필요 " + cost.ToString(Inv) + ")";
+                    return "자원 부족 (필요 " + cost + ")";
                 case WireCheck.DifferentBody:
                     return "다른 천체";
                 case WireCheck.Duplicate:

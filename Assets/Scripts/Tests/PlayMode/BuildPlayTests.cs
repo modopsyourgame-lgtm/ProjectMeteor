@@ -31,7 +31,7 @@ namespace ProjectMeteor.Tests
         [TestCase(BuildingKind.Turret)]
         public void Placement_IsRefusedBelowTheFootprintDistance_AndAllowedFromIt(BuildingKind kind)
         {
-            world.Gm.Wallet.Add(10000);
+            world.Fund(5000, 5000);
             // 에셋 연결 3단계: 전역 최소 간격 8m -> 기존 포탑과 새 건물의 점유 반경 합 + 여백 (추출기 Lv1 5.4 + 포탑 2.5 + 1.0 = 8.9m, 포탑 둘 = 6.0m)
             BuildConfig build = world.Config.build;
             float min = build.footprint.RadiusOf(BuildingKind.Turret) + build.footprint.RadiusOf(kind) + build.footprint.gap;
@@ -67,7 +67,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void Placement_StandsUpAlongTheSurfaceNormal_OnEverySideOfThePlanet()
         {
-            world.Gm.Wallet.Add(10000); // 여섯 곳에 포탑을 세우므로 자원 걱정 없이
+            world.Fund(5000, 5000); // 여섯 곳에 포탑을 세우므로 자원 걱정 없이
             Vector3[] directions =
             {
                 TestWorld.Dir(100f, -20f), Vector3.up, Vector3.down, Vector3.right, Vector3.back,
@@ -109,20 +109,23 @@ namespace ProjectMeteor.Tests
             Wallet wallet = world.Gm.Wallet;
             BuildingService svc = world.Gm.Buildings;
             int start = wallet.Amount;
+            ResourceCost startBalance = wallet.Balance;
             Assert.AreEqual(world.Config.economy.startingResources, start);
 
             Placement p1 = svc.EvaluateAt(world.SurfacePoint(TestWorld.Dir(0f, 0f)), Vector3.forward, null, BuildingKind.Extractor);
             Assert.IsNotNull(svc.Place(BuildingKind.Extractor, p1));
             Assert.AreEqual(start - cfg.extractorCost, wallet.Amount);
+            Assert.AreEqual(startBalance - new ResourceCost(20, 40), wallet.Balance);
 
             Placement p2 = svc.EvaluateAt(world.SurfacePoint(TestWorld.Dir(60f, 0f)), Vector3.forward, null, BuildingKind.Turret);
             Assert.AreEqual(PlaceResult.Ok, p2.Result);
             Assert.IsNotNull(svc.Place(BuildingKind.Turret, p2));
             int left = start - cfg.extractorCost - cfg.turretCost;
             Assert.AreEqual(left, wallet.Amount);
+            Assert.AreEqual(startBalance - new ResourceCost(40, 100), wallet.Balance);
 
             // 시작 자원 400에서도 부족 경로를 검사하도록 잔고를 비용보다 정확히 1 적게 만든다.
-            Assert.IsTrue(wallet.TrySpend(left - (cfg.extractorCost - 1)));
+            world.LeaveShort(svc.CostOf(BuildingKind.Extractor));
             left = cfg.extractorCost - 1;
 
             Placement p3 = svc.EvaluateAt(world.SurfacePoint(TestWorld.Dir(120f, 0f)), Vector3.forward, null, BuildingKind.Extractor);
@@ -250,6 +253,7 @@ namespace ProjectMeteor.Tests
             PowerNetwork net = world.Gm.Power;
             Wallet wallet = world.Gm.Wallet;
             int start = wallet.Amount;
+            ResourceCost startBalance = wallet.Balance;
 
             WireCheck expected = world.Gm.Wiring.Check(a, b, out double length, out int cost);
             Assert.AreEqual(WireCheck.Ok, expected, "구성: 60m 안팎 거리는 이을 수 있다");
@@ -267,9 +271,10 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(net.IsLinked(a, b), "두 건물을 클릭하면 연결");
             Assert.AreSame(a.Grid, b.Grid);
             Assert.AreEqual(start - cost, wallet.Amount, "전선 비용을 낸다");
+            Assert.AreEqual(startBalance - new ResourceCost(cost, 0), wallet.Balance);
             Assert.AreEqual(cost, net.LinkBetween(a, b).Cost, "지불액은 전선에 저장된다");
             StringAssert.StartsWith("전선을 연결했습니다", world.Gm.ToastText);
-            StringAssert.Contains("-" + cost, world.Gm.ToastText, "알림에 비용이 보인다");
+            StringAssert.Contains("-나무 " + cost, world.Gm.ToastText, "알림에 비용이 보인다");
 
             // 이미 이어진 쌍을 다시 클릭: 끊기지 않고 거부 (선택은 그대로 둔다)
             build.HandleWireClick(a);
@@ -291,7 +296,8 @@ namespace ProjectMeteor.Tests
             Assert.IsFalse(net.IsLinked(a, b), "가리킨 전선이 철거됐다");
             Assert.AreEqual(start, wallet.Amount, "지불액을 전액 돌려받는다");
             Assert.AreNotSame(a.Grid, b.Grid, "전선을 끊으면 망이 갈라진다");
-            StringAssert.Contains("전선 환불 +" + cost, world.Gm.ToastText);
+            StringAssert.Contains("전선 환불 나무 +" + cost, world.Gm.ToastText);
+            Assert.AreEqual(startBalance, wallet.Balance, "전선은 지불한 나무만 정확히 반환한다");
 
             // 우클릭 (3): 가리키는 전선이 없으면 아무 일도 없다 (호출한 쪽이 도구를 취소한다)
             Assert.IsFalse(build.HandleWireCancel(onTheWire));
@@ -310,8 +316,9 @@ namespace ProjectMeteor.Tests
             world.CreateCamera();
             PlayerController player = world.SpawnPlayer(Vector3.up);
             Extractor extractor = world.SpawnExtractor(world.Offset(Vector3.up, 6f, player.transform.forward), 1, 1);
-            world.Gm.Wallet.Add(1000);
-            int cost = extractor.NextUpgradeCost;
+            world.Fund(500, 500);
+            ResourceCost upgradeCost = extractor.NextUpgradeCost;
+            int cost = upgradeCost.Total;
 
             yield return null;
             yield return null; // 카메라 배치 -> 조준 대상 갱신
@@ -320,6 +327,7 @@ namespace ProjectMeteor.Tests
             Assert.AreSame(extractor, interactor.AimedBuilding, "정면 6m 앞의 추출기를 바라보고 있다");
 
             int before = world.Gm.Wallet.Amount;
+            ResourceCost beforeBalance = world.Gm.Wallet.Balance;
             input.UpgradePressed = true;
             yield return null;
             input.UpgradePressed = false;
@@ -328,6 +336,7 @@ namespace ProjectMeteor.Tests
             Assert.AreSame(extractor, upgraded, "U 업그레이드는 제자리에서 진행한다");
             Assert.AreEqual(2, upgraded.Level);
             Assert.AreEqual(before - cost, world.Gm.Wallet.Amount);
+            Assert.AreEqual(beforeBalance - upgradeCost, world.Gm.Wallet.Balance);
             Metric.Log($"U 업그레이드: Lv1 -> Lv{upgraded.Level}, 자원 {before} -> {world.Gm.Wallet.Amount} (-{cost})");
         }
     }

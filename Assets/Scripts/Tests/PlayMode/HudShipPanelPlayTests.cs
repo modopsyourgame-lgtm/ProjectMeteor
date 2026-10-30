@@ -23,7 +23,7 @@ namespace ProjectMeteor.Tests
             GameManager gm = world.Gm;
             Assert.IsNotNull(gm.Ships, "GameManager.Ships (우주선 시스템)가 있어야 한다");
             Assert.IsNotNull(world.Catalog.spaceshipPrefab, "카탈로그에 우주선 프리팹이 있어야 한다. 먼저 'ProjectMeteor > Build Prototype (assets + scene)' (build 모드)를 실행하세요.");
-            int cost = gm.Ships.BuildCost;
+            ResourceCost cost = gm.Ships.BuildCost;
             if (!gm.Wallet.CanAfford(cost)) gm.Wallet.Add(cost);
             Assert.IsTrue(gm.Ships.UseShipyard(pad, gm.Player), "건조소에서 E: 우주선 건조 (마지막 메시지 '" + gm.Ships.LastMessage + "')");
             Assert.IsTrue(gm.Ships.Exists, "건조한 우주선이 있다 (마지막 메시지 '" + gm.Ships.LastMessage + "')");
@@ -593,12 +593,14 @@ namespace ProjectMeteor.Tests
             PlayerController player = Gm.Player;
             var interactor = player.GetComponent<PlayerInteractor>();
             var rig = player.GetComponent<PlayerCameraRig>();
-            int cost = Gm.Ships.BuildCost;
+            ResourceCost cost = Gm.Ships.BuildCost;
             Vector3 playerDir = (player.transform.position - world.Planet.Center).normalized;
             LaunchPad ahead = world.SpawnLaunchPad(world.Offset(playerDir, 14f, player.transform.forward));   // 정면 14m (interactRange 14m 안: 가까운 면)
             Assert.AreEqual("우주선 건조소", ahead.DisplayName, "건조소의 표시 이름");
-            Assert.IsTrue(Gm.Wallet.TrySpend(Gm.Wallet.Amount - (cost - 1)), "부족 안내 검사를 위해 비용보다 1 적은 잔고를 만든다");
-            Assert.Greater(cost, Gm.Wallet.Amount, "구성: 시작 자원으로는 우주선을 건조할 수 없다 (자원 " + Gm.Wallet.Amount + " < 비용 " + cost + ")");
+            ResourceCost missing = world.LeaveShort(cost);
+            Assert.IsFalse(Gm.Wallet.CanAfford(cost), "구성: 광석 하나가 부족하다");
+            Assert.AreEqual(cost.Wood, Gm.Wallet.Wood);
+            Assert.AreEqual(cost.Ore - 1, Gm.Wallet.Ore);
             yield return AimAt(ahead, rig, interactor);
 
             // ① 우주선이 없고 자원이 모자라다: 건조 안내, 비용이 경고색
@@ -617,11 +619,18 @@ namespace ProjectMeteor.Tests
             StringAssert.DoesNotContain("비행 시간", targetText);
 
             // ② 자원이 충분하면 경고색이 없다
-            Gm.Wallet.Add(cost);
+            Gm.Wallet.Add(missing);
             hud.RefreshNow();
             Assert.AreEqual(HudView.ShipBuildPromptText(cost, true), hud.PromptContent);
             Assert.AreEqual("[E] 우주선 건조 (비용 " + cost + ")", hud.PromptContent);
             StringAssert.DoesNotContain("<color", hud.PromptContent);
+            world.SetFunds(cost.Wood - 1, cost.Ore + 1000);
+            hud.RefreshNow();
+            Assert.Greater(Gm.Wallet.Amount, cost.Total);
+            Assert.AreEqual(HudView.ShipBuildPromptText(cost, false), hud.PromptContent, "광석이 많아도 나무 하나가 부족하면 경고색이다");
+            world.SetFunds(cost.Wood, cost.Ore);
+            hud.RefreshNow();
+            Assert.AreEqual(HudView.ShipBuildPromptText(cost, true), hud.PromptContent);
 
             // ③ 우주선이 다른 곳(먼 건조소)에 있다: 호출 안내
             LaunchPad far = world.SpawnLaunchPad(TestWorld.Dir(250f, 20f));
@@ -667,8 +676,7 @@ namespace ProjectMeteor.Tests
             }
             Assert.IsNotEmpty(ninth, "건설 메뉴에 [9] 줄이 있다");
             StringAssert.Contains("우주선 건조소", ninth);
-            StringAssert.Contains("비용 ", ninth);
-            StringAssert.Contains(Gm.Config.build.launchPadCost.ToString(), ninth, "건설 비용은 build.launchPadCost");
+            StringAssert.Contains(Gm.Buildings.CostOf(BuildingKind.LaunchPad).ToString(), ninth, "건설 비용은 두 성분으로 보인다");
             StringAssert.StartsWith(">", ninth, "9번 도구를 들고 있어 선택 표시가 붙는다");
             StringAssert.DoesNotContain("로켓", hud.MenuContent);
             Metric.Log($"HUD 건설 메뉴 9번 줄: '{ninth}'");

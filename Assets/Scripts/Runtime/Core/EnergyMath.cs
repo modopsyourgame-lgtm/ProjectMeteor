@@ -25,6 +25,13 @@ namespace ProjectMeteor
             return Mathf.Max(0, Mathf.RoundToInt(installCost * ratio));
         }
 
+        /// <summary>나무·광석 각각을 반올림한다. 총점 반올림 뒤 재분배하지 않는다.</summary>
+        public static ResourceCost TierUpgradeCost(ResourceCost installCost, float[] ratios, int currentLevel)
+        {
+            if (ratios == null || ratios.Length == 0) return ResourceCost.Zero;
+            return installCost.ScaleRounded(ratios[Mathf.Clamp(currentLevel - 1, 0, ratios.Length - 1)]).NonNegative();
+        }
+
         public static float LifeRatio(float life, float maxLife)
         {
             return maxLife > 0f ? Mathf.Clamp01(life / maxLife) : 0f;

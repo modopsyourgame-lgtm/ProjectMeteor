@@ -106,14 +106,45 @@ namespace ProjectMeteor.Tests
             }
         }
 
+        static ResourceCost ConfiguredPair(GameConfig c, BuildingKind kind)
+        {
+            int wood;
+            switch (kind)
+            {
+                case BuildingKind.Extractor: wood = c.build.extractorWood; break;
+                case BuildingKind.ExtractorTier2: wood = c.build.extractorTier2Wood; break;
+                case BuildingKind.ExtractorTier3: wood = c.build.extractorTier3Wood; break;
+                case BuildingKind.Turret: wood = c.build.turretWood; break;
+                case BuildingKind.MissileLauncher: wood = c.build.missileLauncherWood; break;
+                case BuildingKind.Laser: wood = c.build.laserWood; break;
+                case BuildingKind.ShieldGenerator: wood = c.build.shieldGeneratorWood; break;
+                case BuildingKind.Radar: wood = c.build.radarWood; break;
+                case BuildingKind.Pylon: wood = c.build.pylonWood; break;
+                case BuildingKind.LaunchPad: wood = c.build.launchPadWood; break;
+                case BuildingKind.Transmitter: wood = c.build.transmitterWood; break;
+                case BuildingKind.Receiver: wood = c.build.receiverWood; break;
+                case BuildingKind.WirePoleMk1: wood = c.build.wirePoleMk1Wood; break;
+                case BuildingKind.WirePoleMk2: wood = c.build.wirePoleMk2Wood; break;
+                case BuildingKind.WirePoleMk3: wood = c.build.wirePoleMk3Wood; break;
+                case BuildingKind.NukeSilo: wood = c.nuke.buildWood; break;
+                default: Assert.Fail("설치비를 모르는 건물 종류: " + kind); return ResourceCost.Zero;
+            }
+            return ResourceCost.FromTotal(ConfiguredCost(c, kind), wood);
+        }
+
+        static string DemolitionText(ResourceCost body, int wire = 0)
+            => "철거: 건물 +" + body + (wire > 0 ? ", 전선 +나무 " + wire : "");
+
         /// <summary>전선 도구와 같은 규칙(WireService)으로 잇고, 실제로 지갑에서 나간 값을 돌려준다 (그 값이 전선에 기록돼 철거 때 돌아와야 한다)</summary>
         int Wire(Building a, Building b)
         {
             int before = Wallet;
+            ResourceCost balanceBefore = Gm.Wallet.Balance;
             Assert.IsTrue(Gm.Wiring.TryConnect(a, b, out WireCheck result), a.DisplayName + " - " + b.DisplayName + " 전선: " + result);
             int paid = before - Wallet;
             Assert.Greater(paid, 0, "전선은 값을 치른다 (ceil(길이 / 25) >= 1)");
             Assert.AreEqual(paid, Power.LinkBetween(a, b).Cost, "지불액이 전선에 기록된다 (철거 환불의 근거)");
+            Assert.AreEqual(balanceBefore - new ResourceCost(paid, 0), Gm.Wallet.Balance, "전선은 나무만 차감한다");
             return paid;
         }
 
@@ -190,16 +221,20 @@ namespace ProjectMeteor.Tests
                 Building b = world.SpawnBuilding(kind, TestWorld.Dir(i * 25f, 10f));
                 b.Destroyed += _ => destroyedEvents++;
                 int cost = ConfiguredCost(c, kind);
+                ResourceCost costPair = ConfiguredPair(c, kind);
                 Assert.Greater(cost, 0, kind + ": 구성: 설치비가 있다");
                 Assert.IsNull(Service.CanDemolish(b), kind + ": 철거할 수 있다");
-                Assert.AreEqual(cost, Service.RefundOf(b), kind + ": 환불액 = 설치비의 100%");
+                Assert.AreEqual(cost, Service.RefundOf(b).Total, kind + ": 환불액 = 설치비의 100%");
+                Assert.AreEqual(costPair, Service.RefundOf(b), "각 자원 설치비를 전액 회수한다");
 
                 int before = Wallet;
+                ResourceCost balanceBefore = Gm.Wallet.Balance;
                 Assert.IsTrue(Service.TryDemolish(b, out string message), kind + ": " + message);
                 Assert.AreEqual(before + cost, Wallet, kind + ": 설치비 전액이 지갑으로");
+                Assert.AreEqual(balanceBefore + costPair, Gm.Wallet.Balance);
                 Assert.IsTrue(b.IsDestroyed, kind + ": 사라졌다");
                 Assert.IsFalse(Building.All.Contains(b), kind + ": 건물 목록에서 바로 빠졌다");
-                Assert.AreEqual("철거: 건물 +" + cost, message, kind + ": 알림 문장 (전선이 없으면 건물 몫만)");
+                Assert.AreEqual(DemolitionText(costPair), message, kind + ": 알림 문장 (전선이 없으면 건물 몫만)");
                 Assert.AreEqual(message, Gm.ToastText, kind + ": 화면 알림도 같은 문장");
                 report.Append(kind).Append(' ').Append(cost).Append("  ");
             }
@@ -249,15 +284,15 @@ namespace ProjectMeteor.Tests
             GameConfig c = world.Config;
             Extractor extractor = world.SpawnExtractor(Origin, 2, 1);
             Turret unpowered = world.SpawnTurret(world.Offset(Origin, 40f, Vector3.forward));
-            int healthyExtractor = Service.RefundOf(extractor);
-            int healthyTurret = Service.RefundOf(unpowered);
+            int healthyExtractor = Service.RefundOf(extractor).Total;
+            int healthyTurret = Service.RefundOf(unpowered).Total;
 
             world.Planet.SetLife(world.Planet.MaxLife * 0.1f);
             Assert.AreEqual(c.energy.GetBaseOutput(2, 1) * 0.1f, extractor.Production, 1e-3f, "구성: 행성이 죽어 가서 추출기 출력이 정말 줄었다");
             Assert.AreEqual(0f, unpowered.PowerSatisfaction, "구성: 전원이 없는 포탑");
             Assert.AreEqual(c.build.extractorTier2Cost, healthyExtractor, "추출기 환불 = 설치비");
-            Assert.AreEqual(healthyExtractor, Service.RefundOf(extractor), "행성 생명력 10% 에서도 같다");
-            Assert.AreEqual(healthyTurret, Service.RefundOf(unpowered), "전원이 없어도 같다");
+            Assert.AreEqual(healthyExtractor, Service.RefundOf(extractor).Total, "행성 생명력 10% 에서도 같다");
+            Assert.AreEqual(healthyTurret, Service.RefundOf(unpowered).Total, "전원이 없어도 같다");
 
             int before = Wallet;
             Assert.IsTrue(Service.TryDemolish(extractor, out _));
@@ -272,23 +307,25 @@ namespace ProjectMeteor.Tests
             DemolishConfig demolish = world.Config.demolish;
             world.Config.build.turretCost = 80;   // 튜닝과 무관하게 계산이 눈에 보이도록 고정
             Turret turret = world.SpawnTurret(Origin);
-            turret.UpgradeSpent = 250;
+            turret.UpgradeSpent = new ResourceCost(0, 250);
 
             demolish.refundRatio = 1f;
             demolish.upgradeRefundRatio = 0.5f;
-            Assert.AreEqual(80 + 125, Service.RefundOf(turret), "기본: 설치비 100% + 업그레이드 50%");
+            Assert.AreEqual(80 + 125, Service.RefundOf(turret).Total, "기본: 설치비 100% + 업그레이드 50%");
+            Assert.AreEqual(new ResourceCost(20, 185), Service.RefundOf(turret));
 
             demolish.refundRatio = 0.25f;
             demolish.upgradeRefundRatio = 0.1f;
-            Assert.AreEqual(20 + 25, Service.RefundOf(turret), "설치비 25% (80 -> 20) + 업그레이드 10% (250 -> 25)");
+            Assert.AreEqual(20 + 25, Service.RefundOf(turret).Total, "설치비 25% (80 -> 20) + 업그레이드 10% (250 -> 25)");
+            Assert.AreEqual(new ResourceCost(5, 40), Service.RefundOf(turret));
 
             demolish.refundRatio = 0f;
             demolish.upgradeRefundRatio = 0f;
-            Assert.AreEqual(0, Service.RefundOf(turret), "비율 0 이면 환불 0");
+            Assert.AreEqual(0, Service.RefundOf(turret).Total, "비율 0 이면 환불 0");
             int before = Wallet;
             Assert.IsTrue(Service.TryDemolish(turret, out string message), "환불이 0 이어도 철거는 된다");
             Assert.AreEqual(before, Wallet);
-            Assert.AreEqual("철거: 건물 +0", message);
+            Assert.AreEqual(DemolitionText(ResourceCost.Zero), message);
             Assert.IsTrue(turret.IsDestroyed);
         }
 
@@ -297,33 +334,41 @@ namespace ProjectMeteor.Tests
         {
             Make();
             GameConfig c = world.Config;
-            Gm.Wallet.Add(10000);
+            world.Fund(5000, 5000);
             Extractor first = world.SpawnExtractor(Origin, 1, 1);
-            Assert.AreEqual(0, first.UpgradeSpent, "구성: 업그레이드하지 않은 추출기는 지출이 없다");
-            Assert.AreEqual(c.build.extractorCost, Service.RefundOf(first), "업그레이드 전에는 설치비뿐");
+            Assert.AreEqual(0, first.UpgradeSpent.Total, "구성: 업그레이드하지 않은 추출기는 지출이 없다");
+            Assert.AreEqual(c.build.extractorCost, Service.RefundOf(first).Total, "업그레이드 전에는 설치비뿐");
 
-            int firstCost = first.NextUpgradeCost;
+            ResourceCost firstPair = first.NextUpgradeCost;
+            int firstCost = firstPair.Total;
             int before = Wallet;
             Assert.IsTrue(Service.TryUpgrade(first, out string message1), message1);
             Assert.AreEqual(before - firstCost, Wallet, "제자리 업그레이드는 본체를 환불하지 않는다 (지불한 비용만 나간다)");
             var second = (Extractor)Building.All.Single(b => b is Extractor);
             Assert.AreSame(first, second, "업그레이드는 같은 오브젝트에서 진행한다");
-            Assert.AreEqual(firstCost, second.UpgradeSpent, "같은 추출기에 업그레이드 지출이 누적된다");
+            Assert.AreEqual(firstCost, second.UpgradeSpent.Total, "같은 추출기에 업그레이드 지출이 누적된다");
+            Assert.AreEqual(firstPair, second.UpgradeSpent);
 
-            int secondCost = second.NextUpgradeCost;
+            ResourceCost secondPair = second.NextUpgradeCost;
+            int secondCost = secondPair.Total;
             Assert.IsTrue(Service.TryUpgrade(second, out string message2), message2);
             var third = (Extractor)Building.All.Single(b => b is Extractor);
             Assert.AreSame(first, third, "두 번째 업그레이드도 같은 객체");
             Assert.AreEqual(3, third.Level);
-            Assert.AreEqual(firstCost + secondCost, third.UpgradeSpent, "누적 지출");
+            Assert.AreEqual(firstCost + secondCost, third.UpgradeSpent.Total, "누적 지출");
+            Assert.AreEqual(firstPair + secondPair, third.UpgradeSpent);
 
             int expected = c.build.extractorCost + (int)System.Math.Round((firstCost + secondCost) * (double)c.demolish.upgradeRefundRatio, System.MidpointRounding.ToEven);
-            Assert.AreEqual(expected, Service.RefundOf(third), "환불 = 설치비 + 업그레이드 지출의 50%");
+            ResourceCost expectedPair = ConfiguredPair(c, BuildingKind.Extractor) + (firstPair + secondPair).ScaleRounded(c.demolish.upgradeRefundRatio);
+            Assert.AreEqual(expected, Service.RefundOf(third).Total, "환불 = 설치비 + 업그레이드 지출의 50%");
+            Assert.AreEqual(expectedPair, Service.RefundOf(third));
 
             before = Wallet;
+            ResourceCost beforeRefund = Gm.Wallet.Balance;
             Assert.IsTrue(Service.TryDemolish(third, out string message), message);
             Assert.AreEqual(before + expected, Wallet);
-            Assert.AreEqual("철거: 건물 +" + expected, message);
+            Assert.AreEqual(beforeRefund + expectedPair, Gm.Wallet.Balance);
+            Assert.AreEqual(DemolitionText(expectedPair), message);
             Assert.AreEqual(0, Building.All.Count);
             Metric.Log($"업그레이드한 추출기 Lv3 철거: 설치비 {c.build.extractorCost} + 업그레이드 지출 {firstCost}+{secondCost} 의 50% = {expected}");
         }
@@ -336,14 +381,14 @@ namespace ProjectMeteor.Tests
             Turret turret = world.SpawnTurret(Origin);
             int cost = world.Config.build.turretCost;
 
-            turret.UpgradeSpent = 233;
-            Assert.AreEqual(cost + 116, Service.RefundOf(turret), "116.5 -> 116");
-            turret.UpgradeSpent = 235;
-            Assert.AreEqual(cost + 118, Service.RefundOf(turret), "117.5 -> 118");
-            turret.UpgradeSpent = 72;
-            Assert.AreEqual(cost + 36, Service.RefundOf(turret), "36 은 그대로");
-            turret.UpgradeSpent = -10;
-            Assert.AreEqual(cost, Service.RefundOf(turret), "음수 지출은 환불에 보태지 않는다");
+            turret.UpgradeSpent = new ResourceCost(0, 233);
+            Assert.AreEqual(cost + 116, Service.RefundOf(turret).Total, "116.5 -> 116");
+            turret.UpgradeSpent = new ResourceCost(0, 235);
+            Assert.AreEqual(cost + 118, Service.RefundOf(turret).Total, "117.5 -> 118");
+            turret.UpgradeSpent = new ResourceCost(0, 72);
+            Assert.AreEqual(cost + 36, Service.RefundOf(turret).Total, "36 은 그대로");
+            turret.UpgradeSpent = new ResourceCost(0, -10);
+            Assert.AreEqual(cost, Service.RefundOf(turret).Total, "음수 지출은 환불에 보태지 않는다");
         }
 
         // ── 전선 ────────────────────────────────────────────────
@@ -355,17 +400,20 @@ namespace ProjectMeteor.Tests
             Building a = world.SpawnBuilding(BuildingKind.Turret, Origin);
             Building b = SpawnAt(BuildingKind.Turret, 40f, Vector3.forward);
             int start = Wallet;
+            ResourceCost startBalance = Gm.Wallet.Balance;
             int paid = Wire(a, b);
             Assert.AreEqual(start - paid, Wallet, "구성: 전선 값을 치렀다");
-            int body = Service.RefundOf(a);
+            ResourceCost bodyPair = ConfiguredPair(world.Config, a.Kind);
+            int body = Service.RefundOf(a).Total;
             Gm.Toast("이전 알림");
 
             Assert.IsTrue(Service.TryDemolish(a, out string message), message);
             Assert.AreEqual(start + body, Wallet, "전선 지불액 전액 + 건물 설치비 전액이 돌아온다 (건물은 공짜로 세웠으니 시작 + 설치비)");
+            Assert.AreEqual(startBalance + bodyPair, Gm.Wallet.Balance, "붙은 전선의 나무와 본체 두 자원을 각각 정확히 반환한다");
             Assert.AreEqual(0, Power.Links.Count, "붙은 전선이 사라졌다");
             Assert.AreEqual(0, Power.WireCountOf(b), "반대쪽 건물의 연결 자리가 다시 비었다");
             Assert.IsFalse(b.IsDestroyed, "반대쪽 건물은 그대로");
-            Assert.AreEqual("철거: 건물 +" + body + ", 전선 +" + paid, message);
+            Assert.AreEqual(DemolitionText(bodyPair, paid), message);
             Assert.AreEqual(message, Gm.ToastText, "마지막으로 남은 알림은 합친 한 문장이다");
             StringAssert.DoesNotContain("전선 환불", Gm.ToastText, "전선 환불 통로의 알림을 덮어썼다");
             Metric.Log($"철거 + 전선 1개: 건물 +{body} 전선 +{paid} = 지갑 {start - paid} -> {Wallet}");
@@ -381,14 +429,17 @@ namespace ProjectMeteor.Tests
             Building t2 = SpawnAt(BuildingKind.Turret, 35f, -Vector3.forward);
             Building t3 = SpawnAt(BuildingKind.Turret, 40f, Vector3.right);
             int start = Wallet;
+            ResourceCost startBalance = Gm.Wallet.Balance;
             int paid = Wire(hub, t1) + Wire(hub, t2) + Wire(hub, t3);
             Assert.AreEqual(3, Power.WireCountOf(hub), "구성: 허브에 전선 셋");
             if (hubKind == BuildingKind.Pylon) Assert.Greater(Power.PylonLinks.Count, 0, "구성: 송전탑은 반경 안 건물과 무선 근접 연결도 있다 (값이 없다)");
+            ResourceCost bodyPair = ConfiguredPair(world.Config, hubKind);
             int body = ConfiguredCost(world.Config, hubKind);
 
             Assert.IsTrue(Service.TryDemolish(hub, out string message), message);
             Assert.AreEqual(start + body, Wallet, "전선 셋의 지불액 전부 + 허브 설치비 전액");
-            Assert.AreEqual("철거: 건물 +" + body + ", 전선 +" + paid, message, "전선 환불은 합쳐서 한 문장");
+            Assert.AreEqual(startBalance + bodyPair, Gm.Wallet.Balance);
+            Assert.AreEqual(DemolitionText(bodyPair, paid), message, "전선 환불은 합쳐서 한 문장");
             Assert.AreEqual(message, Gm.ToastText);
             Assert.AreEqual(0, Power.Links.Count);
             Assert.AreEqual(0, Power.PylonLinks.Count, "송전탑이 사라지면 근접 연결도 사라진다 (환불 없음)");
@@ -407,11 +458,12 @@ namespace ProjectMeteor.Tests
             Building b = SpawnAt(BuildingKind.Turret, 40f, Vector3.forward);
             Assert.IsTrue(Power.Connect(a, b), "구성: 값 없이 이은 전선");
             int start = Wallet;
-            int body = Service.RefundOf(a);
+            ResourceCost bodyPair = ConfiguredPair(world.Config, a.Kind);
+            int body = Service.RefundOf(a).Total;
 
             Assert.IsTrue(Service.TryDemolish(a, out string message), message);
             Assert.AreEqual(start + body, Wallet);
-            Assert.AreEqual("철거: 건물 +" + body, message, "전선 환불이 0 이면 전선 몫을 적지 않는다");
+            Assert.AreEqual(DemolitionText(bodyPair), message, "전선 환불이 0 이면 전선 몫을 적지 않는다");
             Assert.AreEqual(0, Power.Links.Count, "전선은 그래도 사라진다");
         }
 
@@ -470,7 +522,7 @@ namespace ProjectMeteor.Tests
             int before = Wallet;
             Assert.IsTrue(Service.TryDemolish(probe, out string message), message);
             Assert.AreEqual(before + world.Config.build.turretCost + paid, Wallet, "사유가 사라진 뒤에는 설치비 + 전선 지불액을 돌려받는다");
-            Assert.AreEqual("철거: 건물 +" + world.Config.build.turretCost + ", 전선 +" + paid, message);
+            Assert.AreEqual(DemolitionText(ConfiguredPair(world.Config, BuildingKind.Turret), paid), message);
             Assert.IsFalse(other.IsDestroyed, "반대쪽 건물은 그대로");
         }
 
@@ -481,7 +533,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(BuildingService.NothingToDemolishMessage, Service.CanDemolish(null));
             Assert.IsFalse(Service.TryDemolish(null, out string nullMessage));
             Assert.AreEqual(BuildingService.NothingToDemolishMessage, nullMessage);
-            Assert.AreEqual(0, Service.RefundOf(null), "건물이 없으면 환불도 0");
+            Assert.AreEqual(0, Service.RefundOf(null).Total, "건물이 없으면 환불도 0");
 
             Turret demolished = world.SpawnTurret(Origin);
             Assert.IsTrue(Service.TryDemolish(demolished, out _));
@@ -511,7 +563,7 @@ namespace ProjectMeteor.Tests
             Extractor source = world.SpawnExtractor(world.Offset(Vector3.up, 25f, Vector3.right), 2, 1);
             int wirePaid = Wire(source, silo);
             silo.EnsureRound();
-            Gm.Wallet.Add(1000);
+            world.Fund(500, 500);
             for (int i = 0; i < 3; i++)
             {
                 world.SpawnMeteor(MeteorSize.Small, silo.LaunchSocket.position + Vector3.up * 300f + Vector3.right * ((i - 1) * 20f));
@@ -538,9 +590,10 @@ namespace ProjectMeteor.Tests
 
             int before = Wallet;
             Assert.IsTrue(Service.TryDemolish(silo, out string message), message);
+            ResourceCost bodyPair = ConfiguredPair(world.Config, BuildingKind.NukeSilo);
             int body = world.Config.nuke.buildCost;
             Assert.AreEqual(before + body + wirePaid, Wallet, "핵 사일로 설치비 + 전선 지불액");
-            Assert.AreEqual("철거: 건물 +" + body + ", 전선 +" + wirePaid, message);
+            Assert.AreEqual(DemolitionText(bodyPair, wirePaid), message);
             Assert.IsTrue(silo.IsDestroyed);
 
             // 탄은 이미 안전하게 나가 천체 위를 독립해서 날고 있다: 사일로가 사라져도 계속 날아가 터진다
@@ -636,7 +689,7 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(Step(0.1f, turret), "합계 1초가 되는 틱에 철거");
             Assert.IsTrue(turret.IsDestroyed);
             Assert.AreEqual(wallet + cost, Wallet);
-            Assert.AreEqual("철거: 건물 +" + cost, Gm.ToastText, "합친 알림 한 문장");
+            Assert.AreEqual(DemolitionText(ConfiguredPair(world.Config, BuildingKind.Turret)), Gm.ToastText, "합친 알림 한 문장");
             Assert.AreEqual(1, Gm.Stats.BuildingsDemolished);
             AssertIdle("철거를 마친 뒤");
 
@@ -778,7 +831,7 @@ namespace ProjectMeteor.Tests
         {
             // 우주선 시험(ShipyardPlayTests)과 같은 방식으로 건조 · 탑승한다
             Make();
-            Gm.Wallet.Add(1000);
+            world.Fund(500, 500);
             LaunchPad pad = world.SpawnLaunchPad(Origin);
             player = world.SpawnPlayer(TestWorld.Dir(30.4f, 20f));
             interactor = player.GetComponent<PlayerInteractor>();
@@ -914,7 +967,7 @@ namespace ProjectMeteor.Tests
             Extractor source = world.SpawnExtractor(world.Offset(Vector3.up, 25f, Vector3.right), 2, 1);
             Wire(source, silo);
             silo.EnsureRound();
-            Gm.Wallet.Add(1000);
+            world.Fund(500, 500);
 
             Press(silo);
             Assert.IsTrue(interactor.DemolishHolding, "대기 중인 사일로는 철거를 시작할 수 있다");
@@ -1030,7 +1083,7 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(turret.IsDestroyed, "끝까지 누르면 철거된다");
             Assert.AreEqual(10.0, (double)frames, 1.0, "누른 프레임 뒤 0.1초 x 10 = 1초 (실제 Time.deltaTime 으로 센다. 프레임 경계 한 칸의 어긋남은 허용)");
             Assert.AreEqual(wallet + cost, Wallet);
-            Assert.AreEqual("철거: 건물 +" + cost, Gm.ToastText);
+            Assert.AreEqual(DemolitionText(ConfiguredPair(world.Config, BuildingKind.Turret)), Gm.ToastText);
             Assert.AreEqual(1, Gm.Stats.BuildingsDemolished);
 
             // 계속 눌러도 더 일어나지 않는다

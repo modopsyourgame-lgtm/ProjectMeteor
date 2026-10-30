@@ -17,12 +17,12 @@ namespace ProjectMeteor.Tests
             world = TestWorld.Create();
             var service = world.Gm.Buildings;
             Vector3 point = world.SurfacePoint(Vector3.up);
-            world.Gm.Wallet.Add(199);
+            world.SetFunds(100, 499);
             var refused = service.EvaluateAt(point, Vector3.forward, null, BuildingKind.NukeSilo);
             Assert.AreEqual(PlaceResult.NotEnoughResources, refused.Result);
             Assert.IsNull(service.Place(BuildingKind.NukeSilo, refused));
             Assert.AreEqual(599, world.Gm.Wallet.Amount);
-            world.Gm.Wallet.Add(1);
+            TestWorld.Fund(world.Gm.Wallet, 0, 1);
             var valid = service.EvaluateAt(point, Vector3.forward, null, BuildingKind.NukeSilo);
             var built = service.Place(BuildingKind.NukeSilo, valid);
             Assert.IsInstanceOf<NukeSilo>(built);
@@ -55,7 +55,7 @@ namespace ProjectMeteor.Tests
             input.NumberPressed = 15; yield return null; input.NumberPressed = 0;
             Assert.AreEqual(BuildTool.NukeSilo, build.Tool);
             hud.RefreshNow();
-            StringAssert.Contains("[N]", hud.MenuContent); StringAssert.Contains("핵 사일로", hud.MenuContent); StringAssert.Contains("600", hud.MenuContent);
+            StringAssert.Contains("[N]", hud.MenuContent); StringAssert.Contains("핵 사일로", hud.MenuContent); StringAssert.Contains("나무 100", hud.MenuContent); StringAssert.Contains("광석 500", hud.MenuContent);
             build.CloseMenu();
             input.TargetModePressed = true; yield return null; input.TargetModePressed = false;
             yield return null;

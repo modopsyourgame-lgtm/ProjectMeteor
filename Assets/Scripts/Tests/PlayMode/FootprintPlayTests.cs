@@ -47,7 +47,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void EveryPairOfBuildings_IsRefusedBelowTheSumOfTheRadiiPlusTheGap_AndAllowedFromIt()
         {
-            world.Gm.Wallet.Add(1000000);
+            world.Fund(500000, 500000);
             BuildingService svc = world.Gm.Buildings;
             FootprintConfig f = world.Config.build.footprint;
             Vector3 baseDir = TestWorld.Dir(20f, 30f);
@@ -83,7 +83,7 @@ namespace ProjectMeteor.Tests
         public void TheSameSpotBesideATurret_IsFreeForSmallBuildings_AndTooCloseForBigOnes()
         {
             // 전역 8m 규칙에서는 불가능했다: 기존 포탑 옆의 같은 자리가 새 건물의 크기에 따라 갈린다
-            world.Gm.Wallet.Add(100000);
+            world.Fund(50000, 50000);
             FootprintConfig f = world.Config.build.footprint;
             Vector3 baseDir = TestWorld.Dir(20f, 30f);
             world.SpawnTurret(baseDir);
@@ -119,7 +119,7 @@ namespace ProjectMeteor.Tests
         public void TheCollidersOfTwoBuildings_DoNotOverlap_AtTheRequiredDistance_InAnyOrientation()
         {
             // 점유 원이 서로 닿지 않으면 모델(콜라이더)도 닿지 않는다: 모든 쌍을 필요한 거리에 두고 8방향 x 양쪽 8방향으로 돌려 본다.
-            world.Gm.Wallet.Add(1000000);
+            world.Fund(500000, 500000);
             FootprintConfig f = world.Config.build.footprint;
             var instances = new Dictionary<(BuildingKind, int), Collider>();
             float x = 0f;
@@ -170,13 +170,13 @@ namespace ProjectMeteor.Tests
         [Test]
         public void UpgradeInPlace_DoesNotUseTheOldLargerFootprint_AndPreservesNeighbours()
         {
-            world.Gm.Wallet.Add(100000);
+            world.Fund(50000, 50000);
             var svc = world.Gm.Buildings;
             Vector3 dir = TestWorld.Dir(20,30);
             var extractor = world.SpawnExtractor(dir, 1, 1);
             var neighbour = world.SpawnTurret(PointAtChord(dir, 9.5f, Vector3.up));
             Assert.IsNull(svc.UpgradeBlocker(extractor));
-            int before = world.Gm.Wallet.Amount, cost = extractor.NextUpgradeCost;
+            int before = world.Gm.Wallet.Amount, cost = extractor.NextUpgradeCost.Total;
             float radius = extractor.FootprintRadius;
             Assert.IsTrue(svc.TryUpgrade(extractor, out string message), message);
             Assert.AreEqual(before-cost, world.Gm.Wallet.Amount);
@@ -189,7 +189,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void Tier3Upgrade_HasNoSpaceRefusal_AndNamesTheNewTierLevel()
         {
-            world.Gm.Wallet.Add(100000);
+            world.Fund(50000, 50000);
             Vector3 dir = TestWorld.Dir(20,30);
             var extractor = world.SpawnExtractor(dir, 3, 1);
             var neighbour = world.SpawnRadar(PointAtChord(dir, 22, Vector3.up));
@@ -203,7 +203,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void AnExtractorWithNoNeighbours_UpgradesAllTheWayToLevelThree()
         {
-            world.Gm.Wallet.Add(1000000);
+            world.Fund(500000, 500000);
             Extractor extractor = world.SpawnExtractor(TestWorld.Dir(20f, 30f), 1);
             for (int level = 1; level < 3; level++)
             {
@@ -220,7 +220,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void TheUpgradeDoesNotCountTheExtractorItself_NorBuildingsOnAnotherBody()
         {
-            world.Gm.Wallet.Add(100000);
+            world.Fund(50000, 50000);
             Extractor extractor = world.SpawnExtractor(TestWorld.Dir(20f, 30f), 1);
             // 다른 천체(소행성) 위의 건물은 간격 검사에 섞이지 않는다
             Asteroid asteroid = world.AsteroidNamed("L1");
