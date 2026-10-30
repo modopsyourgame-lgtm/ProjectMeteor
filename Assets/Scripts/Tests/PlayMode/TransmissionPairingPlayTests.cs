@@ -166,7 +166,7 @@ namespace ProjectMeteor.Tests
             (Transmitter t1, Receiver r1) = PlanetPair(3);
             Transmitter t2 = world.SpawnTransmitter(world.Offset(TestWorld.Dir(90f, 20f), 100f, Vector3.right));
             Receiver r2 = world.SpawnReceiver(world.Offset(TestWorld.Dir(90f, 20f), 150f, Vector3.right));
-            Building extractor = world.SpawnExtractor(world.Offset(TestWorld.Dir(90f, 20f), 200f, Vector3.right), 3);
+            Building extractor = world.SpawnExtractor(world.Offset(TestWorld.Dir(90f, 20f), 200f, Vector3.right), 1, 1);
             Building pylon = world.SpawnPylon(world.Offset(TestWorld.Dir(90f, 20f), 250f, Vector3.right));
             Building pole = world.SpawnWirePole(world.Offset(TestWorld.Dir(90f, 20f), 300f, Vector3.right), 2);
             Assert.AreEqual(PairResult.Paired, Sys.ClickPair(t1, r1, out _));
@@ -235,7 +235,7 @@ namespace ProjectMeteor.Tests
             Building near = world.SpawnTurret(world.Offset(home, 80f, Vector3.right));          // 수신기 r(50m)에서 30m
             Building near2 = world.SpawnTurret(world.Offset(home, 20f, Vector3.right));         // 송신기 t(0m)에서 20m, 수신기 r(50m)에서 30m
             Building turret = world.SpawnTurret(world.Offset(home, 200f, Vector3.right));
-            Building extractor = world.SpawnExtractor(world.Offset(home, 230f, Vector3.right), 2);   // turret 에서 30m
+            Building extractor = world.SpawnExtractor(world.Offset(home, 230f, Vector3.right), 1, 1);   // turret 에서 30m
             int start = world.Gm.Wallet.Amount;
 
             // 일반 클릭은 전선, Shift+두 번째 클릭은 무선 짝짓기임을 첫 클릭 안내에서 구분한다.
@@ -335,7 +335,7 @@ namespace ProjectMeteor.Tests
             Asteroid a = world.AsteroidNamed("L2");
             world.SetSky(10.0);
             Building onPlanet = world.SpawnTurret(TestWorld.Dir(10f, 10f));
-            Building onAsteroid = world.SpawnBuildingLocal(a, BuildingKind.Extractor, Vector3.up, 3);
+            Building onAsteroid = world.SpawnBuildingLocal(a, BuildingKind.Extractor, Vector3.up);
             Vector3 twentyMetersAway = Quaternion.AngleAxis(20f / a.Radius * Mathf.Rad2Deg, Vector3.right) * Vector3.up;
             Building second = world.SpawnBuildingLocal(a, BuildingKind.Turret, twentyMetersAway);
             int start = world.Gm.Wallet.Amount;

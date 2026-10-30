@@ -40,7 +40,7 @@ namespace ProjectMeteor.Tests
                 var speeds = new List<string>();
                 foreach (float satisfaction in new[] { 0f, 0.5f, 1f })
                 {
-                    Extractor extractor = world.SpawnExtractor(TestWorld.Dir(10f + level * 20f, 10f), level);
+                    Extractor extractor = GameSceneDecor.Spawn<Extractor>(world.Gm, world.Catalog.GetExtractorPrefab(level), TestWorld.Dir(10f + level * 20f, 10f));
                     var m = extractor.GetComponent<ExtractorMotion>();
                     Assert.IsNotNull(m, "추출기 Lv" + level + " 에 움직임 컴포넌트");
                     Vector3 axis = m.Drill.TransformDirection(Vector3.forward);
@@ -89,7 +89,7 @@ namespace ProjectMeteor.Tests
             var lines = new List<string>();
             for (int level = 1; level <= 5; level++)
             {
-                Extractor extractor = world.SpawnExtractor(TestWorld.Dir(10f + level * 20f, 10f), level);
+                Extractor extractor = GameSceneDecor.Spawn<Extractor>(world.Gm, world.Catalog.GetExtractorPrefab(level), TestWorld.Dir(10f + level * 20f, 10f));
                 var m = extractor.GetComponent<ExtractorMotion>();
                 Assert.AreEqual(level <= 3 ? 2 : 4, m.SliderCount, "Lv" + level + " 피스톤 수");
                 Assert.AreEqual(Strokes[level - 1], m.StrokeMeters, 1e-4f, "Lv" + level + " 행정 = manifest stroke_m");
@@ -163,8 +163,9 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(0f, Quaternion.Angle(before, radar.Dish.rotation), 1e-4f, "전력이 없으면 멈춘다");
             lines.Add("효율 0% 0도/초");
 
-            // 추출기 Lv1(생산 10) 과 같은 전력망: 레이더 하나 = 효율 100%
-            Extractor extractor = world.SpawnExtractor(TestWorld.Dir(40f, 80f), 1);
+            world.Config.energy.outputByTier[0] = 10f; // 100% / 50% 회전속도 대조용 시험 공급량.
+            // 추출기 1단 Lv.1(시험 생산 10) 과 같은 전력망: 레이더 하나 = 효율 100%
+            Extractor extractor = world.SpawnExtractor(TestWorld.Dir(40f, 80f), 1, 1);
             world.Gm.Power.Connect(extractor, radar);
             Assert.AreEqual(1f, radar.Efficiency, 1e-5f);
             before = radar.Dish.rotation;
@@ -188,8 +189,9 @@ namespace ProjectMeteor.Tests
         [UnityTest]
         public IEnumerator InTheRealUpdateLoop_TheDrillAndTheDishFollowTheGridSatisfaction()
         {
-            // 추출기 Lv1(생산 10) + 포탑(소비 12) = 충족률 10/12, 레이더(소비 10)를 더하면 10/22
-            Extractor extractor = world.SpawnExtractor(TestWorld.Dir(10f, 10f), 1);
+            world.Config.energy.outputByTier[0] = 10f; // 실제 루프에서도 부분 충족률을 검증한다.
+            // 추출기 1단 Lv.1(시험 생산 10) + 포탑(소비 12) = 충족률 10/12, 레이더(소비 10)를 더하면 10/22
+            Extractor extractor = world.SpawnExtractor(TestWorld.Dir(10f, 10f), 1, 1);
             Turret turret = world.SpawnTurret(TestWorld.Dir(10f, 40f));
             Radar radar = world.SpawnRadar(TestWorld.Dir(10f, 70f));
             world.Gm.Power.Connect(extractor, turret);

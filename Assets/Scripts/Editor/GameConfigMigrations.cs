@@ -164,6 +164,10 @@ namespace ProjectMeteor.EditorTools
                 if (c.devTools == null) c.devTools = new DevToolsConfig();
                 if (c.demolish == null) c.demolish = new DemolishConfig();
             }),
+            new Step(24, "5차 2단계: 추출기3종·3레벨 출력/비용/전선/발광 직렬화. 옛 값과 사용자 수정값 보존", c =>
+            {
+                // 새 필드 초기값을 직렬화한다. 옛 표/비용은 바꾸지 않는다.
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

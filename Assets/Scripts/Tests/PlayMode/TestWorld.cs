@@ -229,7 +229,18 @@ namespace ProjectMeteor.Tests
             return go.GetComponent<Building>();
         }
 
-        public Extractor SpawnExtractor(Vector3 direction, int level = 1) => (Extractor)SpawnBuilding(BuildingKind.Extractor, direction, level);
+        public Extractor SpawnExtractor(Vector3 direction, int tier = 1, int level = 1)
+            => SpawnExtractor(Planet, direction, tier, level);
+
+        public Extractor SpawnExtractor(CelestialBody body, Vector3 direction, int tier = 1, int level = 1)
+        {
+            BuildingKind kind = tier <= 1 ? BuildingKind.Extractor : tier == 2 ? BuildingKind.ExtractorTier2 : BuildingKind.ExtractorTier3;
+            var extractor = (Extractor)SpawnBuilding(body, kind, direction);
+            typeof(Extractor).GetField("level", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(extractor, Mathf.Clamp(level, 1, 3));
+            extractor.SetHighlight(null);
+            Gm.Power.MarkDirty();
+            return extractor;
+        }
 
         public Turret SpawnTurret(Vector3 direction) => (Turret)SpawnBuilding(BuildingKind.Turret, direction);
 
@@ -361,7 +372,7 @@ namespace ProjectMeteor.Tests
         /// </summary>
         public Extractor PowerUp(params Building[] consumers)
         {
-            Extractor source = SpawnExtractor(Dir(40f, 80f), 5);
+            Extractor source = SpawnExtractor(Dir(40f, 80f), 2, 1);
             for (int i = 0; i < consumers.Length; i++)
             {
                 Assert.IsTrue(Gm.Power.Connect(source, consumers[i]), "전선을 잇지 못했다: " + consumers[i].DisplayName);

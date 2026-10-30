@@ -44,6 +44,8 @@ namespace ProjectMeteor
             switch (kind)
             {
                 case BuildingKind.Extractor: return cfg.extractorCost;
+                case BuildingKind.ExtractorTier2: return cfg.extractorTier2Cost;
+                case BuildingKind.ExtractorTier3: return cfg.extractorTier3Cost;
                 case BuildingKind.NukeSilo: return gm.Config.nuke.buildCost;
                 case BuildingKind.Turret: return cfg.turretCost;
                 case BuildingKind.MissileLauncher: return cfg.missileLauncherCost;
@@ -125,7 +127,7 @@ namespace ProjectMeteor
             return p;
         }
 
-        /// <summary>건물 종류(와 추출기 레벨)의 점유 반경 (m, 설정 build.footprint)</summary>
+        /// <summary>건물 종류의 점유 반경 (m, 설정 build.footprint). 추출기는 레벨과 무관하며 두 번째 인수는 호환용이다.</summary>
         public float FootprintOf(BuildingKind kind, int extractorLevel = 1)
         {
             return gm.Config.build.footprint.RadiusOf(kind, extractorLevel);
@@ -133,7 +135,7 @@ namespace ProjectMeteor
 
         /// <summary>
         /// 같은 천체 위의 모든 기존 건물과 점유가 겹치지 않는가: 중심 거리가 (내 반경 + 그 건물의 반경 + 여백) 이상이어야 한다. 다른 천체의 건물은 보지 않는다.
-        /// <paramref name="ignore"/> 는 검사에서 뺄 건물이다 (업그레이드할 자기 자신).
+        /// <paramref name="ignore"/> 는 검사에서 뺄 건물이다.
         /// </summary>
         public bool HasClearance(CelestialBody body, Vector3 point, float radius, Building ignore = null)
         {
@@ -175,14 +177,12 @@ namespace ProjectMeteor
         }
 
         /// <summary>
-        /// 추출기를 다음 레벨로 올리면 (다음 레벨 모델은 바닥이 더 넓다) 점유가 겹치는 이웃 건물. 없으면 null (올릴 공간이 있다).
-        /// 이미 최대 레벨이면 null.
+        /// 추출기는 같은 종류 안에서 모델과 점유가 바뀌지 않으므로 업그레이드 공간 검사를 하지 않는다.
+        /// 기존 호출부 호환용이며 항상 null.
         /// </summary>
         public Building UpgradeBlocker(Extractor extractor)
         {
-            if (extractor == null || extractor.IsDestroyed || extractor.IsMaxLevel) return null;
-            float next = FootprintOf(BuildingKind.Extractor, extractor.Level + 1);
-            return Blocker(extractor.Body, extractor.transform.position, next, extractor);
+            return null;
         }
 
         /// <summary>판정이 Ok인 위치에 실제로 세운다. 자원을 지불하고 건물을 반환(실패 시 null).</summary>
@@ -198,7 +198,7 @@ namespace ProjectMeteor
             return go.GetComponent<Building>();
         }
 
-        /// <summary>추출기를 다음 레벨 프리팹으로 교체한다. 전선은 새 시설로 옮겨진다.</summary>
+        /// <summary>추출기를 제자리 업그레이드한다. 모델·객체·전선·위치·점유는 그대로다.</summary>
         public bool TryUpgrade(Extractor extractor, out string message)
         {
             message = string.Empty;
@@ -208,26 +208,9 @@ namespace ProjectMeteor
                 return false;
             }
 
-            EnergyConfig energy = gm.Config.energy;
-            if (extractor.Level >= energy.maxLevel)
+            if (extractor.IsMaxLevel)
             {
                 message = "이미 최대 레벨입니다";
-                return false;
-            }
-
-            PrefabCatalog catalog = gm.Catalog;
-            if (catalog == null || catalog.extractorLevelPrefabs == null || catalog.extractorLevelPrefabs.Length < extractor.Level + 1
-                || catalog.GetExtractorPrefab(extractor.Level + 1) == null)
-            {
-                message = "다음 레벨 프리팹이 없습니다";
-                return false;
-            }
-
-            // 다음 레벨 모델은 바닥이 더 넓다: 점유가 이웃 건물과 겹치면 올리지 않는다 (자원도 쓰지 않는다)
-            Building blocker = UpgradeBlocker(extractor);
-            if (blocker != null)
-            {
-                message = "공간 부족 (Lv." + (extractor.Level + 1) + " 점유 반경 " + FootprintOf(BuildingKind.Extractor, extractor.Level + 1).ToString("F1") + "m 가 " + blocker.DisplayName + " 와 겹칩니다)";
                 return false;
             }
 
@@ -238,15 +221,9 @@ namespace ProjectMeteor
                 return false;
             }
 
-            Transform old = extractor.transform;
-            GameObject prefab = catalog.GetExtractorPrefab(extractor.Level + 1);
-            GameObject go = Object.Instantiate(prefab, old.position, old.rotation, old.parent);
-            go.name = prefab.name;
-            var next = go.GetComponent<Extractor>();
-            next.UpgradeSpent = extractor.UpgradeSpent + cost;   // 5차 1단계: 옛 오브젝트는 파괴되므로 업그레이드에 쓴 누적 비용(철거 환불의 50%)을 새 추출기로 이어 준다
-            gm.Power.Replace(extractor, next);
-            extractor.Dismantle();
-            message = "추출기 Lv." + next.Level + " 업그레이드 (-" + cost + ")";
+            extractor.UpgradeSpent += cost;
+            extractor.UpgradeLevel();
+            message = extractor.DisplayName + " 업그레이드 (-" + cost + ")";
             return true;
         }
 

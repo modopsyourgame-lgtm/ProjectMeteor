@@ -106,7 +106,7 @@ namespace ProjectMeteor.Tests
         {
             GameManager gm = Gm;
             int restartingCount = listLines + 2;
-            Extractor plantA = world.SpawnExtractor(TestWorld.Dir(20f, 70f), 5), plantB = world.SpawnExtractor(TestWorld.Dir(200f, 70f), 5);
+            Extractor plantA = world.SpawnExtractor(TestWorld.Dir(20f, 70f), 2, 1), plantB = world.SpawnExtractor(TestWorld.Dir(200f, 70f), 2, 1);
             var shields = new List<ShieldGenerator>();
             for (int i = 0; i < restartingCount + 1; i++)
             {
@@ -243,7 +243,7 @@ namespace ProjectMeteor.Tests
                 Assert.LessOrEqual(10f + targetText.preferredHeight, Panel("Target").rect.height, res + " 조준 패널 글자 세로 (3차 3단계: 포탑은 전선 줄까지 6줄)");
                 var menuText = Panel("BuildMenu").Find("MenuText").GetComponent<Text>();
                 Assert.LessOrEqual(18f + menuText.preferredWidth, Panel("BuildMenu").rect.width, res + " 건설 메뉴 글자 가로");
-                Assert.LessOrEqual(14f + menuText.preferredHeight, Panel("BuildMenu").rect.height, res + " 건설 메뉴 글자 세로 (3차 3단계: 도구 14개 = 18줄)");
+                Assert.LessOrEqual(14f + menuText.preferredHeight, Panel("BuildMenu").rect.height, res + " 건설 메뉴 글자 세로 (5차 2단계: 도구 17개 = 21줄)");
 
                 report.Append(res.x).Append('x').Append(res.y).Append(": 캔버스 ").Append(canvas.x.ToString("F1")).Append('x').Append(canvas.y.ToString("F1"))
                       .Append(", 패널 ").Append(rects.Count).Append("개 화면 안·겹침 0, 상태 패널 ").Append(rects[3].Rect.width.ToString("F0")).Append('x').Append(rects[3].Rect.height.ToString("F0"))

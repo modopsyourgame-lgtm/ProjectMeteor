@@ -178,7 +178,7 @@ namespace ProjectMeteor.Tests
         public void TheTurretShoots_FromItsMuzzleSockets_InTurn_AlongTheSocketForward()
         {
             Turret turret = world.SpawnTurret(TestWorld.Dir(10f, 10f));
-            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 5), turret);
+            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 2, 1), turret);
             Meteor meteor = Place(turret.AimPivotPosition + Direction(turret.transform, 30f, 20f) * 30f);
 
             // 한 발씩: 발사한 틱의 예광이 그 순간의 소켓 위치에서 소켓 forward 로 나갔는지 바로 본다 (포신은 그 뒤에도 계속 돌 수 있다)
@@ -208,7 +208,7 @@ namespace ProjectMeteor.Tests
         {
             world.Config.missileLauncher.reloadSeconds = 0.05f;   // 0.06초 틱마다 한 발씩 나가게 한다 (재장전이 틱보다 짧다)
             MissileLauncher launcher = world.SpawnMissileLauncher(TestWorld.Dir(10f, 10f));
-            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 5), launcher);
+            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 2, 1), launcher);
             Meteor meteor = Place(launcher.AimPivotPosition + Direction(launcher.transform, 40f, 25f) * 40f);
 
             var lines = new List<string>();
@@ -232,7 +232,7 @@ namespace ProjectMeteor.Tests
         public void TheLaserBeam_StartsAtTheBeamSocket_AndPointsAlongItsForward()
         {
             Laser laser = world.SpawnLaser(TestWorld.Dir(10f, 10f));
-            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 5), laser);
+            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 2, 1), laser);
             Meteor meteor = Place(laser.AimPivotPosition + Direction(laser.transform, -70f, 30f) * 35f);
 
             laser.Tick(1f / 60f);

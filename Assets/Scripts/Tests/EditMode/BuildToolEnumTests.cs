@@ -20,9 +20,16 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(BuildingKind.LaunchPad, kind);
             Assert.IsFalse(BuildController.TryKindOf(BuildTool.Wire, out _));
             // 3차 3단계: 기존 번호를 유지하고 Mk1/2/3을 끝에 추가한다.
-            Assert.AreEqual(16, System.Enum.GetValues(typeof(BuildTool)).Length, "도구 14개 + 없음 = 휠 순환 15칸");
-            Assert.AreEqual(14, System.Enum.GetValues(typeof(BuildingKind)).Length);
+            Assert.AreEqual(18, System.Enum.GetValues(typeof(BuildTool)).Length, "도구 17개 + 없음 = 휠 순환 18칸");
+            Assert.AreEqual(16, System.Enum.GetValues(typeof(BuildingKind)).Length);
             Assert.AreEqual(13, (int)BuildingKind.NukeSilo);
+            Assert.AreEqual(14, (int)BuildingKind.ExtractorTier2);
+            Assert.AreEqual(15, (int)BuildingKind.ExtractorTier3);
+            Assert.AreEqual(16, (int)BuildTool.ExtractorTier2);
+            Assert.AreEqual(17, (int)BuildTool.ExtractorTier3);
+            Assert.AreEqual(16, GameInput.NumberFromKeys(k => k == UnityEngine.InputSystem.Key.Semicolon));
+            Assert.AreEqual(17, GameInput.NumberFromKeys(k => k == UnityEngine.InputSystem.Key.Quote));
+            Assert.AreEqual(15, GameInput.NumberFromKeys(k => k == UnityEngine.InputSystem.Key.N || k == UnityEngine.InputSystem.Key.Semicolon));
             Assert.AreEqual(12, (int)BuildTool.WirePoleMk1);
             Assert.AreEqual(13, (int)BuildTool.WirePoleMk2);
             Assert.AreEqual(14, (int)BuildTool.WirePoleMk3);

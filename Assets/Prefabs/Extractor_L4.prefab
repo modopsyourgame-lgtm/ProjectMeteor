@@ -142,7 +142,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.Extractor
   wireAnchor: {fileID: 8390349893730547094}
-  level: 4
+  tier: 2
 --- !u!65 &5430285826319432688
 BoxCollider:
   m_ObjectHideFlags: 0

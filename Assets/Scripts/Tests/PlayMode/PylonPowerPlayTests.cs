@@ -18,7 +18,15 @@ namespace ProjectMeteor.Tests
         TestWorld world;
 
         [SetUp]
-        public void SetUp() => world = TestWorld.Create();
+        public void SetUp() => world = CreatePowerFixture();
+
+        // 망 분리/합류에서 부족률과 정확한 합계를 비교하기 위한 시험 전용 공급표.
+        static TestWorld CreatePowerFixture() => TestWorld.Create(c =>
+        {
+            c.energy.outputByTier[0] = 10f;
+            c.energy.outputByTier[1] = 22f;
+            c.energy.outputByTier[2] = 38f;
+        });
 
         [TearDown]
         public void TearDown() => world.Dispose();
@@ -49,12 +57,12 @@ namespace ProjectMeteor.Tests
         {
             return new Chain
             {
-                E = world.SpawnExtractor(At(0f), 1),
-                A = world.SpawnTurret(At(12f)),      // 에셋 연결 3단계: 10m -> 12m (추출기 Lv2 로 올릴 점유 반경 6.9 + 포탑 2.5 + 여백 1.0 = 10.4m 보다 멀어야 업그레이드 단계가 거절되지 않는다)
+                E = world.SpawnExtractor(At(0f), 1, 1),
+                A = world.SpawnTurret(At(12f)),      // 점유 반경 5 + 포탑 2.5 + 여백 1.0보다 멀리 둔다 (업그레이드해도 반경 불변).
                 P1 = world.SpawnPylon(At(50f)),
                 P2 = world.SpawnPylon(At(100f)),
                 B = world.SpawnRadar(At(150f)),
-                C = world.SpawnExtractor(At(400f), 2),
+                C = world.SpawnExtractor(At(400f), 1, 2),
             };
         }
 
@@ -69,8 +77,8 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(60f, radius);
 
             Pylon pylon = world.SpawnPylon(At(0f));
-            Extractor in59 = world.SpawnExtractor(At(59f), 5);       // 생산 90, 반경 안 1m
-            Extractor out61 = world.SpawnExtractor(At(61f), 2);      // 생산 22, 반경 밖 1m
+            Extractor in59 = world.SpawnExtractor(At(59f), 2, 1);       // 생산 90, 반경 안 1m
+            Extractor out61 = world.SpawnExtractor(At(61f), 1, 2);      // 생산 22, 반경 밖 1m
             Turret inLeft = world.SpawnTurret(At(-59f));             // 소비 12, 반대쪽 반경 안
             Radar outLeft = world.SpawnRadar(At(-61f));              // 소비 10, 반대쪽 반경 밖
 
@@ -105,7 +113,7 @@ namespace ProjectMeteor.Tests
             var lines = new List<string>();
             foreach (float arc in new[] { 59f, 59.99f, 60.01f, 61f })
             {
-                Extractor probe = world.SpawnExtractor(world.Offset(Origin, arc, Vector3.back), 1); // 다른 방향(뒤쪽)으로 같은 거리
+                Extractor probe = world.SpawnExtractor(world.Offset(Origin, arc, Vector3.back), 1, 1); // 다른 방향(뒤쪽)으로 같은 거리
                 float d = Dist(pylon, probe);
                 bool linked = Power.IsPylonLinked(pylon, probe);
                 Assert.AreEqual(d <= radius, linked, $"호 {arc}m (직선 {d:F5}m)");
@@ -258,7 +266,7 @@ namespace ProjectMeteor.Tests
 
             // (2) 실제로 떨어지는 소형 운석(피해 반경 8m): P2 위 60m 에서 떨어뜨린다
             world.Dispose();
-            world = TestWorld.Create();
+            world = CreatePowerFixture();
             Chain d = BuildChain();
             Assert.AreEqual(2, Power.Grids.Count);
             Meteor meteor = world.SpawnMeteor(MeteorSize.Small, d.P2.transform.position + d.P2.transform.up * 60f);
@@ -328,7 +336,7 @@ namespace ProjectMeteor.Tests
             Chain c = BuildChain();
             PlayerController player = world.SpawnPlayer(Vector3.up);
             var build = player.GetComponent<BuildController>();
-            Extractor far = world.SpawnExtractor(At(180f), 2);   // 송전탑 P2(100m)에서 80m: 근접 자동 연결 반경(60m) 밖, 전선 한도(100m) 안
+            Extractor far = world.SpawnExtractor(At(180f), 1, 2);   // 송전탑 P2(100m)에서 80m: 근접 자동 연결 반경(60m) 밖, 전선 한도(100m) 안
             Assert.IsFalse(Power.IsPylonLinked(c.P2, far), "구성: 근접 자동 연결 반경 밖이라 전선이 아니면 이어지지 않는다");
             Assert.AreEqual(4, c.P2.WireCapacity, "송전탑은 전선 4개");
             WireCheck expected = world.Gm.Wiring.Check(c.P2, far, out double length, out int cost);
@@ -375,9 +383,9 @@ namespace ProjectMeteor.Tests
             rock.BodyRadius = 80f;
             world.Track(go);
 
-            Building planetExtractor = world.SpawnBuilding(world.Planet, BuildingKind.Extractor, Vector3.forward, 3);       // 행성 위 (0,0,6000)
+            Building planetExtractor = world.SpawnExtractor(world.Planet, Vector3.forward, 1, 3);       // 행성 위 (0,0,6000)
             Building rockTurret = world.SpawnBuilding(rock, BuildingKind.Turret, Vector3.back);                              // 바위 아래쪽 점: 행성 지표에서 25m
-            Building rockExtractor = world.SpawnBuilding(rock, BuildingKind.Extractor, Quaternion.AngleAxis(20f, Vector3.up) * Vector3.back, 5); // 같은 바위 위 (직선 27.8m)
+            Building rockExtractor = world.SpawnExtractor(rock, Quaternion.AngleAxis(20f, Vector3.up) * Vector3.back, 2, 1); // 같은 바위 위 (직선 27.8m)
             Assert.AreEqual(25f, Dist(planetExtractor, rockTurret), 0.05f, "두 천체의 건물이 월드 좌표로 25m");
             Assert.AreNotSame(planetExtractor.Body, rockTurret.Body);
 
@@ -397,7 +405,7 @@ namespace ProjectMeteor.Tests
             Assert.IsFalse(Power.IsPylonLinked(rockPylon, planetPylon), "송전탑끼리도 천체가 다르면 연결되지 않는다");
             PowerGrid rockGrid = GridOf(rockPylon);
             Assert.AreSame(rockGrid, GridOf(rockExtractor));
-            Assert.AreEqual(90f, rockGrid.Production, "바위 망: 추출기 Lv5");
+            Assert.AreEqual(90f, rockGrid.Production, "바위 망: 추출기 2단 Lv.1");
             Assert.AreEqual(12f, rockGrid.Consumption, "바위 망: 포탑");
             PowerGrid planetGrid = GridOf(planetPylon);
             Assert.AreNotSame(rockGrid, planetGrid);
@@ -415,7 +423,7 @@ namespace ProjectMeteor.Tests
             WireService wiring = world.Gm.Wiring;
             world.Gm.Wallet.Add(1000);
 
-            Extractor a = world.SpawnExtractor(At(0f), 1);
+            Extractor a = world.SpawnExtractor(At(0f), 1, 1);
             Turret b = world.SpawnTurret(At(90f));
             WireCheck check = wiring.Check(a, b, out double length, out int expectedCost);
             Assert.AreEqual(WireCheck.Ok, check, "구성: 90m 안팎은 이을 수 있다");
@@ -499,7 +507,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void APylonProducesAndConsumesNothing_AndAddsNothingToItsGrid()
         {
-            Extractor e = world.SpawnExtractor(At(0f), 3);
+            Extractor e = world.SpawnExtractor(At(0f), 1, 3);
             Turret t = world.SpawnTurret(At(80f));
             Assert.AreEqual(38f, e.Production, "추출기 Lv3");
             PowerGrid before = GridOf(e);
@@ -535,8 +543,8 @@ namespace ProjectMeteor.Tests
         public void TheRadiusComesFromTheConfig_AndAChangeTakesEffectAfterTheLinksAreMarkedDirty()
         {
             Pylon p = world.SpawnPylon(At(0f));
-            Extractor e90 = world.SpawnExtractor(At(90f), 1);
-            Extractor e30 = world.SpawnExtractor(At(-30f), 1);
+            Extractor e90 = world.SpawnExtractor(At(90f), 1, 1);
+            Extractor e30 = world.SpawnExtractor(At(-30f), 1, 1);
             Assert.IsFalse(Power.IsPylonLinked(p, e90));
             Assert.IsTrue(Power.IsPylonLinked(p, e30));
             Assert.AreEqual(60f, p.Radius);
@@ -598,7 +606,7 @@ namespace ProjectMeteor.Tests
             int linksVersion = Power.PylonLinkVersion;
             int events = 0;
             Power.PylonLinksChanged += () => events++;
-            Building far = world.SpawnExtractor(At(900f), 1);                       // 반경 밖에 지은 건물: 계산은 하지만 간선 구성은 그대로
+            Building far = world.SpawnExtractor(At(900f), 1, 1);                       // 반경 밖에 지은 건물: 계산은 하지만 간선 구성은 그대로
             Assert.AreEqual(baseline, Power.PylonRecomputeCount, "예약만 한다");
             Assert.AreEqual(3, Power.Grids.Count);
             Assert.AreEqual(baseline + 1, Power.PylonRecomputeCount, "건물 하나 지음 -> 재계산 1번");
@@ -626,14 +634,19 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(baseline + 5, Power.PylonRecomputeCount, "송전탑 파괴 -> 재계산 1번");
             Assert.AreEqual(4, events);
 
-            // 추출기 업그레이드(교체)도 건물 구성의 변화다: 교체 후 질의에서 한 번 (간선 끝점이 새 추출기로 바뀌므로 변경 알림도 1번)
+            // 제자리 업그레이드는 생산만 바꾼다. 같은 객체/점유 반경이므로 근접 간선 재계산/변경 알림은 없다.
             world.Gm.Wallet.Add(100000);
+            int versionBeforeUpgrade = Power.PylonLinkVersion;
             Assert.IsTrue(world.Gm.Buildings.TryUpgrade(c.E, out _));
+            Assert.IsFalse(c.E.IsDestroyed);
+            Assert.AreEqual(2, c.E.Level);
+            Assert.AreEqual(22f, GridOf(c.E).Production, "새 레벨의 시험 공급량이 전력망에는 즉시 반영된다");
             Assert.AreEqual(2, Power.PylonLinks.Count);
-            Assert.AreEqual(baseline + 6, Power.PylonRecomputeCount, "업그레이드(교체) -> 재계산 1번");
-            Assert.AreEqual(5, events);
+            Assert.AreEqual(baseline + 5, Power.PylonRecomputeCount, "제자리 업그레이드는 근접 간선을 다시 계산하지 않는다");
+            Assert.AreEqual(versionBeforeUpgrade, Power.PylonLinkVersion);
+            Assert.AreEqual(4, events);
             Assert.IsNotNull(far);
-            Metric.Log($"간선 재계산 횟수: 건물 6개 건설 뒤 첫 질의 {baseline}번(모아서 1번) -> 질의/재풀이 600번 · 소비 변화 알림 100번 · 전선 연결/해제 뒤에도 {baseline}번 그대로 -> 반경 밖 건물 건설 {baseline + 1}번(간선 구성 그대로라 변경 알림 0) -> 건물 둘 연달아 건설 {baseline + 2}번 -> 파괴 {baseline + 3}번 -> 철거 {baseline + 4}번 -> 송전탑 파괴 {baseline + 5}번 -> 업그레이드 교체 {Power.PylonRecomputeCount}번, 변경 알림 {events}번");
+            Metric.Log($"간선 재계산 횟수: 건물 6개 건설 뒤 첫 질의 {baseline}번(모아서 1번) -> 질의/재풀이 600번 · 소비 변화 알림 100번 · 전선 연결/해제 뒤에도 {baseline}번 그대로 -> 반경 밖 건물 건설 {baseline + 1}번(간선 구성 그대로라 변경 알림 0) -> 건물 둘 연달아 건설 {baseline + 2}번 -> 파괴 {baseline + 3}번 -> 철거 {baseline + 4}번 -> 송전탑 파괴 {baseline + 5}번 -> 제자리 업그레이드 뒤에도 {Power.PylonRecomputeCount}번, 변경 알림 {events}번");
         }
 
         [UnityTest]
@@ -674,7 +687,7 @@ namespace ProjectMeteor.Tests
             for (int i = 0; i < 220; i++)
             {
                 Vector3 dir = world.Offset(world.Offset(Origin, (float)rng.NextDouble() * 400f, Vector3.right), (float)rng.NextDouble() * 400f, forward);
-                all.Add(i < 20 ? (Building)world.SpawnPylon(dir) : world.SpawnExtractor(dir, 1 + i % 5));
+                all.Add(i < 20 ? (Building)world.SpawnPylon(dir) : world.SpawnExtractor(dir, 1 + i % 3, 1 + i % 3));
             }
             Assert.AreEqual(220, Building.All.Count);
 

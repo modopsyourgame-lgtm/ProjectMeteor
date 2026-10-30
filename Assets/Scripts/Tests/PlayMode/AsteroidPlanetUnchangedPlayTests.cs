@@ -128,7 +128,7 @@ namespace ProjectMeteor.Tests
                 w.SpawnShield(meteors[0].PredictedImpactLocal),
                 w.SpawnShield(meteors[1].PredictedImpactLocal),
             };
-            Extractor power = w.SpawnExtractor(TestWorld.Dir(40f, 80f), 5);
+            Extractor power = w.SpawnExtractor(TestWorld.Dir(40f, 80f), 2, 1);
             foreach (ShieldGenerator dome in domes) Assert.IsTrue(w.Gm.Power.Connect(power, dome));
             turrets = new Building[6];
             for (int i = 0; i < turrets.Length; i++) turrets[i] = w.SpawnTurret(meteors[2 + i].PredictedImpactLocal);

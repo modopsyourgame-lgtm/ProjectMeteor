@@ -21,11 +21,11 @@ namespace ProjectMeteor.Tests
 
         static readonly Vector3 LauncherDir = new Vector3(0f, 1f, 0f);
 
-        /// <summary>발사대 + 추출기 Lv5(전력 90) 를 전선으로 이어 전력 효율 100% 로 만든다 (소비 14)</summary>
+        /// <summary>발사대 + 추출기 2단 Lv.1(전력 90) 를 전선으로 이어 전력 효율 100% 로 만든다 (소비 14)</summary>
         MissileLauncher PoweredLauncher()
         {
             MissileLauncher launcher = world.SpawnMissileLauncher(LauncherDir);
-            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 5), launcher);
+            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 2, 1), launcher);
             return launcher;
         }
 
@@ -311,7 +311,8 @@ namespace ProjectMeteor.Tests
                 c.missileLauncher.energyConsumption = 20f;
             });
             MissileLauncher launcher = world.SpawnMissileLauncher(LauncherDir);
-            Extractor extractor = world.SpawnExtractor(TestWorld.Dir(40f, 80f), 1);
+            world.Config.energy.outputByTier[0] = 10f; // 재장전이 부분 충족률에서 느려지고 두 공급원에서는 충분하도록 구성.
+            Extractor extractor = world.SpawnExtractor(TestWorld.Dir(40f, 80f), 1, 1);
             world.Gm.Power.Connect(extractor, launcher);
             MeteorAt(launcher, MeteorSize.Large, 40f);
             float reload = world.Config.missileLauncher.reloadSeconds;
@@ -324,7 +325,7 @@ namespace ProjectMeteor.Tests
             for (int i = 1; i < half.Count; i++) Assert.AreEqual(reload / efficiency, half[i] - half[i - 1], dt + 1e-3f, "재장전 간격 = 3 / 0.5 = 6초");
 
             // 같은 발사대에 추출기를 하나 더(효율 1.0): 간격 3초
-            Extractor second = world.SpawnExtractor(TestWorld.Dir(-40f, 80f), 1);
+            Extractor second = world.SpawnExtractor(TestWorld.Dir(-40f, 80f), 1, 1);
             world.Gm.Power.Connect(second, launcher);
             Assert.AreEqual(1f, launcher.Efficiency, 1e-6f);
             int launchedBefore = launcher.MissilesLaunched;

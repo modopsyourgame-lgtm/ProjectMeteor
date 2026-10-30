@@ -87,22 +87,22 @@ namespace ProjectMeteor
 
         // ── 건설 메뉴 (좌측 중앙) ───────────────────────────────
 
-        /// <summary>건설 메뉴의 도구 수 (3차 3단계: 11 -> 14. 전선 기둥 Mk1 · Mk2 · Mk3 가 [=] [[] []] 키로 더해졌다). 메뉴 글자 · 키 배열 · 패널 높이가 모두 이 수를 따른다.</summary>
-        public const int BuildMenuToolCount = 15;
+        /// <summary>건설 메뉴의 도구 수 (5차 2단계: 추출기 2단 · 3단이 [;] ['] 키로 더해졌다). 메뉴 글자 · 키 배열 · 패널 높이가 모두 이 수를 따른다.</summary>
+        public const int BuildMenuToolCount = 17;
 
         /// <summary>건설 메뉴 도구 한 줄에 잡는 세로 (px). 글자(22)의 줄 높이는 약 28px 라 줄마다 약 4px 여유가 있다</summary>
         public const float BuildMenuRowHeight = 32f;
 
         /// <summary>
         /// 건설 메뉴에서 도구 줄을 뺀 세로 합 (px): 위아래 여백 14 + 머리 · 빈 줄 · 안내(최대 두 줄) · 마지막 줄(우클릭 안내 또는 전선 미리보기 정보) 5줄 x 28.
-        /// 가장 긴 상태(전선 도구로 첫 건물을 고른 뒤)는 머리 1 + 도구 14 + 빈 줄 1 + 안내 2 + 정보 1 = 19줄 (약 534px) 이다.
+        /// 가장 긴 상태(전선 도구로 첫 건물을 고른 뒤)는 머리 1 + 도구 17 + 빈 줄 1 + 안내 2 + 정보 1 = 22줄 (약 618px) 이다.
         /// </summary>
         public const float BuildMenuFrameHeight = 154f;
 
-        /// <summary>도구 tools 개의 건설 메뉴 세로: 154 + 32 x 도구 수 (6개 346 -> 7개 378 -> 8개 410 -> 9개 442 -> 11개 506 -> 14개 602)</summary>
+        /// <summary>도구 tools 개의 건설 메뉴 세로: 154 + 32 x 도구 수 (14개 602 -> 15개 634 -> 17개 698)</summary>
         public static float BuildMenuHeight(int tools) => BuildMenuFrameHeight + BuildMenuRowHeight * tools;
 
-        /// <summary>건설 메뉴 (좌측 중앙): 도구 14개라 480x602</summary>
+        /// <summary>건설 메뉴 (좌측 중앙): 도구 17개라 480x698. 좌상단 패널과 겹치지 않는 최소 캔버스 높이는 994다.</summary>
         public static readonly UiBox BuildMenu = new UiBox(0f, 0.5f, 0f, 0.5f, 24f, 0f, 480f, BuildMenuHeight(BuildMenuToolCount));
 
         // ── 2차 10단계 ──────────────────────────────────────────

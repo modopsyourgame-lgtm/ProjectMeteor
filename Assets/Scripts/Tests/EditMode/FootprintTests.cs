@@ -36,7 +36,7 @@ namespace ProjectMeteor.Tests
             {
                 Bounds b = ArtModelInspector.Inspect(model).Bounds;
                 float halfDiagonal = Mathf.Max(Mathf.Max(Hypot(b.min.x, b.min.z), Hypot(b.min.x, b.max.z)), Mathf.Max(Hypot(b.max.x, b.min.z), Hypot(b.max.x, b.max.z)));   // 모델 원점에서 바닥 네 모서리까지의 가장 먼 거리
-                float radius = footprint.RadiusOf(kind, level);
+                float radius = (kind == BuildingKind.Extractor ? footprint.extractorByLevel[level - 1] : footprint.RadiusOf(kind, level));
                 Assert.GreaterOrEqual(radius, halfDiagonal - 1e-3f, kind + " Lv" + level + ": 반경 " + radius + "m 가 모델 바닥 모서리 " + halfDiagonal + "m 를 덮는다");
                 Assert.LessOrEqual(radius, halfDiagonal + 0.1f + 1e-3f, kind + " Lv" + level + ": 0.1m 단위로 올린 값 (모서리 " + halfDiagonal + "m)");
                 lines.Add(kind + (kind == BuildingKind.Extractor ? " Lv" + level : "") + " " + radius.ToString("F1") + "m (바닥 " + b.size.x.ToString("F2") + "x" + b.size.z.ToString("F2") + ", 모서리 " + halfDiagonal.ToString("F2") + ")");
@@ -81,7 +81,7 @@ namespace ProjectMeteor.Tests
                 Transform socket = ArtModelInspector.FindNode(ArtModelInspector.Load(model).transform, "Socket_Power");
                 Assert.IsNotNull(socket, model + " 에 Socket_Power");
                 float horizontal = Hypot(socket.position.x, socket.position.z);
-                float radius = footprint.RadiusOf(kind, level);
+                float radius = (kind == BuildingKind.Extractor ? footprint.extractorByLevel[level - 1] : footprint.RadiusOf(kind, level));
                 Assert.Less(horizontal, radius, kind + " Lv" + level + ": 전원 단자의 수평 거리 " + horizontal + "m 가 점유 반경 " + radius + "m 안");
                 lines.Add(kind + (kind == BuildingKind.Extractor ? " Lv" + level : "") + " " + horizontal.ToString("F2") + " < " + radius.ToString("F1"));
                 checkedModels++;
@@ -91,17 +91,14 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void TheRadii_GrowWithTheExtractorLevel_AndAreClampedOutsideOneToFive()
+        public void TheRadii_AreFixedWithinEachTier_AndIncreaseBetweenTiers()
         {
-            var footprint = new FootprintConfig();
-            for (int level = 2; level <= 5; level++)
-            {
-                Assert.Greater(footprint.RadiusOf(BuildingKind.Extractor, level), footprint.RadiusOf(BuildingKind.Extractor, level - 1), "추출기 Lv" + level + " 는 Lv" + (level - 1) + " 보다 넓다");
-            }
-            Assert.AreEqual(footprint.RadiusOf(BuildingKind.Extractor, 1), footprint.RadiusOf(BuildingKind.Extractor, 0), "레벨 0 은 Lv1");
-            Assert.AreEqual(footprint.RadiusOf(BuildingKind.Extractor, 5), footprint.RadiusOf(BuildingKind.Extractor, 9), "레벨 9 는 Lv5");
-            foreach ((BuildingKind kind, int level, string model) in Buildings) Assert.Greater(footprint.RadiusOf(kind, level), 0f, kind + " Lv" + level);
-            Assert.AreEqual(0f, new FootprintConfig { extractorByLevel = new float[0] }.RadiusOf(BuildingKind.Extractor, 3), "추출기 반경 목록이 비어 있어도 예외 없이 0");
+            var f = new FootprintConfig();
+            var kinds = new[] { BuildingKind.Extractor, BuildingKind.ExtractorTier2, BuildingKind.ExtractorTier3 };
+            var radii = new[] { 5f, 8.8f, 15f };
+            for (int tier = 0; tier < 3; tier++)
+            for (int level = -1; level <= 9; level++) Assert.AreEqual(radii[tier], f.RadiusOf(kinds[tier], level));
+            foreach (var kind in kinds) Assert.AreEqual(0, new FootprintConfig { extractorByLevel = new float[0] }.RadiusOf(kind));
         }
 
         [Test]
@@ -117,7 +114,7 @@ namespace ProjectMeteor.Tests
             // 가장 큰 쌍 / 가장 작은 쌍 (전역 8m 였을 때와 달리 건물에 따라 크게 다르다)
             var f = new FootprintConfig();
             float smallest = BuildRules.RequiredDistance(f.turret, f.turret, f.gap);
-            float largest = BuildRules.RequiredDistance(f.RadiusOf(BuildingKind.Extractor, 5), f.RadiusOf(BuildingKind.Extractor, 5), f.gap);
+            float largest = BuildRules.RequiredDistance(f.RadiusOf(BuildingKind.ExtractorTier3), f.RadiusOf(BuildingKind.ExtractorTier3), f.gap);
             Assert.Less(smallest, 8f, "포탑 둘은 예전 8m 보다 가까이 지을 수 있다");
             Assert.Greater(largest, 8f * 3f, "추출기 Lv5 둘은 예전 8m 의 세 배 넘게 떨어져야 한다");
             Metric.Log($"건물 사이 필요 거리: 포탑-포탑 {smallest:F1}m (가장 가까운 쌍), 추출기 Lv5-Lv5 {largest:F1}m (가장 먼 쌍), 발사대-발사대 {BuildRules.RequiredDistance(f.launchPad, f.launchPad, f.gap):F1}m, 추출기 Lv1-포탑 {BuildRules.RequiredDistance(f.RadiusOf(BuildingKind.Extractor, 1), f.turret, f.gap):F1}m (전역 최소 간격은 8m 였다)");
@@ -149,12 +146,12 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void TheExtractorUpgradeLine_WarnsAboutNoRoom_OnlyWhenTheNextLevelDoesNotFit()
+        public void TheExtractorUpgradeLine_OnlyDependsOnMaxLevelAndCost()
         {
-            Assert.AreEqual("[U] 업그레이드  비용 <b>72</b>", HudView.ExtractorUpgradeLine(false, 72, false), "공간이 있으면 예전과 같은 줄");
-            Assert.AreEqual("[U] 업그레이드  비용 <b>72</b>  (공간 부족)", HudView.ExtractorUpgradeLine(false, 72, true), "겹치는 이웃이 있으면 '공간 부족' 안내");
-            Assert.AreEqual("최대 레벨", HudView.ExtractorUpgradeLine(true, 0, false));
-            Assert.AreEqual("최대 레벨", HudView.ExtractorUpgradeLine(true, 0, true), "최대 레벨에서는 올릴 곳이 없으므로 공간 안내가 없다");
+            Assert.AreEqual("[U] 업그레이드  비용 <b>72</b>", HudView.ExtractorUpgradeLine(false, 72), "공간이 있으면 예전과 같은 줄");
+            Assert.AreEqual("[U] 업그레이드  비용 <b>72</b>", HudView.ExtractorUpgradeLine(false, 72), "이웃이 있어도 공간 부족 안내 없음");
+            Assert.AreEqual("최대 레벨", HudView.ExtractorUpgradeLine(true, 0));
+            Assert.AreEqual("최대 레벨", HudView.ExtractorUpgradeLine(true, 0), "최대 레벨에서는 올릴 곳이 없으므로 공간 안내가 없다");
         }
 
         [Test]
@@ -167,7 +164,7 @@ namespace ProjectMeteor.Tests
             {
                 GameObject prefab = kind == BuildingKind.Extractor ? catalog.GetExtractorPrefab(level) : catalog.GetBuildingPrefab(kind);
                 Assert.IsNotNull(prefab, kind + " Lv" + level + " 프리팹");
-                float radius = footprint.RadiusOf(kind, level);
+                float radius = (kind == BuildingKind.Extractor ? footprint.extractorByLevel[level - 1] : footprint.RadiusOf(kind, level));
                 Collider col = prefab.GetComponent<Collider>();
                 Assert.IsNotNull(col, prefab.name);
                 float reach;   // (3차 2단계: 건조소의 콜라이더는 갑판 높이까지만이지만 가로 · 세로는 모델 그대로라 수평으로 닿는 거리는 같다)

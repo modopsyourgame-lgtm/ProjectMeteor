@@ -46,7 +46,7 @@ namespace ProjectMeteor.Tests
 
             // 플레이어 앞쪽 30m 에 추출기(반경 안), 100m 에 포탑(반경 밖)
             Vector3 playerDir = (player.transform.position - world.Planet.Center).normalized;
-            Extractor near = world.SpawnExtractor(world.Offset(playerDir, 30f, player.transform.forward), 3);
+            Extractor near = world.SpawnExtractor(world.Offset(playerDir, 30f, player.transform.forward), 1, 1);
             Turret far = world.SpawnTurret(world.Offset(playerDir, 100f, player.transform.forward));
 
             input.NumberPressed = 8;

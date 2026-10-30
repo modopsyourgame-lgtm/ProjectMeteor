@@ -126,7 +126,7 @@ namespace ProjectMeteor.Tests
         {
             world = TestWorld.Create();
             var silo = (NukeSilo)world.SpawnBuilding(BuildingKind.NukeSilo, Vector3.up);
-            var source = world.SpawnExtractor(world.Offset(Vector3.up, 20, Vector3.forward), 5);
+            var source = world.SpawnExtractor(world.Offset(Vector3.up, 20, Vector3.forward), 2, 1);
             Assert.IsTrue(world.Gm.Wiring.TryConnect(source, silo, out _));
             Assert.AreEqual(30, silo.Consumption);
             Assert.AreEqual(1, silo.PowerSatisfaction);

@@ -90,7 +90,9 @@ namespace ProjectMeteor
         {
             switch (kind)
             {
-                case BuildingKind.Extractor: return GetExtractorPrefab(extractorLevel);
+                case BuildingKind.Extractor: return GetExtractorPrefab(1);
+                case BuildingKind.ExtractorTier2: return GetExtractorPrefab(3);
+                case BuildingKind.ExtractorTier3: return GetExtractorPrefab(5);
                 case BuildingKind.NukeSilo: return nukeSiloPrefab;
                 case BuildingKind.Turret: return turretPrefab;
                 case BuildingKind.MissileLauncher: return missileLauncherPrefab;

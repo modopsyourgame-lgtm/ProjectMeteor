@@ -23,11 +23,11 @@ namespace ProjectMeteor.Tests
 
         static readonly Vector3 ShieldDir = new Vector3(0f, 1f, 0f);
 
-        /// <summary>보호막 발생기 + 추출기 Lv5(전력 90)를 이어 전력 효율 100% 로 만든다 (소비 15)</summary>
+        /// <summary>보호막 발생기 + 추출기 2단 Lv.1(전력 90)를 이어 전력 효율 100% 로 만든다 (소비 15)</summary>
         ShieldGenerator PoweredShield(Vector3 direction, float extractorLon = 40f)
         {
             ShieldGenerator shield = world.SpawnShield(direction);
-            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(extractorLon, 80f), 5), shield);
+            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(extractorLon, 80f), 2, 1), shield);
             return shield;
         }
 
@@ -197,7 +197,7 @@ namespace ProjectMeteor.Tests
         {
             world = TestWorld.Create();
             ShieldGenerator shield = world.SpawnShield(ShieldDir); // 전선 없음
-            Extractor extractor = world.SpawnExtractor(TestWorld.Dir(40f, 80f), 5);
+            Extractor extractor = world.SpawnExtractor(TestWorld.Dir(40f, 80f), 2, 1);
             Assert.AreEqual(0f, shield.Efficiency);
             Assert.IsFalse(shield.IsActive, "효율 0 이면 돔이 꺼진다");
             Assert.AreEqual(ShieldState.NoPower, shield.State);
@@ -255,7 +255,8 @@ namespace ProjectMeteor.Tests
             // 효율 0.5: 소비 20 / 추출기 Lv1 생산 10
             world = TestWorld.Create(c => { c.shield.energyConsumption = 20f; c.shield.maxHp = 100f; });
             ShieldGenerator shield = world.SpawnShield(ShieldDir);
-            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 1), shield);
+            world.Config.energy.outputByTier[0] = 10f; // 아래 소비 20과 함께 정확히 효율 50%인 시험 공급량.
+            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 1, 1), shield);
             Assert.AreEqual(0.5f, shield.Efficiency, 1e-6f);
             float regen = world.Config.shield.regenPerSecond;
 
@@ -327,7 +328,7 @@ namespace ProjectMeteor.Tests
         {
             world = TestWorld.Create(c => c.shield.maxHp = 100f);
             ShieldGenerator shield = world.SpawnShield(ShieldDir);
-            Extractor extractor = world.SpawnExtractor(TestWorld.Dir(40f, 80f), 5);
+            Extractor extractor = world.SpawnExtractor(TestWorld.Dir(40f, 80f), 2, 1);
             world.Gm.Power.Connect(extractor, shield);
             shield.SetHealth(0f);
             for (int i = 0; i < 100; i++) shield.Tick(1f);
@@ -437,7 +438,7 @@ namespace ProjectMeteor.Tests
             Planet planet = world.Planet;
             Vector3 localDir = DropZoneTestUtil.ZoneCenterFor(planet, 0);
             ShieldGenerator shield = world.SpawnShield(localDir);
-            if (powered) world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(150f, 10f), 5), shield);
+            if (powered) world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(150f, 10f), 2, 1), shield);
             Meteor meteor = world.Gm.Waves.SpawnMeteorToTarget(MeteorSize.Small, localDir);
             Assert.IsNotNull(meteor);
 
@@ -507,7 +508,7 @@ namespace ProjectMeteor.Tests
             // 그래서 닿는 순서(A, B)는 목록 순서(B, A)와 반대다 - 목록 순서로 처리하면 결과가 달라진다.
             ShieldGenerator domeB = world.SpawnShield(world.Offset(Vector3.up, 20f, Vector3.right));
             ShieldGenerator domeA = world.SpawnShield(ShieldDir);
-            Extractor extractor = world.SpawnExtractor(TestWorld.Dir(40f, 80f), 5);
+            Extractor extractor = world.SpawnExtractor(TestWorld.Dir(40f, 80f), 2, 1);
             world.Gm.Power.Connect(extractor, domeA);
             world.Gm.Power.Connect(extractor, domeB);
             Assert.AreSame(domeB, ShieldGenerator.Generators[0], "목록 순서는 B, A");
@@ -596,7 +597,7 @@ namespace ProjectMeteor.Tests
             {
                 world?.Dispose();
                 world = TestWorld.Create();
-                Extractor extractor = world.SpawnExtractor(TestWorld.Dir(100f, 20f), 5);
+                Extractor extractor = world.SpawnExtractor(TestWorld.Dir(100f, 20f), 2, 1);
                 for (int i = 0; i < domes; i++)
                 {
                     ShieldGenerator s = world.SpawnShield(TestWorld.Dir(i * 25f, 70f));
@@ -632,7 +633,7 @@ namespace ProjectMeteor.Tests
         {
             world = TestWorld.Create(c => c.shield.maxHp = 100f);
             ShieldGenerator shield = world.SpawnShield(ShieldDir);
-            Extractor extractor = world.SpawnExtractor(TestWorld.Dir(40f, 80f), 5);
+            Extractor extractor = world.SpawnExtractor(TestWorld.Dir(40f, 80f), 2, 1);
             Renderer dome = shield.Dome.GetComponent<Renderer>();
 
             shield.Tick(0.1f);
@@ -753,7 +754,7 @@ namespace ProjectMeteor.Tests
             Planet planet = world.Planet;
             Vector3 localDir = DropZoneTestUtil.ZoneCenterFor(planet, 0);
             ShieldGenerator shield = world.SpawnShield(localDir);
-            if (powered) world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(150f, 10f), 5), shield);
+            if (powered) world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(150f, 10f), 2, 1), shield);
             run.GroundSpeed = DropZoneTestUtil.SurfaceSpeed(planet, localDir);
             run.Small = world.Config.GetMeteor(MeteorSize.Small);
             run.ContactRadius = world.Config.shield.radius + run.Small.visualRadius;

@@ -20,7 +20,7 @@ namespace ProjectMeteor.Tests
             // 사거리·유도 비행을 분리 검사한다. 자전 시 예상 낙하지점의 레이더 구역 이동은 기존 통합 시험이 지킨다.
             world.Planet.RotationSpeedDeg = 0f;
             var launcher = world.SpawnMissileLauncher(Vector3.up);
-            var source = world.SpawnExtractor(world.Offset(Vector3.up, 20f, Vector3.right), 5);
+            var source = world.SpawnExtractor(world.Offset(Vector3.up, 20f, Vector3.right), 2, 1);
             world.Gm.Power.Connect(source, launcher);
             world.Gm.Power.Connect(source, world.SpawnRadar(world.Offset(Vector3.up, 20f, Vector3.forward)));
             world.Gm.Power.Connect(source, world.SpawnRadar(world.Offset(Vector3.up, 20f, Vector3.back)));

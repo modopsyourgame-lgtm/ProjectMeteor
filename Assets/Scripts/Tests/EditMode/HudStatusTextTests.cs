@@ -193,7 +193,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual("좌클릭: 시작 건물 선택 · 우클릭: 전선 철거", HudText.WireHint(false, BuildingKind.Transmitter), "첫 클릭 전에는 종류와 무관");
             Assert.AreEqual(HudText.WireHintStart, HudText.WireHint(false, BuildingKind.Pylon));
             // 첫 건물을 고른 뒤: 다른 건물 또는 빈 땅 (기둥 자동 설치), 우클릭 = 선택 취소. 일반 건물 · 송전탑 · 전선 기둥이 모두 같다
-            foreach (BuildingKind kind in new[] { BuildingKind.Extractor, BuildingKind.Turret, BuildingKind.MissileLauncher, BuildingKind.Laser, BuildingKind.ShieldGenerator, BuildingKind.Radar, BuildingKind.Pylon, BuildingKind.LaunchPad,
+            foreach (BuildingKind kind in new[] { BuildingKind.Extractor, BuildingKind.ExtractorTier2, BuildingKind.ExtractorTier3, BuildingKind.Turret, BuildingKind.MissileLauncher, BuildingKind.Laser, BuildingKind.ShieldGenerator, BuildingKind.Radar, BuildingKind.Pylon, BuildingKind.LaunchPad,
                 BuildingKind.WirePoleMk1, BuildingKind.WirePoleMk2, BuildingKind.WirePoleMk3 })
             {
                 Assert.AreEqual("좌클릭: 다른 건물 또는 빈 땅(기둥 자동 설치) · 우클릭: 선택 취소", HudText.WireHint(true, kind), kind + " 를 첫 클릭");

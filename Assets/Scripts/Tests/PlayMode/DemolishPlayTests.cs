@@ -26,7 +26,7 @@ namespace ProjectMeteor.Tests
     /// <see cref="PlayerInteractor"/> 의 X 길게 누르기 흐름. 프레임이 없는 [Test] 는 <see cref="PlayerInteractor.StepDemolish"/> 이음매(누름 · 허용 · 조준 건물을 값으로 받는다)를 고정 dt 로 직접 부르고,
     /// 실제 Update 루프는 [UnityTest] 가 FakeInput 과 <c>Time.captureDeltaTime</c> 으로 본다.
     /// <b>환불</b>: 설치비 100% (손상 · 전원과 무관, 전선 기둥 본체도 100%), 업그레이드에 쓴 비용 50%, 붙은 전선은 지불액 그대로 - 합친 알림 한 문장 "철거: 건물 +A, 전선 +B".
-    /// 운석 파괴(Break)와 업그레이드 교체(Dismantle)는 건물 본체를 환불하지 않는 기존 규칙 그대로다.
+    /// 운석 파괴(Break)와 내부 제거(Dismantle)는 건물 본체를 환불하지 않는 기존 규칙 그대로다.
     /// <b>불가</b>: 사유가 있는 건물(시험용 건물 · 경보 / 발사 중인 핵 사일로)은 아무것도 바꾸지 않고 거절한다.
     /// <b>길게 누르기</b>: 1초(실제 시간)를 채워야 철거되고 짧게 떼면 취소, 시선이 벗어나거나 우주선을 타거나 모달이 열리거나 게임이 끝나면 취소되며, 그런 상태에서 누르기 시작한 것은 상태가 돌아와도 시작하지 않는다.
     /// 키를 누르는 순간의 틱은 시간을 세지 않는다 (<see cref="HoldProgress"/>) - 그래서 "1초 누름" 은 누른 틱 하나 + 합이 1초인 틱들이다.
@@ -37,11 +37,11 @@ namespace ProjectMeteor.Tests
 
         static readonly Vector3 Origin = TestWorld.Dir(30f, 20f);
 
-        /// <summary>철거 시험이 도는 건물 종류 (5차 1단계 시점의 14가지). 이후 단계가 종류를 더하면 그 단계가 자기 종류의 환불을 따로 시험한다</summary>
+        /// <summary>철거 시험이 도는 16가지 건물 종류 (추출기 3종 포함).</summary>
         static readonly BuildingKind[] Kinds =
         {
             BuildingKind.Extractor, BuildingKind.Turret, BuildingKind.MissileLauncher, BuildingKind.Laser, BuildingKind.ShieldGenerator, BuildingKind.Radar, BuildingKind.Pylon,
-            BuildingKind.LaunchPad, BuildingKind.Transmitter, BuildingKind.Receiver, BuildingKind.WirePoleMk1, BuildingKind.WirePoleMk2, BuildingKind.WirePoleMk3, BuildingKind.NukeSilo,
+            BuildingKind.LaunchPad, BuildingKind.Transmitter, BuildingKind.Receiver, BuildingKind.WirePoleMk1, BuildingKind.WirePoleMk2, BuildingKind.WirePoleMk3, BuildingKind.NukeSilo, BuildingKind.ExtractorTier2, BuildingKind.ExtractorTier3,
         };
 
         TestWorld world;
@@ -85,6 +85,8 @@ namespace ProjectMeteor.Tests
             switch (kind)
             {
                 case BuildingKind.Extractor: return c.build.extractorCost;
+                case BuildingKind.ExtractorTier2: return c.build.extractorTier2Cost;
+                case BuildingKind.ExtractorTier3: return c.build.extractorTier3Cost;
                 case BuildingKind.Turret: return c.build.turretCost;
                 case BuildingKind.MissileLauncher: return c.build.missileLauncherCost;
                 case BuildingKind.Laser: return c.build.laserCost;
@@ -214,7 +216,7 @@ namespace ProjectMeteor.Tests
         [TestCase(3)]
         public void ThePoleBody_IsRefundedInFull_OnlyWhenThePlayerDemolishesIt(int tier)
         {
-            // 3차 3단계의 "기둥 본체 환불 없음" 은 운석 파괴(Break)와 Dismantle(업그레이드 교체 · 기둥 롤백)에 그대로이고, 플레이어의 철거에만 100% 환불이 새로 생겼다
+            // 3차 3단계의 "기둥 본체 환불 없음" 은 운석 파괴(Break)와 Dismantle(내부 제거 · 기둥 롤백)에 그대로이고, 플레이어의 철거에만 100% 환불이 새로 생겼다
             Make();
             BuildingKind kind = WirePole.KindOfTier(tier);
             int cost = ConfiguredCost(world.Config, kind);
@@ -232,7 +234,7 @@ namespace ProjectMeteor.Tests
             WirePole dismantled = world.SpawnWirePole(TestWorld.Dir(240f, 20f), tier);
             before = Wallet;
             dismantled.Dismantle();
-            Assert.AreEqual(before, Wallet, "Dismantle (업그레이드 교체 · 기둥 롤백) 도 본체를 환불하지 않는다 (기존 규칙 그대로)");
+            Assert.AreEqual(before, Wallet, "Dismantle (내부 제거 · 기둥 롤백) 도 본체를 환불하지 않는다 (기존 규칙 그대로)");
 
             Assert.AreEqual(1, Gm.Stats.BuildingsDemolished);
             Assert.AreEqual(1, Gm.Stats.BuildingsDestroyed, "Break 한 번만 파괴로 센다");
@@ -245,22 +247,22 @@ namespace ProjectMeteor.Tests
             // 건물 체력은 5단계에 생긴다. 지금은 손상처럼 보이는 상황 (행성이 거의 죽어 추출기 출력이 10%, 전원이 없는 포탑) 에서도 환불이 같은지 본다 - 환불은 종류와 업그레이드 지출로만 정해진다
             Make();
             GameConfig c = world.Config;
-            Extractor extractor = world.SpawnExtractor(Origin, 5);
+            Extractor extractor = world.SpawnExtractor(Origin, 2, 1);
             Turret unpowered = world.SpawnTurret(world.Offset(Origin, 40f, Vector3.forward));
             int healthyExtractor = Service.RefundOf(extractor);
             int healthyTurret = Service.RefundOf(unpowered);
 
             world.Planet.SetLife(world.Planet.MaxLife * 0.1f);
-            Assert.AreEqual(c.energy.outputByLevel[4] * 0.1f, extractor.Production, 1e-3f, "구성: 행성이 죽어 가서 추출기 출력이 정말 줄었다");
+            Assert.AreEqual(c.energy.GetBaseOutput(2, 1) * 0.1f, extractor.Production, 1e-3f, "구성: 행성이 죽어 가서 추출기 출력이 정말 줄었다");
             Assert.AreEqual(0f, unpowered.PowerSatisfaction, "구성: 전원이 없는 포탑");
-            Assert.AreEqual(c.build.extractorCost, healthyExtractor, "추출기 환불 = 설치비");
+            Assert.AreEqual(c.build.extractorTier2Cost, healthyExtractor, "추출기 환불 = 설치비");
             Assert.AreEqual(healthyExtractor, Service.RefundOf(extractor), "행성 생명력 10% 에서도 같다");
             Assert.AreEqual(healthyTurret, Service.RefundOf(unpowered), "전원이 없어도 같다");
 
             int before = Wallet;
             Assert.IsTrue(Service.TryDemolish(extractor, out _));
             Assert.IsTrue(Service.TryDemolish(unpowered, out _));
-            Assert.AreEqual(before + c.build.extractorCost + c.build.turretCost, Wallet, "설치비 전액");
+            Assert.AreEqual(before + c.build.extractorTier2Cost + c.build.turretCost, Wallet, "설치비 전액");
         }
 
         [Test]
@@ -291,26 +293,27 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void AnUpgradedExtractor_RefundsItsCostPlusHalfOfTheUpgradeSpend_EvenThoughEachUpgradeReplacedTheObject()
+        public void AnUpgradedExtractor_RefundsItsCostPlusHalfOfTheUpgradeSpend_AfterInPlaceUpgrades()
         {
             Make();
             GameConfig c = world.Config;
             Gm.Wallet.Add(10000);
-            Extractor first = world.SpawnExtractor(Origin, 1);
+            Extractor first = world.SpawnExtractor(Origin, 1, 1);
             Assert.AreEqual(0, first.UpgradeSpent, "구성: 업그레이드하지 않은 추출기는 지출이 없다");
             Assert.AreEqual(c.build.extractorCost, Service.RefundOf(first), "업그레이드 전에는 설치비뿐");
 
             int firstCost = first.NextUpgradeCost;
             int before = Wallet;
             Assert.IsTrue(Service.TryUpgrade(first, out string message1), message1);
-            Assert.AreEqual(before - firstCost, Wallet, "업그레이드 교체 자체는 본체를 환불하지 않는다 (지불한 비용만 나간다)");
+            Assert.AreEqual(before - firstCost, Wallet, "제자리 업그레이드는 본체를 환불하지 않는다 (지불한 비용만 나간다)");
             var second = (Extractor)Building.All.Single(b => b is Extractor);
-            Assert.AreNotSame(first, second, "업그레이드는 새 오브젝트로 교체한다 (옛 오브젝트는 파괴된다)");
-            Assert.AreEqual(firstCost, second.UpgradeSpent, "업그레이드에 쓴 비용이 새 추출기로 이어졌다");
+            Assert.AreSame(first, second, "업그레이드는 같은 오브젝트에서 진행한다");
+            Assert.AreEqual(firstCost, second.UpgradeSpent, "같은 추출기에 업그레이드 지출이 누적된다");
 
             int secondCost = second.NextUpgradeCost;
             Assert.IsTrue(Service.TryUpgrade(second, out string message2), message2);
             var third = (Extractor)Building.All.Single(b => b is Extractor);
+            Assert.AreSame(first, third, "두 번째 업그레이드도 같은 객체");
             Assert.AreEqual(3, third.Level);
             Assert.AreEqual(firstCost + secondCost, third.UpgradeSpent, "누적 지출");
 
@@ -416,7 +419,7 @@ namespace ProjectMeteor.Tests
         public void TheNetworkIsUpdated_NoDanglingLinks_TheGridSplits_AndTheWiresVanish()
         {
             Make();
-            Extractor plant = world.SpawnExtractor(Origin, 5);                                       // 생산 90
+            Extractor plant = world.SpawnExtractor(Origin, 2, 1);                                       // 생산 90
             Vector3 poleDir = world.Offset(Origin, 30f, Vector3.forward);
             Building pole = world.SpawnBuilding(BuildingKind.WirePoleMk1, poleDir);
             Building t1 = world.SpawnBuilding(BuildingKind.Turret, world.Offset(poleDir, 30f, Vector3.forward));   // 소비 12
@@ -499,13 +502,13 @@ namespace ProjectMeteor.Tests
         [Test]
         public void ANukeSilo_IsRefusedWhileWarningOrLaunching_AndAllowedWhileIdleOrReloading()
         {
-            // 핵 시험(NukeWeaponPlayTests)과 같은 구성: 운석이 떨어지지 않게 하고, 추출기 Lv5 를 이은 사일로 위 300m 에 소형 운석 셋
+            // 핵 시험(NukeWeaponPlayTests)과 같은 구성: 운석이 떨어지지 않게 하고, 추출기 2단 Lv.1 를 이은 사일로 위 300m 에 소형 운석 셋
             Make(c =>
             {
                 foreach (var m in c.meteors) m.fallSpeed = 0f;
             });
             var silo = (NukeSilo)world.SpawnBuilding(BuildingKind.NukeSilo, Vector3.up);
-            Extractor source = world.SpawnExtractor(world.Offset(Vector3.up, 25f, Vector3.right), 5);
+            Extractor source = world.SpawnExtractor(world.Offset(Vector3.up, 25f, Vector3.right), 2, 1);
             int wirePaid = Wire(source, silo);
             silo.EnsureRound();
             Gm.Wallet.Add(1000);
@@ -908,7 +911,7 @@ namespace ProjectMeteor.Tests
             }, withPlayer: true);
             // 사일로는 핵 시험과 같이 극점에 둔다 (월드 위쪽 = 사일로의 위쪽). 철거 틱은 조준 건물을 값으로 받으므로 플레이어와 멀어도 상관없다
             var silo = (NukeSilo)world.SpawnBuilding(BuildingKind.NukeSilo, Vector3.up);
-            Extractor source = world.SpawnExtractor(world.Offset(Vector3.up, 25f, Vector3.right), 5);
+            Extractor source = world.SpawnExtractor(world.Offset(Vector3.up, 25f, Vector3.right), 2, 1);
             Wire(source, silo);
             silo.EnsureRound();
             Gm.Wallet.Add(1000);

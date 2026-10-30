@@ -317,7 +317,7 @@ namespace ProjectMeteor.Tests
             // 체력은 float 이라 1e9 에서는 5 피해가 반올림으로 사라진다(ULP 64). 몇 초 쏴도 안 죽고 피해가 보이도록 1e5 로 둔다.
             world = TestWorld.Create(c => { c.meteors[0].health = 1e5f; c.meteors[2].health = 1e5f; });
             Turret turret = world.SpawnTurret(TestWorld.Dir(0f, 90f));
-            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 5), turret);
+            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 2, 1), turret);
             turret.TargetMode = mode;
             Meteor slowHigh = MeteorAbove(turret, MeteorSize.Large, 30f);
             Meteor fastLow = MeteorAbove(turret, MeteorSize.Small, 12f, 50f);
@@ -462,7 +462,7 @@ namespace ProjectMeteor.Tests
             aimed.Dismantle();
             yield return null;
             yield return null;
-            Extractor extractor = world.SpawnExtractor(aimedDirection, 1);
+            Extractor extractor = world.SpawnExtractor(aimedDirection, 1, 1);
             yield return null;
             yield return null;
             Assert.AreSame(extractor, interactor.AimedBuilding, "같은 자리에 추출기를 세웠다");

@@ -43,7 +43,7 @@ namespace ProjectMeteor.Tests
             public string UnityVersion, Device, Processor, GeneratedUtc;
             public string Baseline = "재현 baseline: 수정 후 코드에서 LegacyRefreshPerFrame/LegacyTargetRefresh로 기존 프레임 gate/문자열 생성 경로를 복원. 이전 커밋 독립 실행 수치가 아님.";
             public string Method = "동일 Unity 실행, 각 세계 AB/BA/AB 3쌍, 90 warmup+360 samples, 1280x720 RT, vSync0, targetFPS-1, simulation dt1/120, 프레임=Stopwatch 벽시계, GC=ProfilerRecorder GC Allocated In Frame(에디터/테스트러너 포함)";
-            public string Fixture = "기본: Game씬 건물0/운석0. 부하: PerfCluster.Rows50 9m 격자(직접 배치), 전방Lv5추출기를실제Raycast조준하여정보패널표시, 운석70개 고도2000~2200m+30개3800~5300m, seed20240131; 탐지는 유지하되 사거리 밖에서100개를 보존. 비행: 건조소1/우주선1 실제 탑승, W+Space 입력, 기본 보조/3인칭. 웨이브 타이머는 세 조건 모두 정지.";
+            public string Fixture = "기본: Game씬 건물0/운석0. 부하: PerfCluster.Rows50 9m 격자(직접 배치), 전방3단Lv.1추출기를실제Raycast조준하여정보패널표시, 운석70개 고도2000~2200m+30개3800~5300m, seed20240131; 탐지는 유지하되 사거리 밖에서100개를 보존. 비행: 건조소1/우주선1 실제 탑승, W+Space 입력, 기본 보조/3인칭. 웨이브 타이머는 세 조건 모두 정지.";
             public double GcControlOff, GcControlOn, GcControlDelta;
             public List<Run> Runs = new List<Run>();
         }
@@ -197,10 +197,11 @@ namespace ProjectMeteor.Tests
                 c.Meteors = PerfMeteors.Spawn(c.Gm, 70, 30);
                 c.MeteorRotations = new Quaternion[c.Meteors.Items.Count];
                 for (int i = 0; i < c.MeteorRotations.Length; i++) c.MeteorRotations[i] = c.Meteors.Items[i].transform.rotation;
-                // 9m격자의 Lv5 추출기는 폭24m라 이웃 레이저를 가린다. 가리는 바로 그 전방 추출기(첫 줄col5)를 실제로 조준한다.
+                // 9m격자의 3단 Lv.1 추출기는 폭24m라 이웃 레이저를 가린다. 가리는 바로 그 전방 추출기(첫 줄col5)를 실제로 조준한다.
                 c.Aimed = c.Cluster.Buildings[5];
                 Assert.IsInstanceOf<Extractor>(c.Aimed);
-                Assert.AreEqual(5, ((Extractor)c.Aimed).Level);
+                Assert.AreEqual(3, ((Extractor)c.Aimed).Tier);
+                Assert.AreEqual(1, ((Extractor)c.Aimed).Level);
                 c.ExpectedBuildings = 50;
                 c.ExpectedMeteors = 100;
             }

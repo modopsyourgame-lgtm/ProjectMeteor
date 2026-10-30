@@ -550,7 +550,7 @@ namespace ProjectMeteor.Tests
             Vector3 dirA = StartDirection;
             Vector3 dirB = Quaternion.AngleAxis(20f, Vector3.Cross(dirA, Vector3.up).normalized) * dirA;
             Building turret = world.SpawnBuilding(a, BuildingKind.Turret, dirA);
-            Building extractor = world.SpawnBuilding(a, BuildingKind.Extractor, dirB, 3);
+            Building extractor = world.SpawnBuilding(a, BuildingKind.Extractor, dirB);
             Assert.AreSame(a, turret.Body, "건물의 천체 = 소행성");
             Assert.AreSame(a.transform, turret.transform.parent);
             Assert.IsTrue(world.Gm.Power.Connect(extractor, turret));

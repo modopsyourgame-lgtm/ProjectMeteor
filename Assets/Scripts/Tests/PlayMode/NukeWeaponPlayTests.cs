@@ -19,7 +19,7 @@ namespace ProjectMeteor.Tests
             world = TestWorld.Create(c => { if (!falling) foreach (var m in c.meteors) m.fallSpeed = 0; });
             world.Planet.RotationSpeedDeg = 0;
             silo = (NukeSilo)world.SpawnBuilding(BuildingKind.NukeSilo, Vector3.up);
-            source = world.SpawnExtractor(world.Offset(Vector3.up, 25, Vector3.right), 5);
+            source = world.SpawnExtractor(world.Offset(Vector3.up, 25, Vector3.right), 2, 1);
             Assert.IsTrue(world.Gm.Wiring.TryConnect(source, silo, out WireCheck result), result.ToString());
             silo.EnsureRound();
         }
@@ -128,9 +128,9 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(NukeState.Idle, silo.State); Assert.AreEqual(200, world.Gm.Wallet.Amount);
             Cluster(1);
             silo.Tick(1); Assert.AreEqual(NukeState.Warning, silo.State, "조건 회복 뒤 재선정");
-            world.Config.energy.outputByLevel[4] = 0;
+            world.Config.energy.outputByTier[3] = 0;
             silo.Tick(.1f); Assert.AreEqual(NukeState.Idle, silo.State); Assert.AreEqual(200, world.Gm.Wallet.Amount);
-            world.Config.energy.outputByLevel[4] = 90;
+            world.Config.energy.outputByTier[3] = 90;
             silo.Tick(1); silo.ToggleAutomatic();
             Assert.AreEqual(NukeState.Idle, silo.State); Assert.IsFalse(silo.Automatic);
             silo.ToggleAutomatic(); silo.Tick(1);
@@ -149,14 +149,14 @@ namespace ProjectMeteor.Tests
             missile.Step(5);
             Assert.IsTrue(silo.LastWarhead.HasExploded); Assert.AreEqual(3, silo.LastWarhead.Vaporized);
             Object.DestroyImmediate(missile.gameObject);
-            world.Config.energy.outputByLevel[4] = 30 * efficiency;
+            world.Config.energy.outputByTier[3] = 30 * efficiency;
             Assert.AreEqual(efficiency, silo.PowerSatisfaction);
             for (int i = 0; i < seconds - 1; i++) silo.Tick(1);
             Assert.AreEqual(efficiency, silo.ReloadRemaining, .0001f);
             Assert.IsTrue(silo.Round == null, "Unity 네이티브 객체가 파괴되었다");
-            world.Config.energy.outputByLevel[4] = 0;
+            world.Config.energy.outputByTier[3] = 0;
             silo.Tick(10); Assert.AreEqual(efficiency, silo.ReloadRemaining, .0001f);
-            world.Config.energy.outputByLevel[4] = 30 * efficiency;
+            world.Config.energy.outputByTier[3] = 30 * efficiency;
             silo.Tick(1);
             Assert.AreEqual(0, silo.ReloadRemaining);
             Assert.IsNotNull(silo.Round); Assert.AreEqual(NukeState.Idle, silo.State);

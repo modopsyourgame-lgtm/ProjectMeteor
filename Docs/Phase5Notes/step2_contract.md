@@ -26,3 +26,13 @@
 
 ## 최종 보고 형식 (JSON)
 `files`, `summary`, `decisions`, `changedExistingTests` (파일 + 이유 - 리드가 Docs/Phase5Log.md 로 옮긴다), `neededFromOthers`, `uncertain`, `testsAdded`. 컴파일 확인은 scratchpad 의 `syntaxcheck\PlayCheck.csproj` / `EditCheck.csproj` (`dotnet build ... -nologo -v q --no-incremental`, 오류 0 · 경고 0 일 때까지; Unity 는 실행하지 않는다).
+
+
+## Codex 재개 시 파일 소유 (2026-10-30)
+
+- 시작 게이트: HEAD202602f, b1b81a7의 후손, status깨끗, 실행중Unity없음.
+- 리드: 공유 Building enum/highlight훅, GameConfig/마이그레이션24/PrefabCatalog/GameInput/TestWorld, 종류·점유·아트·마이그레이션 시험, Docs, Unity실행·최종커밋.
+- p5s2_runtime: 추출기/건설/전력 캐시/에디터tier굽기 및 신규9출력·업그레이드·전선·발광검사.
+- p5s2_ui: HudView/HudText/HudLayout 및 Hud*시험 전부.
+- p5s2_tests: 위 소유를 제외한 기존 PlayMode 에너지·직접생성·전력부족·철거·시뮬레이션 도우미 의도별 전환. 기존약한출력10/22/38 회귀는 시험한정 새표값으로 유지하고, 새기본은별도명세9값시험으로고정한다.
+- 단계2범위밖 구현/커밋은 게이트통과 전 진행하지 않는다.

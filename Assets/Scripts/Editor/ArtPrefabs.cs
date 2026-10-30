@@ -146,7 +146,8 @@ namespace ProjectMeteor.EditorTools
             GameObject instance = AddVisual(root.transform, model);
             Bounds b = BoundsOf(model);
             AddBox(root, b); // 지상 부분만 (지하 드릴 깊이 4/7/11/16/22m 는 지면 아래)
-            PrefabFactory.SetInt(extractor, "level", level);
+            // 기존 아트 5개는 보존하고 게임용 1·3·5번 모델을 각각 1·2·3단으로 쓴다.
+            PrefabFactory.SetInt(extractor, "tier", (level + 1) / 2);
             PrefabFactory.SetRef(extractor, "wireAnchor", PowerSocket(instance));   // 3차 3단계: 전선 고정점 = 모델의 전원 단자 (건물 옆 자동 전선 기둥은 없어졌다)
             AddExtractorMotion(root, instance, level);
             ModelCombiner.Bake(root, ExtractorMovingNodes(instance, level));

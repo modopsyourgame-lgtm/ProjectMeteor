@@ -228,7 +228,7 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(at2400.IsTargetable);
             Assert.IsFalse(at3400.IsTargetable, "탐지 고도가 3400m 아래로 내려가 미탐지");
 
-            radars[1].Dismantle(); // 철거(업그레이드 교체처럼 조용히)
+            radars[1].Dismantle(); // 내부 제거(별도 환불 없이 조용히)
             Assert.AreEqual(1, Radar.Radars.Count);
             Assert.AreEqual(1500.0, det.DetectionAltitudeAt(Zone), 1e-6, "철거 즉시 2500 -> 1500");
             Assert.IsFalse(at2400.IsTargetable);
@@ -272,8 +272,8 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(0f, radar.CurrentContribution);
             Assert.AreEqual(500.0, det.DetectionAltitudeAt(Zone), 1e-6, "전력 없음: 기본 탐지 고도 그대로");
 
-            // 추출기 Lv5 (생산 90) 연결: 효율 100%
-            Extractor strong = world.SpawnExtractor(world.Offset(Zone, 40f, Vector3.right), 5);
+            // 추출기 2단 Lv.1 (생산 90) 연결: 효율 100%
+            Extractor strong = world.SpawnExtractor(world.Offset(Zone, 40f, Vector3.right), 2, 1);
             Assert.IsTrue(world.Gm.Power.Connect(strong, radar));
             Assert.AreEqual(1f, radar.Efficiency, 1e-6f);
             Assert.AreEqual(1500.0, det.DetectionAltitudeAt(Zone), 1e-6, "충족 100%: +1000");
@@ -282,7 +282,8 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(500.0, det.DetectionAltitudeAt(Zone), 1e-6, "전선을 끊으면 즉시 기여 0");
 
             // 생산 10 (Lv1) + 소비 radar 10 + 포탑 12 = 충족률 10/22
-            Extractor weak = world.SpawnExtractor(world.Offset(Zone, -40f, Vector3.right), 1);
+            world.Config.energy.outputByTier[0] = 10f; // 탐지 고도 경계(950/960m)를 부분 충족률로 검증한다.
+            Extractor weak = world.SpawnExtractor(world.Offset(Zone, -40f, Vector3.right), 1, 1);
             Turret turret = world.SpawnTurret(world.Offset(Zone, 80f, Vector3.right));
             world.Gm.Power.Connect(weak, radar);
             Assert.AreEqual(1f, radar.Efficiency, 1e-6f, "생산 10 대 소비 10");
@@ -302,7 +303,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(satisfaction2, radar.Efficiency, 1e-5f);
             Assert.AreEqual(satisfaction2, second.Efficiency, 1e-5f);
             Assert.AreEqual(500.0 + 2.0 * 1000.0 * satisfaction2, det.DetectionAltitudeAt(Zone), 1e-3, "레이더 둘이 각자 충족률 31.25% 만큼");
-            Metric.Log($"레이더 전력 비례: 전력 없음 효율 0 -> 탐지 고도 500 / 추출기 Lv5 연결 효율 100% -> 1500 / 끊으면 즉시 500 / 생산 10·소비 22 (레이더 10 + 포탑 12) 효율 {satisfaction * 100f:F2}% -> {500.0 + 1000.0 * satisfaction:F3} (고도 950m 운석 탐지, 960m 미탐지) / 레이더 둘이 소비 32 에 효율 {satisfaction2 * 100f:F2}% -> {500.0 + 2000.0 * satisfaction2:F3}");
+            Metric.Log($"레이더 전력 비례: 전력 없음 효율 0 -> 탐지 고도 500 / 추출기 2단 Lv.1 연결 효율 100% -> 1500 / 끊으면 즉시 500 / 생산 10·소비 22 (레이더 10 + 포탑 12) 효율 {satisfaction * 100f:F2}% -> {500.0 + 1000.0 * satisfaction:F3} (고도 950m 운석 탐지, 960m 미탐지) / 레이더 둘이 소비 32 에 효율 {satisfaction2 * 100f:F2}% -> {500.0 + 2000.0 * satisfaction2:F3}");
         }
 
         [Test]

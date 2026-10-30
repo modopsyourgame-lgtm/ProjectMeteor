@@ -23,13 +23,13 @@ namespace ProjectMeteor.Tests
     }
 
     /// <summary>
-    /// 부하 세계의 건물 40개 (2차 P단계): 추출기 Lv5 9 · 포탑 8 · 미사일 발사대 6 · 레이저 4 · 보호막 발생기 3 · 레이더 3 · 송전탑 3 · 송신기 2 · 수신기 2.
+    /// 부하 세계의 건물 40개 (2차 P단계): 추출기 3단 Lv.1 9 · 포탑 8 · 미사일 발사대 6 · 레이저 4 · 보호막 발생기 3 · 레이더 3 · 송전탑 3 · 송신기 2 · 수신기 2.
     /// 플레이어 앞에 5줄 x 8칸 격자(칸 간격 spacing)로 세운다. 배치 규칙(간격/자원)을 거치지 않고 프리팹을 바로 세운다(TestWorld.SpawnBuilding 과 같다).
     /// 송전탑 3개(2번째 줄 1 · 3 · 6열)가 반경 60m 안의 모든 건물을 하나의 전력망으로 잇는다. 송신기-수신기는 같은 열 이웃끼리 짝짓는다.
     /// </summary>
     public sealed class PerfCluster
     {
-        // E 추출기 Lv5 / T 포탑 / M 미사일 발사대 / L 레이저 / S 보호막 발생기 / R 레이더 / P 송전탑 / X 송신기 / V 수신기
+        // E 추출기 3단 Lv.1 / T 포탑 / M 미사일 발사대 / L 레이저 / S 보호막 발생기 / R 레이더 / P 송전탑 / X 송신기 / V 수신기
         public static readonly string[] Rows =
         {
             "TMETLEMS",
@@ -84,7 +84,7 @@ namespace ProjectMeteor.Tests
                     int level = 1;
                     switch (line[col])
                     {
-                        case 'E': kind = BuildingKind.Extractor; level = 5; break;
+                        case 'E': kind = BuildingKind.ExtractorTier3; break;
                         case 'T': kind = BuildingKind.Turret; break;
                         case 'M': kind = BuildingKind.MissileLauncher; break;
                         case 'L': kind = BuildingKind.Laser; break;
@@ -142,7 +142,7 @@ namespace ProjectMeteor.Tests
 
         public string Describe()
         {
-            return $"추출기 Lv5 {Extractors.Count} · 포탑 {Turrets.Count} · 미사일 발사대 {Launchers.Count} · 레이저 {Lasers.Count} · 보호막 발생기 {Shields.Count} · 레이더 {Radars.Count} · 송전탑 {Pylons.Count} · 송신기 {Transmitters.Count} · 수신기 {Receivers.Count} = {Buildings.Count}개";
+            return $"추출기 3단 Lv.1 {Extractors.Count} · 포탑 {Turrets.Count} · 미사일 발사대 {Launchers.Count} · 레이저 {Lasers.Count} · 보호막 발생기 {Shields.Count} · 레이더 {Radars.Count} · 송전탑 {Pylons.Count} · 송신기 {Transmitters.Count} · 수신기 {Receivers.Count} = {Buildings.Count}개";
         }
     }
 

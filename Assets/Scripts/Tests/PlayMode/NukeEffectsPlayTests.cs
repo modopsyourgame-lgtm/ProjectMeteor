@@ -41,7 +41,7 @@ namespace ProjectMeteor.Tests
             var fx = Setup(Vector3.up * 6300, 340);
             Assert.IsNotNull(world.Catalog.nukeSiren); Assert.IsNotNull(world.Catalog.nukeExplosion);
             var silo = (NukeSilo)world.SpawnBuilding(BuildingKind.NukeSilo, Vector3.up);
-            var source = world.SpawnExtractor(world.Offset(Vector3.up, 25, Vector3.right), 5);
+            var source = world.SpawnExtractor(world.Offset(Vector3.up, 25, Vector3.right), 2, 1);
             Assert.IsTrue(world.Gm.Wiring.TryConnect(source, silo, out _));
             world.Gm.Wallet.Add(200);
             var hudGo = new GameObject("Nuke alarm HUD"); world.Track(hudGo); var hud = hudGo.AddComponent<HudView>();

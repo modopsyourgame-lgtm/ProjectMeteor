@@ -15,7 +15,7 @@ namespace ProjectMeteor.Tests
 {
     /// <summary>
     /// 실제 Game 씬의 첫 5웨이브. 운석을 수동 배치하거나 속도/체력/낙하 구역/시각을 바꾸지 않는다.
-    /// 스폰 30m 안에서 정상 건설/전선 API로 포탑 3 + 추출기 Lv1 4 + Mk2 기둥을 설치하고 부족한 건설 준비금만 지급한다.
+    /// 스폰 30m 안에서 정상 건설/전선 API로 포탑 3 + 추출기 1단 Lv.1 4 + Mk2 기둥을 설치하고 부족한 건설 준비금만 지급한다.
     /// 시드 20261028은 실행 전에 정한 단일 재현 표본이며 좋은 결과가 나올 때까지 다시 뽑지 않는다.
     /// 게임오버 때는 그대로 멈추고 남은 운석을 미결로 기록한다. 캡처 카메라 이동은 관찰만 바꾼다.
     /// </summary>
@@ -106,7 +106,7 @@ namespace ProjectMeteor.Tests
             observer.Initialize(gm, Step, Seed);
             ConstructBase(gm, observer);
             Assert.AreEqual(3, observer.Turrets.Count);
-            Assert.AreEqual(40f, gm.Power.GetGrid(observer.Turrets[0]).Production, 0.001f);
+            Assert.AreEqual(120f, gm.Power.GetGrid(observer.Turrets[0]).Production, 0.001f);
             Assert.AreEqual(36f, gm.Power.GetGrid(observer.Turrets[0]).Consumption, 0.001f);
 
             cam = gm.MainCamera;
@@ -249,7 +249,7 @@ namespace ProjectMeteor.Tests
             probe.Report.BuildCost = constructionCost;
             probe.Report.WireCost = actualWireCost;
             probe.Report.PreparationGrant = grant;
-            probe.Report.BaseDescription = "스폰30m 내 포탑3(앞24m/좌우-10,0,10m), 추출기Lv1 4(좌우±18m/앞뒤±12m), Mk2기둥1(앞12m), 전선7. 초기생산40/소비36. 행성피해에 따른 출력감소 유지.";
+            probe.Report.BaseDescription = "스폰30m 내 포탑3(앞24m/좌우-10,0,10m), 추출기1단Lv.1 4(좌우±18m/앞뒤±12m), Mk2기둥1(앞12m), 전선7. 초기생산120/소비36. 행성피해에 따른 출력감소 유지.";
         }
 
         void SaveImage(string name, DefenseScenarioReport report)

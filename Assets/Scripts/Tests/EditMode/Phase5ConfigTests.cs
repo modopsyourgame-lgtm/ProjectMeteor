@@ -11,6 +11,34 @@ namespace ProjectMeteor.Tests
     /// </summary>
     public class Phase5ConfigTests
     {
+        [Test]
+        public void Migration24_PreservesLegacyAndCustomTierFields_AndIsIdempotent()
+        {
+            var c = GameConfig.CreateDefault();
+            try
+            {
+                c.schemaVersion = 23;
+                c.energy.outputByLevel[0] = 17;
+                c.energy.outputByTier[0] = 31;
+                c.energy.upgradeCostRatios[0] = .7f;
+                c.energy.levelGlow[0] = .4f;
+                c.energy.tierMaxLevel = 2;
+                c.build.extractorTier2Cost = 249;
+                c.wire.extractorCapacity = 4;
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 23, GameConfigMigrations.Apply(c));
+                Assert.AreEqual(17, c.energy.outputByLevel[0]);
+                Assert.AreEqual(31, c.energy.outputByTier[0]);
+                Assert.AreEqual(.7f, c.energy.upgradeCostRatios[0]);
+                Assert.AreEqual(.4f, c.energy.levelGlow[0]);
+                Assert.AreEqual(2, c.energy.tierMaxLevel);
+                Assert.AreEqual(249, c.build.extractorTier2Cost);
+                Assert.AreEqual(4, c.wire.extractorCapacity);
+                string once = JsonUtility.ToJson(c);
+                Assert.AreEqual(0, GameConfigMigrations.Apply(c));
+                Assert.AreEqual(once, JsonUtility.ToJson(c));
+            }
+            finally { Object.DestroyImmediate(c); }
+        }
         const string AssetPath = "Assets/Settings/GameConfig.asset";
 
         [Test]

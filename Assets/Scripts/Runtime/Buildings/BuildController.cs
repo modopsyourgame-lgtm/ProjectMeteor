@@ -2,14 +2,15 @@ using UnityEngine;
 
 namespace ProjectMeteor
 {
-    /// <summary>건설 도구. 값은 뒤에 추가한다 (2차 4단계: 미사일 발사대 / 레이저 / 보호막 발생기, 5단계: 레이더, 6단계: 송전탑, 8단계: 로켓 발사대, 9단계: 송신기 / 수신기, 3차 3단계: 전선 기둥 Mk1 / Mk2 / Mk3). 휠 순환은 이 번호 순서다.</summary>
-    public enum BuildTool { None, Extractor, Turret, Wire, MissileLauncher, Laser, ShieldGenerator, Radar, Pylon, LaunchPad, Transmitter, Receiver, WirePoleMk1, WirePoleMk2, WirePoleMk3, NukeSilo }
+    /// <summary>건설 도구. 값은 뒤에 추가한다 (5차 2단계: 추출기 2단 / 3단 = 16 / 17). 휠 순환은 이 번호 순서다.</summary>
+    public enum BuildTool { None, Extractor, Turret, Wire, MissileLauncher, Laser, ShieldGenerator, Radar, Pylon, LaunchPad, Transmitter, Receiver, WirePoleMk1, WirePoleMk2, WirePoleMk3, NukeSilo, ExtractorTier2, ExtractorTier3 }
 
     /// <summary>
     /// 건설 메뉴(B)와 도구 상태 머신.
     ///  B: 메뉴 열기/닫기   1·2·3·4·5·6·7·8·9·0·-·=·[·](또는 휠): 추출기 / 포탑 / 전선 / 미사일 발사대 / 레이저 / 보호막 발생기 / 레이더 / 송전탑 / 우주선 건조소 / 송신기 / 수신기 / 전선 기둥 Mk1 / Mk2 / Mk3
     ///  (숫자 키 11개가 다 차서 기둥 도구는 = [ ] 키다)   좌클릭: 설치·연결(송신기와 수신기를 차례로 클릭하면 짝지음)   우클릭: 취소 (전선 도구에서는 선택 취소 -> 가리키는 전선 철거 -> 도구 취소 순서)   U: 바라본 추출기 업그레이드
-    /// 규칙 자체(배치 판정, 지불, 교체, 전선 판정 · 지불 · 환불)는 BuildingService / WireService 가 맡고 여기서는 입력→호출만 한다.
+    /// 5차 2단계: ; 키 추출기 2단, ' 키 추출기 3단. U는 모델과 위치를 유지하며 그 종류의 레벨을 올린다.
+    /// 규칙 자체(배치 판정, 지불, 업그레이드, 전선 판정 · 지불 · 환불)는 BuildingService / WireService 가 맡고 여기서는 입력→호출만 한다.
     /// 3차 3단계 전선 도구: 건물을 차례로 클릭해 잇고(길이 100m 이하 · 연결 수 · 비용 25m 당 1), 첫 건물을 고른 뒤 빈 땅을 클릭하면 Mk1 기둥을 세워 잇고 선택이 그 기둥으로 옮겨 간다.
     /// </summary>
     public sealed class BuildController : MonoBehaviour
@@ -100,6 +101,8 @@ namespace ProjectMeteor
                 case 13: SelectTool(BuildTool.WirePoleMk2); break;   // [ 키 (13번째 도구)
                 case 15: SelectTool(BuildTool.NukeSilo); break; // N 키
                 case 14: SelectTool(BuildTool.WirePoleMk3); break;   // ] 키 (14번째 도구)
+                case 16: SelectTool(BuildTool.ExtractorTier2); break; // ; 키
+                case 17: SelectTool(BuildTool.ExtractorTier3); break; // ' 키
             }
             float wheel = GameInput.Scroll;
             if (wheel > 0f) CycleTool(-1);
@@ -138,6 +141,8 @@ namespace ProjectMeteor
             switch (tool)
             {
                 case BuildTool.Extractor: kind = BuildingKind.Extractor; return true;
+                case BuildTool.ExtractorTier2: kind = BuildingKind.ExtractorTier2; return true;
+                case BuildTool.ExtractorTier3: kind = BuildingKind.ExtractorTier3; return true;
                 case BuildTool.Turret: kind = BuildingKind.Turret; return true;
                 case BuildTool.MissileLauncher: kind = BuildingKind.MissileLauncher; return true;
                 case BuildTool.Laser: kind = BuildingKind.Laser; return true;

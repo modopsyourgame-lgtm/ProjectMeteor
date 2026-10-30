@@ -72,7 +72,7 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(radar.TryGetPlanetDirection(world.Planet, out Vector3 here));
             Assert.AreEqual(0f, radar.Efficiency);
             Assert.AreEqual(500.0, world.Gm.Detection.DetectionAltitudeAt(here), 1e-6, "전력 없는 레이더: 기여 없음");
-            Extractor power = world.SpawnExtractor(world.Offset(here, 30f, Vector3.right), 5);
+            Extractor power = world.SpawnExtractor(world.Offset(here, 30f, Vector3.right), 2, 1);
             world.Gm.Power.Connect(power, radar);
             Assert.AreEqual(1500.0, world.Gm.Detection.DetectionAltitudeAt(here), 1e-6, "전력을 이으면 +1000");
 
@@ -80,7 +80,7 @@ namespace ProjectMeteor.Tests
             yield return null;
             input.CancelPressed = false;
             Assert.AreEqual(BuildTool.None, build.Tool);
-            Metric.Log($"건설 메뉴 7: 레이더 비용 {world.Config.build.radarCost} (자원 1150 시작 -> {world.Gm.Wallet.Amount}), 번호 키 7 -> 유령 초록 -> 좌클릭 설치 -> 우클릭 취소, 설치 직후(전력 없음) 탐지 고도 500m -> 추출기 Lv5 연결 1500m");
+            Metric.Log($"건설 메뉴 7: 레이더 비용 {world.Config.build.radarCost} (자원 1150 시작 -> {world.Gm.Wallet.Amount}), 번호 키 7 -> 유령 초록 -> 좌클릭 설치 -> 우클릭 취소, 설치 직후(전력 없음) 탐지 고도 500m -> 추출기 2단 Lv.1 연결 1500m");
         }
 
         [Test]

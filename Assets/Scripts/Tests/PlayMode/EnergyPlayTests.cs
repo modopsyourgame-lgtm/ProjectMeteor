@@ -1,4 +1,3 @@
-using System;
 using System.Linq;
 using System.Text;
 using NUnit.Framework;
@@ -6,7 +5,7 @@ using UnityEngine;
 
 namespace ProjectMeteor.Tests
 {
-    /// <summary>추출기 출력(행성 생명력 연동), 업그레이드 비용·교체, 레벨별 프리팹 분리</summary>
+    /// <summary>추출기 출력(행성 생명력 연동), 종류별 비용의 제자리 업그레이드, 아트 프리팹 보존</summary>
     public class ExtractorPlayTests
     {
         TestWorld world;
@@ -22,17 +21,19 @@ namespace ProjectMeteor.Tests
         {
             Planet planet = world.Planet;
             EnergyConfig energy = world.Config.energy;
-            var extractors = new Extractor[energy.maxLevel];
-            for (int level = 1; level <= energy.maxLevel; level++)
+            var extractors = new Extractor[3 * energy.tierMaxLevel];
+            for (int tier = 1; tier <= 3; tier++)
+            for (int level = 1; level <= energy.tierMaxLevel; level++)
             {
-                extractors[level - 1] = world.SpawnExtractor(TestWorld.Dir(level * 30f, 0f), level);
+                int index = (tier - 1) * energy.tierMaxLevel + level - 1;
+                extractors[index] = world.SpawnExtractor(TestWorld.Dir(index * 30f, 0f), tier, level);
             }
 
             planet.SetLife(planet.MaxLife);
             float[] full = extractors.Select(e => e.Production).ToArray();
             for (int i = 0; i < full.Length; i++)
             {
-                Assert.That(full[i], Is.EqualTo(energy.outputByLevel[i]).Within(1e-4f), $"Lv{i + 1} 생명력 100%");
+                Assert.That(full[i], Is.EqualTo(energy.outputByTier[i]).Within(1e-4f), $"출력 표 {i} 생명력 100%");
             }
 
             planet.SetLife(planet.MaxLife * 0.5f);
@@ -41,14 +42,14 @@ namespace ProjectMeteor.Tests
             {
                 float half = extractors[i].Production;
                 Assert.That(half, Is.EqualTo(full[i] * 0.5f).Within(1e-4f), $"Lv{i + 1} 생명력 50%");
-                Assert.That(half, Is.EqualTo(energy.outputByLevel[i] * 0.5f).Within(1e-4f));
+                Assert.That(half, Is.EqualTo(energy.outputByTier[i] * 0.5f).Within(1e-4f));
                 line.Append($"  Lv{i + 1}: {full[i]:F2} -> {half:F2}");
             }
 
             // 전력망 합계에도 그대로 반영되어야 한다.
             for (int i = 0; i < extractors.Length - 1; i++) world.Gm.Power.Connect(extractors[i], extractors[i + 1]);
             PowerGrid grid = extractors[0].Grid;
-            float expectedTotal = energy.outputByLevel.Take(energy.maxLevel).Sum() * 0.5f;
+            float expectedTotal = energy.outputByTier.Take(extractors.Length).Sum() * 0.5f;
             Assert.That(grid.Production, Is.EqualTo(expectedTotal).Within(1e-3f));
 
             Metric.Log($"추출기 출력 (행성 생명력 100% -> 50%){line}  | 전력망 생산 합계 {grid.Production:F2} (기대 {expectedTotal:F2})");
@@ -58,8 +59,8 @@ namespace ProjectMeteor.Tests
         public void Output_FollowsLifeRatio_AcrossTheRange()
         {
             Planet planet = world.Planet;
-            Extractor e = world.SpawnExtractor(Vector3.up, 3);
-            float baseOutput = world.Config.energy.GetBaseOutput(3);
+            Extractor e = world.SpawnExtractor(Vector3.up, 1, 1);
+            float baseOutput = world.Config.energy.GetBaseOutput(1, 1);
 
             foreach (float ratio in new[] { 1f, 0.75f, 0.5f, 0.25f, 0.1f, 0f })
             {
@@ -72,8 +73,8 @@ namespace ProjectMeteor.Tests
         public void Output_DropsAfterAMeteorHitsTheGround()
         {
             Planet planet = world.Planet;
-            Extractor e = world.SpawnExtractor(TestWorld.Dir(0f, 0f), 2); // 충돌 지점에서 멀리 떨어진 곳
-            float baseOutput = world.Config.energy.GetBaseOutput(2);
+            Extractor e = world.SpawnExtractor(TestWorld.Dir(0f, 0f), 1, 1); // 충돌 지점에서 멀리 떨어진 곳
+            float baseOutput = world.Config.energy.GetBaseOutput(1, 1);
             Assert.That(e.Production, Is.EqualTo(baseOutput).Within(1e-4f));
 
             MeteorConfig large = world.Config.GetMeteor(MeteorSize.Large);
@@ -82,45 +83,50 @@ namespace ProjectMeteor.Tests
             float expectedRatio = (planet.MaxLife - large.planetDamage) / planet.MaxLife;
             Assert.IsFalse(e.IsDestroyed);
             Assert.That(e.Production, Is.EqualTo(baseOutput * expectedRatio).Within(1e-4f));
-            Metric.Log($"운석(대) 충돌 후 생명력 {planet.Life}/{planet.MaxLife} -> 추출기 Lv2 출력 {baseOutput:F2} -> {e.Production:F2}");
+            Metric.Log($"운석(대) 충돌 후 생명력 {planet.Life}/{planet.MaxLife} -> 추출기 1단 Lv.1 출력 {baseOutput:F2} -> {e.Production:F2}");
         }
 
         [Test]
-        public void Upgrade_ChargesExponentialCost_AndSwapsToTheNextLevelPrefab()
+        public void Upgrade_ChargesTheTierBuildCostRatio_AndKeepsTheSameObjectAndPrefab()
         {
             EnergyConfig energy = world.Config.energy;
             world.Gm.Wallet.Add(100000);
-            Extractor current = world.SpawnExtractor(Vector3.up, 1);
+            Extractor current = world.SpawnExtractor(Vector3.up, 1, 1);
+            GameObject original = current.gameObject;
+            string originalName = current.name;
+            float footprint = current.FootprintRadius;
 
             var line = new StringBuilder();
-            for (int level = 1; level < energy.maxLevel; level++)
+            for (int level = 1; level < energy.tierMaxLevel; level++)
             {
                 int before = world.Gm.Wallet.Amount;
-                double formula = energy.upgradeBaseCost * Math.Pow(energy.upgradeCostMultiplier, level);
-                Assert.AreEqual((int)Math.Round(formula), current.NextUpgradeCost, "HUD에 보이는 비용");
+                int cost = Mathf.RoundToInt(world.Gm.Buildings.CostOf(current.Kind) * energy.upgradeCostRatios[level - 1]);
+                Assert.AreEqual(cost, current.NextUpgradeCost, "HUD에 보이는 비용");
 
                 Assert.IsTrue(world.Gm.Buildings.TryUpgrade(current, out string message), message);
                 int spent = before - world.Gm.Wallet.Amount;
-                Assert.AreEqual((int)Math.Round(formula), spent, $"Lv{level}->Lv{level + 1} 실제 지불");
+                Assert.AreEqual(cost, spent, $"Lv{level}->Lv{level + 1} 실제 지불");
 
-                Assert.AreEqual(1, Building.All.Count, "교체 후에도 시설은 하나");
-                current = (Extractor)Building.All[0];
+                Assert.AreEqual(1, Building.All.Count, "제자리 업그레이드 뒤에도 시설은 하나");
+                Assert.AreSame(current, Building.All[0]);
                 Assert.AreEqual(level + 1, current.Level);
-                Assert.AreEqual("Extractor_L" + (level + 1), current.name, "레벨마다 별도 프리팹");
-                line.Append($"  Lv{level}->{level + 1}: {spent} (공식 {formula:F2})");
+                Assert.AreSame(original, current.gameObject);
+                Assert.AreEqual(originalName, current.name, "같은 종류는 모델을 바꾸지 않는다");
+                Assert.AreEqual(footprint, current.FootprintRadius, "점유 반경도 그대로");
+                line.Append($"  Lv{level}->{level + 1}: {spent}");
             }
 
             int walletAtMax = world.Gm.Wallet.Amount;
             Assert.IsTrue(current.IsMaxLevel);
             Assert.IsFalse(world.Gm.Buildings.TryUpgrade(current, out _), "최대 레벨은 더 못 올린다");
             Assert.AreEqual(walletAtMax, world.Gm.Wallet.Amount, "실패하면 자원이 줄지 않는다");
-            Metric.Log($"업그레이드 비용 (기본 {energy.upgradeBaseCost} × 배율 {energy.upgradeCostMultiplier}^레벨){line}");
+            Metric.Log($"추출기 1단 제자리 업그레이드 비용 (설치비의 60% / 100%){line}");
         }
 
         [Test]
         public void Upgrade_Fails_AndKeepsEverything_WhenNotEnoughResources()
         {
-            Extractor e = world.SpawnExtractor(Vector3.up, 1);
+            Extractor e = world.SpawnExtractor(Vector3.up, 1, 1);
             int cost = e.NextUpgradeCost;
             Assert.Greater(cost, 0);
             world.Gm.Wallet.TrySpend(world.Gm.Wallet.Amount); // 전부 소진
@@ -135,7 +141,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void Upgrade_KeepsTheWiresAttached()
         {
-            Extractor ex = world.SpawnExtractor(TestWorld.Dir(0f, 90f), 1);
+            Extractor ex = world.SpawnExtractor(TestWorld.Dir(0f, 90f), 1, 1);
             Turret turret = world.SpawnTurret(TestWorld.Dir(20f, 90f - 5f));
             world.Gm.Wallet.Add(10000);
             Assert.IsTrue(world.Gm.Power.Connect(ex, turret));
@@ -143,19 +149,21 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(world.Gm.Buildings.TryUpgrade(ex, out _));
 
             var upgraded = (Extractor)Building.All.Single(b => b is Extractor);
+            Assert.AreSame(ex, upgraded);
             Assert.AreEqual(2, upgraded.Level);
-            Assert.IsTrue(world.Gm.Power.IsLinked(upgraded, turret), "전선이 새 추출기로 옮겨져야 한다");
+            Assert.IsTrue(world.Gm.Power.IsLinked(upgraded, turret), "같은 추출기에 전선이 남아 있어야 한다");
             Assert.AreEqual(1, world.Gm.Power.Links.Count);
-            Assert.That(upgraded.Grid.Production, Is.EqualTo(world.Config.energy.GetBaseOutput(2)).Within(1e-4f));
+            Assert.That(upgraded.Grid.Production, Is.EqualTo(world.Config.energy.GetBaseOutput(1, 2)).Within(1e-4f));
         }
 
         [Test]
-        public void EachLevel_HasItsOwnPrefab_DifferingInHeightAndSize()
+        public void TheFiveArtPrefabs_KeepTheirDifferentGeometry_AndBakeTheExpectedTier()
         {
-            // 에셋 연결 2단계: 레벨마다 프리팹이 분리돼 있고, 레벨이 오를수록 모델이 높고 넓고 복잡해진다 (임시 도형 시절에는 높이와 발광색만 달랐다).
+            // 기존 5개 아트 슬롯은 높이/폭/삼각형을 그대로 보존한다. 게임은 L1/L3/L5를 세 종류로 사용한다.
             // 지상 높이 10/14/19/26/35m, 바닥 최대 폭 8/11/14/18/24m (아트 manifest 의 값), 콜라이더는 지상 부분만 감싸는 박스.
             PrefabCatalog catalog = world.Catalog;
-            Assert.AreEqual(world.Config.energy.maxLevel, catalog.extractorLevelPrefabs.Length);
+            Assert.AreEqual(5, catalog.extractorLevelPrefabs.Length);
+            int[] tiers = { 1, 1, 2, 2, 3 };
 
             float[] aboveGround = { 10f, 14f, 19f, 26f, 35f };
             float[] width = { 8f, 11f, 14f, 18f, 24f };
@@ -166,7 +174,8 @@ namespace ProjectMeteor.Tests
             {
                 GameObject prefab = catalog.GetExtractorPrefab(level);
                 Assert.IsNotNull(prefab, "Lv" + level);
-                Assert.AreEqual(level, prefab.GetComponent<Extractor>().Level, "프리팹의 레벨 값");
+                Assert.AreEqual(tiers[level - 1], prefab.GetComponent<Extractor>().Tier, "아트 슬롯에 구운 종류 값");
+                Assert.AreEqual(1, prefab.GetComponent<Extractor>().Level, "프리팹의 시작 레벨");
 
                 var box = prefab.GetComponent<BoxCollider>();
                 Assert.IsNotNull(box, "Lv" + level + ": 지상 부분을 감싸는 박스 콜라이더");
@@ -188,7 +197,7 @@ namespace ProjectMeteor.Tests
                 lines.Add($"Lv{level} 높이 {height:F0}m / 폭 {box.size.x:F0}m / 삼각형 {triangles}");
             }
             Assert.AreEqual(5, catalog.extractorLevelPrefabs.Distinct().Count(), "프리팹 5개가 서로 다른 에셋");
-            Metric.Log("추출기 레벨 프리팹: " + string.Join(" | ", lines) + " (전선 기둥 포함 삼각형)");
+            Metric.Log("추출기 아트 슬롯 프리팹: " + string.Join(" | ", lines) + " (전선 기둥 포함 삼각형)");
         }
     }
 
@@ -208,8 +217,8 @@ namespace ProjectMeteor.Tests
         {
             EnergyConfig e = world.Config.energy;
             float turretUse = world.Config.turret.energyConsumption;
-            Extractor ex1 = world.SpawnExtractor(TestWorld.Dir(0f, 0f), 1);
-            Extractor ex2 = world.SpawnExtractor(TestWorld.Dir(30f, 0f), 2);
+            Extractor ex1 = world.SpawnExtractor(TestWorld.Dir(0f, 0f), 1, 1);
+            Extractor ex2 = world.SpawnExtractor(TestWorld.Dir(30f, 0f), 1, 1);
             Turret t1 = world.SpawnTurret(TestWorld.Dir(60f, 0f));
             Turret t2 = world.SpawnTurret(TestWorld.Dir(90f, 0f)); // 선 없음
 
@@ -220,7 +229,7 @@ namespace ProjectMeteor.Tests
 
             Assert.AreEqual(2, net.Grids.Count);
             PowerGrid main = t1.Grid;
-            Assert.That(main.Production, Is.EqualTo(e.GetBaseOutput(1) + e.GetBaseOutput(2)).Within(1e-4f));
+            Assert.That(main.Production, Is.EqualTo(e.GetBaseOutput(1, 1) * 2f).Within(1e-4f));
             Assert.That(main.Consumption, Is.EqualTo(turretUse).Within(1e-4f));
             Assert.That(main.Satisfaction, Is.EqualTo(1f).Within(1e-6f));
 
@@ -239,8 +248,10 @@ namespace ProjectMeteor.Tests
         public void CuttingAWire_SplitsTheNetworkIntoTwo()
         {
             EnergyConfig e = world.Config.energy;
+            // 소비 24에서는 부족하고 분리 후 소비 12는 감당하는 시험 공급량.
+            e.outputByTier[0] = 22f;
             float turretUse = world.Config.turret.energyConsumption;
-            Extractor ex = world.SpawnExtractor(TestWorld.Dir(0f, 0f), 2);
+            Extractor ex = world.SpawnExtractor(TestWorld.Dir(0f, 0f), 1, 1);
             Turret t1 = world.SpawnTurret(TestWorld.Dir(30f, 0f));
             Turret t2 = world.SpawnTurret(TestWorld.Dir(60f, 0f));
             PowerNetwork net = world.Gm.Power;
@@ -251,7 +262,7 @@ namespace ProjectMeteor.Tests
             net.Refresh(true);
             Assert.AreEqual(1, net.Grids.Count);
             PowerGrid before = ex.Grid;
-            Assert.That(before.Production, Is.EqualTo(e.GetBaseOutput(2)).Within(1e-4f));
+            Assert.That(before.Production, Is.EqualTo(e.GetBaseOutput(1, 1)).Within(1e-4f));
             Assert.That(before.Consumption, Is.EqualTo(turretUse * 2f).Within(1e-4f));
             Assert.IsTrue(before.InShortage);
             float satBefore = before.Satisfaction;
@@ -266,7 +277,7 @@ namespace ProjectMeteor.Tests
             PowerGrid right = t2.Grid;
             Assert.AreSame(left, t1.Grid);
             Assert.AreNotSame(left, right);
-            Assert.That(left.Production, Is.EqualTo(e.GetBaseOutput(2)).Within(1e-4f));
+            Assert.That(left.Production, Is.EqualTo(e.GetBaseOutput(1, 1)).Within(1e-4f));
             Assert.That(left.Consumption, Is.EqualTo(turretUse).Within(1e-4f));
             Assert.That(left.Satisfaction, Is.EqualTo(1f).Within(1e-6f));
             Assert.That(right.Production, Is.EqualTo(0f));
@@ -284,7 +295,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void ADestroyedBuilding_TakesItsWiresWithIt_AndSplitsTheNetwork()
         {
-            Extractor a = world.SpawnExtractor(TestWorld.Dir(0f, 0f), 1);
+            Extractor a = world.SpawnExtractor(TestWorld.Dir(0f, 0f), 1, 1);
             Turret b = world.SpawnTurret(TestWorld.Dir(30f, 0f));
             Turret c = world.SpawnTurret(TestWorld.Dir(60f, 0f));
             PowerNetwork net = world.Gm.Power;
@@ -305,7 +316,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void Connect_RejectsDuplicatesAndSelf()
         {
-            Extractor a = world.SpawnExtractor(TestWorld.Dir(0f, 0f), 1);
+            Extractor a = world.SpawnExtractor(TestWorld.Dir(0f, 0f), 1, 1);
             Turret b = world.SpawnTurret(TestWorld.Dir(30f, 0f));
             PowerNetwork net = world.Gm.Power;
 
@@ -320,7 +331,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void WireView_DrawsOneLinePerLink_AndFollowsChanges()
         {
-            Extractor a = world.SpawnExtractor(TestWorld.Dir(0f, 0f), 1);
+            Extractor a = world.SpawnExtractor(TestWorld.Dir(0f, 0f), 1, 1);
             Turret b = world.SpawnTurret(TestWorld.Dir(30f, 0f));
             Turret c = world.SpawnTurret(TestWorld.Dir(60f, 0f));
             Assert.AreEqual(0, world.Gm.Wires.LineCount);

@@ -39,42 +39,45 @@ namespace ProjectMeteor.Tests
             EnergyConfig energy = world.Config.energy;
             float[] lifePercents = { 100f, 50f, 0f };
 
-            var planetExtractors = new Extractor[5];
-            var asteroidExtractors = new Extractor[5];
-            for (int level = 1; level <= 5; level++)
+            var planetExtractors = new Extractor[9];
+            var asteroidExtractors = new Extractor[9];
+            for (int tier = 1; tier <= 3; tier++)
+            for (int level = 1; level <= 3; level++)
             {
-                planetExtractors[level - 1] = (Extractor)world.SpawnBuilding(BuildingKind.Extractor, TestWorld.Dir(30f * level, 20f), level);
-                asteroidExtractors[level - 1] = (Extractor)world.SpawnBuildingLocal(a, BuildingKind.Extractor, Along(a, 14f * level), level);
-                Assert.IsFalse(planetExtractors[level - 1].OnAsteroid);
-                Assert.IsTrue(asteroidExtractors[level - 1].OnAsteroid);
-                Assert.AreSame(a, asteroidExtractors[level - 1].Body);
+                int index = (tier - 1) * 3 + level - 1;
+                planetExtractors[index] = world.SpawnExtractor(TestWorld.Dir(30f * (index + 1), 20f), tier, level);
+                asteroidExtractors[index] = world.SpawnExtractor(a, a.transform.TransformDirection(Along(a, 14f * (index + 1))), tier, level);
+                Assert.IsFalse(planetExtractors[index].OnAsteroid);
+                Assert.IsTrue(asteroidExtractors[index].OnAsteroid);
+                Assert.AreSame(a, asteroidExtractors[index].Body);
             }
 
             var lines = new List<string>();
             foreach (float percent in lifePercents)
             {
                 world.Planet.SetLife(world.Planet.MaxLife * percent / 100f);
-                for (int level = 1; level <= 5; level++)
+                for (int index = 0; index < 9; index++)
                 {
-                    float baseOutput = energy.GetBaseOutput(level);
-                    Assert.AreEqual(baseOutput * percent / 100f, planetExtractors[level - 1].Production, 1e-4f, $"행성 추출기 Lv{level} 생명력 {percent}%");
-                    Assert.AreEqual(baseOutput * 0.5f, asteroidExtractors[level - 1].Production, 1e-4f, $"소행성 추출기 Lv{level} 생명력 {percent}% (생명력과 무관, 기본 출력 x 0.5)");
-                    Assert.AreEqual(baseOutput, asteroidExtractors[level - 1].BaseOutput, "기본 출력은 같은 레벨 행성 추출기와 같다");
+                    int tier = index / 3 + 1, level = index % 3 + 1;
+                    float baseOutput = energy.GetBaseOutput(tier, level);
+                    Assert.AreEqual(baseOutput * percent / 100f, planetExtractors[index].Production, 1e-4f, $"행성 추출기 {tier}단 Lv.{level} 생명력 {percent}%");
+                    Assert.AreEqual(baseOutput * 0.5f, asteroidExtractors[index].Production, 1e-4f, $"소행성 추출기 {tier}단 Lv.{level} 생명력 {percent}% (생명력과 무관)");
+                    Assert.AreEqual(baseOutput, asteroidExtractors[index].BaseOutput, "기본 출력은 같은 종류/레벨 행성 추출기와 같다");
                 }
-                lines.Add($"생명력 {percent:0}%: Lv3 행성 {planetExtractors[2].Production} / 소행성 {asteroidExtractors[2].Production}, Lv5 행성 {planetExtractors[4].Production} / 소행성 {asteroidExtractors[4].Production}");
+                lines.Add($"생명력 {percent:0}%: 행성 {string.Join("/", planetExtractors.Select(e => e.Production))} / 소행성 {string.Join("/", asteroidExtractors.Select(e => e.Production))}");
             }
             Assert.AreEqual(GameState.GameOver, world.Gm.State, "생명력 0 은 게임 오버");
-            Assert.AreEqual(5f, asteroidExtractors[0].Production, "게임 오버에서도 소행성 추출기는 그대로");
+            Assert.AreEqual(15f, asteroidExtractors[0].Production, "게임 오버에서도 소행성 추출기는 그대로");
 
-            // 전력망 합계도 같다: 소행성 추출기 Lv5 와 소비 시설을 같은 소행성에서 전선으로 이으면 망 생산이 45
-            Building turret = world.SpawnBuildingLocal(a, BuildingKind.Turret, Along(a, 90f));
-            Building anchorExtractor = asteroidExtractors[4];
+            // 소행성 3단 Lv.3 + 소비 시설을 전선으로 이으면 망 합계에도 x0.5가 반영된다.
+            Building turret = world.SpawnBuildingLocal(a, BuildingKind.Turret, Along(a, 150f));
+            Building anchorExtractor = asteroidExtractors[8];
             Assert.IsTrue(world.Gm.Power.Connect(anchorExtractor, turret));
             PowerGrid grid = world.Gm.Power.GetGrid(turret);
-            Assert.AreEqual(45f, grid.Production, 1e-4f);
+            Assert.AreEqual(180f, grid.Production, 1e-4f);
             Assert.AreEqual(12f, grid.Consumption, 1e-4f);
             Assert.AreEqual(1f, grid.Satisfaction, 1e-5f);
-            Metric.Log("소행성 추출기 출력(실제 건물, 배율 0.5): " + string.Join(" / ", lines) + $", Lv1~5 소행성 {string.Join("/", asteroidExtractors.Select(e => e.Production.ToString()))} (행성 생명력 100% 의 행성 추출기 {string.Join("/", Enumerable.Range(1, 5).Select(l => energy.GetBaseOutput(l).ToString()))}), 소행성 Lv5 + 포탑 한 망 [생산 {grid.Production} / 소비 {grid.Consumption} / 충족률 {grid.Satisfaction}]");
+            Metric.Log("소행성 추출기 3종 x 3레벨 출력(실제 건물, 배율 0.5): " + string.Join(" / ", lines) + $", 소행성 3단 Lv.3 + 포탑 한 망 [생산 {grid.Production} / 소비 {grid.Consumption} / 충족률 {grid.Satisfaction}]");
         }
 
         [Test]
@@ -84,38 +87,40 @@ namespace ProjectMeteor.Tests
             Asteroid a = world.AsteroidNamed("H2");
             world.SetSky(500.0);
             world.Gm.Wallet.Add(5000);
-            var ex = (Extractor)world.SpawnBuildingLocal(a, BuildingKind.Extractor, Home, 1);
-            Assert.AreEqual(5f, ex.Production);
+            var ex = (Extractor)world.SpawnBuildingLocal(a, BuildingKind.Extractor, Home);
+            Assert.AreEqual(15f, ex.Production);
             Assert.AreEqual(0.5f, ex.AsteroidMultiplier);
 
             // 설정 값을 바꾸면 바로 반영된다 (코드에 0.5 가 박혀 있지 않다)
             world.Config.asteroid.extractorOutputMultiplier = 0.25f;
-            Assert.AreEqual(2.5f, ex.Production, 1e-5f);
+            Assert.AreEqual(7.5f, ex.Production, 1e-5f);
             world.Config.asteroid.extractorOutputMultiplier = 1f;
-            Assert.AreEqual(10f, ex.Production, 1e-5f);
+            Assert.AreEqual(30f, ex.Production, 1e-5f);
             world.Config.asteroid.extractorOutputMultiplier = 0.5f;
 
-            // 업그레이드(Lv1 -> 5): 새 프리팹도 소행성의 자식이고 같은 규칙에 곱만 적용된다
+            // 제자리 업그레이드(Lv.1 -> 3): 같은 객체가 소행성의 자식으로 남고 같은 배율을 적용한다
+            Extractor original = ex;
             var outputs = new List<string> { ex.Production.ToString() };
-            for (int level = 2; level <= 5; level++)
+            for (int level = 2; level <= world.Config.energy.tierMaxLevel; level++)
             {
                 Assert.IsTrue(world.Gm.Buildings.TryUpgrade(ex, out string message), message);
-                ex = Building.All.OfType<Extractor>().Single(e => e.Level == level);
+                Assert.AreEqual(level, ex.Level);
+                Assert.AreSame(original, ex, "소행성에서도 객체는 그대로");
                 Assert.AreSame(a, ex.Body, "업그레이드한 추출기도 소행성 위");
                 Assert.IsTrue(ex.OnAsteroid);
-                Assert.AreEqual(world.Config.energy.GetBaseOutput(level) * 0.5f, ex.Production, 1e-4f, $"Lv{level}");
+                Assert.AreEqual(world.Config.energy.GetBaseOutput(1, level) * 0.5f, ex.Production, 1e-4f, $"Lv{level}");
                 outputs.Add(ex.Production.ToString());
             }
             Assert.IsTrue(ex.IsMaxLevel);
 
             // 패널 줄: 소행성이면 '소행성 ×0.5', 행성이면 생명력
             string asteroidLine = HudView.ExtractorOutputText(ex.OnAsteroid, ex.Production, ex.BaseOutput, world.Planet.LifeRatio, ex.AsteroidMultiplier);
-            Assert.AreEqual("출력  45  (기본 90 × 소행성 ×0.5)", asteroidLine);
-            var planetEx = (Extractor)world.SpawnExtractor(TestWorld.Dir(40f, 40f), 5);
+            Assert.AreEqual("출력  30  (기본 60 × 소행성 ×0.5)", asteroidLine);
+            var planetEx = (Extractor)world.SpawnExtractor(TestWorld.Dir(40f, 40f), 2, 1);
             world.Planet.SetLife(850f);
             string planetLine = HudView.ExtractorOutputText(planetEx.OnAsteroid, planetEx.Production, planetEx.BaseOutput, world.Planet.LifeRatio, planetEx.AsteroidMultiplier);
             Assert.AreEqual("출력  76.5  (기본 90 × 생명력 85%)", planetLine);
-            Metric.Log($"소행성 추출기 업그레이드 Lv1~5 출력 {string.Join("/", outputs)} (소행성 위에 그대로), 배율 0.25 -> 2.5 · 1 -> 10 (설정 값), 패널 줄 '{asteroidLine}' / 행성 위 '{planetLine}'");
+            Metric.Log($"소행성 추출기 1단 업그레이드 Lv.1~3 출력 {string.Join("/", outputs)} (소행성 위에 그대로), 배율 0.25 -> 7.5 · 1 -> 30 (설정 값), 패널 줄 '{asteroidLine}' / 행성 위 '{planetLine}'");
         }
 
         // ── 소행성과 함께 움직임 ────────────────────────────────
@@ -132,7 +137,7 @@ namespace ProjectMeteor.Tests
             var built = new List<Building>();
             for (int i = 0; i < kinds.Length; i++)
             {
-                p.EnterBody(a, Along(a, i * 24f));   // 에셋 연결 3단계: 14m -> 24m (발사대 점유 반경 10.7 둘 + 여백 1.0 = 22.4m 이상)
+                p.EnterBody(a, Along(a, i * 32f));   // 2단/3단 점유 반경 합 24.8m보다 넓게 배치한다.
                 Vector3 up = p.transform.up, forward = p.transform.forward;
                 Vector3 eye = p.transform.position + up * world.Config.player.eyeHeight;
                 Vector3 targetDir = Quaternion.AngleAxis(6f / a.Radius * Mathf.Rad2Deg, Vector3.Cross(up, forward).normalized) * up;
@@ -174,7 +179,7 @@ namespace ProjectMeteor.Tests
 
         /// <summary>
         /// 소행성 L1 곁을 옆 거리 lateral 로 비껴 지나는 소형 운석 코스를 정하고(게임 코드와 독립인 2ms 간격 시간 표본으로 소행성에 닿지 않음과 최근접 시각 · 방향을 확인),
-        /// 최근접 방향의 소행성 지표에 시설을 짓고(소행성 추출기 Lv5 에서 전선으로 전력을 받는다), 게임 순서대로 한 프레임씩 진행해 운석이 격추되는지 본다.
+        /// 최근접 방향의 소행성 지표에 시설을 짓고(소행성 추출기 2단 Lv.1 에서 전선으로 전력을 받는다), 게임 순서대로 한 프레임씩 진행해 운석이 격추되는지 본다.
         /// </summary>
         PassResult PassingMeteor(BuildingKind kind, bool powered, float dt, out double surfaceGap)
         {
@@ -209,7 +214,7 @@ namespace ProjectMeteor.Tests
             Building facility = world.SpawnBuildingLocal(a, kind, bestDir.ToFloat());
             if (powered)
             {
-                Building power = world.SpawnBuildingLocal(a, BuildingKind.Extractor, Quaternion.AngleAxis(20f / a.Radius * Mathf.Rad2Deg, Vector3.Cross(bestDir.ToFloat(), Vector3.up).normalized) * bestDir.ToFloat(), 5);
+                Building power = world.SpawnBuildingLocal(a, BuildingKind.ExtractorTier2, Quaternion.AngleAxis(20f / a.Radius * Mathf.Rad2Deg, Vector3.Cross(bestDir.ToFloat(), Vector3.up).normalized) * bestDir.ToFloat());
                 Assert.IsTrue(world.Gm.Power.Connect(power, facility));
                 Assert.AreEqual(1f, facility.PowerSatisfaction, 1e-5f, "전력 연결");
             }
@@ -300,7 +305,7 @@ namespace ProjectMeteor.Tests
             finally { Meteor.Ended -= handler; }
             Assert.IsTrue(controlEnd.AsteroidImpact, "대조군: 소행성에 충돌");
 
-            // 돔을 플레이어 건설 경로(BuildingService.Evaluate -> Place)로 접촉 지점에 짓는다: 소행성 추출기 Lv5(출력 45)가 전선으로 전력을 댄다
+            // 돔을 플레이어 건설 경로(BuildingService.Evaluate -> Place)로 접촉 지점에 짓는다: 소행성 추출기 1단 Lv.3(출력 30)가 전선으로 전력을 댄다
             world.Gm.Wallet.Add(5000);
             world.SetSky(spawnTime);
             PlayerController player = world.SpawnPlayer(Vector3.up);
@@ -318,12 +323,12 @@ namespace ProjectMeteor.Tests
             while (!extractor.IsMaxLevel)
             {
                 Assert.IsTrue(svc.TryUpgrade(extractor, out string upgradeMessage), upgradeMessage);
-                extractor = Building.All.OfType<Extractor>().Single();   // 업그레이드는 새 프리팹으로 교체한다
+                Assert.AreSame(extractor, Building.All.OfType<Extractor>().Single(), "소행성에서도 제자리 업그레이드");
             }
-            Assert.AreEqual(45f, extractor.Production, 1e-4f, "소행성 추출기 Lv5 = 90 x 0.5");
+            Assert.AreEqual(30f, extractor.Production, 1e-4f, "소행성 추출기 1단 Lv.3 = 60 x 0.5");
             Assert.IsTrue(world.Gm.Power.Connect(extractor, dome));
             var generator = (ShieldGenerator)dome;
-            Assert.IsTrue(generator.IsActive, "전력이 연결된 돔 (소행성 추출기 Lv5 출력 45 >= 돔 소비 15)");
+            Assert.IsTrue(generator.IsActive, "전력이 연결된 돔 (소행성 추출기 1단 Lv.3 출력 30 >= 돔 소비 15)");
             Assert.AreEqual(1f, generator.Efficiency, 1e-5f);
             Assert.AreSame(a, generator.Body);
 

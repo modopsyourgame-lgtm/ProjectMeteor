@@ -80,7 +80,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void EveryBuildingKindCachesItsNameAndWireUsage_AndMatchesTheLegacyText()
         {
-            Extractor helper = world.SpawnExtractor(Vector3.down, 5);
+            Extractor helper = world.SpawnExtractor(Vector3.down, 2, 1);
             foreach (BuildingKind kind in Enum.GetValues(typeof(BuildingKind)))
             {
                 Building b = world.SpawnBuilding(kind, Vector3.up);
@@ -98,29 +98,51 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void ExtractorKeysCoverVisibleOutputRoundingUpgradeCostSpaceAndReplacement()
+        public void ExtractorKeysCoverVisibleOutputRoundingTierLevelCostAndInPlaceUpgrade()
         {
             Extractor ex = world.SpawnExtractor(Vector3.up);
             Aim(ex);
-            Change(() => Gm.Config.energy.outputByLevel[0] = 10.01f, false);
-            Change(() => Gm.Config.energy.outputByLevel[0] = 10.06f);
+            Change(() => Gm.Config.energy.outputByTier[0] = 30.01f, false);
+            Change(() => Gm.Config.energy.outputByTier[0] = 30.06f);
             Change(() => world.Planet.SetLife(world.Planet.MaxLife * 0.5f));
-            Change(() => Gm.Config.energy.upgradeBaseCost = 50f);
-            Change(() => Gm.Config.energy.maxLevel = 4);
+            Change(() => Gm.Config.energy.upgradeCostRatios[0] = 0.75f);
+            StringAssert.Contains("비용 <b>45</b>", label.text);
+            Change(() => Gm.Config.build.extractorCost = 80);
+            StringAssert.Contains("비용 <b>60</b>", label.text);
+            Change(() => Gm.Config.energy.tierMaxLevel = 2);
+            Change(() => Gm.Config.energy.tierMaxLevel = 3);
+            Change(() => Gm.Config.energy.upgradeBaseCost = 50f, false);
+            Change(() => Gm.Config.energy.maxLevel = 4, false);
             Building blocker = null;
-            Change(() => blocker = world.SpawnTurret(Vector3.up));
-            StringAssert.Contains("공간 부족", label.text);
-            Change(() => blocker.Dismantle());
+            Change(() => blocker = world.SpawnTurret(Vector3.up), false);
+            StringAssert.DoesNotContain("공간 부족", label.text);
+            Change(() => blocker.Dismantle(), false);
+            GameObject sameObject = ex.gameObject;
             Change(() =>
             {
                 Assert.IsTrue(Gm.Buildings.TryUpgrade(ex, out string message), message);
-                foreach (Building b in Building.All) if (b is Extractor upgraded && upgraded.Level == 2) ex = upgraded;
-                AimProperty.SetValue(interactor, ex);
+                Assert.AreSame(sameObject, ex.gameObject, "업그레이드는 같은 객체에서 진행된다");
             });
-            StringAssert.Contains("추출기 Lv.2", label.text);
-            Change(() => Gm.Config.energy.maxLevel = 2);
+            StringAssert.Contains("추출기 1단 Lv.2", label.text);
+            Change(() => Gm.Config.energy.upgradeCostRatios[1] = 1.2f);
+            Change(() => Gm.Config.energy.tierMaxLevel = 2);
             StringAssert.Contains("최대 레벨", label.text);
-            Change(() => Gm.Config.energy.upgradeBaseCost = 71f, false);
+            Change(() => Gm.Config.energy.upgradeCostRatios[1] = 1.3f, false);
+
+            foreach (int tier in new[] { 2, 3 })
+            {
+                Extractor next = world.SpawnExtractor(Vector3.right, tier, 1);
+                Aim(next);
+                StringAssert.Contains("추출기 " + tier + "단 Lv.1", label.text);
+                StringAssert.Contains("비용 <b>" + next.NextUpgradeCost + "</b>", label.text);
+                Change(() =>
+                {
+                    if (tier == 2) Gm.Config.build.extractorTier2Cost += 4;
+                    else Gm.Config.build.extractorTier3Cost += 4;
+                });
+                StringAssert.Contains("비용 <b>" + next.NextUpgradeCost + "</b>", label.text);
+                Stable();
+            }
 
             Extractor asteroidEx = (Extractor)world.SpawnBuilding(world.AsteroidNamed("L1"), BuildingKind.Extractor, Vector3.up);
             Aim(asteroidEx);
@@ -132,7 +154,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void TurretAndMissileKeysTrackModeTargetPowerAndOnlyDisplayedReloadChanges()
         {
-            Extractor power = world.SpawnExtractor(Vector3.right, 5);
+            Extractor power = world.SpawnExtractor(Vector3.right, 2, 1);
             Turret turret = world.SpawnTurret(Vector3.up);
             Gm.Power.Connect(power, turret);
             Aim(turret);
@@ -165,6 +187,8 @@ namespace ProjectMeteor.Tests
         public void AReservedLaserDistinguishesUndetectedWaitingFromZeroPowerEvenWhenBothDisplayZeroPercent()
         {
             Gm.Config.detection.baseAltitude = 100f;
+            // 출력 30이면 레이더와 레이저 모두 충족되어 처음부터 탐지한다. 부족 상태를 명시해 예약 문구 경계를 지킨다.
+            Gm.Config.energy.outputByTier[0] = 10f;
             Laser laser = world.SpawnLaser(Vector3.up);
             Radar radar = world.SpawnRadar(world.Offset(Vector3.up, 40f, Vector3.forward));
             Extractor power = world.SpawnExtractor(world.Offset(Vector3.up, 40f, Vector3.right));
@@ -176,12 +200,12 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(laser.IsEngaging);
             Assert.IsFalse(laser.BeamActive);
             StringAssert.Contains("미탐지 · 전력 예약", label.text);
-            Change(() => { Gm.Config.energy.outputByLevel[0] = 0f; Gm.Power.MarkDirty(); laser.Tick(0.01f); });
+            Change(() => { Gm.Config.energy.outputByTier[0] = 0f; Gm.Power.MarkDirty(); laser.Tick(0.01f); });
             StringAssert.Contains("꺼짐 (전력 없음)", label.text);
-            Change(() => { Gm.Config.energy.outputByLevel[0] = 0.001f; Gm.Power.MarkDirty(); laser.Tick(0.01f); });
+            Change(() => { Gm.Config.energy.outputByTier[0] = 0.001f; Gm.Power.MarkDirty(); laser.Tick(0.01f); });
             StringAssert.Contains("효율  0%", label.text);
             StringAssert.Contains("미탐지 · 전력 예약", label.text);
-            Change(() => { Gm.Config.energy.outputByLevel[0] = 90f; Gm.Power.MarkDirty(); laser.Tick(0.01f); });
+            Change(() => { Gm.Config.energy.outputByTier[0] = 90f; Gm.Power.MarkDirty(); laser.Tick(0.01f); });
             StringAssert.Contains("발사 중", label.text);
             Change(() => Gm.Config.laser.damagePerSecond = 42f);
             meteor.TakeDamage(meteor.Health);
@@ -193,7 +217,7 @@ namespace ProjectMeteor.Tests
         public void ShieldKeysTrackHealthRegenAndTheRoundedRestartClock()
         {
             ShieldGenerator shield = world.SpawnShield(Vector3.up);
-            Extractor power = world.SpawnExtractor(Vector3.right, 5);
+            Extractor power = world.SpawnExtractor(Vector3.right, 2, 1);
             Gm.Power.Connect(power, shield);
             Aim(shield);
             Change(() => shield.SetHealth(shield.MaxHealth * 0.5f));
@@ -212,7 +236,7 @@ namespace ProjectMeteor.Tests
             Change(() => Gm.Power.Disconnect(power, shield));
             StringAssert.Contains("재가동 정지", label.text);
             Change(() => shield.Tick(10f), false);
-            Change(() => { Gm.Config.energy.outputByLevel[4] = shield.Consumption * 0.5f; Gm.Power.Connect(power, shield); });
+            Change(() => { Gm.Config.energy.outputByTier[3] = shield.Consumption * 0.5f; Gm.Power.Connect(power, shield); });
             StringAssert.Contains("전력 50%", label.text);
             Change(() => shield.Tick(shield.RestartRemaining * 2f + 1f));
             Assert.IsFalse(shield.IsOffline);
@@ -221,7 +245,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void RadarPylonRelayAndWirePoleKeysFollowTheirDisplayedConfigurationAndTopology()
         {
-            Extractor power = world.SpawnExtractor(Vector3.down, 5);
+            Extractor power = world.SpawnExtractor(Vector3.down, 2, 1);
             Radar radar = world.SpawnRadar(Vector3.up);
             Gm.Power.Connect(power, radar);
             Aim(radar);

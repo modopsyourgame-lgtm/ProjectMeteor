@@ -245,7 +245,7 @@ namespace ProjectMeteor.Tests
             Asteroid a = world.AsteroidNamed("H1");
             world.SetSky(1000.0);
             Building onPlanet = world.SpawnBuilding(BuildingKind.Turret, TestWorld.Dir(30f, 40f));
-            Building onAsteroid = world.SpawnBuilding(a, BuildingKind.Extractor, StartDirection, 3);
+            Building onAsteroid = world.SpawnBuilding(a, BuildingKind.Extractor, StartDirection);
             Assert.IsFalse(PowerNetwork.CanWire(onPlanet, onAsteroid));
             Assert.AreEqual(PowerNetwork.DifferentBodyMessage, PowerNetwork.WireRefusal(onPlanet, onAsteroid));
             Assert.IsFalse(world.Gm.Power.Connect(onPlanet, onAsteroid), "다른 천체의 건물 사이에는 전선을 이을 수 없다");
@@ -290,7 +290,7 @@ namespace ProjectMeteor.Tests
             yield return null;
             Asteroid a = world.AsteroidNamed("H1");
             Building onPlanet = world.SpawnBuilding(BuildingKind.Turret, TestWorld.Dir(30f, 40f));
-            Building first = world.SpawnBuilding(a, BuildingKind.Extractor, StartDirection, 3);
+            Building first = world.SpawnBuilding(a, BuildingKind.Extractor, StartDirection);
             Building second = world.SpawnBuilding(a, BuildingKind.Turret, Quaternion.AngleAxis(20f / a.Radius * Mathf.Rad2Deg, Vector3.right) * StartDirection);
             Assert.IsTrue(world.Gm.Power.Connect(first, second));
             Assert.IsFalse(world.Gm.Power.Connect(onPlanet, first), "다른 천체는 거부");

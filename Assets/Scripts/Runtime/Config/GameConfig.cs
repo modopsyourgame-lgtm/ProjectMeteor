@@ -198,11 +198,11 @@ namespace ProjectMeteor
     [Serializable]
     public class EnergyConfig
     {
-        [Min(1)] public int maxLevel = 5;
+        [Tooltip("옛 레벨 API 호환용. 5차2단계 추출기는 tierMaxLevel을 쓴다.")] [Min(1)] public int maxLevel = 5;
         [Tooltip("추출기 레벨별 기본 출력 (인덱스 0 = 레벨 1). 실제 출력 = 이 값 × (현재 행성 생명력 / 최대 생명력)")]
         public float[] outputByLevel = { 10f, 22f, 38f, 60f, 90f };
-        [Tooltip("업그레이드 기본비용. 비용 = 기본비용 × 배율^(현재레벨)")] public float upgradeBaseCost = 40f;
-        [Tooltip("업그레이드 비용 배율 (지수의 밑)")] public float upgradeCostMultiplier = 1.8f;
+        [Tooltip("옛 API 호환용. 5차2단계 추출기는 설치비 × upgradeCostRatios를 쓴다.")] public float upgradeBaseCost = 40f;
+        [Tooltip("옛 API 호환용. 5차2단계 추출기는 이 값을 업그레이드에 쓰지 않는다.")] public float upgradeCostMultiplier = 1.8f;
 
         public float GetBaseOutput(int level)
         {
@@ -211,6 +211,16 @@ namespace ProjectMeteor
         }
 
         public float UpgradeCost(int currentLevel) => EnergyMath.UpgradeCost(upgradeBaseCost, upgradeCostMultiplier, currentLevel);
+        [Tooltip("5차 추출기 종류 우선 3x3 출력. 옛 outputByLevel은 호환용이다.")]
+        public float[] outputByTier = { 30, 45, 60, 90, 120, 150, 220, 290, 360 };
+        [Range(1, 3)] public int tierMaxLevel = 3;
+        public float[] upgradeCostRatios = { .6f, 1f };
+        public float[] levelGlow = { .55f, .8f, 1f };
+        public float GetBaseOutput(int tier, int level)
+        {
+            if (outputByTier == null || outputByTier.Length == 0) return 0;
+            return outputByTier[Mathf.Min(outputByTier.Length - 1, (Mathf.Clamp(tier, 1, 3) - 1) * 3 + Mathf.Clamp(level, 1, 3) - 1)];
+        }
     }
 
     [Serializable]
@@ -436,6 +446,7 @@ namespace ProjectMeteor
         [Tooltip("전선이 지표 위로 남겨 두는 최소 높이 (m, 제안값)")] [Min(0f)] public float groundClearance = 0.3f;
         [Tooltip("우클릭 철거 선택 거리 (m, 제안값): 시선이 전선 곡선과 이 거리 안이면 그 전선을 고른다")] [Min(0f)] public float pickRadius = 0.6f;
         [Tooltip("전선 도구의 건물 조준 · 빈 땅 클릭 가능 거리 (m, 제안값). 건설 거리(build.buildRange 30m)와 같다")] [Min(0f)] public float aimRange = 30f;
+        [Min(1)] public int extractorCapacity = 3;
     }
 
     /// <summary>
@@ -550,6 +561,8 @@ namespace ProjectMeteor
         [Tooltip("전선 기둥 Mk1 건설 비용 (3차 3단계, 제안값 - 사람이 정한다). 연결 4개. Mk1 < Mk2 < Mk3. 전선 비용은 길이 25m 당 1")] public int wirePoleMk1Cost = 20;
         [Tooltip("전선 기둥 Mk2 건설 비용 (3차 3단계, 제안값). 연결 7개")] public int wirePoleMk2Cost = 40;
         [Tooltip("전선 기둥 Mk3 건설 비용 (3차 3단계, 제안값). 연결 10개")] public int wirePoleMk3Cost = 70;
+        public int extractorTier2Cost = 240;
+        public int extractorTier3Cost = 720;
     }
 
     /// <summary>
@@ -611,7 +624,11 @@ namespace ProjectMeteor
             {
                 case BuildingKind.Extractor:
                     if (extractorByLevel == null || extractorByLevel.Length == 0) return 0f;
-                    return extractorByLevel[Mathf.Clamp(extractorLevel - 1, 0, extractorByLevel.Length - 1)];
+                    return extractorByLevel[0];
+                case BuildingKind.ExtractorTier2:
+                    return extractorByLevel != null && extractorByLevel.Length > 0 ? extractorByLevel[Mathf.Min(2, extractorByLevel.Length - 1)] : 0;
+                case BuildingKind.ExtractorTier3:
+                    return extractorByLevel != null && extractorByLevel.Length > 0 ? extractorByLevel[Mathf.Min(4, extractorByLevel.Length - 1)] : 0;
                 case BuildingKind.NukeSilo: return nukeSilo;
                 case BuildingKind.Turret: return turret;
                 case BuildingKind.MissileLauncher: return missileLauncher;

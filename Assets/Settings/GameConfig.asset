@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 23
+  schemaVersion: 24
   planet:
     radius: 6000
     gravity: 22
@@ -106,6 +106,24 @@ MonoBehaviour:
     - 90
     upgradeBaseCost: 40
     upgradeCostMultiplier: 1.8
+    outputByTier:
+    - 30
+    - 45
+    - 60
+    - 90
+    - 120
+    - 150
+    - 220
+    - 290
+    - 360
+    tierMaxLevel: 3
+    upgradeCostRatios:
+    - 0.6
+    - 1
+    levelGlow:
+    - 0.55
+    - 0.8
+    - 1
   turret:
     energyConsumption: 12
     range: 300
@@ -338,6 +356,8 @@ MonoBehaviour:
     wirePoleMk1Cost: 20
     wirePoleMk2Cost: 40
     wirePoleMk3Cost: 70
+    extractorTier2Cost: 240
+    extractorTier3Cost: 720
   economy:
     startingResources: 400
   fx:
@@ -406,6 +426,7 @@ MonoBehaviour:
     groundClearance: 0.3
     pickRadius: 0.6
     aimRange: 30
+    extractorCapacity: 3
   devTools:
     enabled: 1
     timeMultipliers: 01000000020000000400000008000000100000002000000040000000

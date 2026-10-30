@@ -49,6 +49,8 @@ namespace ProjectMeteor
         static readonly float DefaultPylonRadius = new PylonConfig().radius;
         float[] seenOutputs = Array.Empty<float>();
         int seenOutputCount;
+        float[] seenUpgradeRatios = Array.Empty<float>();
+        int seenUpgradeRatioCount, seenTierMaxLevel;
         bool settingsSeen;
         float seenAsteroidMultiplier, seenTurretUse, seenLauncherUse, seenLaserUse, seenShieldUse, seenRadarUse, seenPylonRadius;
 
@@ -157,12 +159,22 @@ namespace ProjectMeteor
         {
             GameConfig settings = configSource != null ? configSource() : null;
             bool hasSettings = settings != null;
-            float[] outputs = hasSettings ? settings.energy.outputByLevel : null;
+            float[] outputs = hasSettings ? settings.energy.outputByTier : null;
             int count = outputs != null ? outputs.Length : 0;
             bool powerChanged = count != seenOutputCount;
             if (seenOutputs.Length < count) seenOutputs = new float[Mathf.NextPowerOfTwo(Mathf.Max(count, 4))];
             for (int i = 0; i < count; i++) powerChanged |= Observe(ref seenOutputs[i], outputs[i]);
             seenOutputCount = count;
+
+            float[] ratios = hasSettings ? settings.energy.upgradeCostRatios : null;
+            int ratioCount = ratios != null ? ratios.Length : 0;
+            powerChanged |= ratioCount != seenUpgradeRatioCount;
+            if (seenUpgradeRatios.Length < ratioCount) seenUpgradeRatios = new float[Mathf.NextPowerOfTwo(Mathf.Max(ratioCount, 4))];
+            for (int i = 0; i < ratioCount; i++) powerChanged |= Observe(ref seenUpgradeRatios[i], ratios[i]);
+            seenUpgradeRatioCount = ratioCount;
+            int maxLevel = hasSettings ? settings.energy.tierMaxLevel : 0;
+            powerChanged |= maxLevel != seenTierMaxLevel;
+            seenTierMaxLevel = maxLevel;
 
             powerChanged |= Observe(ref seenAsteroidMultiplier, hasSettings ? settings.asteroid.extractorOutputMultiplier : 0f);
             powerChanged |= Observe(ref seenTurretUse, hasSettings ? settings.turret.energyConsumption : 0f);

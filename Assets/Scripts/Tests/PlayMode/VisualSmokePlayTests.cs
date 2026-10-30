@@ -290,7 +290,7 @@ namespace ProjectMeteor.Tests
 
         /// <summary>
         /// 신규 방어시설 3종(2차 4단계)이 눈으로 구분되는지 확인하는 컷 (기존 컷과 장면을 섞지 않으려고 Game 씬을 따로 불러 쓴다).
-        /// 한 줄로 미사일 발사대(주황) · 레이저(청록) · 보호막 발생기(파랑)를 세우고 추출기 Lv5 로 전력을 댄 뒤, 허공에 떠 있는 대형 운석을 두 시설이 공격하게 한다.
+        /// 한 줄로 미사일 발사대(주황) · 레이저(청록) · 보호막 발생기(파랑)를 세우고 추출기 3단 Lv.1 로 전력을 댄 뒤, 허공에 떠 있는 대형 운석을 두 시설이 공격하게 한다.
         /// 18: 돔 바깥 멀리서 본 전경(돔 + 빔 + 날아가는 미사일) / 19: 돔 안 가까이서 본 세 건물 / 20: 운석이 돔에 닿아 흡수되는 순간 /
         /// 21~23: 각 시설을 조준했을 때의 정보 패널 (재장전 · 빔 · 보호막 체력). 운석을 허공에 세우려고 대형 운석 설정(낙하 속도 0, 체력 1e5)을 잠시 바꾸고 끝나면 되돌린다.
         /// </summary>
@@ -445,7 +445,7 @@ namespace ProjectMeteor.Tests
         }
 
         /// <summary>
-        /// 탐지 시스템 + 레이더 (2차 5단계)가 눈으로 알아볼 만한지 확인하는 컷 (Game 씬을 따로 불러 쓴다). 추출기 Lv5 로 전력을 댄 레이더 둘을 세우고, 지표 앞쪽 200~340m 에
+        /// 탐지 시스템 + 레이더 (2차 5단계)가 눈으로 알아볼 만한지 확인하는 컷 (Game 씬을 따로 불러 쓴다). 추출기 3단 Lv.1 로 전력을 댄 레이더 둘을 세우고, 지표 앞쪽 200~340m 에
         /// 떨어질 운석 셋을 고도 150~310m 에 세운다 (웨이브와 같은 경로로 만들어 예상 낙하 지점이 있다). 운석을 허공에 세워 두려고 낙하 속도를 1m/s 로 바꿨다가 끝나면 되돌린다.
         /// 24: 레이더 가까이 / 25: 지상에서 올려다본 HUD 마커(마름모 + 고도 · 남은 시간) / 26: 위에서 내려다본 낙하 지점 표시(링 + 기둥) /
         /// 27: 레이더를 조준했을 때의 정보 패널 / 28: 레이더 둘이 올린 탐지 고도(2500m) 안의 고도 2000m 운석에는 마커가 있고 2800m 운석에는 없다.
@@ -487,7 +487,7 @@ namespace ProjectMeteor.Tests
                 Vector3 right = player.transform.right;
                 Vector3 At(Vector3 dir, float altitude) => planet.Center + dir.normalized * (planet.Radius + altitude);
 
-                // 레이더 둘 + 추출기 Lv5 (전력)
+                // 레이더 둘 + 추출기 3단 Lv.1 (전력)
                 Vector3 radarADir = Offset(planet, Offset(planet, up, 24f, forward), -7f, right);
                 Vector3 radarBDir = Offset(planet, Offset(planet, up, 34f, forward), 9f, right);
                 var radarA = GameSceneDecor.Spawn<Radar>(gm, gm.Catalog.radarPrefab, radarADir);
@@ -603,7 +603,7 @@ namespace ProjectMeteor.Tests
         }
 
         /// <summary>
-        /// 송전탑 (2차 6단계)이 눈으로 알아볼 만한지 확인하는 컷 (Game 씬을 따로 불러 쓴다). 송전탑 한 기를 세우고 반경 60m 안에 추출기 Lv5(전력) · 포탑 · 레이더 · 미사일 발사대를 둔 뒤
+        /// 송전탑 (2차 6단계)이 눈으로 알아볼 만한지 확인하는 컷 (Game 씬을 따로 불러 쓴다). 송전탑 한 기를 세우고 반경 60m 안에 추출기 3단 Lv.1(전력) · 포탑 · 레이더 · 미사일 발사대를 둔 뒤
         /// 포탑과 추출기를 전선(청록)으로 이어 연결선(마젠타)과 구분이 되는지 본다.
         /// 29: 송전탑 가까이 / 30: 위에서 내려다본 연결선 / 31: 송전탑을 조준했을 때의 정보 패널 / 32: 두 번째 송전탑이 이은 체인(먼 레이저가 같은 망) / 33: 두 번째 송전탑 파괴 뒤(레이저로 가던 연결선이 사라짐).
         /// </summary>
@@ -639,7 +639,7 @@ namespace ProjectMeteor.Tests
             Vector3 right = player.transform.right;
             Vector3 At(Vector3 dir, float altitude) => planet.Center + dir.normalized * (planet.Radius + altitude);
 
-            // 송전탑 한 기(플레이어 앞 14m)와 반경 60m 안의 시설들: 추출기 Lv5(앞 30m 왼쪽 20m) · 포탑(앞 22m 오른쪽 22m) · 레이더(앞 50m 오른쪽 4m) · 미사일 발사대(앞 12m 왼쪽 34m)
+            // 송전탑 한 기(플레이어 앞 14m)와 반경 60m 안의 시설들: 추출기 3단 Lv.1(앞 30m 왼쪽 20m) · 포탑(앞 22m 오른쪽 22m) · 레이더(앞 50m 오른쪽 4m) · 미사일 발사대(앞 12m 왼쪽 34m)
             Vector3 pylonDir = Offset(planet, up, 14f, forward);
             var pylon = GameSceneDecor.Spawn<Pylon>(gm, gm.Catalog.pylonPrefab, pylonDir);
             var extractor = GameSceneDecor.Spawn<Extractor>(gm, gm.Catalog.GetExtractorPrefab(5), Offset(planet, Offset(planet, pylonDir, 16f, forward), -20f, right));
@@ -654,7 +654,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(1, gm.Wires.LineCount);
             Assert.IsFalse(gm.Power.IsPylonLinked(pylon, lonely));
             PowerGrid grid = pylon.Grid;
-            Assert.AreEqual(90f, grid.Production);
+            Assert.AreEqual(220f, grid.Production);
             Assert.AreEqual(12f + 10f + new MissileLauncherConfig().energyConsumption, grid.Consumption, 1e-4f, "포탑 12 + 레이더 10 + 미사일 발사대 14");
             Assert.AreEqual(1f, grid.Satisfaction);
 
@@ -690,7 +690,7 @@ namespace ProjectMeteor.Tests
             yield return new WaitForSeconds(0.4f);
             Assert.AreSame(aimed, aimer.AimedBuilding, "정면 7m 앞의 송전탑을 바라보고 있다");
             Assert.IsTrue(panel.gameObject.activeInHierarchy, "패널이 보인다");
-            foreach (string piece in new[] { "송전탑", "중계 전용", "반경 60m", "연결 건물", "송전탑 1개", "전력망", "생산 90", "충족률 100%", "망 안의 시설" }) StringAssert.Contains(piece, label.text, "패널 문구");
+            foreach (string piece in new[] { "송전탑", "중계 전용", "반경 60m", "연결 건물", "송전탑 1개", "전력망", "생산 220", "충족률 100%", "망 안의 시설" }) StringAssert.Contains(piece, label.text, "패널 문구");
             Assert.Greater(aimed.LinkedBuildingCount, 0);
             float panelWidth = ((RectTransform)panel).rect.width, panelHeight = ((RectTransform)panel).rect.height;
             Assert.LessOrEqual(16f + label.preferredWidth, panelWidth, "가장 긴 줄이 패널 가로 안에 들어간다");
@@ -938,7 +938,7 @@ namespace ProjectMeteor.Tests
 
         /// <summary>
         /// 소행성 위 건설 + 송전 3단계 (2차 9단계) 컷 (Game 씬을 따로 불러 쓴다). 45: 소행성 위 시설(포탑 · 추출기 · 송전탑 · 레이더 · 미사일 발사대 · 레이저, 전선) 3인칭 /
-        /// 46: 소행성 추출기 조준 패널('소행성 ×0.5') / 47: 행성 위 송신기 · 수신기와 연결선(옆에 추출기 Lv5 금색 · 레이더 연두 · 송전탑 마젠타를 두어 색 비교) /
+        /// 46: 소행성 추출기 조준 패널('소행성 ×0.5') / 47: 행성 위 송신기 · 수신기와 연결선(옆에 추출기 3단 Lv.1 금색 · 레이더 연두 · 송전탑 마젠타를 두어 색 비교) /
         /// 48: 행성 지표의 송신기에서 하늘의 소행성 L1 수신기로 뻗는 연결선 / 49: 송신기를 조준했을 때의 패널(연결됨) / 50: 같은 송신기를 소행성이 지평선 너머로 넘어간 시각에 조준했을 때의 패널(끊김, 선 없음).
         /// </summary>
         [UnityTest]
@@ -998,15 +998,15 @@ namespace ProjectMeteor.Tests
                 SpawnOn<MissileLauncher>(l1, gm.Catalog.missileLauncherPrefab, Around(Around(front, 2f, rowForward, l1.Radius), 20f, rowRight, l1.Radius)),
                 SpawnOn<Laser>(l1, gm.Catalog.laserPrefab, Around(Around(front, 2f, rowForward, l1.Radius), -20f, rowRight, l1.Radius)),
             };
-            gm.Power.Connect(onAsteroid[1], onAsteroid[0]);   // 소행성 추출기 Lv3 -> 포탑: 소행성의 자식 전선 (청록)
+            gm.Power.Connect(onAsteroid[1], onAsteroid[0]);   // 소행성 추출기 2단 Lv.1 -> 포탑: 소행성의 자식 전선 (청록)
             Assert.AreEqual(1, gm.Wires.LineCount);
             foreach (Building b in onAsteroid) Assert.AreSame(l1, b.Body, b.DisplayName + " 는 소행성 위");
             PowerGrid asteroidGrid = onAsteroid[1].Grid;
-            Assert.AreEqual(19f, asteroidGrid.Production, 1e-4f, "소행성 추출기 Lv3 = 38 x 0.5");
+            Assert.AreEqual(45f, asteroidGrid.Production, 1e-4f, "소행성 추출기 2단 Lv.1 = 90 x 0.5");
             rig.SetMode(CameraMode.ThirdPerson);
             rig.SetPitch(-10f);
             yield return new WaitForSeconds(0.6f);
-            Metric.Log($"소행성 컷 45: {l1.DisplayName} 위 시설 {onAsteroid.Count}개({string.Join(", ", onAsteroid.ConvertAll(b => b.DisplayName))}) + 전선 1개, 추출기 Lv3 출력 {onAsteroid[1].Production} (행성이라면 38), 망 [생산 {asteroidGrid.Production} / 소비 {asteroidGrid.Consumption} / 충족률 {asteroidGrid.Satisfaction}]");
+            Metric.Log($"소행성 컷 45: {l1.DisplayName} 위 시설 {onAsteroid.Count}개({string.Join(", ", onAsteroid.ConvertAll(b => b.DisplayName))}) + 전선 1개, 추출기 2단 Lv.1 출력 {onAsteroid[1].Production} (행성이라면 90), 망 [생산 {asteroidGrid.Production} / 소비 {asteroidGrid.Consumption} / 충족률 {asteroidGrid.Satisfaction}]");
             yield return Shot(cam, "45_asteroid_facilities");
 
             // ── 46) 소행성 추출기를 조준한 패널 ──
@@ -1019,7 +1019,7 @@ namespace ProjectMeteor.Tests
             yield return new WaitForSeconds(0.4f);
             Assert.AreSame(aimedExtractor, aimer.AimedBuilding, "정면 6m 앞의 소행성 추출기를 바라보고 있다");
             Assert.IsTrue(panel.gameObject.activeInHierarchy);
-            foreach (string piece in new[] { "추출기 Lv.5", "출력  45", "기본 90", "소행성 ×0.5" }) StringAssert.Contains(piece, label.text, "패널 문구");
+            foreach (string piece in new[] { "추출기 3단 Lv.1", "출력  110", "기본 220", "소행성 ×0.5" }) StringAssert.Contains(piece, label.text, "패널 문구");
             StringAssert.DoesNotContain("생명력", label.text);
             float panelWidth = ((RectTransform)panel).rect.width, panelHeight = ((RectTransform)panel).rect.height;
             Assert.LessOrEqual(16f + label.preferredWidth, panelWidth, "가장 긴 줄이 패널 가로 안에 들어간다");
@@ -1029,7 +1029,7 @@ namespace ProjectMeteor.Tests
             foreach (Building b in onAsteroid) b.Dismantle();
             aimedExtractor.Dismantle();
 
-            // ── 47) 행성 위 송신기/수신기와 연결선 (옆에 추출기 Lv5 금색 · 레이더 연두 · 송전탑 마젠타) ──
+            // ── 47) 행성 위 송신기/수신기와 연결선 (옆에 추출기 3단 Lv.1 금색 · 레이더 연두 · 송전탑 마젠타) ──
             player.EnterBody(planet, planet.transform.InverseTransformDirection(aimUp));
             rig.enabled = true;
             rig.SetMode(CameraMode.FirstPerson);
@@ -1052,7 +1052,7 @@ namespace ProjectMeteor.Tests
             cam.transform.position = relayCam;
             cam.transform.rotation = Quaternion.LookRotation(mid + up * 3.4f - relayCam, up);
             cam.fieldOfView = 58f;
-            Metric.Log($"송수신기 컷 47: 송신기-수신기 {Vector3.Distance(tx.transform.position, rx.transform.position):F1}m 간격, 상태 '{TransmissionMath.Label(tx.State)}', 알림 '{pairedText}', 연결선 {gm.TransmissionLinks.ActiveCount}개 굵기 {gm.TransmissionLinks.LineAt(0).widthMultiplier}m, 곁의 추출기 Lv5(금색) · 레이더(연두) · 송전탑(마젠타)과 색 비교, 송신기 [레몬] 수신기 [장밋빛]");
+            Metric.Log($"송수신기 컷 47: 송신기-수신기 {Vector3.Distance(tx.transform.position, rx.transform.position):F1}m 간격, 상태 '{TransmissionMath.Label(tx.State)}', 알림 '{pairedText}', 연결선 {gm.TransmissionLinks.ActiveCount}개 굵기 {gm.TransmissionLinks.LineAt(0).widthMultiplier}m, 곁의 추출기 3단 Lv.1(금색) · 레이더(연두) · 송전탑(마젠타)과 색 비교, 송신기 [레몬] 수신기 [장밋빛]");
             yield return Shot(cam, "47_relays_closeup_with_link");
             sitePylon.Dismantle();   // 48 컷에는 송전탑 연결선(마젠타)이 섞이지 않게 치운다 (49 컷에서 다시 세운다)
 
@@ -1100,7 +1100,7 @@ namespace ProjectMeteor.Tests
             rx.Dismantle();
             Transmitter aimedTx = GameSceneDecor.Spawn<Transmitter>(gm, gm.Catalog.transmitterPrefab, Offset(planet, player.transform.up, 8f, lookDir));
             Vector3 lookRight = Vector3.Cross(player.transform.up, lookDir).normalized;
-            GameSceneDecor.Spawn<Pylon>(gm, gm.Catalog.pylonPrefab, Offset(planet, Offset(planet, player.transform.up, 8f, lookDir), 9f, lookRight));   // 송신기 곁의 송전탑이 곁의 추출기 Lv5 · 레이더와 한 망으로 잇는다
+            GameSceneDecor.Spawn<Pylon>(gm, gm.Catalog.pylonPrefab, Offset(planet, Offset(planet, player.transform.up, 8f, lookDir), 9f, lookRight));   // 송신기 곁의 송전탑이 곁의 추출기 3단 Lv.1 · 레이더와 한 망으로 잇는다
             Assert.AreEqual(PairResult.Paired, gm.Transmission.ClickPair(aimedTx, sky, out _));
             gm.SetPlayTime(bestTime);
             foreach (Asteroid a in gm.Asteroids) a.UpdateOrbit();
@@ -1223,7 +1223,7 @@ namespace ProjectMeteor.Tests
                     Vector3 dir = Offset(planet, Offset(planet, up, 420f + (i % 4) * 90f, i < 4 ? -right : right), -300f - (i / 2) * 40f, forward);
                     ShieldGenerator s = GameSceneDecor.Spawn<ShieldGenerator>(gm, gm.Catalog.shieldGeneratorPrefab, dir);
                     shields.Add(s);
-                    if (i < 6) gm.Power.Connect(plant, s);   // 소비 15 x 6 = 90 = 추출기 Lv5 생산 -> 충족률 100%
+                    if (i < 6) gm.Power.Connect(plant, s);   // 소비 15 x 6 = 90 <= 추출기 3단 Lv.1 생산 220 -> 충족률 100%
                 }
                 shields[0].SetHealth(140f);
                 shields[1].SetHealth(280f);

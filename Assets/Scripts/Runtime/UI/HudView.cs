@@ -538,12 +538,11 @@ namespace ProjectMeteor
             var extractor = b as Extractor;
             if (extractor != null)
             {
-                EnergyConfig e = gm.Config.energy;
-                targetText.text = "<b>" + extractor.DisplayName + "</b>  /  최대 Lv." + e.maxLevel
+                targetText.text = "<b>" + extractor.DisplayName + "</b>  /  최대 Lv." + extractor.MaxLevel
                     + "\n" + ExtractorOutputText(extractor.OnAsteroid, extractor.Production, extractor.BaseOutput, gm.Planet.LifeRatio, extractor.AsteroidMultiplier)
                     + "\n" + grid
                     + "\n" + wires
-                    + "\n" + ExtractorUpgradeLine(extractor.IsMaxLevel, extractor.NextUpgradeCost, gm.Buildings.UpgradeBlocker(extractor) != null);
+                    + "\n" + ExtractorUpgradeLine(extractor.IsMaxLevel, extractor.NextUpgradeCost);
                 return;
             }
 
@@ -664,7 +663,7 @@ namespace ProjectMeteor
             targetText.text = b.DisplayName + "\n" + wires;
         }
 
-        // 표시하지 않는 값은 키에 넣지 않는다. 이름이 문자열을 생성하는 추출기(DisplayName)도 여기서는 레벨만 읽는다.
+        // 표시하지 않는 값은 키에 넣지 않는다. 이름이 문자열을 생성하는 추출기(DisplayName)도 여기서는 종류 · 레벨만 읽는다.
         public static string NukeStateText(NukeState state) => state == NukeState.Warning ? "경보" : state == NukeState.Launching ? "발사" : state == NukeState.Reloading ? "재장전" : "대기";
 
         void CaptureTargetKey(Building b, PowerGrid grid)
@@ -682,19 +681,16 @@ namespace ProjectMeteor
 
             if (b is Extractor extractor)
             {
+                targetKey.Add(extractor.Tier);
                 targetKey.Add(extractor.Level);
-                targetKey.Add(gm.Config.energy.maxLevel);
+                targetKey.Add(extractor.MaxLevel);
                 targetKey.Add(extractor.OnAsteroid);
                 targetKey.Add(extractor.Production);
                 targetKey.Add(extractor.BaseOutput);
                 if (extractor.OnAsteroid) targetKey.Add(extractor.AsteroidMultiplier);
                 else targetKey.Add(gm.Planet.LifeRatio * 100f, "0");
                 targetKey.Add(extractor.IsMaxLevel);
-                if (!extractor.IsMaxLevel)
-                {
-                    targetKey.Add(extractor.NextUpgradeCost);
-                    targetKey.Add(gm.Buildings.UpgradeBlocker(extractor) != null);
-                }
+                if (!extractor.IsMaxLevel) targetKey.Add(extractor.NextUpgradeCost);
                 return;
             }
 
@@ -1080,13 +1076,12 @@ namespace ProjectMeteor
         }
 
         /// <summary>
-        /// 추출기 조준 패널의 업그레이드 줄 (순수 함수). 다음 레벨 모델은 바닥이 더 넓어서 점유가 이웃 건물과 겹치면(에셋 연결 3단계) 누르기 전에 '공간 부족' 을 보여 준다
-        /// (<see cref="BuildingService.TryUpgrade"/> 도 같은 이유로 거절한다).
+        /// 추출기 조준 패널의 업그레이드 줄 (순수 함수). 같은 종류의 레벨은 제자리에서 오르므로 공간 판정은 없다.
         /// </summary>
-        public static string ExtractorUpgradeLine(bool isMaxLevel, int nextCost, bool noRoom)
+        public static string ExtractorUpgradeLine(bool isMaxLevel, int nextCost)
         {
             if (isMaxLevel) return "최대 레벨";
-            return "[U] 업그레이드  비용 <b>" + nextCost + "</b>" + (noRoom ? "  (공간 부족)" : "");
+            return "[U] 업그레이드  비용 <b>" + nextCost + "</b>";
         }
 
         void RefreshPrompts(bool piloting)
@@ -1224,7 +1219,7 @@ namespace ProjectMeteor
             }
 
             menuText.text = "<b><color=#" + UiKit.Hex(UiKit.Accent) + ">건설 메뉴</color></b>   [B] 닫기"
-                + "\n" + MenuLine(tool == BuildTool.Extractor, "1", "추출기      ", BuildingKind.Extractor)
+                + "\n" + MenuLine(tool == BuildTool.Extractor, "1", "추출기 1단  ", BuildingKind.Extractor)
                 + "\n" + MenuLine(tool == BuildTool.Turret, "2", "기관총 포탑  ", BuildingKind.Turret)
                 + "\n" + Mark(tool == BuildTool.Wire) + " [3]  전선 연결 / 철거 (우클릭)"
                 + "\n" + MenuLine(tool == BuildTool.MissileLauncher, "4", "미사일 발사대", BuildingKind.MissileLauncher)
@@ -1239,6 +1234,8 @@ namespace ProjectMeteor
                 + "\n" + MenuLine(tool == BuildTool.WirePoleMk2, "[", "전선 기둥 Mk2", BuildingKind.WirePoleMk2)
                 + "\n" + MenuLine(tool == BuildTool.WirePoleMk3, "]", "전선 기둥 Mk3", BuildingKind.WirePoleMk3)
                 + "\n" + MenuLine(tool == BuildTool.NukeSilo, "N", "핵 사일로", BuildingKind.NukeSilo)
+                + "\n" + MenuLine(tool == BuildTool.ExtractorTier2, ";", "추출기 2단  ", BuildingKind.ExtractorTier2)
+                + "\n" + MenuLine(tool == BuildTool.ExtractorTier3, "'", "추출기 3단  ", BuildingKind.ExtractorTier3)
                 + "\n\n" + hint
                 + (last.Length > 0 ? "\n" + last : string.Empty);
         }
@@ -1247,7 +1244,7 @@ namespace ProjectMeteor
         public const string MenuFooter = "<color=#8aa4b3>우클릭: 취소</color>";
 
         /// <summary>
-        /// 건설 메뉴 i 번째 줄(0 부터: 추출기, 포탑, 전선(비용 없음 -> 0), 미사일 발사대, 레이저, 보호막 발생기, 레이더, 송전탑, 우주선 건조소, 송신기, 수신기, 전선 기둥 Mk1, Mk2, Mk3)의 비용.
+        /// 건설 메뉴 i 번째 줄(0 부터)의 비용. 추출기 2단 · 3단은 마지막 두 줄이다.
         /// 건설 비용은 한 곳, <see cref="BuildingService.CostOf"/> 가 정한다.
         /// </summary>
         int MenuCost(int index)
@@ -1269,7 +1266,9 @@ namespace ProjectMeteor
                 case 11: return service.CostOf(BuildingKind.WirePoleMk1);
                 case 12: return service.CostOf(BuildingKind.WirePoleMk2);
                 case 13: return service.CostOf(BuildingKind.WirePoleMk3);
-                default: return service.CostOf(BuildingKind.NukeSilo);
+                case 14: return service.CostOf(BuildingKind.NukeSilo);
+                case 15: return service.CostOf(BuildingKind.ExtractorTier2);
+                default: return service.CostOf(BuildingKind.ExtractorTier3);
             }
         }
 

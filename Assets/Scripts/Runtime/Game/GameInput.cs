@@ -67,6 +67,8 @@ namespace ProjectMeteor
             if (pressedThisFrame(Key.LeftBracket)) return 13;    // 13번째 도구 (전선 기둥 Mk2)
             if (pressedThisFrame(Key.RightBracket)) return 14;   // 14번째 도구 (전선 기둥 Mk3)
             if (pressedThisFrame(Key.N)) return 15;
+            if (pressedThisFrame(Key.Semicolon)) return 16;
+            if (pressedThisFrame(Key.Quote)) return 17;
             return 0;
         }
 

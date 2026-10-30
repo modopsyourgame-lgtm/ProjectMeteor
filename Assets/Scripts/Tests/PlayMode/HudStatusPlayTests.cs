@@ -44,7 +44,7 @@ namespace ProjectMeteor.Tests
             Assert.IsNotNull(Gm.Player, "withPlayer: 실제 플레이어가 있다");
         }
 
-        /// <summary>전력 효율 100% 의 보호막: 추출기 Lv5(생산 90)를 이어 소비 15</summary>
+        /// <summary>전력 효율 100% 의 보호막: 추출기 2단 Lv1(생산 90)를 이어 소비 15</summary>
         ShieldGenerator Shield(Vector3 direction, Extractor power)
         {
             ShieldGenerator shield = world.SpawnShield(direction);
@@ -52,7 +52,7 @@ namespace ProjectMeteor.Tests
             return shield;
         }
 
-        Extractor PowerPlant(float lon) => world.SpawnExtractor(TestWorld.Dir(lon, 70f), 5);
+        Extractor PowerPlant(float lon) => world.SpawnExtractor(TestWorld.Dir(lon, 70f), 2, 1);
 
         RectTransform Panel(string name) => (RectTransform)hud.Canvas.transform.Find(name);
 
@@ -323,7 +323,7 @@ namespace ProjectMeteor.Tests
             Asteroid l2 = world.AsteroidNamed("L2");
             Extractor planetPlant = PowerPlant(40f);
             ShieldGenerator planetShield = Shield(TestWorld.Dir(0f, 80f), planetPlant);
-            Extractor asteroidPlant = (Extractor)world.SpawnBuildingLocal(l2, BuildingKind.Extractor, Vector3.up, 5);
+            Extractor asteroidPlant = (Extractor)world.SpawnBuildingLocal(l2, BuildingKind.ExtractorTier2, Vector3.up);
             ShieldGenerator first = (ShieldGenerator)world.SpawnBuildingLocal(l2, BuildingKind.ShieldGenerator, new Vector3(1f, 1f, 0f).normalized);
             ShieldGenerator second = (ShieldGenerator)world.SpawnBuildingLocal(l2, BuildingKind.ShieldGenerator, new Vector3(-1f, 1f, 0f).normalized);
             Gm.Power.Connect(asteroidPlant, first);
@@ -331,7 +331,7 @@ namespace ProjectMeteor.Tests
             planetShield.SetHealth(0f);
             planetShield.Tick(30f);   // 570
             first.SetHealth(0f);
-            first.Tick(90f * 2f);     // 소행성 추출기 Lv5 는 출력 45 -> 소비 30(2기) 이라 충족률 1: 남은 420
+            first.Tick(90f * 2f);     // 소행성 추출기 2단 Lv1은 출력 45 -> 소비 30(2기) 이라 충족률 1: 남은 420
             second.SetHealth(0f);
             second.Tick(300f);        // 300
             Assert.AreEqual(1f, first.Efficiency, 1e-6f);
@@ -862,7 +862,9 @@ namespace ProjectMeteor.Tests
             // 건물 종류, 이을 수 있는 전선 수 (설정), 큰 패널(540x188)을 쓰는가 (줄이 많고 긴 시설)
             var cases = new (BuildingKind kind, int capacity, bool large)[]
             {
-                (BuildingKind.Extractor, wire.buildingCapacity, false),
+                (BuildingKind.Extractor, wire.extractorCapacity, false),
+                (BuildingKind.ExtractorTier2, wire.extractorCapacity, false),
+                (BuildingKind.ExtractorTier3, wire.extractorCapacity, false),
                 (BuildingKind.Turret, wire.buildingCapacity, true),
                 (BuildingKind.MissileLauncher, wire.buildingCapacity, true),
                 (BuildingKind.Laser, wire.buildingCapacity, true),
@@ -878,10 +880,12 @@ namespace ProjectMeteor.Tests
             var report = new System.Text.StringBuilder();
             foreach (var c in cases)
             {
-                Building b = world.SpawnBuilding(c.kind, world.Offset(playerDir, 7f, forward));
+                // 큰 추출기 모델도 플레이어와 겹치지 않게 둔다. 앞면은 조준 사거리 안에 있다.
+                float distance = c.kind == BuildingKind.ExtractorTier2 || c.kind == BuildingKind.ExtractorTier3 ? 17f : 7f;
+                Building b = world.SpawnBuilding(c.kind, world.Offset(playerDir, distance, forward));
                 yield return null;
                 yield return null;
-                Assert.AreSame(b, interactor.AimedBuilding, c.kind + ": 구성: 십자선이 정면 7m 의 건물을 가리킨다");
+                Assert.AreSame(b, interactor.AimedBuilding, c.kind + ": 구성: 십자선이 정면 " + distance + "m 의 건물을 가리킨다");
                 hud.RefreshNow();
                 Assert.IsTrue(Panel("Target").gameObject.activeSelf, c.kind + ": 조준 패널이 보인다");
                 StringAssert.Contains(b.DisplayName, targetLabel.text, c.kind + ": 이름");
@@ -926,7 +930,7 @@ namespace ProjectMeteor.Tests
         }
 
         [UnityTest]
-        public IEnumerator TheBuildMenu_ListsFourteenTools_TheLastThreeBeingTheWirePolesOnTheKeysEqualsAndTheBrackets()
+        public IEnumerator TheBuildMenu_ListsSeventeenTools_WithThreeExtractorTiersAndTheNewSemicolonQuoteKeys()
         {
             yield return Setup(asteroids: false);
             GameInput.Source = new FakeInput();
@@ -939,12 +943,12 @@ namespace ProjectMeteor.Tests
             yield return null;
             hud.RefreshNow();
 
-            // 머리 1 + 도구 14 + 빈 줄 1 + 안내 1 + 우클릭 안내 1
+            // 머리 1 + 도구 17 + 빈 줄 1 + 안내 1 + 우클릭 안내 1
             string[] lines = hud.MenuContent.Split('\n');
             Assert.AreEqual(1 + HudLayout.BuildMenuToolCount + 1 + 1 + 1, lines.Length, "건설 메뉴 줄 수: " + lines.Length);
             StringAssert.Contains("건설 메뉴", lines[0]);
-            string[] keys = { "[1]", "[2]", "[3]", "[4]", "[5]", "[6]", "[7]", "[8]", "[9]", "[0]", "[-]", "[=]", "[[]", "[]]", "[N]" };
-            string[] names = { "추출기", "기관총 포탑", "전선", "미사일 발사대", "레이저", "보호막 발생기", "레이더", "송전탑", "우주선 건조소", "송신기", "수신기", "전선 기둥 Mk1", "전선 기둥 Mk2", "전선 기둥 Mk3", "핵 사일로" };
+            string[] keys = { "[1]", "[2]", "[3]", "[4]", "[5]", "[6]", "[7]", "[8]", "[9]", "[0]", "[-]", "[=]", "[[]", "[]]", "[N]", "[;]", "[']" };
+            string[] names = { "추출기 1단", "기관총 포탑", "전선", "미사일 발사대", "레이저", "보호막 발생기", "레이더", "송전탑", "우주선 건조소", "송신기", "수신기", "전선 기둥 Mk1", "전선 기둥 Mk2", "전선 기둥 Mk3", "핵 사일로", "추출기 2단", "추출기 3단" };
             Assert.AreEqual(HudLayout.BuildMenuToolCount, keys.Length);
             for (int i = 0; i < keys.Length; i++)
             {
@@ -959,13 +963,16 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(cost.wirePoleMk1Cost, Gm.Buildings.CostOf(BuildingKind.WirePoleMk1));
             Assert.Less(cost.wirePoleMk1Cost, cost.wirePoleMk2Cost, "Mk1 < Mk2");
             Assert.Less(cost.wirePoleMk2Cost, cost.wirePoleMk3Cost, "Mk2 < Mk3");
-            Assert.AreEqual(string.Empty, lines[16], "도구 줄과 안내 사이의 빈 줄");
-            Assert.AreEqual(HudView.MenuSelectHint, lines[17], "도구를 안 든 상태의 안내");
-            Assert.AreEqual(HudView.MenuFooter, lines[18], "마지막 줄: 우클릭 안내");
-            AssertTheMenuTextFits("도구 14개 (선택 없음)");
+            StringAssert.EndsWith("비용 " + cost.extractorCost, lines[1]);
+            StringAssert.EndsWith("비용 " + cost.extractorTier2Cost, lines[16]);
+            StringAssert.Contains("비용 " + warnTag + cost.extractorTier3Cost + "</color>", lines[17]);
+            Assert.AreEqual(string.Empty, lines[18], "도구 줄과 안내 사이의 빈 줄");
+            Assert.AreEqual(HudView.MenuSelectHint, lines[19], "도구를 안 든 상태의 안내");
+            Assert.AreEqual(HudView.MenuFooter, lines[20], "마지막 줄: 우클릭 안내");
+            AssertTheMenuTextFits("도구 17개 (선택 없음)");
 
             // 선택 표시: 전선 기둥 도구를 들면 그 줄에 '>' 가 붙는다
-            foreach (var pair in new[] { (BuildTool.WirePoleMk1, 12), (BuildTool.WirePoleMk2, 13), (BuildTool.WirePoleMk3, 14), (BuildTool.Wire, 3) })
+            foreach (var pair in new[] { (BuildTool.WirePoleMk1, 12), (BuildTool.WirePoleMk2, 13), (BuildTool.WirePoleMk3, 14), (BuildTool.Wire, 3), (BuildTool.Extractor, 1), (BuildTool.ExtractorTier2, 16), (BuildTool.ExtractorTier3, 17) })
             {
                 build.SelectTool(pair.Item1);
                 hud.RefreshNow();
@@ -977,7 +984,7 @@ namespace ProjectMeteor.Tests
                 }
             }
 
-            // 살 수 있는 도구 비트 마스크가 14비트까지 간다: 기둥 Mk1 값만 있으면 Mk1 만 살 수 있고 Mk2 · Mk3 비용은 경고색이다
+            // 살 수 있는 도구 비트 마스크가 17비트까지 간다: 기둥 Mk1 값만 있으면 Mk1 만 살 수 있고 Mk2 · Mk3 · 상위 추출기 비용은 경고색이다
             build.SelectTool(BuildTool.None);
             Gm.Wallet.TrySpend(Gm.Wallet.Amount);
             Gm.Wallet.Add(cost.wirePoleMk1Cost);
@@ -988,7 +995,19 @@ namespace ProjectMeteor.Tests
             StringAssert.Contains(warnTag, lines[14], "Mk3 는 살 수 없다");
             StringAssert.Contains(warnTag + cost.wirePoleMk3Cost + "</color>", lines[14], "경고색은 비용 숫자에만 쓴다");
             StringAssert.DoesNotContain(warnTag, lines[3], "전선 줄은 고정 비용이 없어 언제나 살 수 있다");
-            Metric.Log($"건설 메뉴 14줄: '{string.Join(" | ", lines)}' (선택 없음, 자원 {Gm.Wallet.Amount})");
+            StringAssert.Contains(warnTag + cost.extractorTier2Cost + "</color>", lines[16]);
+            StringAssert.Contains(warnTag + cost.extractorTier3Cost + "</color>", lines[17]);
+            Gm.Wallet.TrySpend(Gm.Wallet.Amount);
+            Gm.Wallet.Add(cost.extractorTier2Cost);
+            hud.RefreshNow();
+            lines = hud.MenuContent.Split('\n');
+            StringAssert.DoesNotContain(warnTag, lines[16], "2단 값으로 2단을 살 수 있다");
+            StringAssert.Contains(warnTag, lines[17], "3단은 아직 살 수 없다");
+            Gm.Wallet.Add(cost.extractorTier3Cost - cost.extractorTier2Cost);
+            hud.RefreshNow();
+            lines = hud.MenuContent.Split('\n');
+            StringAssert.DoesNotContain(warnTag, lines[17], "3단 값에 이르면 17번째 비용 경고도 사라진다");
+            Metric.Log($"건설 메뉴 17줄: '{string.Join(" | ", lines)}' (선택 없음, 자원 {Gm.Wallet.Amount})");
         }
 
         [UnityTest]

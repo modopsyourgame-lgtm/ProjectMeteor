@@ -41,9 +41,10 @@ namespace ProjectMeteor.Tests
                 c.meteors[2].health = meteorHealth;
                 c.meteors[2].fallSpeed = 0f;
                 if (consumption > 0f) c.laser.energyConsumption = consumption;
+                c.energy.outputByTier[0] = 10f; // 부분 효율별 누적 피해를 비교하는 시험 공급량.
             });
             Laser laser = world.SpawnLaser(LaserDir);
-            if (extractorLevel > 0) world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), extractorLevel), laser);
+            if (extractorLevel > 0) world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), extractorLevel == 5 ? 2 : 1, 1), laser);
             Meteor meteor = world.SpawnMeteor(MeteorSize.Large, laser.transform.position + laser.transform.up * 40f);
             float before = meteor.Health;
 
@@ -108,7 +109,7 @@ namespace ProjectMeteor.Tests
         {
             world = TestWorld.Create(c => { c.meteors[0].fallSpeed = 0f; });
             Laser laser = world.SpawnLaser(LaserDir);
-            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 5), laser);
+            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 2, 1), laser);
             Meteor meteor = world.SpawnMeteor(MeteorSize.Small, laser.transform.position + laser.transform.up * 30f);
             float health = meteor.Health;
             float dps = world.Config.laser.damagePerSecond;
@@ -145,7 +146,8 @@ namespace ProjectMeteor.Tests
             LaserConfig cfg = world.Config.laser;
             float turretUse = world.Config.turret.energyConsumption;
             PowerNetwork net = world.Gm.Power;
-            Extractor extractor = world.SpawnExtractor(TestWorld.Dir(30f, 80f), 1); // 생산 10
+            world.Config.energy.outputByTier[0] = 10f; // 유휴/교전 소비 변화가 충족률을 바꾸도록 고정한다.
+            Extractor extractor = world.SpawnExtractor(TestWorld.Dir(30f, 80f), 1, 1); // 시험 생산 10
             Turret turret = world.SpawnTurret(TestWorld.Dir(0f, 80f));              // 소비 12
             Laser laser = world.SpawnLaser(LaserDir);                                // 빔 유지 중 소비 18
             net.Connect(extractor, turret);
@@ -229,7 +231,7 @@ namespace ProjectMeteor.Tests
         {
             world = TestWorld.Create(c => { c.meteors[2].health = 1e5f; c.meteors[2].fallSpeed = 0f; });
             Laser laser = world.SpawnLaser(LaserDir);
-            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 5), laser);
+            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 2, 1), laser);
             float range = world.Config.laser.range;
             const float dt = 1f / 60f;
 
@@ -266,7 +268,7 @@ namespace ProjectMeteor.Tests
         {
             world = TestWorld.Create(c => { c.meteors[0].fallSpeed = 0f; c.meteors[2].health = 1e5f; c.meteors[2].fallSpeed = 0f; });
             Laser laser = world.SpawnLaser(LaserDir);
-            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 5), laser);
+            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 2, 1), laser);
             Meteor farBig = world.SpawnMeteor(MeteorSize.Large, laser.transform.position + laser.transform.up * 50f);
             Meteor nearSmall = world.SpawnMeteor(MeteorSize.Small, laser.transform.position + laser.transform.up * 25f + laser.transform.right * 5f);
             const float dt = 1f / 60f;

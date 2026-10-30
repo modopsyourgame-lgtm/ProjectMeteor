@@ -41,17 +41,20 @@ namespace ProjectMeteor.Tests
         /// </summary>
         Layout PlanetLayout(Vector3 home, float gapMeters)
         {
+            // 연결 전 B 망은 부족하고 합류하면 충분한 정확 수치 대조용 시험 공급표.
+            world.Config.energy.outputByTier[0] = 10f;
+            world.Config.energy.outputByTier[2] = 38f;
             Vector3 At(float s) => world.Offset(home, s, Vector3.right);
             return new Layout
             {
-                EA = world.SpawnExtractor(At(0f), 3),
+                EA = world.SpawnExtractor(At(0f), 1, 3),
                 TA = world.SpawnTurret(At(12f)),
                 PA = world.SpawnPylon(At(24f)),
                 T = world.SpawnTransmitter(At(36f)),
                 R = world.SpawnReceiver(At(gapMeters)),
                 PB = world.SpawnPylon(At(gapMeters + 12f)),
                 MB = world.SpawnMissileLauncher(At(gapMeters + 24f)),
-                EB = world.SpawnExtractor(At(gapMeters + 36f), 1),
+                EB = world.SpawnExtractor(At(gapMeters + 36f), 1, 1),
             };
         }
 
@@ -206,7 +209,13 @@ namespace ProjectMeteor.Tests
         [UnityTest]
         public IEnumerator RealUpdateLoop_AnOrbitingAsteroidConnectsAndDisconnectsTheRelays_AndTheGridsMergeAndSplitInTheSameFrame()
         {
-            world = TestWorld.Create(asteroids: true);
+            world = TestWorld.Create(c =>
+            {
+                // 소행성 쪽 11/14 부분 충족률과 합류 후 100%를 비교한다.
+                c.energy.outputByTier[0] = 10f;
+                c.energy.outputByTier[1] = 22f;
+                c.energy.outputByTier[2] = 38f;
+            }, asteroids: true);
             Time.captureDeltaTime = 0.25f;
             yield return null;
 
@@ -258,13 +267,13 @@ namespace ProjectMeteor.Tests
             // 수신기는 소행성 로컬 receiverUp 그대로, 무리 B 의 나머지는 소행성 지표를 따라 12/24/36m 에. 전력망 합류는 송전탑 근접 연결로 각 무리를 한 망으로 만든 위에 송수신기 연결이 더해진다.
             Vector3 Up(float arcMeters) => Quaternion.AngleAxis(arcMeters / l1.Radius * Mathf.Rad2Deg, Vector3.right) * receiverUp;
             Transmitter tx = (Transmitter)world.SpawnBuildingLocal(world.Planet, BuildingKind.Transmitter, transmitterDir);
-            Extractor ea = (Extractor)world.SpawnBuildingLocal(world.Planet, BuildingKind.Extractor, world.Offset(transmitterDir, -36f, Vector3.right), 3);
+            Extractor ea = (Extractor)world.SpawnExtractor(world.Planet, world.Planet.transform.TransformDirection(world.Offset(transmitterDir, -36f, Vector3.right)), 1, 3);
             world.SpawnBuildingLocal(world.Planet, BuildingKind.Turret, world.Offset(transmitterDir, -24f, Vector3.right));
             world.SpawnBuildingLocal(world.Planet, BuildingKind.Pylon, world.Offset(transmitterDir, -12f, Vector3.right));
             Receiver rx = (Receiver)world.SpawnBuildingLocal(l1, BuildingKind.Receiver, receiverUp);
             world.SpawnBuildingLocal(l1, BuildingKind.Pylon, Up(12f));
             MissileLauncher mb = (MissileLauncher)world.SpawnBuildingLocal(l1, BuildingKind.MissileLauncher, Up(24f));
-            world.SpawnBuildingLocal(l1, BuildingKind.Extractor, Up(36f), 2);
+            world.SpawnExtractor(l1, l1.transform.TransformDirection(Up(36f)), 1, 2);
             Assert.AreEqual(PairResult.Paired, world.Gm.Transmission.ClickPair(tx, rx, out _));
 
             var probeObject = new GameObject("GridProbe");

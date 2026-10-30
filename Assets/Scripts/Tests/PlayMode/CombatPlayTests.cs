@@ -83,7 +83,7 @@ namespace ProjectMeteor.Tests
         {
             world = TestWorld.Create(c => c.meteors[0].fallSpeed = 0f);
             Turret turret = world.SpawnTurret(TestWorld.Dir(0f, 90f));
-            Extractor power = world.SpawnExtractor(TestWorld.Dir(40f, 80f), 2);
+            Extractor power = world.SpawnExtractor(TestWorld.Dir(40f, 80f), 1, 1);
             world.Gm.Power.Connect(power, turret);
             Meteor meteor = world.SpawnMeteor(MeteorSize.Small, turret.transform.position + turret.transform.up * 30f);
             MeteorConfig ms = world.Config.GetMeteor(MeteorSize.Small);
@@ -109,7 +109,7 @@ namespace ProjectMeteor.Tests
         {
             world = TestWorld.Create(c => { c.meteors[2].fallSpeed = 0f; c.meteors[2].health = 1e9f; });
             Turret turret = world.SpawnTurret(TestWorld.Dir(0f, 90f));
-            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 5), turret);
+            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 2, 1), turret);
             Vector3 up = turret.transform.up;
             Meteor far = world.SpawnMeteor(MeteorSize.Large, turret.transform.position + up * 50f);
             Meteor near = world.SpawnMeteor(MeteorSize.Large, turret.transform.position + up * 20f + turret.transform.right * 5f);
@@ -126,7 +126,7 @@ namespace ProjectMeteor.Tests
             world = TestWorld.Create(c => { c.meteors[2].fallSpeed = 0f; c.meteors[2].health = 1e9f; });
             float range = world.Config.turret.range;
             Turret turret = world.SpawnTurret(TestWorld.Dir(0f, 90f));
-            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 5), turret);
+            world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 2, 1), turret);
             Meteor meteor = world.SpawnMeteor(MeteorSize.Large, turret.transform.position + turret.transform.up * (range + 15f));
 
             for (int i = 0; i < 200; i++) turret.Tick(0.02f);
@@ -156,9 +156,10 @@ namespace ProjectMeteor.Tests
         {
             world = TestWorld.Create(c => { c.meteors[2].fallSpeed = 0f; c.meteors[2].health = 1e9f; });
             TurretConfig cfg = world.Config.turret;
+            world.Config.energy.outputByTier[0] = 10f; // 부족/충분 발사속도 대조를 위한 시험 공급량.
             Turret turret = world.SpawnTurret(TestWorld.Dir(0f, 90f));
-            Extractor e1 = world.SpawnExtractor(TestWorld.Dir(30f, 80f), 1);
-            Extractor e2 = world.SpawnExtractor(TestWorld.Dir(-30f, 80f), 1);
+            Extractor e1 = world.SpawnExtractor(TestWorld.Dir(30f, 80f), 1, 1);
+            Extractor e2 = world.SpawnExtractor(TestWorld.Dir(-30f, 80f), 1, 1);
             PowerNetwork net = world.Gm.Power;
             net.Connect(e1, turret);
             world.SpawnMeteor(MeteorSize.Large, turret.transform.position + turret.transform.up * 30f);
@@ -168,7 +169,7 @@ namespace ProjectMeteor.Tests
 
             // 1) 부족: 생산 10 / 소비 12
             float shortage = turret.Efficiency;
-            Assert.That(shortage, Is.EqualTo(world.Config.energy.GetBaseOutput(1) / cfg.energyConsumption).Within(1e-4f));
+            Assert.That(shortage, Is.EqualTo(world.Config.energy.GetBaseOutput(1, 1) / cfg.energyConsumption).Within(1e-4f));
             int start = turret.ShotsFired;
             for (float t = 0f; t < seconds; t += dt) turret.Tick(dt);
             int shortageShots = turret.ShotsFired - start;

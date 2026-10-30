@@ -17,6 +17,14 @@ namespace ProjectMeteor
             return Mathf.RoundToInt(UpgradeCost(baseCost, multiplier, currentLevel));
         }
 
+        /// <summary>5차 추출기 업그레이드: 종류별 설치비 × 현재 레벨에 대응하는 비율. 실제 결제는 반올림.</summary>
+        public static int TierUpgradeCostInt(int installCost, float[] ratios, int currentLevel)
+        {
+            if (ratios == null || ratios.Length == 0) return 0;
+            float ratio = ratios[Mathf.Clamp(currentLevel - 1, 0, ratios.Length - 1)];
+            return Mathf.Max(0, Mathf.RoundToInt(installCost * ratio));
+        }
+
         public static float LifeRatio(float life, float maxLife)
         {
             return maxLife > 0f ? Mathf.Clamp01(life / maxLife) : 0f;

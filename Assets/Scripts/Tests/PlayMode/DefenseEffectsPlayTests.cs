@@ -95,7 +95,7 @@ namespace ProjectMeteor.Tests
         {
             world = TestWorld.Create();
             Turret turret = world.SpawnTurret(Vector3.up);
-            world.Gm.Power.Connect(world.SpawnExtractor(world.Offset(Vector3.up, 40f, Vector3.right), 5), turret);
+            world.Gm.Power.Connect(world.SpawnExtractor(world.Offset(Vector3.up, 40f, Vector3.right), 2, 1), turret);
             Meteor meteor = world.SpawnMeteor(MeteorSize.Large, turret.transform.position + turret.transform.up * 150f);
             float before = meteor.Health;
             for (int i = 0; i < 200 && turret.ShotsFired == 0; i++) turret.Tick(1f / 60f);

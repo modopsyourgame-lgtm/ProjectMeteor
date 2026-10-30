@@ -215,7 +215,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(0L, empty, "빈 세계: HUD 갱신 " + Iterations + "번 동안 할당 0바이트");
 
             // ② 보호막 3기(가동 · 재가동 · 무전력) + 탐지 운석 12개 + 전체 비행 중 운석 15개
-            Extractor plant = world.SpawnExtractor(TestWorld.Dir(30f, 70f), 5);
+            Extractor plant = world.SpawnExtractor(TestWorld.Dir(30f, 70f), 2, 1);
             ShieldGenerator active = world.SpawnShield(TestWorld.Dir(0f, 80f));
             ShieldGenerator restarting = world.SpawnShield(TestWorld.Dir(20f, 80f));
             world.SpawnShield(TestWorld.Dir(40f, 80f));
@@ -326,7 +326,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(++expected, hud.MenuWriteCount, "비용 설정 바뀜");
             StringAssert.EndsWith("비용 " + cost.pylonCost, LineWith(hud.MenuContent, "[8]"), "새 비용이 보인다 (살 수 있으니 경고색 없음)");
 
-            // ④-2 전선 기둥 줄(12~14번째 도구, 키 = [ ] ): 비용 설정이 바뀌면 그 줄만 다시 만든다 (살 수 있는 도구 비트 마스크는 14비트까지 간다)
+            // ④-2 전선 기둥 줄(12~14번째 도구, 키 = [ ] ): 비용 설정이 바뀌면 다시 만든다.
             cost.wirePoleMk2Cost += 1;
             hud.RefreshNow();
             Assert.AreEqual(++expected, hud.MenuWriteCount, "전선 기둥 Mk2 비용 설정 바뀜");
@@ -334,6 +334,25 @@ namespace ProjectMeteor.Tests
             StringAssert.Contains("전선 기둥 Mk2", LineWith(hud.MenuContent, "[[]"));
             hud.RefreshNow();
             Assert.AreEqual(expected, hud.MenuWriteCount, "같은 상태로 다시 갱신하면 안 만든다");
+
+            // ④-3 추출기 2단 · 3단의 비용과 선택도 캐시 키에 포함된다 (16 · 17번째 도구).
+            foreach (BuildTool extractorTool in new[] { BuildTool.ExtractorTier2, BuildTool.ExtractorTier3 })
+            {
+                build.SelectTool(extractorTool);
+                hud.RefreshNow();
+                Assert.AreEqual(++expected, hud.MenuWriteCount, "상위 추출기 도구 선택");
+                string key = extractorTool == BuildTool.ExtractorTier2 ? "[;]" : "[']";
+                StringAssert.Contains("> " + key, hud.MenuContent);
+                if (extractorTool == BuildTool.ExtractorTier2) cost.extractorTier2Cost++;
+                else cost.extractorTier3Cost++;
+                hud.RefreshNow();
+                Assert.AreEqual(++expected, hud.MenuWriteCount, "상위 추출기 비용 설정 바뀜");
+                int extractorCost = extractorTool == BuildTool.ExtractorTier2 ? cost.extractorTier2Cost : cost.extractorTier3Cost;
+                StringAssert.EndsWith("비용 " + extractorCost, LineWith(hud.MenuContent, key));
+                Warm();
+                Assert.AreEqual(0L, MeasureMinBytes(Iterations, RefreshBoth), "상위 추출기 선택 중에도 정상 상태 할당 0");
+                Assert.AreEqual(expected, hud.MenuWriteCount);
+            }
 
             // ⑤ 전선 도구: 안내 문구가 바뀐다 (3차 3단계: 시작 건물 선택 · 우클릭 전선 철거. 전선 도구는 우클릭 안내 줄이 따로 없다)
             build.SelectTool(BuildTool.Wire);
@@ -353,7 +372,7 @@ namespace ProjectMeteor.Tests
             build.CloseMenu();
             hud.RefreshNow();
             Assert.AreEqual(expected, hud.MenuWriteCount, "메뉴가 닫혀 있으면 글자를 만들지 않는다");
-            Metric.Log($"HUD 건설 메뉴 열림 할당(같은 프레임에서 갱신 {Iterations}번, GetTotalMemory 차이): 포탑 도구 {steady}바이트 / 전선 도구 {steadyWire}바이트 (메뉴 글자를 새로 만든 횟수 0); 값이 바뀔 때 다시 만든 횟수: 도구 바꿈 1 · 지갑으로 살 수 있는 도구가 바뀜 3 · 액수만 바뀜 0 · 비용 설정 바뀜 1 · 전선 기둥 비용 설정 바뀜 1 · 전선 도구 1 (합계 {expected - writes})");
+            Metric.Log($"HUD 건설 메뉴 열림 할당(같은 프레임에서 갱신 {Iterations}번, GetTotalMemory 차이): 포탑 도구 {steady}바이트 / 전선 도구 {steadyWire}바이트 / 상위 추출기 2종 0바이트 (메뉴 글자를 새로 만든 횟수 0); 값이 바뀔 때 다시 만든 횟수: 도구 바꿈 1 · 지갑으로 살 수 있는 도구가 바뀜 3 · 액수만 바뀜 0 · 비용 설정 바뀜 1 · 전선 기둥 비용 설정 바뀜 1 · 상위 추출기 선택·비용 4 · 전선 도구 1 (합계 {expected - writes})");
         }
 
         [UnityTest]
@@ -527,6 +546,23 @@ namespace ProjectMeteor.Tests
             long extractorBytes = MeasureMinBytes(Iterations, RefreshBoth);
             Assert.AreEqual(0, hud.TargetRebuildCount - cachedBefore);
             Assert.AreEqual(0L, extractorBytes, "추출기 이름/업그레이드 키도 무할당");
+            // 실제 조준 경로는 위에서 확인했다. 아홉 조합은 대상만 고정하여 종류 · 레벨 · 최대 레벨 키의 할당을 각각 잰다.
+            interactor.enabled = false;
+            var aimedBuilding = typeof(PlayerInteractor).GetProperty("AimedBuilding");
+            var targetLabel = hud.Canvas.transform.Find("Target/TargetText").GetComponent<UnityEngine.UI.Text>();
+            for (int tier = 1; tier <= 3; tier++)
+            {
+                for (int level = 1; level <= 3; level++)
+                {
+                    Extractor sample = world.SpawnExtractor(Vector3.down, tier, level);
+                    aimedBuilding.SetValue(interactor, sample);
+                    Warm();
+                    StringAssert.Contains("추출기 " + tier + "단 Lv." + level, targetLabel.text);
+                    cachedBefore = hud.TargetRebuildCount;
+                    Assert.AreEqual(0L, MeasureMinBytes(Iterations, RefreshBoth), "추출기 " + tier + "단 Lv." + level + " 정상 상태 할당 0");
+                    Assert.AreEqual(cachedBefore, hud.TargetRebuildCount);
+                }
+            }
             Metric.Log($"HUD 조준 패널 동일 실행 전후: 기존 포탑 {Iterations}회 {legacy}바이트 / 캐시 포탑 {cached}바이트 / 캐시 추출기 {extractorBytes}바이트. 안정키 재생성 0회");
         }
     }

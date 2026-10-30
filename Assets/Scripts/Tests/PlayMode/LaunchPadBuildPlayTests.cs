@@ -111,7 +111,7 @@ namespace ProjectMeteor.Tests
         public void TheLaunchPad_HasNoPowerConsumptionOrProduction_AndDoesNotJoinTheGridMath()
         {
             LaunchPad pad = world.SpawnLaunchPad(TestWorld.Dir(30f, 30f));
-            Extractor extractor = world.SpawnExtractor(TestWorld.Dir(80f, 10f), 3);
+            Extractor extractor = world.SpawnExtractor(TestWorld.Dir(80f, 10f), 1, 1);
             Assert.AreEqual(0f, pad.Production);
             Assert.AreEqual(0f, pad.Consumption, "소비전력 없음 (가장 단순: 전력망과 무관)");
             world.Gm.Power.Refresh();

@@ -25,10 +25,11 @@ namespace ProjectMeteor.Tests
 
         static IEnumerable<(BuildingKind kind, int level)> Variants()
         {
-            for (int level = 1; level <= 5; level++) yield return (BuildingKind.Extractor, level);
+            for (int level = 1; level <= 3; level++)
+            foreach (var kind in new[] { BuildingKind.Extractor, BuildingKind.ExtractorTier2, BuildingKind.ExtractorTier3 }) yield return (kind, level);
             foreach (BuildingKind kind in Enum.GetValues(typeof(BuildingKind)))
             {
-                if (kind != BuildingKind.Extractor) yield return (kind, 1);
+                if (kind != BuildingKind.Extractor && kind != BuildingKind.ExtractorTier2 && kind != BuildingKind.ExtractorTier3) yield return (kind, 1);
             }
         }
 
@@ -54,7 +55,9 @@ namespace ProjectMeteor.Tests
             float smallest = float.MaxValue, largest = 0f;
             foreach ((BuildingKind existingKind, int existingLevel) in Variants())
             {
-                Building existing = world.SpawnBuilding(existingKind, baseDir, existingLevel);
+                int tier = existingKind == BuildingKind.Extractor ? 1 : existingKind == BuildingKind.ExtractorTier2 ? 2 : existingKind == BuildingKind.ExtractorTier3 ? 3 : 0;
+                Building existing = tier > 0 ? world.SpawnExtractor(baseDir, tier, existingLevel) : world.SpawnBuilding(existingKind, baseDir);
+                if (existing is Extractor extractor) Assert.AreEqual(existingLevel, extractor.Level, "열거한 레벨이 실제 객체에 적용된다");
                 Assert.AreEqual(f.RadiusOf(existingKind, existingLevel), existing.FootprintRadius, 1e-4f, Name(existingKind, existingLevel) + ": 건물이 설정의 점유 반경을 읽는다");
                 foreach (BuildingKind newKind in Enum.GetValues(typeof(BuildingKind)))
                 {
@@ -107,7 +110,7 @@ namespace ProjectMeteor.Tests
             // 9.5m: 발사대(14.3m)만 안 된다 (레이더는 9.3m 라 된다)
             foreach (BuildingKind kind in Enum.GetValues(typeof(BuildingKind)))
             {
-                Assert.AreEqual(kind == BuildingKind.LaunchPad || kind == BuildingKind.NukeSilo ? PlaceResult.TooClose : PlaceResult.Ok, At(9.5f, kind), kind + ": 포탑에서 9.5m");
+                Assert.AreEqual(kind == BuildingKind.LaunchPad || kind == BuildingKind.NukeSilo || kind == BuildingKind.ExtractorTier2 || kind == BuildingKind.ExtractorTier3 ? PlaceResult.TooClose : PlaceResult.Ok, At(9.5f, kind), kind + ": 포탑에서 9.5m");
             }
             Metric.Log($"같은 자리 판정: 포탑 옆 7m 에서 작은 건물 {smalls.Length}종(전선 기둥 3종 포함) Ok / 추출기 Lv1 · 레이더 · 발사대 TooClose, 9.5m 에서는 발사대만 TooClose (전역 8m 규칙에서는 모두 같은 결과였다)");
         }
@@ -116,14 +119,20 @@ namespace ProjectMeteor.Tests
         public void TheCollidersOfTwoBuildings_DoNotOverlap_AtTheRequiredDistance_InAnyOrientation()
         {
             // 점유 원이 서로 닿지 않으면 모델(콜라이더)도 닿지 않는다: 모든 쌍을 필요한 거리에 두고 8방향 x 양쪽 8방향으로 돌려 본다.
+            world.Gm.Wallet.Add(1000000);
             FootprintConfig f = world.Config.build.footprint;
             var instances = new Dictionary<(BuildingKind, int), Collider>();
             float x = 0f;
             foreach ((BuildingKind kind, int level) in Variants())
             {
-                GameObject prefab = kind == BuildingKind.Extractor ? world.Catalog.GetExtractorPrefab(level) : world.Catalog.GetBuildingPrefab(kind);
+                GameObject prefab = world.Catalog.GetBuildingPrefab(kind);
                 GameObject go = Object.Instantiate(prefab, new Vector3(x, 5000f, 0f), Quaternion.identity);
                 world.Track(go);
+                if (go.GetComponent<Extractor>() is Extractor extractor)
+                {
+                    for (int target = 2; target <= level; target++) Assert.IsTrue(world.Gm.Buildings.TryUpgrade(extractor, out string message), message);
+                    Assert.AreEqual(level, extractor.Level);
+                }
                 instances[(kind, level)] = go.GetComponent<Collider>();
                 x += 100f;
             }
@@ -159,72 +168,44 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void TheUpgrade_IsRefusedForNoRoom_WhenTheNextLevelFootprintOverlapsANeighbour()
+        public void UpgradeInPlace_DoesNotUseTheOldLargerFootprint_AndPreservesNeighbours()
         {
             world.Gm.Wallet.Add(100000);
-            BuildingService svc = world.Gm.Buildings;
-            FootprintConfig f = world.Config.build.footprint;
-            Vector3 baseDir = TestWorld.Dir(20f, 30f);
-            Extractor extractor = world.SpawnExtractor(baseDir, 1);
-
-            // 이웃 포탑: Lv1 점유와는 겹치지 않고(5.0 + 2.6 + 1.0 = 8.6m 이상) Lv2 점유(6.9 + 2.6 + 1.0 = 10.5m)와는 겹치는 거리
-            float need1 = f.RadiusOf(BuildingKind.Extractor, 1) + f.turret + f.gap;
-            float need2 = f.RadiusOf(BuildingKind.Extractor, 2) + f.turret + f.gap;
-            Assert.Less(need1, need2);
-            float distance = (need1 + need2) * 0.5f;
-            Vector3 neighbourDir = PointAtChord(baseDir, distance, Vector3.up);
-            Assert.AreEqual(PlaceResult.Ok, svc.EvaluateAt(world.SurfacePoint(neighbourDir), Vector3.forward, null, BuildingKind.Turret).Result, "Lv1 일 때는 이 자리에 포탑을 지을 수 있었다");
-            Turret neighbour = world.SpawnTurret(neighbourDir);
-
-            int wallet = world.Gm.Wallet.Amount;
-            Assert.AreSame(neighbour, svc.UpgradeBlocker(extractor), "올리면 겹치는 이웃");
-            bool refused = svc.TryUpgrade(extractor, out string message);
-            Assert.IsFalse(refused, message);
-            StringAssert.Contains("공간 부족", message);
-            StringAssert.Contains("Lv.2", message);
-            StringAssert.Contains(neighbour.DisplayName, message);
-            Assert.AreEqual(wallet, world.Gm.Wallet.Amount, "거절하면 자원을 쓰지 않는다");
-            Assert.AreEqual(1, extractor.Level);
-            Assert.IsFalse(extractor.IsDestroyed, "원래 추출기가 그대로 있다");
-            Assert.AreEqual(2, Building.All.Count);
-
-            // 이웃을 치우면 올릴 수 있다
-            Object.DestroyImmediate(neighbour.gameObject);
+            var svc = world.Gm.Buildings;
+            Vector3 dir = TestWorld.Dir(20,30);
+            var extractor = world.SpawnExtractor(dir, 1, 1);
+            var neighbour = world.SpawnTurret(PointAtChord(dir, 9.5f, Vector3.up));
             Assert.IsNull(svc.UpgradeBlocker(extractor));
-            bool upgraded = svc.TryUpgrade(extractor, out message);
-            Assert.IsTrue(upgraded, message);
-            Extractor next = Building.All.OfType<Extractor>().Single();
-            Assert.AreEqual(2, next.Level);
-            Assert.AreEqual(f.RadiusOf(BuildingKind.Extractor, 2), next.FootprintRadius, 1e-4f, "올린 추출기는 Lv2 의 점유 반경");
-            Assert.Less(world.Gm.Wallet.Amount, wallet, "올리면 자원을 쓴다");
-            Metric.Log($"업그레이드 공간: 추출기 Lv1 - 포탑 {distance:F1}m (Lv1 필요 {need1:F1}m < {distance:F1}m < Lv2 필요 {need2:F1}m) -> '{message}' 거절 없이 올림은 이웃을 치운 뒤, 거절 때 자원 변화 0, 거절 문구에 '공간 부족' · 'Lv.2' · 이웃 이름");
+            int before = world.Gm.Wallet.Amount, cost = extractor.NextUpgradeCost;
+            float radius = extractor.FootprintRadius;
+            Assert.IsTrue(svc.TryUpgrade(extractor, out string message), message);
+            Assert.AreEqual(before-cost, world.Gm.Wallet.Amount);
+            Assert.AreEqual(2, extractor.Level);
+            Assert.AreEqual(radius, extractor.FootprintRadius);
+            Assert.AreSame(extractor, Building.All.OfType<Extractor>().Single());
+            Assert.IsFalse(neighbour.IsDestroyed); Assert.AreEqual(2, Building.All.Count);
         }
 
         [Test]
-        public void TheUpgradeRefusalMessage_NamesTheNextLevelRadiusAndTheBlockingBuilding()
+        public void Tier3Upgrade_HasNoSpaceRefusal_AndNamesTheNewTierLevel()
         {
             world.Gm.Wallet.Add(100000);
-            Vector3 baseDir = TestWorld.Dir(20f, 30f);
-            Extractor extractor = world.SpawnExtractor(baseDir, 3);
-            FootprintConfig f = world.Config.build.footprint;
-            // Lv3 필요: 8.8 + 레이더 5.7 + 1.0 = 15.5m, Lv4 필요: 11.2 + 5.7 + 1.0 = 17.9m -> 그 가운데 16.7m
-            float need3 = f.RadiusOf(BuildingKind.Extractor, 3) + f.radar + f.gap, need4 = f.RadiusOf(BuildingKind.Extractor, 4) + f.radar + f.gap;
-            world.SpawnRadar(PointAtChord(baseDir, (need3 + need4) * 0.5f, Vector3.up));
-            bool refused = world.Gm.Buildings.TryUpgrade(extractor, out string message);
-            Assert.IsFalse(refused);
-            StringAssert.Contains("공간 부족", message);
-            StringAssert.Contains("Lv.4", message);
-            StringAssert.Contains(f.RadiusOf(BuildingKind.Extractor, 4).ToString("F1") + "m", message, "다음 레벨의 점유 반경");
-            StringAssert.Contains("레이더", message, "겹치는 건물 이름");
-            Assert.AreEqual(3, extractor.Level);
+            Vector3 dir = TestWorld.Dir(20,30);
+            var extractor = world.SpawnExtractor(dir, 3, 1);
+            var neighbour = world.SpawnRadar(PointAtChord(dir, 22, Vector3.up));
+            float radius=extractor.FootprintRadius;
+            Assert.IsTrue(world.Gm.Buildings.TryUpgrade(extractor, out string message), message);
+            StringAssert.Contains("3단", message); StringAssert.Contains("Lv.2", message);
+            Assert.AreEqual(2,extractor.Level); Assert.AreEqual(radius,extractor.FootprintRadius);
+            Assert.IsFalse(neighbour.IsDestroyed);
         }
 
         [Test]
-        public void AnExtractorWithNoNeighbours_UpgradesAllTheWayToLevelFive()
+        public void AnExtractorWithNoNeighbours_UpgradesAllTheWayToLevelThree()
         {
             world.Gm.Wallet.Add(1000000);
             Extractor extractor = world.SpawnExtractor(TestWorld.Dir(20f, 30f), 1);
-            for (int level = 1; level < 5; level++)
+            for (int level = 1; level < 3; level++)
             {
                 Assert.IsNull(world.Gm.Buildings.UpgradeBlocker(extractor), "Lv" + level + " -> Lv" + (level + 1));
                 Assert.IsTrue(world.Gm.Buildings.TryUpgrade(extractor, out string message), message);

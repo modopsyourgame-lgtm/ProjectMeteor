@@ -455,7 +455,7 @@ namespace ProjectMeteor.Tests
 
             world.SetSky(spawnTime);
             Building shield = world.SpawnBuilding(a, BuildingKind.ShieldGenerator, contactLocal);
-            Building power = world.SpawnBuilding(a, BuildingKind.Extractor, Around(contactLocal, 20f, 90f, a.Radius), 5);
+            Building power = world.SpawnBuilding(a, BuildingKind.ExtractorTier2, Around(contactLocal, 20f, 90f, a.Radius));
             Assert.IsTrue(world.Gm.Power.Connect(power, shield));
             var generator = (ShieldGenerator)shield;
             Assert.IsTrue(generator.IsActive, "전력이 연결된 돔");
@@ -516,7 +516,7 @@ namespace ProjectMeteor.Tests
 
                 world.SetSky(spawnTime);
                 Building shield = world.SpawnBuilding(a, BuildingKind.ShieldGenerator, domeDir);
-                Building power = world.SpawnBuilding(a, BuildingKind.Extractor, Around(domeDir, 12f, heading, a.Radius), 5);
+                Building power = world.SpawnBuilding(a, BuildingKind.ExtractorTier2, Around(domeDir, 12f, heading, a.Radius));
                 world.Gm.Power.Connect(power, shield);
                 Result r = Run(MeteorSize.Medium, spawn, spawnTime, dt, window);
                 bool gameAbsorbed = r.Ended && r.End.Absorbed;

@@ -68,7 +68,7 @@ namespace ProjectMeteor.Tests
             foreach (BuildingKind kind in System.Enum.GetValues(typeof(BuildingKind)))
             {
                 PlayerController walker = p;
-                walker.EnterBody(a, Quaternion.AngleAxis(i * 24f / a.Radius * Mathf.Rad2Deg, Vector3.right) * StartDirection);
+                walker.EnterBody(a, Quaternion.AngleAxis(i * 34f / a.Radius * Mathf.Rad2Deg, Vector3.right) * StartDirection);
                 Ray ray = AimAhead(walker, a, 6f, out Vector3 spot);
                 Placement placement = svc.Evaluate(ray, walker.transform.position, walker.transform.forward, kind);
                 Assert.AreEqual(PlaceResult.Ok, placement.Result, kind + " 자리 " + i);
@@ -211,18 +211,18 @@ namespace ProjectMeteor.Tests
             yield return null;
 
             // 숫자 키 1 2 4 5 6 7 8 9 0(10) -(11) =(12) [(13) ](14): 건물 13종 (3차 3단계: 전선 기둥 Mk1~Mk3 도구는 = [ ] 키). 9단계 갱신 - 8단계에는 발사대(9)만 초록이고 나머지는 빨강 + 사유 알림이었다.
-            int[] keys = { 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 };
+            int[] keys = { 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17 };
             BuildingKind[] kinds =
             {
                 BuildingKind.Extractor, BuildingKind.Turret, BuildingKind.MissileLauncher, BuildingKind.Laser, BuildingKind.ShieldGenerator,
                 BuildingKind.Radar, BuildingKind.Pylon, BuildingKind.LaunchPad, BuildingKind.Transmitter, BuildingKind.Receiver,
-                BuildingKind.WirePoleMk1, BuildingKind.WirePoleMk2, BuildingKind.WirePoleMk3,
+                BuildingKind.WirePoleMk1, BuildingKind.WirePoleMk2, BuildingKind.WirePoleMk3, BuildingKind.ExtractorTier2, BuildingKind.ExtractorTier3,
             };
             var log = new List<string>();
             int wallet = world.Gm.Wallet.Amount;
             for (int i = 0; i < keys.Length; i++)
             {
-                player.EnterBody(a, Quaternion.AngleAxis(i * 24f / a.Radius * Mathf.Rad2Deg, Vector3.right) * StartDirection); // 종류마다 다른 자리 (24m 간격 > 가장 큰 쌍의 필요 거리 22.4m, 에셋 연결 3단계에서 14m -> 24m)
+                player.EnterBody(a, Quaternion.AngleAxis(i * 34f / a.Radius * Mathf.Rad2Deg, Vector3.right) * StartDirection); // 종류마다 다른 자리 (24m 간격 > 가장 큰 쌍의 필요 거리 22.4m, 에셋 연결 3단계에서 14m -> 24m)
                 yield return null;
                 input.NumberPressed = keys[i];
                 yield return null;

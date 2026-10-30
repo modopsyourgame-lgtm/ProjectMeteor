@@ -28,10 +28,10 @@ namespace ProjectMeteor.Tests
         public void TheConnectionLines_AreDrawnForEveryProximityEdge_BetweenTheWireAnchors()
         {
             Pylon p = world.SpawnPylon(At(0f));
-            Extractor e = world.SpawnExtractor(At(-40f), 3);
+            Extractor e = world.SpawnExtractor(At(-40f), 1, 1);
             Turret t = world.SpawnTurret(At(30f));
             Radar r = world.SpawnRadar(At(55f));
-            Extractor far = world.SpawnExtractor(At(200f), 1);
+            Extractor far = world.SpawnExtractor(At(200f), 1, 1);
             Power.SyncPylonLinks();
 
             PylonLinkView view = world.Gm.PylonLinks;
@@ -74,7 +74,7 @@ namespace ProjectMeteor.Tests
         public void TheLines_AreRedrawnOnlyWhenTheEdgeSetChanges_AndThePoolIsReused()
         {
             Pylon p = world.SpawnPylon(At(0f));
-            world.SpawnExtractor(At(-40f), 3);
+            world.SpawnExtractor(At(-40f), 1, 1);
             world.SpawnTurret(At(30f));
             Power.SyncPylonLinks();
             PylonLinkView view = world.Gm.PylonLinks;
@@ -84,7 +84,7 @@ namespace ProjectMeteor.Tests
             int recomputes = Power.PylonRecomputeCount;
 
             // 반경 밖에 건물을 지어도 간선 구성은 그대로: 계산은 하지만 선은 다시 놓지 않는다
-            world.SpawnExtractor(At(300f), 1);
+            world.SpawnExtractor(At(300f), 1, 1);
             Power.SyncPylonLinks();
             Assert.AreEqual(recomputes + 1, Power.PylonRecomputeCount);
             Assert.AreEqual(rebuilds, view.RebuildCount, "간선이 그대로면 선도 그대로");
@@ -125,7 +125,7 @@ namespace ProjectMeteor.Tests
         public void TheLines_FollowThePlanetRotation_BecauseTheyAreChildrenOfIt()
         {
             Pylon p = world.SpawnPylon(At(0f));
-            Extractor e = world.SpawnExtractor(At(-40f), 3);
+            Extractor e = world.SpawnExtractor(At(-40f), 1, 1);
             Turret t = world.SpawnTurret(At(30f));
             Power.SyncPylonLinks();
             PylonLinkView view = world.Gm.PylonLinks;

@@ -375,7 +375,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(2f * build.buildRange, pylon.radius, "반경 = 플레이어 건설 가능 거리(30m)의 2배");
             Assert.AreEqual(300f, turret.range, "방어 사거리는 3차 4단계에서 확장");
             Assert.Less(pylon.radius, turret.range, "송전탑 자동연결 반경60m는 전투사거리300m와 독립");
-            float widestPair = build.footprint.RadiusOf(BuildingKind.Extractor, 5) * 2f + build.footprint.gap;   // 에셋 연결 3단계: 건물 최소 간격 8m -> 가장 큰 건물(추출기 Lv5) 둘이 맞닿은 중심 거리
+            float widestPair = build.footprint.RadiusOf(BuildingKind.ExtractorTier3) * 2f + build.footprint.gap;   // 에셋 연결 3단계: 건물 최소 간격 8m -> 가장 큰 건물(추출기 Lv5) 둘이 맞닿은 중심 거리
             Assert.Greater(pylon.radius, widestPair, "가장 큰 건물 둘이 점유를 맞대고 있어도(" + widestPair + "m) 송전탑 연결 반경이 더 넓다");
             Assert.Less(pylon.linkWidth, fx.wireWidth, "연결선은 전선(0.12)보다 가늘다");
 
@@ -394,7 +394,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(BuildingKind.Pylon, kind);
             Assert.AreEqual(5, (int)BuildingKind.Radar, "기존 번호는 그대로");
             Assert.AreEqual(7, (int)BuildTool.Radar);
-            Assert.AreEqual(16, System.Enum.GetValues(typeof(BuildTool)).Length, "도구 14개 + 없음 = 휠 순환 15칸 (8단계에서 로켓 발사대 추가: 6단계의 9칸 -> 10칸, 9단계에서 송신기 · 수신기 추가: 12칸, 3차 3단계에서 전선 기둥 Mk1~Mk3 추가: 15칸. 숫자 키 1~9, 0, 마이너스, = [ ])");
+            Assert.AreEqual(18, System.Enum.GetValues(typeof(BuildTool)).Length, "도구 14개 + 없음 = 휠 순환 15칸 (8단계에서 로켓 발사대 추가: 6단계의 9칸 -> 10칸, 9단계에서 송신기 · 수신기 추가: 12칸, 3차 3단계에서 전선 기둥 Mk1~Mk3 추가: 15칸. 숫자 키 1~9, 0, 마이너스, = [ ])");
             Metric.Log($"송전탑 설정 기본값: 연결 반경 {pylon.radius}m (건설 가능 거리 {build.buildRange}m x 2 = 포탑 사거리 {turret.range}m), 건설 비용 {build.pylonCost} (추출기 {build.extractorCost} < 송전탑 < 포탑 {build.turretCost}, 가장 긴 전선 비용 {longestWire}), 연결선 굵기 {pylon.linkWidth}m (전선 {fx.wireWidth}m), 건설 도구 {System.Enum.GetValues(typeof(BuildTool)).Length - 1}개 + 없음");
         }
 

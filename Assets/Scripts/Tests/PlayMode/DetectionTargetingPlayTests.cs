@@ -49,7 +49,7 @@ namespace ProjectMeteor.Tests
             world = TestWorld.Create(c => c.GetMeteor(MeteorSize.Large).fallSpeed = 0f);
             world.Planet.RotationSpeedDeg = 0f;
             Building defense = useLaser ? (Building)world.SpawnLaser(Zone) : world.SpawnMissileLauncher(Zone);
-            Extractor supply = world.SpawnExtractor(world.Offset(Zone, 40f, Vector3.right), 5);
+            Extractor supply = world.SpawnExtractor(world.Offset(Zone, 40f, Vector3.right), 2, 1);
             world.Gm.Power.Connect(supply, defense);
             Meteor meteor = Hover(MeteorSize.Large, Zone, altitude);
             void Tick() { if (defense is Laser l) l.Tick(1f / 60f); else ((MissileLauncher)defense).Tick(1f / 60f); }
@@ -132,7 +132,7 @@ namespace ProjectMeteor.Tests
             Turret turret = world.SpawnTurret(Zone);
             MissileLauncher launcher = world.SpawnMissileLauncher(world.Offset(Zone, 12f, Vector3.right));
             Laser laser = world.SpawnLaser(world.Offset(Zone, -12f, Vector3.right));
-            Extractor power = world.SpawnExtractor(world.Offset(Zone, 40f, Vector3.right), 5);
+            Extractor power = world.SpawnExtractor(world.Offset(Zone, 40f, Vector3.right), 2, 1);
             world.Gm.Power.Connect(power, turret);
             world.Gm.Power.Connect(power, launcher);
             world.Gm.Power.Connect(power, laser);
@@ -218,12 +218,13 @@ namespace ProjectMeteor.Tests
                 MeteorConfig large = c.GetMeteor(MeteorSize.Large);
                 large.fallSpeed = 0f;
                 large.health = 1e5f;
+                c.energy.outputByTier[0] = 10f; // 탐지/예약 전력 되먹임의 부분 충족률 시험 공급량.
                 tweak?.Invoke(c);
             });
             world.Planet.RotationSpeedDeg = 0f;
             Laser laser = world.SpawnLaser(world.Offset(Zone, -12f, Vector3.right));
             Radar radar = world.SpawnRadar(world.Offset(Zone, 40f, Vector3.forward));
-            Extractor power = world.SpawnExtractor(world.Offset(Zone, 40f, Vector3.right), radarPowerLevel);
+            Extractor power = world.SpawnExtractor(world.Offset(Zone, 40f, Vector3.right), radarPowerLevel == 5 ? 2 : 1, 1);
             world.Gm.Power.Connect(power, radar);
             if (oneGrid)
             {
@@ -231,7 +232,7 @@ namespace ProjectMeteor.Tests
             }
             else
             {
-                Extractor laserPower = world.SpawnExtractor(world.Offset(Zone, -40f, Vector3.right), 1);
+                Extractor laserPower = world.SpawnExtractor(world.Offset(Zone, -40f, Vector3.right), 1, 1);
                 world.Gm.Power.Connect(laserPower, laser);
             }
             Meteor meteor = Hover(MeteorSize.Large, Zone, altitude);
@@ -279,7 +280,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(120, separate.BeamTicks);
             Assert.AreEqual(1f, separate.MinRadarEfficiency, 1e-6f);
 
-            // 대조군 3: 한 전력망이어도 교전 중 소비(10 + 18 = 28)를 감당하는 생산(추출기 Lv5, 90)이면 효율이 내려가지 않아 안정
+            // 대조군 3: 한 전력망이어도 교전 중 소비(10 + 18 = 28)를 감당하는 생산(추출기 2단 Lv.1, 90)이면 효율이 내려가지 않아 안정
             LaserRadarRun strong = RunLaserNextToARadar(null, oneGrid: true, radarPowerLevel: 5, altitude: 1200f);
             Assert.AreEqual(1, strong.Flips, "생산이 충분한 한 전력망: 안정");
             Assert.AreEqual(120, strong.BeamTicks);
@@ -302,11 +303,12 @@ namespace ProjectMeteor.Tests
                 c.laser.range = 3000f;
                 c.GetMeteor(MeteorSize.Large).health = 1e5f;
                 c.GetMeteor(MeteorSize.Large).fallSpeed = 0f;
+                c.energy.outputByTier[0] = 10f; // 예약 중 10/28 공급에서 탐지 상실/재개를 검증한다.
             });
             world.Planet.RotationSpeedDeg = 0f;
             Laser laser = world.SpawnLaser(Zone);
             Radar radar = world.SpawnRadar(world.Offset(Zone, 40f, Vector3.forward));
-            Extractor power = world.SpawnExtractor(world.Offset(Zone, 40f, Vector3.right), 1);
+            Extractor power = world.SpawnExtractor(world.Offset(Zone, 40f, Vector3.right), 1, 1);
             world.Gm.Power.Connect(power, radar);
             world.Gm.Power.Connect(power, laser);
             Meteor meteor = Hover(MeteorSize.Large, Zone, 1200f);
@@ -345,7 +347,7 @@ namespace ProjectMeteor.Tests
             });
             world.Planet.RotationSpeedDeg = 0f;
             MissileLauncher launcher = world.SpawnMissileLauncher(Zone);
-            Extractor power = world.SpawnExtractor(world.Offset(Zone, 40f, Vector3.right), 5);
+            Extractor power = world.SpawnExtractor(world.Offset(Zone, 40f, Vector3.right), 2, 1);
             world.Gm.Power.Connect(power, launcher);
             Radar radar = world.SpawnRadar(world.Offset(Zone, 40f, Vector3.forward));
             Meteor meteor = Hover(MeteorSize.Large, Zone, 300f);

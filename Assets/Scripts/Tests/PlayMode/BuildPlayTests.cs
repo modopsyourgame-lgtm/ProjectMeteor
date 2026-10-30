@@ -245,7 +245,7 @@ namespace ProjectMeteor.Tests
             // (예전 시험은 2000m 이상 떨어진 쌍을 무료로 잇고 다시 클릭해 끊었다.)
             PlayerController player = world.SpawnPlayer(Vector3.up);
             var build = player.GetComponent<BuildController>();
-            Extractor a = world.SpawnExtractor(TestWorld.Dir(40f, 60f), 1);
+            Extractor a = world.SpawnExtractor(TestWorld.Dir(40f, 60f), 1, 1);
             Turret b = world.SpawnTurret(world.Offset(TestWorld.Dir(40f, 60f), 60f, Vector3.right));
             PowerNetwork net = world.Gm.Power;
             Wallet wallet = world.Gm.Wallet;
@@ -309,7 +309,7 @@ namespace ProjectMeteor.Tests
             GameInput.Source = input;
             world.CreateCamera();
             PlayerController player = world.SpawnPlayer(Vector3.up);
-            Extractor extractor = world.SpawnExtractor(world.Offset(Vector3.up, 6f, player.transform.forward), 1);
+            Extractor extractor = world.SpawnExtractor(world.Offset(Vector3.up, 6f, player.transform.forward), 1, 1);
             world.Gm.Wallet.Add(1000);
             int cost = extractor.NextUpgradeCost;
 
@@ -325,6 +325,7 @@ namespace ProjectMeteor.Tests
             input.UpgradePressed = false;
 
             var upgraded = (Extractor)Building.All.Single();
+            Assert.AreSame(extractor, upgraded, "U 업그레이드는 제자리에서 진행한다");
             Assert.AreEqual(2, upgraded.Level);
             Assert.AreEqual(before - cost, world.Gm.Wallet.Amount);
             Metric.Log($"U 업그레이드: Lv1 -> Lv{upgraded.Level}, 자원 {before} -> {world.Gm.Wallet.Amount} (-{cost})");

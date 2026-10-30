@@ -637,7 +637,7 @@ namespace ProjectMeteor.Tests
                     c.Cam.transform.position = high;
                     c.Cam.transform.rotation = Quaternion.LookRotation(c.Planet.Center - high, c.SpawnForward);
                     c.Cam.fieldOfView = 70f;
-                    c.Geometry = $"카메라를 월드 좌표 한 점(스폰 지점 위 고도 6000m = 행성 중심에서 {(high - c.Planet.Center).magnitude:F0}m)에 고정하고 행성 중심을 바라봄, FOV 70도 (1B PlanetPerformancePlayTests 와 같은 값), 장면 = GameSceneDecor.Decorate(추출기 Lv1~5 + 포탑 + 전선 + 파편 3개, 건물 {decor.Extractors.Length + 1}개), 게임 진행 시간 0초부터, 행성은 자전 중, 이 구성에는 부하 세계(건물 40개 + 운석 60개)를 더하지 않는다";
+                    c.Geometry = $"카메라를 월드 좌표 한 점(스폰 지점 위 고도 6000m = 행성 중심에서 {(high - c.Planet.Center).magnitude:F0}m)에 고정하고 행성 중심을 바라봄, FOV 70도 (1B PlanetPerformancePlayTests 와 같은 값), 장면 = GameSceneDecor.Decorate(추출기 아트 슬롯 L1~L5 + 포탑 + 전선 + 파편 3개, 건물 {decor.Extractors.Length + 1}개), 게임 진행 시간 0초부터, 행성은 자전 중, 이 구성에는 부하 세계(건물 40개 + 운석 60개)를 더하지 않는다";
                     break;
                 }
                 case View.D:

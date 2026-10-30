@@ -164,6 +164,9 @@ namespace ProjectMeteor.Tests
         // ── 연결 수 ─────────────────────────────────────────────
 
         [TestCase(BuildingKind.Turret, 1)]
+        [TestCase(BuildingKind.Extractor, 3)]
+        [TestCase(BuildingKind.ExtractorTier2, 3)]
+        [TestCase(BuildingKind.ExtractorTier3, 3)]
         [TestCase(BuildingKind.Pylon, 4)]
         [TestCase(BuildingKind.WirePoleMk1, 4)]
         [TestCase(BuildingKind.WirePoleMk2, 7)]
@@ -574,9 +577,9 @@ namespace ProjectMeteor.Tests
             Vector3 stand1 = Vector3.up;
             Vector3 stand2 = world.Offset(stand1, 60f, Vector3.right);
             Vector3 stand3 = world.Offset(stand1, 120f, Vector3.right);
-            Building a = world.SpawnExtractor(world.Offset(stand1, 12f, Vector3.forward), 1);
-            Building b = world.SpawnExtractor(world.Offset(stand2, 12f, Vector3.forward), 1);
-            Building c = world.SpawnExtractor(world.Offset(stand3, 12f, Vector3.forward), 1);
+            Building a = world.SpawnExtractor(world.Offset(stand1, 12f, Vector3.forward), 1, 1);
+            Building b = world.SpawnExtractor(world.Offset(stand2, 12f, Vector3.forward), 1, 1);
+            Building c = world.SpawnExtractor(world.Offset(stand3, 12f, Vector3.forward), 1, 1);
             yield return null;
             yield return null;
 
@@ -821,8 +824,8 @@ namespace ProjectMeteor.Tests
 
             // 정면 12m 의 추출기가 조준 대상, 첫 건물은 그 옆 30m, 대조용 포탑은 반대쪽 20m
             Vector3 ahead = world.Offset(Vector3.up, 12f, Vector3.forward);
-            Building target = world.SpawnExtractor(ahead, 1);
-            Building first = world.SpawnExtractor(world.Offset(ahead, 30f, Vector3.right), 1);
+            Building target = world.SpawnExtractor(ahead, 1, 1);
+            Building first = world.SpawnExtractor(world.Offset(ahead, 30f, Vector3.right), 1, 1);
             Building other = world.SpawnTurret(world.Offset(ahead, 20f, Vector3.left));
             yield return null;
             yield return null;
@@ -847,8 +850,13 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(Gm.Wires.PreviewIsValid);
             Assert.IsFalse(build.Preview.IsVisible, "건물을 가리키면 기둥 유령은 없다");
 
-            // (2) 목표 건물에 이미 전선이 있다 (일반 건물은 1개): 빨강 + 연결 수 초과 판정, 클릭해도 거부 (지출 0, 선택 유지)
-            Assert.IsTrue(Wiring.TryConnect(target, other, out WireCheck result), result.ToString());
+            // (2) 목표 추출기의 전선 3칸을 모두 채운다: 빨강 + 연결 수 초과, 지출 0/선택 유지.
+            Building extra1 = world.SpawnTurret(world.Offset(ahead, 40f, Vector3.left));
+            Building extra2 = world.SpawnTurret(world.Offset(ahead, 40f, Vector3.right));
+            Assert.IsTrue(Wiring.TryConnect(target, extra1, out WireCheck result), result.ToString());
+            Assert.IsTrue(Wiring.TryConnect(target, extra2, out result), result.ToString());
+            Assert.IsTrue(Wiring.TryConnect(target, other, out result), result.ToString());
+            Assert.AreEqual(3, Power.WireCountOf(target));
             yield return null;
             yield return null;
             Assert.AreEqual(WireCheck.CapacityB, build.WirePreviewCheck, "조준한 건물이 가득 찼다");

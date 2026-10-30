@@ -41,7 +41,7 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(before + i, Power.SolveCount, "기존 경로는 매 프레임 정확히 한 번");
                 Power.Refresh();
                 Assert.AreEqual(before + i, Power.SolveCount, "같은 프레임의 반복 조회는 기존 경로도 재사용");
-                Assert.AreEqual(10f, turret.Grid.Production);
+                Assert.AreEqual(30f, turret.Grid.Production);
                 Assert.AreEqual(12f, turret.Grid.Consumption);
             }
             Power.LegacyRefreshPerFrame = false;
@@ -64,13 +64,13 @@ namespace ProjectMeteor.Tests
             int before = Power.SolveCount;
             int frame = Time.frameCount;
             Assert.IsTrue(Power.Connect(source, turret));
-            Assert.AreEqual(10f, turret.Grid.Production);
+            Assert.AreEqual(30f, turret.Grid.Production);
             Assert.AreEqual(before + 1, Power.SolveCount);
             Assert.IsFalse(Power.Connect(source, turret));
             Power.Refresh();
             Assert.AreEqual(before + 1, Power.SolveCount, "같은 연결은 무효화하지 않는다");
             world.Planet.SetLife(world.Planet.MaxLife * 0.5f);
-            Assert.AreEqual(5f, turret.Grid.Production);
+            Assert.AreEqual(15f, turret.Grid.Production);
             Assert.AreEqual(before + 2, Power.SolveCount);
             Assert.IsTrue(Power.Disconnect(source, turret));
             Assert.AreEqual(0f, turret.Grid.Production);
@@ -87,18 +87,18 @@ namespace ProjectMeteor.Tests
             Extractor first = world.SpawnExtractor(Vector3.up);
             Power.Refresh();
             int before = Power.SolveCount;
-            Extractor second = world.SpawnExtractor(world.Offset(Vector3.up, 30f, Vector3.forward), 2);
+            Extractor second = world.SpawnExtractor(world.Offset(Vector3.up, 30f, Vector3.forward), 1, 1);
             Power.Refresh();
-            Assert.AreEqual(32f, Power.TotalProduction);
+            Assert.AreEqual(60f, Power.TotalProduction);
             Assert.AreEqual(before + 1, Power.SolveCount);
             first.Break();
             Power.Refresh();
-            Assert.AreEqual(22f, Power.TotalProduction);
+            Assert.AreEqual(30f, Power.TotalProduction);
             Assert.AreEqual(before + 2, Power.SolveCount);
             world.Gm.Wallet.Add(1000);
             Assert.IsTrue(world.Gm.Buildings.TryUpgrade(second, out _));
             Assert.AreEqual(1, Power.Grids.Count);
-            Assert.AreEqual(38f, Power.TotalProduction);
+            Assert.AreEqual(45f, Power.TotalProduction);
             Assert.AreEqual(before + 3, Power.SolveCount, "업그레이드의 여러 무효화 알림을 다음 질의에서 한 번 처리");
         }
 
@@ -106,25 +106,25 @@ namespace ProjectMeteor.Tests
         public void OutputArrayContentAndLengthChangesInvalidate_EqualCopiesDoNot()
         {
             world = TestWorld.Create();
-            Extractor source = world.SpawnExtractor(Vector3.up, 5);
+            Extractor source = world.SpawnExtractor(Vector3.up, 2, 1);
             Assert.AreEqual(90f, source.Grid.Production);
             int before = Power.SolveCount;
-            world.Config.energy.outputByLevel[4] = 81f;
+            world.Config.energy.outputByTier[3] = 81f;
             Assert.AreEqual(81f, source.Grid.Production, "같은 배열의 원소 수정");
             Assert.AreEqual(before + 1, Power.SolveCount);
             PowerGrid same = source.Grid;
-            world.Config.energy.outputByLevel = (float[])world.Config.energy.outputByLevel.Clone();
+            world.Config.energy.outputByTier = (float[])world.Config.energy.outputByTier.Clone();
             Assert.AreSame(same, source.Grid, "참조만 바뀌고 값은 같으면 결과 재사용");
             Assert.AreEqual(before + 1, Power.SolveCount);
-            world.Config.energy.outputByLevel = new[] { 4f, 8f };
+            world.Config.energy.outputByTier = new[] { 4f, 8f };
             Assert.AreEqual(8f, source.Grid.Production, "배열 축소 시 높은 레벨은 마지막 값");
-            world.Config.energy.outputByLevel = Array.Empty<float>();
+            world.Config.energy.outputByTier = Array.Empty<float>();
             Assert.AreEqual(0f, source.Grid.Production);
             same = source.Grid;
-            world.Config.energy.outputByLevel = null;
+            world.Config.energy.outputByTier = null;
             Assert.AreSame(same, source.Grid, "null과 빈 배열의 출력은 동일하게 0");
-            world.Config.energy.outputByLevel = new[] { 1f, 2f, 3f, 4f, 5f, 6f, 7f, 8f, 9f };
-            Assert.AreEqual(5f, source.Grid.Production, "기존 스냅샷 용량보다 커져도 감지");
+            world.Config.energy.outputByTier = new[] { 1f, 2f, 3f, 4f, 5f, 6f, 7f, 8f, 9f, 10f, 11f, 12f };
+            Assert.AreEqual(4f, source.Grid.Production, "기존 9개 스냅샷 용량보다 커져도 감지");
             Assert.AreEqual(before + 4, Power.SolveCount);
         }
 
@@ -164,14 +164,14 @@ namespace ProjectMeteor.Tests
         public void AsteroidOutputMultiplierChangesInvalidateWithoutPlanetLifeChanges()
         {
             world = TestWorld.Create(asteroids: true);
-            Extractor source = (Extractor)world.SpawnBuilding(world.AsteroidNamed("L1"), BuildingKind.Extractor, Vector3.up, 3);
-            Assert.AreEqual(19f, source.Grid.Production);
+            Extractor source = (Extractor)world.SpawnBuilding(world.AsteroidNamed("L1"), BuildingKind.Extractor, Vector3.up);
+            Assert.AreEqual(15f, source.Grid.Production);
             int before = Power.SolveCount;
             world.Config.asteroid.extractorOutputMultiplier = 0.25f;
-            Assert.AreEqual(9.5f, source.Grid.Production);
+            Assert.AreEqual(7.5f, source.Grid.Production);
             Assert.AreEqual(before + 1, Power.SolveCount);
             world.Planet.SetLife(world.Planet.MaxLife * 0.5f);
-            Assert.AreEqual(9.5f, source.Grid.Production, "소행성 출력은 행성 생명력과 무관");
+            Assert.AreEqual(7.5f, source.Grid.Production, "소행성 출력은 행성 생명력과 무관");
         }
 
         [Test]
@@ -234,7 +234,7 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(meteor.IsDetected);
             int before = Power.SolveCount, snapshot = world.Gm.Detection.SnapshotCount;
             int frame = Time.frameCount;
-            world.Config.energy.outputByLevel[0] = 5f;
+            world.Config.energy.outputByTier[0] = 5f;
             Assert.IsFalse(meteor.IsDetected, "Power.Version을 먼저 읽는 탐지 캐시도 즉시 새 효율 50%를 사용");
             Assert.AreEqual(before + 1, Power.SolveCount);
             Assert.AreEqual(snapshot + 1, world.Gm.Detection.SnapshotCount);
@@ -279,7 +279,7 @@ namespace ProjectMeteor.Tests
             int before = Power.SolveCount;
             var pairs = new[] { new BuildingPair(transmitter, receiver) };
             Assert.IsTrue(Power.SetTransmissionPairs(pairs));
-            Assert.AreEqual(10f, turret.Grid.Production);
+            Assert.AreEqual(30f, turret.Grid.Production);
             Assert.AreEqual(before + 1, Power.SolveCount);
             Assert.IsFalse(Power.SetTransmissionPairs(pairs));
             Power.Refresh();

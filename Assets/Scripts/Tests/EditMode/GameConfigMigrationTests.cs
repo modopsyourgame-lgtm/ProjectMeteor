@@ -695,6 +695,12 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(buildDefaults.wirePoleMk1Cost, asset.build.wirePoleMk1Cost);
             Assert.AreEqual(buildDefaults.wirePoleMk2Cost, asset.build.wirePoleMk2Cost);
             Assert.AreEqual(buildDefaults.wirePoleMk3Cost, asset.build.wirePoleMk3Cost);
+            Assert.AreEqual(buildDefaults.extractorTier2Cost, asset.build.extractorTier2Cost);
+            Assert.AreEqual(buildDefaults.extractorTier3Cost, asset.build.extractorTier3Cost);
+            CollectionAssert.AreEqual(new EnergyConfig().outputByTier, asset.energy.outputByTier);
+            CollectionAssert.AreEqual(new EnergyConfig().levelGlow, asset.energy.levelGlow);
+            CollectionAssert.AreEqual(new EnergyConfig().upgradeCostRatios, asset.energy.upgradeCostRatios);
+            Assert.AreEqual(3, asset.energy.tierMaxLevel);
             Assert.AreEqual(JsonUtility.ToJson(new FootprintConfig()), JsonUtility.ToJson(asset.build.footprint), "점유 반경 (16단계 새 값 포함)");
 
             // 로드된 객체가 필드 초기값으로 채워진 것이 아니라 파일에 실제로 직렬화돼 있는지 YAML 텍스트로 확인한다.
@@ -722,9 +728,9 @@ namespace ProjectMeteor.Tests
             StringAssert.IsMatch(@"transmission:\s*\n\s+maxDistance: 15000\n\s+antennaHeight: 6\n\s+linkWidth: 0.12\n", yaml);
             // 10단계: HUD 그룹이 파일에 실제로 직렬화돼 있다
             StringAssert.IsMatch(@"hud:\s*\n\s+shieldListMaxLines: 4\n\s+statusPanelWidth: 580\n\s+statusPanelMaxWidth: 800\n\s+statusRowHeight: 30\n\s+statusFontSize: 21\n\s+statusPadding: 8\n\s+statusSidePadding: 32\n\s+statusGap: 8\n\s+statusWidthSlack: 4\n\s+statusBackgroundAlpha: 0.9\n", yaml);
-            StringAssert.IsMatch(@"build:\s*\n\s+buildRange: 30\n\s+footprint:\s*\n\s+gap: 1\n\s+extractorByLevel:\s*\n(\s+- [0-9.]+\n){5}\s+turret: 2.6\n\s+missileLauncher: 2.1\n\s+laser: 2.3\n\s+shieldGenerator: 2.1\n\s+radar: 5.7\n\s+pylon: 3.2\n\s+launchPad: 10.7\n\s+transmitter: 2.3\n\s+receiver: 2.5\n\s+wirePole: 0.5\n\s+nukeSilo: 7.1\n\s+extractorCost: 60\n\s+turretCost: 80\n\s+missileLauncherCost: 120\n\s+laserCost: 100\n\s+shieldGeneratorCost: 150\n\s+radarCost: 90\n\s+pylonCost: 70\n\s+launchPadCost: 100\n\s+transmitterCost: 200\n\s+receiverCost: 200\n\s+wirePoleMk1Cost: 20\n\s+wirePoleMk2Cost: 40\n\s+wirePoleMk3Cost: 70\n", yaml);
+            StringAssert.IsMatch(@"build:\s*\n\s+buildRange: 30\n\s+footprint:\s*\n\s+gap: 1\n\s+extractorByLevel:\s*\n(\s+- [0-9.]+\n){5}\s+turret: 2.6\n\s+missileLauncher: 2.1\n\s+laser: 2.3\n\s+shieldGenerator: 2.1\n\s+radar: 5.7\n\s+pylon: 3.2\n\s+launchPad: 10.7\n\s+transmitter: 2.3\n\s+receiver: 2.5\n\s+wirePole: 0.5\n\s+nukeSilo: 7.1\n\s+extractorCost: 60\n\s+turretCost: 80\n\s+missileLauncherCost: 120\n\s+laserCost: 100\n\s+shieldGeneratorCost: 150\n\s+radarCost: 90\n\s+pylonCost: 70\n\s+launchPadCost: 100\n\s+transmitterCost: 200\n\s+receiverCost: 200\n\s+wirePoleMk1Cost: 20\n\s+wirePoleMk2Cost: 40\n\s+wirePoleMk3Cost: 70\n\s+extractorTier2Cost: 240\n\s+extractorTier3Cost: 720\n", yaml);
             // 3차 3단계(16단계): 전선 그룹이 파일에 실제로 직렬화돼 있다 (키 순서 = WireConfig 의 필드 순서)
-            StringAssert.IsMatch(@"wire:\s*\n\s+maxLength: 100\n\s+pylonMaxLength: 300\n\s+metersPerCost: 25\n\s+buildingCapacity: 1\n\s+pylonCapacity: 4\n\s+poleCapacityMk1: 4\n\s+poleCapacityMk2: 7\n\s+poleCapacityMk3: 10\n\s+sagRatio: 0.03\n\s+groundClearance: 0.3\n\s+pickRadius: 0.6\n\s+aimRange: 30\n", yaml);
+            StringAssert.IsMatch(@"wire:\s*\n\s+maxLength: 100\n\s+pylonMaxLength: 300\n\s+metersPerCost: 25\n\s+buildingCapacity: 1\n\s+pylonCapacity: 4\n\s+poleCapacityMk1: 4\n\s+poleCapacityMk2: 7\n\s+poleCapacityMk3: 10\n\s+sagRatio: 0.03\n\s+groundClearance: 0.3\n\s+pickRadius: 0.6\n\s+aimRange: 30\n\s+extractorCapacity: 3\n", yaml);
             // 에셋 연결 4단계: 기계 움직임 그룹이 파일에 실제로 직렬화돼 있다
             StringAssert.IsMatch(@"motion:\s*\n\s+drillDegPerSecond: 120\n\s+gearDegPerSecond: 60\n\s+auxDrillDegPerSecond: 180\n\s+pistonCyclesPerSecond: 0.5\n\s+radarDishDegPerSecond: 15\n", yaml);
             // 에셋 연결 5단계: 아바타 그룹이 파일에 실제로 직렬화돼 있다
