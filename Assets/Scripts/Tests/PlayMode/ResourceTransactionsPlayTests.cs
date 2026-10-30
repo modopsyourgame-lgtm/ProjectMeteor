@@ -41,12 +41,13 @@ namespace ProjectMeteor.Tests
                 case BuildingKind.WirePoleMk2: return c.build.wirePoleMk2Cost;
                 case BuildingKind.WirePoleMk3: return c.build.wirePoleMk3Cost;
                 case BuildingKind.NukeSilo: return c.nuke.buildCost;
+                case BuildingKind.Headquarters: return 0;
                 default: throw new ArgumentOutOfRangeException(nameof(kind));
             }
         }
 
         [Test]
-        public void AllSixteenBuildingPrices_MatchTheIndependentWoodOreTable_AndPreserveConfiguredTotals()
+        public void AllSeventeenBuildingPrices_MatchTheIndependentWoodOreTable_AndPreserveConfiguredTotals()
         {
             Make();
             ResourceCost[] expected =
@@ -55,9 +56,10 @@ namespace ProjectMeteor.Tests
                 new ResourceCost(30,120), new ResourceCost(30,60), new ResourceCost(50,20), new ResourceCost(60,40),
                 new ResourceCost(40,160), new ResourceCost(40,160), new ResourceCost(15,5), new ResourceCost(30,10),
                 new ResourceCost(50,20), new ResourceCost(100,500), new ResourceCost(80,160), new ResourceCost(240,480),
+                ResourceCost.Zero,
             };
             Array kinds = Enum.GetValues(typeof(BuildingKind));
-            Assert.AreEqual(16, kinds.Length);
+            Assert.AreEqual(17, kinds.Length);
             foreach (BuildingKind kind in kinds)
             {
                 ResourceCost actual = Service.CostOf(kind);

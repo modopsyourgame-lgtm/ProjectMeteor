@@ -210,6 +210,7 @@ namespace ProjectMeteor.EditorTools
             var check = new SerializedObject(gm);
             check.FindProperty("spawnAsteroids").boolValue = true;
             check.FindProperty("spawnResources").boolValue = true;
+            check.FindProperty("spawnHeadquarters").boolValue = true;
             check.ApplyModifiedPropertiesWithoutUndo();
             foreach (string field in new[] { "config", "catalog", "planet", "mainCamera" })
             {

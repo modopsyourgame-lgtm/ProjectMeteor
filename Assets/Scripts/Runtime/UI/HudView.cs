@@ -69,6 +69,7 @@ namespace ProjectMeteor
 
         // 길게 누르기 진행 막대 (5차 1단계): 십자선 아래, 철거(X)가 쓰고 4단계 채집이 재사용한다
         HudHoldBar holdBar;
+        HudVitalsPanel vitals;
 
         // 위 막대 · 안내 줄의 값 캐시 (같은 값이면 문자열을 다시 만들지 않는다)
         int lastWood = int.MinValue, lastOre = int.MinValue;
@@ -88,6 +89,12 @@ namespace ProjectMeteor
         ResourceCost shipyardPromptCost = new ResourceCost(-1, -1);
         int shipyardPromptAffordable = -1, debrisPromptAmount = -1;
         int lastGameOverWave = -1, lastGameOverShot = -1, lastGameOverImpacts = -1, lastGameOverDestroyed = -1;
+        int lastGameOverReason = -1;
+        bool lastGameOverCanRestart;
+        Building repairPromptTarget;
+        ResourceCost repairPromptCost = new ResourceCost(-1, -1);
+        bool repairPromptAffordable, repairPromptDemolishable;
+        string repairPrompt = string.Empty;
 
         // 건설 메뉴의 값 캐시 (2차 10단계 수정 라운드 11): 메뉴를 열어 두고 짓는 것이 가장 흔한 상태다.
         // 키 = [도구, 설치 판정 결과(설치 도구일 때, 아니면 -1), 전선 도구의 첫 건물 종류(없으면 -1), 도구별 나무/광석 비용 x 17, 살 수 없는 도구의 비트 마스크,
@@ -227,6 +234,7 @@ namespace ProjectMeteor
 
         /// <summary>길게 누르기 진행 막대 (십자선 아래, 5차 1단계). 테스트가 보임 · 채움 · 라벨을 읽는다</summary>
         public HudHoldBar HoldBar => holdBar;
+        public HudVitalsPanel Vitals => vitals;
 
         void Start()
         {
@@ -293,6 +301,7 @@ namespace ProjectMeteor
             RectTransform bl = UiKit.Panel(root, "BottomLeft", HudLayout.BottomLeft, UiKit.PanelColor);
             cameraText = UiKit.Label(bl, "Camera", 22, TextAnchor.MiddleLeft, UiKit.TextMain, 16, 0, 300, 32);
             UiKit.Label(bl, "SettingsHint", 13, TextAnchor.MiddleLeft, UiKit.Dim, 16, 31, 300, 18).text = "[F10] 설정";
+            vitals = new HudVitalsPanel(gm, root);
 
             // 십자선 (우주선을 조종하는 동안은 숨는다)
             UiBox crossBox = HudLayout.Crosshair;
@@ -335,6 +344,7 @@ namespace ProjectMeteor
             markerPanels.Add(cross); markerPanels.Add(tp); markerPanels.Add(mp);
             markerPanels.Add(status.Rect); markerPanels.Add(shipPanel.Rect);
             markerPanels.Add(holdBar.Rect);   // 5차 1단계: 길게 누르는 동안에만 켜진다 (꺼져 있으면 마커 회피에서 빠진다)
+            markerPanels.Add(vitals.Rect);
             markerPanels.Add((RectTransform)promptText.transform.parent);
             markerPanels.Add((RectTransform)toastText.transform.parent);
 
@@ -375,15 +385,18 @@ namespace ProjectMeteor
             // 우주선을 조종하는 동안(3차 2단계)에는 십자선 · 조준 건물 정보 · 건설 메뉴 · 상호작용 안내가 숨고 우주선 계기 패널이 켜진다
             Spaceship ship = PilotedShip();
             bool piloting = ship != null;
-            if (crosshair.activeSelf == piloting) crosshair.SetActive(!piloting);
+            bool dead = gm.PlayerHealth != null && gm.PlayerHealth.IsDead;
+            bool hideAim = piloting || dead;
+            if (crosshair.activeSelf == hideAim) crosshair.SetActive(!hideAim);
 
             RefreshTopBars();
             status.Refresh(ship);
-            RefreshTarget(piloting);
+            vitals.Refresh();
+            RefreshTarget(hideAim);
             // 한 경로에서 우선순위를 정해 채집 중 막대를 매 프레임 숨겼다 다시 만들지 않는다.
-            holdBar.Refresh(interactor, piloting, gm.PlayerControlActive && (build == null || !build.MenuOpen) ? gathering : null);
+            holdBar.Refresh(interactor, hideAim, gm.PlayerControlActive && (build == null || !build.MenuOpen) ? gathering : null);
             RefreshPrompts(piloting);
-            RefreshMenu(piloting);
+            RefreshMenu(hideAim);
             shipPanel.Refresh(ship);
             RefreshGameOver();
         }
@@ -539,11 +552,13 @@ namespace ProjectMeteor
             targetPanelRect.sizeDelta = defense ? TurretPanelSize : TargetPanelSize;
             string grid = g != null ? "전력망  생산 " + F(g.Production) + " / 소비 " + F(g.Consumption) : "전력망 없음";
             string wires = WireUsageLine(b);   // 3차 3단계: 모든 건물에 '전선 연결 n/m' 줄 (전선만 센다). 정수 둘이 그대로이면 같은 문자열
+            string title = "<b>" + b.DisplayName + "</b>";
+            string hp = HudText.HealthSuffix(Mathf.CeilToInt(b.HitPoints), Mathf.CeilToInt(b.MaxHitPoints));
 
             var extractor = b as Extractor;
             if (extractor != null)
             {
-                targetText.text = "<b>" + extractor.DisplayName + "</b>  /  최대 Lv." + extractor.MaxLevel
+                targetText.text = title + "  /  최대 Lv." + extractor.MaxLevel + hp
                     + "\n" + ExtractorOutputText(extractor.OnAsteroid, extractor.Production, extractor.BaseOutput, gm.Planet.LifeRatio, extractor.AsteroidMultiplier)
                     + "\n" + grid
                     + "\n" + wires
@@ -554,7 +569,7 @@ namespace ProjectMeteor
             var turret = b as Turret;
             if (turret != null)
             {
-                targetText.text = "<b>" + turret.DisplayName + "</b>"
+                targetText.text = title + hp
                     + "\n소비  " + F(turret.Consumption) + "   효율  " + (turret.Efficiency * 100f).ToString("0", Inv) + "%"
                     + "\n" + grid
                     + "\n" + wires
@@ -567,7 +582,7 @@ namespace ProjectMeteor
             {
                 float efficiency = nuke.PowerSatisfaction;
                 string remaining = efficiency > 0 ? (nuke.ReloadRemaining / efficiency).ToString("0.0", Inv) + "초" : "정지";
-                targetText.text = "<b>핵 사일로</b>  [T] 자동 " + (nuke.Automatic ? "켬" : "끔")
+                targetText.text = "<size=18>" + title + "  [T] 자동 " + (nuke.Automatic ? "켬" : "끔") + hp + "</size>"
                     + "\n소비  " + F(nuke.Consumption) + "   효율  " + (efficiency * 100f).ToString("0", Inv) + "%"
                     + "\n" + grid + "\n" + wires
                     + "\n상태  " + NukeStateText(nuke.State) + " / 재장전 " + remaining
@@ -578,7 +593,7 @@ namespace ProjectMeteor
             var missile = b as MissileLauncher;
             if (missile != null)
             {
-                targetText.text = "<b>" + missile.DisplayName + "</b>"
+                targetText.text = title + hp
                     + "\n소비  " + F(missile.Consumption) + "   효율  " + (missile.Efficiency * 100f).ToString("0", Inv) + "%"
                     + "\n" + grid
                     + "\n" + wires
@@ -590,7 +605,7 @@ namespace ProjectMeteor
             var laser = b as Laser;
             if (laser != null)
             {
-                targetText.text = "<b>" + laser.DisplayName + "</b>"
+                targetText.text = title + hp
                     + "\n소비  " + F(laser.Consumption) + "   효율  " + (laser.Efficiency * 100f).ToString("0", Inv) + "%"
                     + "\n" + grid
                     + "\n" + wires
@@ -603,7 +618,7 @@ namespace ProjectMeteor
             if (shield != null)
             {
                 ShieldConfig sc = gm.Config.shield;
-                targetText.text = "<b>" + shield.DisplayName + "</b>"
+                targetText.text = title + hp
                     + "\n소비  " + F(sc.energyConsumption) + "   효율  " + (shield.Efficiency * 100f).ToString("0", Inv) + "%"
                     + "\n" + grid
                     + "\n" + wires
@@ -616,7 +631,7 @@ namespace ProjectMeteor
             if (radar != null)
             {
                 float here = (float)DetectionAltitudeAtRadar(radar);
-                targetText.text = "<b>" + radar.DisplayName + "</b>"
+                targetText.text = title + hp
                     + "\n소비  " + F(radar.Consumption) + "   효율  " + (radar.Efficiency * 100f).ToString("0", Inv) + "%"
                     + "\n" + grid
                     + "\n" + wires
@@ -629,7 +644,7 @@ namespace ProjectMeteor
             if (pylon != null)
             {
                 pylon.CountLinks(out int linkedBuildings, out int linkedPylons);
-                targetText.text = "<b>" + pylon.DisplayName + "</b>  /  중계 전용 (발전 · 소비 없음)"
+                targetText.text = "<size=17>" + title + "  /  중계 전용 (발전 · 소비 없음)" + hp + "</size>"
                     + "\n" + PylonLinkText(pylon.Radius, linkedBuildings, linkedPylons)
                     + "\n" + wires
                     + "\n" + grid
@@ -640,7 +655,7 @@ namespace ProjectMeteor
             if (relay != null)
             {
                 RelayNode partner = relay.Partner;
-                targetText.text = "<b>" + relay.DisplayName + "</b>  /  중계 전용 (발전 · 소비 없음)"
+                targetText.text = "<size=17>" + title + "  /  중계 전용 (발전 · 소비 없음)" + hp + "</size>"
                     + "\n" + RelayPartnerText(partner != null ? partner.DisplayName : null, partner != null && partner.Body != null ? partner.Body.DisplayName : null,
                         relay.PartnerDistance, gm.Config.transmission.maxDistance)
                     + "\n" + RelayStateText(relay.State)
@@ -653,7 +668,7 @@ namespace ProjectMeteor
             if (pole != null)
             {
                 // 전선 기둥 Mk1~Mk3 (3차 3단계): 이름에 등급이 들어 있다. 연결 수 한도가 등급마다 다르다 (4 / 7 / 10)
-                targetText.text = "<b>" + pole.DisplayName + "</b>  /  중계 전용"
+                targetText.text = title + "  /  중계 전용" + hp
                     + "\n" + wires
                     + "\n" + grid
                     + "\n" + PylonGridText(g != null ? g.Satisfaction : 0f, g != null ? g.NodeIds.Count : 0);
@@ -662,10 +677,10 @@ namespace ProjectMeteor
             var launchPad = b as LaunchPad;
             if (launchPad != null)
             {
-                targetText.text = "<b>" + launchPad.DisplayName + "</b>  /  소비전력 없음" + "\n" + wires; // 우주선 건조소 (3차 2단계: 건조 · 호출 · 탑승 안내는 하단 안내 줄이 한다)
+                targetText.text = "<size=18>" + title + "  /  소비전력 없음" + hp + "</size>" + "\n" + wires;
                 return;
             }
-            targetText.text = b.DisplayName + "\n" + wires;
+            targetText.text = title + hp + "\n" + grid + "\n" + wires;
         }
 
         // 표시하지 않는 값은 키에 넣지 않는다. 이름이 문자열을 생성하는 추출기(DisplayName)도 여기서는 종류 · 레벨만 읽는다.
@@ -674,6 +689,8 @@ namespace ProjectMeteor
         void CaptureTargetKey(Building b, PowerGrid grid)
         {
             targetKey.Add((int)b.Kind);
+            targetKey.Add(Mathf.CeilToInt(b.HitPoints));
+            targetKey.Add(Mathf.CeilToInt(b.MaxHitPoints));
             targetKey.Add(gm.Power.WireCountOf(b));
             targetKey.Add(b.WireCapacity);
             if (b is LaunchPad) return; // 건조소 패널에는 전력망 줄이 없다.
@@ -1099,7 +1116,12 @@ namespace ProjectMeteor
             SpaceshipSystem ships = gm.Ships;
             PlayerController player = gm.Player;
             var aimedPad = interactor != null ? interactor.AimedBuilding as LaunchPad : null;
-            if (gm.State == GameState.Playing && !gm.InputLive)
+            Building aimed = interactor != null ? interactor.AimedBuilding : null;
+            if (gm.PlayerHealth != null && gm.PlayerHealth.IsDead)
+            {
+                prompt = string.Empty;
+            }
+            else if (gm.State == GameState.Playing && !gm.InputLive)
             {
                 prompt = PausedPromptText;
             }
@@ -1111,6 +1133,19 @@ namespace ProjectMeteor
             {
                 // 5차 1단계: X 를 길게 누르는 중(철거)이면 진행 라벨이 다른 안내보다 먼저다 - 지금 하고 있는 동작이라 탑승 · 건조 · 줍기 안내보다 중요하다
                 prompt = holdBar.Label;
+            }
+            else if (gm.PlayerControlActive && aimed != null && aimed.IsAlive && aimed.IsDamaged)
+            {
+                ResourceCost cost = gm.Buildings.RepairCostOf(aimed);
+                bool affordable = gm.Wallet.CanAfford(cost);
+                bool demolishable = gm.Buildings.CanDemolish(aimed) == null;
+                if (aimed != repairPromptTarget || cost != repairPromptCost || affordable != repairPromptAffordable || demolishable != repairPromptDemolishable)
+                {
+                    repairPromptTarget = aimed; repairPromptCost = cost;
+                    repairPromptAffordable = affordable; repairPromptDemolishable = demolishable;
+                    repairPrompt = HudText.RepairHint(cost, affordable, demolishable, warnHex);
+                }
+                prompt = repairPrompt;
             }
             else if (ships != null && player != null && ships.CanBoard(player, out _))
             {
@@ -1357,16 +1392,21 @@ namespace ProjectMeteor
 
             GameStats s = gm.Stats;
             int wave = gm.Waves.WaveNumber;
-            if (wave == lastGameOverWave && s.MeteorsShotDown == lastGameOverShot && s.MeteorImpacts == lastGameOverImpacts && s.BuildingsDestroyed == lastGameOverDestroyed) return;
+            int reason = (int)gm.EndReason;
+            bool canRestart = gm.CanRestart;
+            if (wave == lastGameOverWave && s.MeteorsShotDown == lastGameOverShot && s.MeteorImpacts == lastGameOverImpacts && s.BuildingsDestroyed == lastGameOverDestroyed
+                && reason == lastGameOverReason && canRestart == lastGameOverCanRestart) return;
             lastGameOverWave = wave;
             lastGameOverShot = s.MeteorsShotDown;
             lastGameOverImpacts = s.MeteorImpacts;
             lastGameOverDestroyed = s.BuildingsDestroyed;
+            lastGameOverReason = reason;
+            lastGameOverCanRestart = canRestart;
             gameOverTitle.text = "GAME OVER";
-            gameOverBody.text = "행성이 파괴되었습니다\n\n"
+            gameOverBody.text = (gm.EndReason == GameOverReason.HeadquartersDestroyed ? "본부가 파괴되었습니다\n\n" : "행성이 파괴되었습니다\n\n")
                 + "웨이브 " + wave + " 까지 버텼습니다\n"
                 + "격추 " + s.MeteorsShotDown + "  ·  지표 충돌 " + s.MeteorImpacts + "  ·  파괴된 시설 " + s.BuildingsDestroyed
-                + "\n\n<color=#" + UiKit.Hex(UiKit.Accent) + ">[R] 다시 시작</color>";
+                + (canRestart ? "\n\n<color=#" + UiKit.Hex(UiKit.Accent) + ">[R] 다시 시작</color>" : "\n\n잠시 후 다시 시작할 수 있습니다");
         }
 
         static string Mark(bool selected) => selected ? ">" : " ";

@@ -83,6 +83,49 @@ namespace ProjectMeteor.Tests
         const string AssetPath = "Assets/Settings/GameConfig.asset";
 
         [Test]
+        public void Migration27_AddsHealthAndHeadquarters_AndPreservesCustomizedValues()
+        {
+            GameConfig c = ScriptableObject.CreateInstance<GameConfig>();
+            try
+            {
+                c.schemaVersion = 26; c.health = null; c.headquarters = null;
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 26, GameConfigMigrations.Apply(c));
+                Assert.AreEqual(JsonUtility.ToJson(new BuildingHealthConfig()), JsonUtility.ToJson(c.health));
+                Assert.AreEqual(JsonUtility.ToJson(new HeadquartersConfig()), JsonUtility.ToJson(c.headquarters));
+                c.schemaVersion = 26;
+                c.health.hitPointsByKind = new[] { 19f, 27f };
+                c.health.playerHitPoints = 77; c.health.repairRatio = .7f;
+                c.health.respawnSeconds = 12; c.health.deathResourceLossRatio = .1f;
+                c.headquarters.production = 33; c.headquarters.repairReferenceCost = 500; c.headquarters.repairReferenceWood = 120;
+                c.wire.hqCapacity = 4; c.build.footprint.headquarters = 6;
+                string health = JsonUtility.ToJson(c.health), hq = JsonUtility.ToJson(c.headquarters);
+                GameConfigMigrations.Apply(c);
+                Assert.AreEqual(health, JsonUtility.ToJson(c.health));
+                Assert.AreEqual(hq, JsonUtility.ToJson(c.headquarters));
+                Assert.AreEqual(4, c.wire.hqCapacity); Assert.AreEqual(6, c.build.footprint.headquarters);
+                Assert.AreEqual(0, GameConfigMigrations.Apply(c));
+            }
+            finally { Object.DestroyImmediate(c); }
+        }
+
+        [Test]
+        public void HealthAsset_StoresTheNewGroupsAndSpecifiedHeadquartersDefaults()
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<GameConfig>(AssetPath);
+            Assert.IsNotNull(asset); Assert.GreaterOrEqual(asset.schemaVersion, 27);
+            Assert.AreEqual(JsonUtility.ToJson(new BuildingHealthConfig()), JsonUtility.ToJson(asset.health));
+            Assert.AreEqual(JsonUtility.ToJson(new HeadquartersConfig()), JsonUtility.ToJson(asset.headquarters));
+            Assert.AreEqual(17, asset.health.hitPointsByKind.Length);
+            Assert.AreEqual(1000, asset.health.MaximumFor(BuildingKind.Headquarters));
+            Assert.AreEqual(100, asset.health.playerHitPoints);
+            Assert.AreEqual(5, asset.health.respawnSeconds);
+            Assert.AreEqual(.2f, asset.health.deathResourceLossRatio);
+            Assert.AreEqual(20, asset.headquarters.production);
+            Assert.AreEqual(3, asset.wire.hqCapacity);
+            Assert.AreEqual(5.7f, asset.build.footprint.headquarters);
+        }
+
+        [Test]
         public void Migration26_AddsResources_AndPreservesEveryCustomizedField()
         {
             GameConfig c = ScriptableObject.CreateInstance<GameConfig>();

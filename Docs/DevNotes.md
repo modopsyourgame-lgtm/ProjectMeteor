@@ -381,3 +381,14 @@ NukeEffects는 기존 Fx 진입점에서 호출하며 카메라 진동은 Player
 - GatheringController는1권총/2채집(메뉴닫힘때만),FireHeld실시간. 같은광석은주기마다반복,대상변경진행0,고갈뒤재생되어도누름을풀어야재개. ResourceField.TryPick가차폐를처리하고TryGather가지급한다. HudHoldBar는철거우선→채집→Hide단일경로(중간Hide는캐시를깨고매프레임할당을만든다).
 - 배치PlayMode의새카메라는자동GameView렌더를가정하지말것. GPU스파이크는지원URP SingleCameraRequest를명시실행하고endCameraRendering/실제RT픽셀/Profiler카운터를함께단정한다. API제출수와정상GC0만으로그려졌다고주장할수없다. UnityStats는빈화면복귀후에도이전렌더값이남을수있으므로Profiler ON/OFF대조를근거로쓴다.
 - PlayerCameraRig.AimRay는카메라광선의시작을플레이어머리평면으로당긴다. 카메라만뒤로이동해서사거리밖을구성하지말고플레이어를이동후TryPick=false같은구성단정을먼저둔다.
+
+
+## 5차 5단계 (Codex): 본부·체력·수리·부활
+
+- `BuildingKind.Headquarters=16`이며 건설 도구는 추가하지 않는다. 서비스 비용0, 별도 기본 도형 프리팹/카탈로그, 생산20·전선3·점유5.7m다. `GameManager.CreateForTests`/`TestWorld.Create` 마지막 `withHeadquarters=false`, 실제 씬은 `spawnHeadquarters=true`를 명시한다. 기존 씬 시험은 `GameSceneDecor.PrepareScene`가 본부를 조용히 제거하고 플레이어를 `DropZone.CenterWorldDirection`에 복원한다.
+- 아군은 `IHealthTarget`이다. `Building`/`PlayerHealth`에 `HitPoints`, `MaxHitPoints`, `IsAlive`, `HitPosition`, `Body`, `TakeHit`가 있고 **IDamageable을 구현하지 않는다**. 권총의 아군 사격을 피하기 위함이다. ShieldGenerator의 `Health`는 돔 체력이므로 새 건물 본체 체력과 혼동하지 않는다. 건물 최대HP는 `health.hitPointsByKind`의 enum 순서17항, 최대값을 줄이면 현재HP도 줄지만 키워도 자동 치유하지 않는다.
+- `BuildingService.RepairCostOf/TryRepair`는 설치비만 기준으로 손실HP 비율×repairRatio(.5)를 성분별 올림한다. 무료 HQ의 수리 기준은 `headquarters.repairReferenceCost=200`, Wood=100이다. 업그레이드 지출은 수리에 포함하지 않는다. `HealthMath.RepairCostForHealth`는 가격×손실HP×비율을 계산한 뒤 최대HP로 나눈다. 먼저 float 비율100/150을 만들면 광석20이21로 올림되는 결함이 있으므로 실제 서비스는 3인수 비율 API를 사용하지 않는다.
+- 본부 등록은 첫 활성 본부만 채택하며 GM이 `Destroyed`를 구독한다. **Break는 OnRemoved 다음에 Destroyed를 발송한다. HQ 구독 해제는 OnDisable에서만 한다.** Dismantle/씬 정리는 게임오버를 일으키지 않는다. 행성/HQ 사망은 `EndGame(reason)` 한 경로로 알림을 한 번만 보내며 `EndReason`으로 구분한다. R 입력은 종료 후 unscaled1초 유예 뒤에만 재시작한다.
+- PlayerHealth는 ISimStep.World에 등록한다. 사망 시 각 자원의20%를 내림해 한 번만 잃고, PlayTime+5에 살아 있는 본부의 현재 천체로 같은 객체를 부활시킨다. `gm.HeadquartersExitDirection()`은 현재 HQ 방향에서 점유+3m 벗어난 월드 방향이며 시작/부활이 공유한다. 탑승 중 피해와 자동 회복은 없다. 죽으면 실제 이동/관성, 캡슐, 몸·권총·채집도구와 입력을 차단하되 카메라는 유지한다. Avatar.Apply가 사망 표시를 다시 켜지 않도록 dead 상태도 유지한다.
+- HUD Vitals는 bottom-left330x96, x24/y84다. 중앙698px 메뉴와 겹치지 않는 최소 캔버스는1058이다. 새 패널을 포함하면 Panels는12개이고 HoldBar는 계속 별도다. HP suffix와 수리 두 성분 가격/부족 여부를 캐시키에 넣고, **LaunchPad의 조기 반환 앞에서 HP키를 수집한다**. GameOver 캐시는 사유/CanRestart를 함께 본다.
+- 실제 기본 씬에서 HQ+포탑2+추출기2+전선4를 건설 API로 검증한다. 건물80W/200O+전선5W, 시작150W/250O→잔액65W/50O, 생산80/소비24. 시험에서 Fund/준비금은 쓰지 않는다. `GameStats.BuildingDamageTaken/HeadquartersDamageTaken/PlayerDamageTaken/PlayerDeaths/PlayerRespawns`는 이후30분 흐름 보고의 누적 실제 피해/사망 근거다. 직접 Break는 남은HP 손실을 세고 TakeHit→Break는 이중 집계하지 않으며 Dismantle은 피해로 세지 않는다.

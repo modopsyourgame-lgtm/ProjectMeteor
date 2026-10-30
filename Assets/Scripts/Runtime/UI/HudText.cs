@@ -403,6 +403,23 @@ namespace ProjectMeteor
             return WaveTitle(waveNumber, multiplier, effectiveTenths, tagColorHex) + "\n" + (over ? WaveEnded : ImpactLine(kind, value, tenths));
         }
 
+        public static string HealthSuffix(int hitPoints, int maximum)
+            => "  <size=15>HP " + hitPoints.ToString(Inv) + "/" + maximum.ToString(Inv) + "</size>";
+
+        public static string Vitals(int playerHp, int playerMax, int hqHp, int hqMax, bool dead, int remaining)
+        {
+            string player = playerHp < 0 ? "플레이어  -" : "플레이어  " + playerHp.ToString(Inv) + " / " + playerMax.ToString(Inv);
+            string headquarters = hqHp < 0 ? "본부  -" : "본부  " + hqHp.ToString(Inv) + " / " + hqMax.ToString(Inv);
+            return player + "\n" + headquarters + (dead ? "\n<size=18>부활까지 " + remaining.ToString(Inv) + "초</size>" : string.Empty);
+        }
+
+        public static string RepairHint(ResourceCost cost, bool affordable, bool demolishable, string warningHex)
+        {
+            string price = cost.ToString();
+            if (!affordable) price = "<color=#" + warningHex + ">" + price + "</color>";
+            return "[R] 수리  " + price + (demolishable ? "  ·  [X] 길게: 철거" : string.Empty);
+        }
+
         // ── 길게 누르기 진행 (5차 1단계) ────────────────────────
 
         /// <summary>

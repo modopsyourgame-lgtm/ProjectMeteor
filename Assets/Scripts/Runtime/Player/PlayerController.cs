@@ -34,6 +34,7 @@ namespace ProjectMeteor
         float supportTimer;      // 건물 위에 서 있었던 시간 여유
         bool initialized;
         bool riding;             // 우주선에 타고 있다 (3차 2단계: 2차 8단계에는 로켓이었다)
+        bool dead;
         readonly Collider[] overlaps = new Collider[16];
 
         public bool IsGrounded { get; private set; }
@@ -43,6 +44,16 @@ namespace ProjectMeteor
         /// 시점 회전도 하지 않는다 (마우스는 기체 회전이다). 어느 천체에도 서 있지 않으므로 <see cref="CurrentBody"/> 는 null 이고 충돌체도 꺼진다. 내릴 때 <see cref="EndRide"/>.
         /// </summary>
         public bool IsRiding => riding;
+
+        /// <summary>사망 중에는 관성·중력·충돌을 포함한 이동을 멈춘다. 천체의 자전/공전 추적과 카메라는 유지한다.</summary>
+        public void SetDead(bool value)
+        {
+            dead = value;
+            planar = Vector3.zero;
+            verticalSpeed = 0;
+            supportTimer = 0;
+            if (body != null) body.enabled = !dead && !riding;
+        }
         public Vector3 Up => transform.up;
         public Vector3 Velocity => (current != null ? current.transform.rotation * planar : planar) + transform.up * verticalSpeed;
 
@@ -255,7 +266,7 @@ namespace ProjectMeteor
         public void EndRide(CelestialBody target, Vector3 localDirection, float altitude = 0f, Vector3? worldFacing = null)
         {
             riding = false;
-            if (body != null) body.enabled = true;
+            if (body != null) body.enabled = !dead;
             EnterBody(target, localDirection, altitude, worldFacing ?? Vector3.forward);
         }
 
@@ -264,7 +275,7 @@ namespace ProjectMeteor
             EnsureInit();
             if (!initialized) return;
 
-            if (riding) return;   // 우주선이 위치 · 자세를 정한다 (마우스는 기체 회전이므로 시점도 돌리지 않는다)
+            if (riding || dead) return;   // 우주선이 위치 · 자세를 정하거나 사망 중이면 이동하지 않는다.
 
             Vector2 move = Vector2.zero;
             bool jump = false;
@@ -284,7 +295,7 @@ namespace ProjectMeteor
         public void Step(float dt, Vector2 move, bool jump, float yawDeltaDeg)
         {
             EnsureInit();
-            if (!initialized || dt <= 0f || current == null || riding) return;
+            if (!initialized || dt <= 0f || current == null || riding || dead) return;
             if (ExternallyMoved) CaptureLocal(); // 텔레포트 등 외부에서 옮긴 경우 새 위치를 로컬 상태로 받아들인다.
 
             // 계산은 전부 천체 로컬 좌표(천체 중심이 원점)에서 한다. 월드 좌표는 마지막에 천체 포즈로 다시 만든다.

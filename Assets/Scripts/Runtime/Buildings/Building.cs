@@ -8,21 +8,26 @@ namespace ProjectMeteor
     /// 건물 종류. 값은 뒤에 추가한다 (2차 4단계: 미사일 발사대 / 레이저 / 보호막 발생기, 5단계: 레이더, 6단계: 송전탑, 8단계: 로켓 발사대(3차 2단계에서 우주선 건조소), 9단계: 송신기 / 수신기,
     /// 3차 3단계: 전선 기둥 Mk1 / Mk2 / Mk3 - 같은 모델에 Accent 색만 다르고 연결 수 4 / 7 / 10).
     /// </summary>
-    public enum BuildingKind { Extractor, Turret, MissileLauncher, Laser, ShieldGenerator, Radar, Pylon, LaunchPad, Transmitter, Receiver, WirePoleMk1, WirePoleMk2, WirePoleMk3, NukeSilo, ExtractorTier2, ExtractorTier3 }
+    public enum BuildingKind { Extractor, Turret, MissileLauncher, Laser, ShieldGenerator, Radar, Pylon, LaunchPad, Transmitter, Receiver, WirePoleMk1, WirePoleMk2, WirePoleMk3, NukeSilo, ExtractorTier2, ExtractorTier3, Headquarters }
 
     /// <summary>지표에 세우는 시설의 공통 기반. 전력망의 노드이기도 하다.</summary>
-    public abstract class Building : MonoBehaviour
+    public abstract class Building : MonoBehaviour, IHealthTarget
     {
         /// <summary>살아 있는 모든 시설. 운석 충돌 판정/배치 간격 판정/전력망 계산이 이 목록을 쓴다.</summary>
         public static readonly List<Building> All = new List<Building>();
 
         static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+        static readonly BuildingHealthConfig FallbackHealth = new BuildingHealthConfig();
 
         [SerializeField] Transform wireAnchor;
 
         MaterialPropertyBlock block;
         Renderer[] renderers;
         CelestialBody body;
+        Collider hitCollider;
+        bool hitColliderSearched;
+        bool hitPointsInitialized;
+        float hitPoints;
 
         public abstract BuildingKind Kind { get; }
         public abstract string DisplayName { get; }
@@ -34,6 +39,80 @@ namespace ProjectMeteor
         public virtual float Consumption => 0f;
 
         public bool IsDestroyed { get; private set; }
+
+        /// <summary>건물 본체 체력. 종류별 최대값을 처음 읽을 때 초기화하고 설정 변경으로 저절로 회복하지 않는다.</summary>
+        public float HitPoints
+        {
+            get
+            {
+                EnsureHitPoints();
+                return hitPoints;
+            }
+        }
+
+        public float MaxHitPoints
+        {
+            get
+            {
+                GameManager gm = GameManager.Instance;
+                BuildingHealthConfig settings = gm != null && gm.Config.health != null ? gm.Config.health : FallbackHealth;
+                return settings.MaximumFor(Kind);
+            }
+        }
+
+        public float HitPointRatio => HitPoints / MaxHitPoints;
+        public bool IsDamaged => !IsDestroyed && HitPoints < MaxHitPoints;
+        public bool IsAlive => !IsDestroyed && HitPoints > 0f;
+
+        public Vector3 HitPosition
+        {
+            get
+            {
+                if (!hitColliderSearched)
+                {
+                    hitCollider = GetComponent<Collider>();
+                    hitColliderSearched = true;
+                }
+                return hitCollider != null && hitCollider.enabled && gameObject.activeInHierarchy ? hitCollider.bounds.center : transform.position;
+            }
+        }
+
+        void EnsureHitPoints()
+        {
+            if (IsDestroyed) { hitPoints = 0f; return; }
+            float maximum = MaxHitPoints;
+            if (!hitPointsInitialized)
+            {
+                hitPoints = maximum;
+                hitPointsInitialized = true;
+            }
+            else hitPoints = Mathf.Min(hitPoints, maximum);
+        }
+
+        /// <summary>유한한 양수 피해만 받는다. 마지막 피해도 기존 파괴 경로를 한 번만 통과한다.</summary>
+        public void TakeHit(float amount)
+        {
+            if (!(amount > 0f) || float.IsInfinity(amount) || !IsAlive) return;
+            float before = hitPoints;
+            hitPoints = Mathf.Max(0f, before - amount);
+            RecordDamage(GameManager.Instance, before - hitPoints);
+            if (hitPoints <= 0f) Break();
+        }
+
+        /// <summary>수리 결제를 마친 서비스가 호출한다. 이미 제거된 건물은 복구하지 않는다.</summary>
+        public void RestoreHitPoints()
+        {
+            if (IsDestroyed) return;
+            hitPoints = MaxHitPoints;
+            hitPointsInitialized = true;
+        }
+
+        void RecordDamage(GameManager gm, float amount)
+        {
+            if (gm == null || !(amount > 0f)) return;
+            gm.Stats.BuildingDamageTaken += amount;
+            if (Kind == BuildingKind.Headquarters) gm.Stats.HeadquartersDamageTaken += amount;
+        }
 
         /// <summary>이 시설이 세워진 천체. 건물은 천체의 자식이므로 부모 체인에서 찾아 캐시한다. 천체 밖에 있으면 null.</summary>
         public CelestialBody Body
@@ -166,13 +245,16 @@ namespace ProjectMeteor
         public void Break()
         {
             if (IsDestroyed) return;
+            float remainingHitPoints = HitPoints;
             IsDestroyed = true;
+            hitPoints = 0f;
             All.Remove(this);
             OnRemoved();
 
             GameManager gm = GameManager.Instance;
             if (gm != null)
             {
+                RecordDamage(gm, remainingHitPoints);
                 gm.Power.RemoveBuilding(this);
                 gm.Stats.BuildingsDestroyed++;
             }
@@ -189,6 +271,7 @@ namespace ProjectMeteor
         {
             if (IsDestroyed) return;
             IsDestroyed = true;
+            hitPoints = 0f;
             All.Remove(this);
             OnRemoved();
 

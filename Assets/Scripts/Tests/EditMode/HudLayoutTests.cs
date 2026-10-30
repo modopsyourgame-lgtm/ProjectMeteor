@@ -64,6 +64,11 @@ namespace ProjectMeteor.Tests
             Rect bl = HudLayout.BottomLeft.ToRect(canvas);
             Assert.AreEqual(24f, bl.xMin, 1e-4f);
             Assert.AreEqual(1080f - 24f, bl.yMax, 1e-4f);
+            Rect vitals = HudLayout.Vitals.ToRect(canvas);
+            Assert.AreEqual(new Vector2(330, 96), vitals.size);
+            Assert.AreEqual(24f, vitals.xMin, 1e-4f);
+            Assert.AreEqual(1080f - 84f, vitals.yMax, 1e-4f);
+            Assert.Greater(bl.yMin, vitals.yMax, "카메라 패널과 체력 사이 8px");
             // 가운데 십자선 32x32
             Rect cross = HudLayout.Crosshair.ToRect(canvas);
             Assert.AreEqual(960f, cross.center.x, 1e-4f);
@@ -140,7 +145,7 @@ namespace ProjectMeteor.Tests
                 // 조종 중에는 십자선 · 조준 정보 · 건설 메뉴가 숨지만 (3차 2단계), 전부 한꺼번에 켠 채로도 겹치지 않게 잡았다 - 그래서 무엇이 숨든 안전하다.
                 List<NamedRect> panels = HudLayout.Panels(canvas, hud);
                 AssertInsideAndDisjoint(panels, canvas, res + " 최대 상태");
-                Assert.AreEqual(11, panels.Count, "상단 3 + 상태 + 좌하단 + 안내 + 알림 + 십자선 + 조준 + 건설 메뉴 + 우주선 계기");
+                Assert.AreEqual(12, panels.Count, "상단 3 + 상태 + 좌하단 + 안내 + 알림 + 십자선 + 조준 + 건설 메뉴 + 체력 + 우주선 계기");
                 Assert.IsTrue(panels.Exists(p => p.Name == "ShipPanel"), "우주선 계기 패널이 목록에 있다");
 
                 report.Append(res.x).Append('x').Append(res.y).Append(" 캔버스 ").Append(canvas.x.ToString("F1")).Append('x').Append(canvas.y.ToString("F1")).Append(" 패널 ")
@@ -324,12 +329,12 @@ namespace ProjectMeteor.Tests
         public void TheBuildMenu_IsInsideTheScreen_AndClearOfEveryOtherPanel_AtTheUltraWideResolutionsToo()
         {
             // 3차 4단계: 21:9도 세로 1080 캔버스로 계산해서 상태/조준 패널을 포함한 전체 겹침 검사를 한다.
-            // 메뉴는 세로 가운데에 있어 위 끝 = (캔버스 높이 - 698) / 2 가 좌상단 패널 아래 끝(148) 이상이어야 하므로 캔버스 높이는 994 이상이 필요하다.
+            // 메뉴 아래 끝이 체력 패널의 위 끝을 넘지 않아야 하므로 698 + 2 x (84+96) = 1058px이 필요하다.
             var hud = new HudConfig();
             var report = new StringBuilder();
             float topLeftBottom = HudLayout.TopLeft.ToRect(new Vector2(1920f, 1080f)).yMax;   // 148 (위쪽 패널이라 캔버스 크기와 무관)
-            float neededHeight = 2f * topLeftBottom + HudLayout.BuildMenu.Size.y;
-            Assert.AreEqual(994f, neededHeight, 1e-4f, "좌상단 패널 아래 끝 148 x 2 + 메뉴 698");
+            float neededHeight = Mathf.Max(2f * topLeftBottom + HudLayout.BuildMenu.Size.y, HudLayout.MinimumCanvasHeight);
+            Assert.AreEqual(1058f, neededHeight, 1e-4f, "체력 패널의 아래 여백84 + 높이96을 두 배 + 메뉴698");
             foreach (Vector2Int res in Resolutions)
             {
                 Vector2 canvas = HudLayout.CanvasSize(res.x, res.y);

@@ -13,6 +13,7 @@ namespace ProjectMeteor
         const string TreeName = "나무", OreName = "광석";
 
         PlayerController player;
+        PlayerHealth health;
         PlayerCameraRig rig;
         BuildController build;
         PlayerInteractor interactor;
@@ -33,6 +34,7 @@ namespace ProjectMeteor
         void Awake()
         {
             player = GetComponent<PlayerController>();
+            health = GetComponent<PlayerHealth>();
             rig = GetComponent<PlayerCameraRig>();
             build = GetComponent<BuildController>();
             interactor = GetComponent<PlayerInteractor>();
@@ -56,6 +58,14 @@ namespace ProjectMeteor
             if (Tool == tool) return;
             Tool = tool;
             ResetProgress();
+            RefreshVisual();
+        }
+
+        public void CancelForDeath()
+        {
+            ResetProgress();
+            waitForRelease = true;
+            Tool = HeldTool.Pistol;
             RefreshVisual();
         }
 
@@ -157,9 +167,10 @@ namespace ProjectMeteor
                 toolVisual = Instantiate(gm.Catalog.gatherToolPrefab, transform);
                 toolVisual.name = "HeldGatherTool";
             }
-            SetPistolVisible(!gather);
+            bool dead = health != null && health.IsDead;
+            SetPistolVisible(!gather && !dead);
             if (toolVisual == null) return;
-            bool shown = gather && (player == null || !player.IsRiding) && gm != null && gm.State == GameState.Playing;
+            bool shown = gather && !dead && (player == null || !player.IsRiding) && gm != null && gm.State == GameState.Playing;
             if (toolVisual.activeSelf != shown) toolVisual.SetActive(shown);
             if (!shown) return;
             if (avatar != null && avatar.IsThirdPerson && avatar.RightHand != null)

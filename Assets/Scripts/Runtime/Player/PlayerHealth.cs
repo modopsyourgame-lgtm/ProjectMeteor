@@ -1,0 +1,120 @@
+using UnityEngine;
+
+namespace ProjectMeteor
+{
+    /// <summary>아군 플레이어의 체력과 게임 시계 기준 부활. 적대 사격의 IDamageable과 분리한다.</summary>
+    public sealed class PlayerHealth : MonoBehaviour, IHealthTarget, ISimStep
+    {
+        GameManager gm;
+        PlayerController player;
+        PlayerAvatar avatar;
+        BuildController build;
+        PlayerInteractor interactor;
+        GatheringController gathering;
+        float hitPoints;
+        bool initialized, registered;
+        double respawnAt;
+
+        public bool IsDead { get; private set; }
+        public bool IsAlive { get { EnsureHitPoints(); return initialized && !IsDead && hitPoints > 0; } }
+        public float HitPoints { get { EnsureHitPoints(); return hitPoints; } }
+        public float MaxHitPoints
+        {
+            get
+            {
+                EnsureInit();
+                return ReadMaximum();
+            }
+        }
+        public Vector3 HitPosition => transform.position + transform.up * (gm != null ? gm.Config.player.height * .5f : 1);
+        public CelestialBody Body => player != null ? player.CurrentBody : null;
+        public float RespawnRemaining => IsDead && gm != null ? (float)System.Math.Max(0, respawnAt - gm.PlayTime) : 0;
+
+        void Awake() => EnsureInit();
+        void OnEnable() { EnsureInit(); Register(); }
+        void OnDisable()
+        {
+            if (registered && gm != null && gm.Sim != null) gm.Sim.Unregister(this);
+            registered = false;
+        }
+
+        void EnsureInit()
+        {
+            if (initialized) return;
+            gm = GameManager.Instance;
+            if (gm == null) return;
+            player = GetComponent<PlayerController>();
+            avatar = GetComponentInChildren<PlayerAvatar>(true);
+            build = GetComponent<BuildController>();
+            interactor = GetComponent<PlayerInteractor>();
+            gathering = GetComponent<GatheringController>();
+            initialized = true;
+            hitPoints = ReadMaximum();
+            Register();
+        }
+
+        float ReadMaximum()
+        {
+            float value = gm != null ? gm.Config.health.playerHitPoints : 100;
+            return value > 0 && !float.IsInfinity(value) ? value : 1;
+        }
+
+        void EnsureHitPoints()
+        {
+            EnsureInit();
+            if (initialized) hitPoints = Mathf.Min(hitPoints, ReadMaximum());
+        }
+
+        void Register()
+        {
+            if (registered || !isActiveAndEnabled || gm == null || gm.Sim == null) return;
+            gm.Sim.Register(this, SimPhase.World);
+            registered = true;
+        }
+
+        void Update()
+        {
+            if (SimulationLoop.IsDriving) return;
+            SimStep(Time.deltaTime);
+        }
+
+        public void TakeHit(float amount)
+        {
+            EnsureHitPoints();
+            if (!initialized || gm.State != GameState.Playing || IsDead || player == null || player.IsRiding
+                || !(amount > 0) || float.IsInfinity(amount)) return;
+            float damage = Mathf.Min(hitPoints, amount);
+            hitPoints -= damage;
+            gm.Stats.PlayerDamageTaken += damage;
+            if (hitPoints > 0) return;
+            IsDead = true;
+            gm.Stats.PlayerDeaths++;
+            gm.Wallet.TrySpend(HealthMath.DeathLoss(gm.Wallet.Balance, gm.Config.health.deathResourceLossRatio));
+            float delay = gm.Config.health.respawnSeconds;
+            if (!(delay >= 0) || float.IsInfinity(delay)) delay = 5;
+            respawnAt = gm.PlayTime + delay;
+            if (build != null) build.CloseMenu();
+            if (interactor != null) interactor.CancelActions();
+            if (gathering != null) gathering.CancelForDeath();
+            player.SetDead(true);
+            if (avatar != null) avatar.SetDead(true);
+        }
+
+        public void SimStep(float h)
+        {
+            EnsureInit();
+            Register();
+            if (!initialized || !isActiveAndEnabled || gm.State != GameState.Playing || !IsDead || gm.PlayTime < respawnAt) return;
+            Headquarters headquarters = gm.Headquarters;
+            if (headquarters == null || !headquarters.IsAlive || headquarters.Body == null) return;
+            CelestialBody body = headquarters.Body;
+            player.PlaceOnSurface(body, gm.HeadquartersExitDirection());
+            hitPoints = MaxHitPoints;
+            IsDead = false;
+            player.SetDead(false);
+            if (avatar != null) avatar.SetDead(false);
+            if (gathering != null) gathering.CancelForDeath();
+            gm.Stats.PlayerRespawns++;
+        }
+    }
+}

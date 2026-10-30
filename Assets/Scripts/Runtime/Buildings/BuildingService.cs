@@ -43,6 +43,7 @@ namespace ProjectMeteor
             BuildConfig cfg = gm.Config.build;
             switch (kind)
             {
+                case BuildingKind.Headquarters: return ResourceCost.Zero;
                 case BuildingKind.Extractor: return ResourceCost.FromTotal(cfg.extractorCost, cfg.extractorWood);
                 case BuildingKind.ExtractorTier2: return ResourceCost.FromTotal(cfg.extractorTier2Cost, cfg.extractorTier2Wood);
                 case BuildingKind.ExtractorTier3: return ResourceCost.FromTotal(cfg.extractorTier3Cost, cfg.extractorTier3Wood);
@@ -224,6 +225,42 @@ namespace ProjectMeteor
             extractor.UpgradeSpent += cost;
             extractor.UpgradeLevel();
             message = extractor.DisplayName + " 업그레이드 (-" + cost + ")";
+            return true;
+        }
+
+        /// <summary>잃은 건물 체력 비율에 따른 설치비 성분별 올림. 업그레이드 지출은 수리비에 포함하지 않는다.</summary>
+        public ResourceCost RepairCostOf(Building b)
+        {
+            if (b == null || !b.IsAlive || !b.IsDamaged) return ResourceCost.Zero;
+            ResourceCost basis = CostOf(b.Kind);
+            if (b.Kind == BuildingKind.Headquarters)
+            {
+                HeadquartersConfig settings = gm.Config.headquarters;
+                basis = ResourceCost.FromTotal(settings.repairReferenceCost, settings.repairReferenceWood);
+            }
+            return HealthMath.RepairCostForHealth(basis, b.HitPoints, b.MaxHitPoints, gm.Config.health.repairRatio);
+        }
+
+        public bool TryRepair(Building b, out string message)
+        {
+            if (b == null || !b.IsAlive)
+            {
+                message = "수리할 건물이 없습니다";
+                return false;
+            }
+            if (!b.IsDamaged)
+            {
+                message = "손상되지 않은 건물입니다";
+                return false;
+            }
+            ResourceCost cost = RepairCostOf(b);
+            if (!gm.Wallet.TrySpend(cost))
+            {
+                message = "자원이 부족합니다 (필요 " + cost + ")";
+                return false;
+            }
+            b.RestoreHitPoints();
+            message = b.DisplayName + " 수리 (-" + cost + ")";
             return true;
         }
 

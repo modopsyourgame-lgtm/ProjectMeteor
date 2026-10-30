@@ -61,6 +61,8 @@ namespace ProjectMeteor
         [Tooltip("개발 도구 (5차 1단계): 시간 배속([ ] 키). 에디터와 개발 빌드에서만 동작한다 - 출시 빌드에서는 이 값과 무관하게 꺼진다")] public DevToolsConfig devTools = new DevToolsConfig();
         [Tooltip("건물 철거 (5차 1단계): X 를 길게 누르는 시간과 회수 비율")] public DemolishConfig demolish = new DemolishConfig();
         public ResourceConfig resources = new ResourceConfig();
+        public BuildingHealthConfig health = new BuildingHealthConfig();
+        public HeadquartersConfig headquarters = new HeadquartersConfig();
 
         public MeteorConfig GetMeteor(MeteorSize size) => meteors[(int)size];
 
@@ -449,6 +451,7 @@ namespace ProjectMeteor
         [Tooltip("우클릭 철거 선택 거리 (m, 제안값): 시선이 전선 곡선과 이 거리 안이면 그 전선을 고른다")] [Min(0f)] public float pickRadius = 0.6f;
         [Tooltip("전선 도구의 건물 조준 · 빈 땅 클릭 가능 거리 (m, 제안값). 건설 거리(build.buildRange 30m)와 같다")] [Min(0f)] public float aimRange = 30f;
         [Min(1)] public int extractorCapacity = 3;
+        [Min(1)] public int hqCapacity = 3;
     }
 
     /// <summary>
@@ -623,6 +626,7 @@ namespace ProjectMeteor
         [Tooltip("수신기 (3.56x3.24, 원점에서 모서리까지 2.41m)")] [Min(0f)] public float receiver = 2.5f;
         [Tooltip("전선 기둥 Mk1~Mk3 (3차 3단계, 같은 모델 0.70x0.68m, 원점에서 모서리까지 0.49m)")] [Min(0f)] public float wirePole = 0.5f;
         [Min(0f)] public float nukeSilo = 7.1f;
+        [Min(0f)] public float headquarters = 5.7f;
 
         /// <summary>건물 종류(와 추출기 레벨)의 점유 반경. 추출기 레벨은 1~5 로 맞춘다.</summary>
         public float RadiusOf(BuildingKind kind, int extractorLevel = 1)
@@ -637,6 +641,7 @@ namespace ProjectMeteor
                 case BuildingKind.ExtractorTier3:
                     return extractorByLevel != null && extractorByLevel.Length > 0 ? extractorByLevel[Mathf.Min(4, extractorByLevel.Length - 1)] : 0;
                 case BuildingKind.NukeSilo: return nukeSilo;
+                case BuildingKind.Headquarters: return headquarters;
                 case BuildingKind.Turret: return turret;
                 case BuildingKind.MissileLauncher: return missileLauncher;
                 case BuildingKind.Laser: return laser;

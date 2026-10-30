@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 26
+  schemaVersion: 27
   planet:
     radius: 6000
     gravity: 22
@@ -345,6 +345,7 @@ MonoBehaviour:
       receiver: 2.5
       wirePole: 0.5
       nukeSilo: 7.1
+      headquarters: 5.7
     extractorCost: 60
     turretCost: 80
     missileLauncherCost: 120
@@ -445,6 +446,7 @@ MonoBehaviour:
     pickRadius: 0.6
     aimRange: 30
     extractorCapacity: 3
+    hqCapacity: 3
   devTools:
     enabled: 1
     timeMultipliers: 01000000020000000400000008000000100000002000000040000000
@@ -482,3 +484,32 @@ MonoBehaviour:
     oreRegrowSeconds: 600
     asteroidOreCount: 32
     shadowDistance: 100
+  health:
+    hitPointsByKind:
+    - 150
+    - 150
+    - 150
+    - 150
+    - 200
+    - 120
+    - 100
+    - 400
+    - 100
+    - 100
+    - 40
+    - 60
+    - 80
+    - 500
+    - 300
+    - 600
+    - 1000
+    repairRatio: 0.5
+    playerHitPoints: 100
+    respawnSeconds: 5
+    deathResourceLossRatio: 0.2
+    respawnClearance: 3
+    restartGraceSeconds: 1
+  headquarters:
+    production: 20
+    repairReferenceCost: 200
+    repairReferenceWood: 100

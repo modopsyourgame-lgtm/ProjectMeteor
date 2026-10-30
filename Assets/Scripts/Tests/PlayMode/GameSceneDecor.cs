@@ -23,6 +23,13 @@ namespace ProjectMeteor.Tests
         /// <summary>레거시 장면 회귀는 도입 전 환경을 명시한다. 새 기본 흐름 시험은 호출하지 않는다.</summary>
         public static void PrepareScene(GameManager gm)
         {
+            if (gm != null && gm.Headquarters != null)
+            {
+                Headquarters hq = gm.Headquarters;
+                hq.Dismantle();
+                gm.UnregisterHeadquarters(hq);
+                if (gm.Player != null) gm.Player.PlaceOnSurface(gm.Planet, gm.DropZone.CenterWorldDirection);
+            }
             if (gm != null && gm.Resources != null) gm.Resources.enabled = false;
         }
 

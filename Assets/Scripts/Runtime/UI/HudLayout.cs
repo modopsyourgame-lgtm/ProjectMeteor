@@ -72,6 +72,7 @@ namespace ProjectMeteor
         public static readonly UiBox TopCenter = new UiBox(0.5f, 1f, 0.5f, 1f, 0f, -24f, 640f, 92f);
         public static readonly UiBox TopRight = new UiBox(1f, 1f, 1f, 1f, -24f, -24f, 430f, 92f);
         public static readonly UiBox BottomLeft = new UiBox(0f, 0f, 0f, 0f, 24f, 24f, 330f, 52f);
+        public static readonly UiBox Vitals = new UiBox(0f, 0f, 0f, 0f, 24f, 84f, 330f, 96f);
         public static readonly UiBox Crosshair = new UiBox(0.5f, 0.5f, 0.5f, 0.5f, 0f, 0f, 32f, 32f);
         public static readonly UiBox Prompt = new UiBox(0.5f, 0f, 0.5f, 0f, 0f, 150f, 900f, 40f);
         public static readonly UiBox Toast = new UiBox(0.5f, 0f, 0.5f, 0f, 0f, 200f, 900f, 44f);
@@ -102,8 +103,9 @@ namespace ProjectMeteor
         /// <summary>도구 tools 개의 건설 메뉴 세로: 154 + 32 x 도구 수 (14개 602 -> 15개 634 -> 17개 698)</summary>
         public static float BuildMenuHeight(int tools) => BuildMenuFrameHeight + BuildMenuRowHeight * tools;
 
-        /// <summary>건설 메뉴 (좌측 중앙): 도구 17개라 480x698. 좌상단 패널과 겹치지 않는 최소 캔버스 높이는 994다.</summary>
+        /// <summary>건설 메뉴 (좌측 중앙): 도구 17개라 480x698. 좌하단 체력 패널과 겹치지 않는 최소 캔버스 높이는 1058이다.</summary>
         public static readonly UiBox BuildMenu = new UiBox(0f, 0.5f, 0f, 0.5f, 24f, 0f, 480f, BuildMenuHeight(BuildMenuToolCount));
+        public static float MinimumCanvasHeight => BuildMenu.Size.y + 2 * (Vitals.Position.y + Vitals.Size.y);
 
         // ── 2차 10단계 ──────────────────────────────────────────
         // 이 단계에서 새로 생긴 여백 · 간격 · 최소 가로는 모두 GameConfig.hud 의 값이다 (코드 상수 없음).
@@ -224,6 +226,7 @@ namespace ProjectMeteor
             list.Add(new NamedRect("Crosshair", Crosshair.ToRect(canvas)));
             list.Add(new NamedRect("Target", Target(TargetSizeLarge).ToRect(canvas)));
             list.Add(new NamedRect("BuildMenu", BuildMenu.ToRect(canvas)));
+            list.Add(new NamedRect("Vitals", Vitals.ToRect(canvas)));
             list.Add(new NamedRect("ShipPanel", ShipPanel(hud, ShipPanelRows).ToRect(canvas)));
             return list;
         }

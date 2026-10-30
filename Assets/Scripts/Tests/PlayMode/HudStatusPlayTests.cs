@@ -911,7 +911,7 @@ namespace ProjectMeteor.Tests
             LaunchPad pad = world.SpawnLaunchPad(world.Offset(playerDir, 14f, forward));
             yield return AimAtBuilding(pad, rig, interactor);
             hud.RefreshNow();
-            Assert.AreEqual("<b>우주선 건조소</b>  /  소비전력 없음\n" + HudText.WireUsage(0, wire.buildingCapacity), targetLabel.text, "건조소: 이름 한 줄 + 전선 줄");
+            Assert.AreEqual("<size=18><b>우주선 건조소</b>  /  소비전력 없음  <size=15>HP 400/400</size></size>\n전선 연결 0/" + wire.buildingCapacity, targetLabel.text, "건조소: 이름과 HP 한 줄 + 전선 줄");
             Assert.AreEqual(HudLayout.TargetSize.y, Panel("Target").sizeDelta.y, 1e-3f);
             Metric.Log($"조준 건물 정보 패널의 전선 줄(전선 1개를 이은 뒤 n/m): {report}건조소 '{targetLabel.text.Replace("\n", " | ")}'; 한도: 일반 {wire.buildingCapacity} / 송전탑 {wire.pylonCapacity} / 기둥 Mk1~3 {wire.poleCapacityMk1}·{wire.poleCapacityMk2}·{wire.poleCapacityMk3}");
         }

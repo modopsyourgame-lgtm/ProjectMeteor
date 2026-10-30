@@ -76,7 +76,7 @@ namespace ProjectMeteor.Tests
                 Object.DestroyImmediate(existing.gameObject);   // 한 쌍씩만 본다 (DestroyImmediate 는 Building.All 에서도 바로 뺀다)
             }
             Assert.AreEqual(0, Building.All.Count);
-            Metric.Log($"점유 반경 쌍 검사: 기존 건물 17종(전선 기둥 3종 포함) x 새 건물 13종 x 거리 4곳 = {checks}번, 필요한 중심 거리 {smallest:F1}m ~ {largest:F1}m (모두 '반경 합 + 여백 {f.gap}m' 미만 TooClose / 이상 Ok)");
+            Metric.Log($"점유 반경 쌍 검사: 기존 변형 {Variants().Count()}종(추출기3단x3레벨/본부 포함) x 새 건물 {Enum.GetValues(typeof(BuildingKind)).Length}종 x 거리4곳 = {checks}번, 필요한 중심 거리 {smallest:F1}m ~ {largest:F1}m (모두 '반경 합 + 여백 {f.gap}m' 미만 TooClose / 이상 Ok)");
         }
 
         [Test]

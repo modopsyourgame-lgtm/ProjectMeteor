@@ -484,6 +484,7 @@ namespace ProjectMeteor.EditorTools
             root.AddComponent<PlayerInteractor>();
             root.AddComponent<BuildController>();
             root.AddComponent<GatheringController>();
+            root.AddComponent<PlayerHealth>();
 
             var col = root.AddComponent<CapsuleCollider>();
             col.direction = 1;

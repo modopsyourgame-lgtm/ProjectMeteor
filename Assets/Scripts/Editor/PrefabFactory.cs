@@ -15,6 +15,7 @@ namespace ProjectMeteor.EditorTools
         public static void Populate(PrefabCatalog catalog, MeteorMaterials m, GameConfig config)
         {
             MaterialFactory.EnsureFolder(PrefabDir);
+            HeadquartersPrefabBuilder.Populate(catalog);
             ResourcePrefabBuilder.Populate(catalog, config);
 
             catalog.playerPrefab = Save(ArtPrefabs.BuildPlayer(), "Player");

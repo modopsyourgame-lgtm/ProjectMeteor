@@ -73,6 +73,7 @@ GameObject:
   - component: {fileID: 3858367556012423665}
   - component: {fileID: 8326127615030903751}
   - component: {fileID: 3737069106934751708}
+  - component: {fileID: 4024928311141220457}
   - component: {fileID: 2916452899186354746}
   m_Layer: 0
   m_Name: Player
@@ -172,6 +173,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 32ee182c252b5574f9a6a9e5fbbd7add, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GatheringController
+--- !u!114 &4024928311141220457
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8842205346994633509}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dc25ef5c6c22cad4bbde7956570f9c3e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.PlayerHealth
 --- !u!136 &2916452899186354746
 CapsuleCollider:
   m_ObjectHideFlags: 0

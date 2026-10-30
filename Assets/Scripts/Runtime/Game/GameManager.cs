@@ -7,6 +7,7 @@ using UnityEngine.SceneManagement;
 namespace ProjectMeteor
 {
     public enum GameState { Playing, GameOver }
+    public enum GameOverReason { None, PlanetDestroyed, HeadquartersDestroyed }
 
     /// <summary>
     /// 커서 잠금을 읽고 쓰는 통로 (2차 8단계 수정 라운드 11). 실제 게임은 <see cref="UnityEngine.Cursor"/> 를 그대로 쓴다(<see cref="GameManager.CursorControl"/> 기본값).
@@ -40,6 +41,8 @@ namespace ProjectMeteor
         /// <summary>플레이어가 철거한 건물 수 (5차 1단계). 운석에 파괴된 것(<see cref="BuildingsDestroyed"/>)과 따로 센다</summary>
         public int BuildingsDemolished;
         public int ResourcesCollected;
+        public int PlayerDeaths, PlayerRespawns;
+        public float BuildingDamageTaken, HeadquartersDamageTaken, PlayerDamageTaken;
     }
 
     /// <summary>
@@ -59,6 +62,7 @@ namespace ProjectMeteor
         [SerializeField] bool runWaves = true;
         [SerializeField, Tooltip("게임 시작 때 설정(asteroid 그룹)대로 소행성을 만든다 (2차 7단계)")] bool spawnAsteroids = true;
         [SerializeField] bool spawnResources = true;
+        [SerializeField] bool spawnHeadquarters = true;
         [SerializeField] bool lockCursor = true;
 
         readonly List<Asteroid> asteroids = new List<Asteroid>();
@@ -66,6 +70,8 @@ namespace ProjectMeteor
         ICursorControl cursorControl = DefaultCursorControl;
         int cursorLockFrame = -1;
         float toastUntil;
+        float gameOverAt;
+        PlayerHealth playerHealth;
 
         public GameConfig Config => config;
         public PrefabCatalog Catalog => catalog;
@@ -99,6 +105,10 @@ namespace ProjectMeteor
         /// <summary>송신기-수신기 연결선 표시 (2차 9단계): 연결된 쌍 사이의 발광 선. 쌍이 바뀔 때 다시 배정하고 매 프레임 끝점을 다시 쓴다</summary>
         public TransmissionLinkView TransmissionLinks { get; private set; }
         public PlayerController Player { get; private set; }
+        public PlayerHealth PlayerHealth => playerHealth != null ? playerHealth : Player != null ? (playerHealth = Player.GetComponent<PlayerHealth>()) : null;
+        public Headquarters Headquarters { get; private set; }
+        public GameOverReason EndReason { get; private set; }
+        public bool CanRestart => State == GameState.GameOver && Time.unscaledTime - gameOverAt >= Mathf.Max(0, config.health.restartGraceSeconds);
         public GameStats Stats { get; private set; }
         public System.Random Rng { get; private set; }
         public GameState State { get; private set; } = GameState.Playing;
@@ -153,10 +163,10 @@ namespace ProjectMeteor
         string settingsPrefix = EffectPreferences.DefaultPrefix;
 
         /// <summary>플레이어 조작이 살아 있는가: 입력 장치가 살아 있고(<see cref="InputLive"/>) 모달 패널이 열려 있지 않을 때.</summary>
-        public bool PlayerControlActive => InputLive && !ModalOpen;
+        public bool PlayerControlActive => InputLive && !ModalOpen && (PlayerHealth == null || !PlayerHealth.IsDead);
 
         /// <summary>테스트용 생성: 설정/카탈로그를 주입하고, 플레이어·웨이브·커서 잠금은 끈 채로 시작한다. withPlayer 면 실제 게임처럼 Awake 에서 플레이어를 스폰한다.</summary>
-        public static GameManager CreateForTests(GameConfig testConfig, PrefabCatalog testCatalog, bool withWaves = false, bool withPlayer = false, bool withAsteroids = false, bool withResources = false)
+        public static GameManager CreateForTests(GameConfig testConfig, PrefabCatalog testCatalog, bool withWaves = false, bool withPlayer = false, bool withAsteroids = false, bool withResources = false, bool withHeadquarters = false)
         {
             var go = new GameObject("GameManager (Test)");
             go.SetActive(false);
@@ -167,6 +177,7 @@ namespace ProjectMeteor
             gm.runWaves = withWaves;
             gm.spawnAsteroids = withAsteroids; // 소행성은 운석 낙하 경로 · Nearest 천체 목록에 끼어들므로 기존 테스트는 기본으로 끈다 (소행성 테스트만 켠다)
             gm.spawnResources = withResources;
+            gm.spawnHeadquarters = withHeadquarters;
             gm.lockCursor = false;
             gm.settingsPrefix = "ProjectMeteor.Tests." + Guid.NewGuid(); // 실제 사용자의 PlayerPrefs와 시험을 분리한다.
             go.SetActive(true);
@@ -252,7 +263,9 @@ namespace ProjectMeteor
                 data.renderPostProcessing = true;
             }
 
-            if (spawnPlayer) SpawnPlayer();
+            Vector3 startingDirection = ChooseSpawnDirection();
+            if (spawnHeadquarters) SpawnStartingHeadquarters(startingDirection);
+            if (spawnPlayer) SpawnPlayer(startingDirection);
             if (spawnResources)
             {
                 Resources = gameObject.AddComponent<ResourceField>();
@@ -263,6 +276,7 @@ namespace ProjectMeteor
 
         void OnDestroy()
         {
+            if (Headquarters != null) Headquarters.Destroyed -= OnHeadquartersDestroyed;
             if (planet != null)
             {
                 planet.LifeChanged -= OnPlanetLifeChanged;
@@ -306,7 +320,7 @@ namespace ProjectMeteor
             return asteroid;
         }
 
-        void SpawnPlayer()
+        void SpawnPlayer(Vector3 spawnDirection)
         {
             if (catalog == null || catalog.playerPrefab == null)
             {
@@ -316,8 +330,7 @@ namespace ProjectMeteor
             GameObject go = Instantiate(catalog.playerPrefab);
             go.name = "Player";
             Player = go.GetComponent<PlayerController>();
-            Vector3 spawnDirection = ChooseSpawnDirection();
-            Player.PlaceOnSurface(spawnDirection);
+            Player.PlaceOnSurface(Headquarters != null ? HeadquartersExitDirection() : spawnDirection);
             DropZone.SetCenterFromWorldDirection(spawnDirection); // 낙하 허용 구역의 중심 = 최초 스폰 지점 (행성 로컬 방향으로 저장되어 행성과 함께 돈다)
         }
 
@@ -328,6 +341,46 @@ namespace ProjectMeteor
             return SphereMath.PushAwayFromPoles(dir, planet.Axis, config.planet.spawnPoleClearanceDeg);
         }
 
+        void SpawnStartingHeadquarters(Vector3 direction)
+        {
+            DropZone.SetCenterFromWorldDirection(direction);
+            if (Headquarters != null) return;
+            Vector3 point = planet.Center + direction.normalized * planet.Radius;
+            Placement placement = Buildings.EvaluateAt(planet, point, Vector3.forward, null, BuildingKind.Headquarters);
+            if (!placement.IsValid || Buildings.Place(BuildingKind.Headquarters, placement) == null)
+                Debug.LogWarning("시작 본부를 배치하지 못했습니다. 카탈로그와 시작 위치를 확인하세요.");
+        }
+
+        public void RegisterHeadquarters(Headquarters building)
+        {
+            if (building == null || building.IsDestroyed || Headquarters == building) return;
+            if (Headquarters != null && !Headquarters.IsDestroyed) return;
+            if (Headquarters != null) Headquarters.Destroyed -= OnHeadquartersDestroyed;
+            Headquarters = building;
+            building.Destroyed += OnHeadquartersDestroyed;
+        }
+
+        public void UnregisterHeadquarters(Headquarters building)
+        {
+            if (building == null || Headquarters != building) return;
+            building.Destroyed -= OnHeadquartersDestroyed;
+            Headquarters = null;
+        }
+
+        void OnHeadquartersDestroyed(Building building) => EndGame(GameOverReason.HeadquartersDestroyed);
+
+        /// <summary>살아 있는 본부의 현재 천체에서 점유 밖으로 나가는 접선 방향. 시작과 부활이 함께 쓴다.</summary>
+        public Vector3 HeadquartersExitDirection()
+        {
+            Headquarters hq = Headquarters;
+            if (hq == null || hq.Body == null) return DropZone.CenterWorldDirection;
+            CelestialBody body = hq.Body;
+            Vector3 up = body.UpAt(hq.transform.position);
+            Vector3 forward = SphereMath.SurfaceRotation(up, hq.transform.forward) * Vector3.forward;
+            float distance = hq.FootprintRadius + Mathf.Max(0, config.health.respawnClearance);
+            return Quaternion.AngleAxis(distance / body.Radius * Mathf.Rad2Deg, Vector3.Cross(up, forward).normalized) * up;
+        }
+
         void OnPlanetLifeChanged(float life, float maxLife)
         {
             Power.MarkDirty();
@@ -335,7 +388,14 @@ namespace ProjectMeteor
 
         void OnPlanetDied()
         {
+            EndGame(GameOverReason.PlanetDestroyed);
+        }
+
+        public void EndGame(GameOverReason reason)
+        {
             if (State == GameState.GameOver) return;
+            EndReason = reason;
+            gameOverAt = Time.unscaledTime;
             State = GameState.GameOver;
             Waves.Running = false;
             if (Ships != null) Ships.Cancel(); // 조종 중이었다면 정리한다 (플레이어를 우주선에서 내려 둔다)
@@ -352,7 +412,7 @@ namespace ProjectMeteor
 
             if (State == GameState.GameOver)
             {
-                if (GameInput.RestartPressed) Restart();
+                if (GameInput.RestartPressed && CanRestart) Restart();
                 return;
             }
 

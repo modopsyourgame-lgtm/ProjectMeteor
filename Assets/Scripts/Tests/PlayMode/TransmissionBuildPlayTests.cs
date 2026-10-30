@@ -175,8 +175,8 @@ namespace ProjectMeteor.Tests
 
             // 건물 종류 13개 모두 서로 다른 프리팹 (3차 3단계: 전선 기둥 Mk1 · Mk2 · Mk3 가 더해졌다. 기둥 셋은 같은 모델이지만 프리팹 에셋은 따로다)
             var all = System.Enum.GetValues(typeof(BuildingKind)).Cast<BuildingKind>().Select(k => world.Gm.Buildings.PrefabOf(k)).ToList();
-            Assert.AreEqual(16, all.Count);
-            Assert.AreEqual(16, all.Distinct().Count(), "핵 사일로 포함 건물14종은 모두 별도 프리팹 에셋");
+            Assert.AreEqual(17, all.Count);
+            Assert.AreEqual(17, all.Distinct().Count(), "본부 포함 건물17종은 모두 별도 프리팹 에셋");
 
             // 에셋 연결 2단계: 임시 도형 → 송신기/수신기 모델. 발광색 구분은 모델 구성(렌더러 · 삼각형 수 · 콜라이더 크기) 구분으로 바뀌었다 (송신기와 수신기도 서로 다르다).
             string shapeT = ModelPrefabChecks.AssertModelBuilding(transmitter, BuildingKind.Transmitter, ModelPrefabChecks.OthersOf(catalog, transmitter));

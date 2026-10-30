@@ -13,6 +13,7 @@ namespace ProjectMeteor
     {
         PlayerCameraRig rig;
         PlayerController player;
+        PlayerHealth health;
         readonly List<Debris> scratch = new List<Debris>();
 
         // 철거 길게 누르기 (5차 1단계). 시간은 실제 Time.deltaTime 이다 - 시간 배속은 Time.timeScale 을 바꾸지 않으므로 배속과 무관하고, F10 일시정지에서는 0 이다.
@@ -38,6 +39,7 @@ namespace ProjectMeteor
         {
             rig = GetComponent<PlayerCameraRig>();
             player = GetComponent<PlayerController>();
+            health = GetComponent<PlayerHealth>();
         }
 
         void OnDisable()
@@ -47,15 +49,26 @@ namespace ProjectMeteor
             demolishTarget = null;
         }
 
+        public void CancelActions()
+        {
+            demolishHold.Cancel();
+            demolishTarget = null;
+            AimedBuilding = null;
+            NearbyDebrisCount = NearbyDebrisAmount = 0;
+        }
+
         void Update()
         {
             GameManager gm = GameManager.Instance;
             if (gm == null || rig == null || rig.Cam == null) return;
+            if (health != null && health.IsDead) { CancelActions(); return; }
 
             AimedBuilding = FindAimedBuilding(gm.Config.player.interactRange);
             CountNearbyDebris(gm.Config.player.pickupRadius);
 
             bool riding = player != null && player.IsRiding;
+            if (!riding && gm.PlayerControlActive && GameInput.RepairPressed)
+                TryRepairAimed();
             if (!riding && gm.PlayerControlActive && GameInput.InteractPressed)
             {
                 if (!TryUseSpaceship()) CollectNearby();
@@ -70,6 +83,15 @@ namespace ProjectMeteor
             StepDemolish(Time.deltaTime, GameInput.DemolishHeld, DemolishAllowed, AimedBuilding);
         }
 
+        public bool TryRepairAimed()
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm == null || !gm.PlayerControlActive || (player != null && player.IsRiding) || (health != null && health.IsDead)) return false;
+            bool repaired = gm.Buildings.TryRepair(AimedBuilding, out string message);
+            gm.Toast(message);
+            return repaired;
+        }
+
         // ── 철거 (5차 1단계) ─────────────────────────────────────
 
         /// <summary>
@@ -82,7 +104,7 @@ namespace ProjectMeteor
             {
                 GameManager gm = GameManager.Instance;
                 bool riding = player != null && player.IsRiding;
-                return gm != null && gm.PlayerControlActive && gm.State == GameState.Playing && !riding;
+                return gm != null && gm.PlayerControlActive && gm.State == GameState.Playing && !riding && (health == null || !health.IsDead);
             }
         }
 
@@ -101,6 +123,7 @@ namespace ProjectMeteor
         public bool StepDemolish(float dt, bool held, bool allowed, Building aimed)
         {
             GameManager gm = GameManager.Instance;
+            allowed = allowed && (health == null || !health.IsDead);
             if (gm == null)
             {
                 demolishHold.Cancel();

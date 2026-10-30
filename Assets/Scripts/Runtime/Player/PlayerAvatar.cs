@@ -35,6 +35,7 @@ namespace ProjectMeteor
         bool initialized;
         bool thirdPerson = true;
         bool modeApplied;
+        bool dead, bodyInitiallyActive, pistolInitiallyActive;
 
         /// <summary>3인칭 모습인가 (몸체가 보이고 권총이 손에 있다)</summary>
         public bool IsThirdPerson => thirdPerson;
@@ -47,7 +48,7 @@ namespace ProjectMeteor
                 for (int i = 0; i < bodyRenderers.Length; i++)
                 {
                     if (bodyRenderers[i] == null) continue;
-                    if (!bodyRenderers[i].enabled || bodyRenderers[i].shadowCastingMode == ShadowCastingMode.ShadowsOnly) return false;
+                    if (!bodyRenderers[i].gameObject.activeInHierarchy || !bodyRenderers[i].enabled || bodyRenderers[i].shadowCastingMode == ShadowCastingMode.ShadowsOnly) return false;
                 }
                 return bodyRenderers.Length > 0;
             }
@@ -103,6 +104,9 @@ namespace ProjectMeteor
             if (initialized) return;
             initialized = true;
             if (bodyRoot == null || hips == null || leftUpperArm == null || rightUpperArm == null) return;
+
+            bodyInitiallyActive = bodyRoot.gameObject.activeSelf;
+            pistolInitiallyActive = pistol != null && pistol.gameObject.activeSelf;
 
             CollectBodyRenderers();
             ApplyAttentionPose();
@@ -171,8 +175,18 @@ namespace ProjectMeteor
         public void Apply(bool thirdPersonView, Transform cameraTransform)
         {
             Initialize();
+            if (dead) return;
             if (!modeApplied || thirdPerson != thirdPersonView) SetBodyMode(thirdPersonView);
             if (!thirdPerson && cameraTransform != null) PlacePistolForCamera(cameraTransform);
+        }
+
+        /// <summary>사망 중에는 1인칭 그림자와 손의 권총까지 숨긴다. 카메라의 Apply가 다시 켜지 못하게 상태를 유지한다.</summary>
+        public void SetDead(bool value)
+        {
+            Initialize();
+            dead = value;
+            if (bodyRoot != null) bodyRoot.gameObject.SetActive(!dead && bodyInitiallyActive);
+            if (pistol != null) pistol.gameObject.SetActive(!dead && pistolInitiallyActive);
         }
 
         void SetBodyMode(bool third)

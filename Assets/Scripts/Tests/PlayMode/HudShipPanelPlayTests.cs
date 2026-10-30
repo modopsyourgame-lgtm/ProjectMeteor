@@ -612,8 +612,8 @@ namespace ProjectMeteor.Tests
             // 조준 건물 정보: 새 표시 이름만 보여 주고 로켓 줄은 없다 (3차 3단계: 모든 건물처럼 '전선 연결 n/m' 줄이 하나 붙는다 - 건조소는 일반 건물이라 전선 1개)
             string targetText = Panel("Target").Find("TargetText").GetComponent<Text>().text;
             Assert.IsTrue(Panel("Target").gameObject.activeSelf, "건조소를 바라보면 조준 건물 정보가 뜬다");
-            Assert.AreEqual("<b>우주선 건조소</b>  /  소비전력 없음\n" + HudText.WireUsage(0, Gm.Config.wire.buildingCapacity), targetText);
-            Assert.AreEqual("<b>우주선 건조소</b>  /  소비전력 없음\n전선 연결 0/1", targetText, "기본 설정에서는 전선 연결 0/1");
+            Assert.AreEqual("<size=18><b>우주선 건조소</b>  /  소비전력 없음  <size=15>HP 400/400</size></size>\n전선 연결 0/" + Gm.Config.wire.buildingCapacity, targetText);
+            Assert.AreEqual("<size=18><b>우주선 건조소</b>  /  소비전력 없음  <size=15>HP 400/400</size></size>\n전선 연결 0/1", targetText, "기본 설정에서는 제목에 HP400/400, 전선 연결 0/1");
             StringAssert.DoesNotContain("로켓", targetText);
             StringAssert.DoesNotContain("발사 비용", targetText);
             StringAssert.DoesNotContain("비행 시간", targetText);

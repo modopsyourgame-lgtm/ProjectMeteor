@@ -83,6 +83,7 @@ namespace ProjectMeteor
         public GameObject treePrefab;
         public GameObject orePrefab;
         public GameObject gatherToolPrefab;
+        public GameObject headquartersPrefab;
 
         public GameObject GetExtractorPrefab(int level)
         {
@@ -95,6 +96,7 @@ namespace ProjectMeteor
         {
             switch (kind)
             {
+                case BuildingKind.Headquarters: return headquartersPrefab;
                 case BuildingKind.Extractor: return GetExtractorPrefab(1);
                 case BuildingKind.ExtractorTier2: return GetExtractorPrefab(3);
                 case BuildingKind.ExtractorTier3: return GetExtractorPrefab(5);

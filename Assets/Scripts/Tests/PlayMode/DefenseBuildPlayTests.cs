@@ -36,6 +36,7 @@ namespace ProjectMeteor.Tests
                 case BuildingKind.LaunchPad: return typeof(LaunchPad);
                 case BuildingKind.Transmitter: return typeof(Transmitter);
                 case BuildingKind.Receiver: return typeof(Receiver);
+                case BuildingKind.Headquarters: return typeof(Headquarters);
                 case BuildingKind.WirePoleMk1:
                 case BuildingKind.WirePoleMk2:
                 case BuildingKind.WirePoleMk3: return typeof(WirePole);   // 3차 3단계: 전선 기둥 Mk1~Mk3 는 같은 컴포넌트 (등급만 다르다)
@@ -166,7 +167,7 @@ namespace ProjectMeteor.Tests
             Assert.Less(cfg.wirePoleMk1Cost, cfg.wirePoleMk2Cost, "건설 비용 Mk1 < Mk2");
             Assert.Less(cfg.wirePoleMk2Cost, cfg.wirePoleMk3Cost, "Mk2 < Mk3");
 
-            var expectedPairs = new[] { new ResourceCost(20,40), new ResourceCost(20,60), new ResourceCost(20,100), new ResourceCost(10,90), new ResourceCost(30,120), new ResourceCost(30,60), new ResourceCost(50,20), new ResourceCost(60,40), new ResourceCost(40,160), new ResourceCost(40,160), new ResourceCost(15,5), new ResourceCost(30,10), new ResourceCost(50,20), new ResourceCost(100,500), new ResourceCost(80,160), new ResourceCost(240,480) };
+            var expectedPairs = new[] { new ResourceCost(20,40), new ResourceCost(20,60), new ResourceCost(20,100), new ResourceCost(10,90), new ResourceCost(30,120), new ResourceCost(30,60), new ResourceCost(50,20), new ResourceCost(60,40), new ResourceCost(40,160), new ResourceCost(40,160), new ResourceCost(15,5), new ResourceCost(30,10), new ResourceCost(50,20), new ResourceCost(100,500), new ResourceCost(80,160), new ResourceCost(240,480), ResourceCost.Zero };
             var prefabs = new List<GameObject>();
             foreach (BuildingKind kind in System.Enum.GetValues(typeof(BuildingKind)))
             {
@@ -179,7 +180,7 @@ namespace ProjectMeteor.Tests
                 Assert.IsNull(prefab.GetComponentInChildren<MeshCollider>(true), kind + ": 메시 콜라이더 없음");
                 prefabs.Add(prefab);
             }
-            Assert.AreEqual(prefabs.Count, prefabs.Distinct().Count(), "건물마다 프리팹이 분리돼 있다 (13개가 서로 다른 에셋 - 전선 기둥 Mk1~Mk3 도 등급마다 따로)");
+            Assert.AreEqual(prefabs.Count, prefabs.Distinct().Count(), "본부 포함 건물17종마다 프리팹이 분리돼 있다 - 전선 기둥 Mk1~Mk3 도 등급마다 따로");
             Assert.IsNotNull(world.Catalog.missilePrefab.GetComponent<Missile>(), "미사일 프리팹");
             Assert.AreNotSame(prefabs[1], world.Catalog.missilePrefab);
 

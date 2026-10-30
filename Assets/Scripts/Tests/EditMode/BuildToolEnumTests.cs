@@ -21,10 +21,13 @@ namespace ProjectMeteor.Tests
             Assert.IsFalse(BuildController.TryKindOf(BuildTool.Wire, out _));
             // 3차 3단계: 기존 번호를 유지하고 Mk1/2/3을 끝에 추가한다.
             Assert.AreEqual(18, System.Enum.GetValues(typeof(BuildTool)).Length, "도구 17개 + 없음 = 휠 순환 18칸");
-            Assert.AreEqual(16, System.Enum.GetValues(typeof(BuildingKind)).Length);
+            Assert.AreEqual(17, System.Enum.GetValues(typeof(BuildingKind)).Length);
             Assert.AreEqual(13, (int)BuildingKind.NukeSilo);
             Assert.AreEqual(14, (int)BuildingKind.ExtractorTier2);
             Assert.AreEqual(15, (int)BuildingKind.ExtractorTier3);
+            Assert.AreEqual(16, (int)BuildingKind.Headquarters, "본부는 기존 종류 뒤에 추가되고 건설 도구는 늘리지 않는다");
+            foreach (BuildTool tool in System.Enum.GetValues(typeof(BuildTool)))
+                if (BuildController.TryKindOf(tool, out BuildingKind toolKind)) Assert.AreNotEqual(BuildingKind.Headquarters, toolKind);
             Assert.AreEqual(16, (int)BuildTool.ExtractorTier2);
             Assert.AreEqual(17, (int)BuildTool.ExtractorTier3);
             Assert.AreEqual(16, GameInput.NumberFromKeys(k => k == UnityEngine.InputSystem.Key.Semicolon));

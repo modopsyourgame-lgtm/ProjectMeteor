@@ -176,6 +176,11 @@ namespace ProjectMeteor.EditorTools
             {
                 if (c.resources == null) c.resources = new ResourceConfig();
             }),
+            new Step(27, "5차5단계: 본부·건물/플레이어 체력·수리·부활 설정, 사용자 값 보존", c =>
+            {
+                if (c.health == null) c.health = new BuildingHealthConfig();
+                if (c.headquarters == null) c.headquarters = new HeadquartersConfig();
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

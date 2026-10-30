@@ -417,10 +417,18 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void TheHoldBar_IsNotAPanel_SoThePanelCountStaysEleven()
+        public void TheHoldBar_IsNotAPanel_WhileVitalsBringsThePanelCountToTwelve()
         {
             // 막대는 길게 누르는 동안에만 뜨는 십자선 아래 작은 막대라 패널 목록(겹침 검사 대상)에 넣지 않는다 (위 시험이 따로 겹침을 본다)
-            Assert.AreEqual(11, HudLayout.Panels(new Vector2(1920f, 1080f), new HudConfig()).Count);
+            var panels = HudLayout.Panels(new Vector2(1920f, 1080f), new HudConfig());
+            Assert.AreEqual(12, panels.Count, "새 체력 패널 하나를 포함한다");
+            bool vitals = false;
+            foreach (NamedRect panel in panels)
+            {
+                Assert.AreNotEqual("HoldBar", panel.Name, "길게 누르기 막대는 별도 겹침 검사이며 패널이 아니다");
+                if (panel.Name == "Vitals") vitals = true;
+            }
+            Assert.IsTrue(vitals);
             Assert.AreEqual(new Vector2(430f, 92f), HudLayout.TopRight.Size, "웨이브 패널 크기는 그대로 (두 줄이 들어간다)");
         }
     }
