@@ -119,6 +119,7 @@ namespace ProjectMeteor.Tests
             yield return null;
             yield return null;
             GameManager gm = GameManager.Instance;
+            GameSceneDecor.PrepareScene(gm);
             gm.CursorLockEnabled = false;
             gm.Waves.Running = false;
             gm.Planet.RotationSpeedDeg = 0f;

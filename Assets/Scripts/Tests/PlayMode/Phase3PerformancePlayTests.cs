@@ -167,6 +167,7 @@ namespace ProjectMeteor.Tests
             var c = new Context { Kind = kind };
             ctx = c;
             c.Gm = GameManager.Instance;
+            GameSceneDecor.PrepareScene(c.Gm);
             Assert.IsNotNull(c.Gm);
             Assert.AreEqual(5, c.Gm.Asteroids.Count);
             c.Gm.CursorLockEnabled = false;

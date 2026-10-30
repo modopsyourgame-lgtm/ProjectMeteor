@@ -55,6 +55,8 @@ namespace ProjectMeteor.Tests
             yield return null;
 
             GameManager gm = GameManager.Instance;
+
+            GameSceneDecor.PrepareScene(gm);
             Assert.IsNotNull(gm, "Game 씬에 GameManager가 있어야 한다");
             Assert.IsNotNull(gm.Config, "GameManager.config 가 씬에 연결돼 있어야 한다");
             Assert.IsNotNull(gm.Catalog, "GameManager.catalog 가 씬에 연결돼 있어야 한다");
@@ -304,6 +306,8 @@ namespace ProjectMeteor.Tests
             yield return null;
 
             GameManager gm = GameManager.Instance;
+
+            GameSceneDecor.PrepareScene(gm);
             Assert.IsNotNull(gm, "Game 씬에 GameManager가 있어야 한다");
             Assert.IsNotNull(gm.Catalog.missileLauncherPrefab, "카탈로그에 미사일 발사대 프리팹");
             Assert.IsNotNull(gm.Catalog.laserPrefab, "카탈로그에 레이저 프리팹");
@@ -460,6 +464,8 @@ namespace ProjectMeteor.Tests
             yield return null;
 
             GameManager gm = GameManager.Instance;
+
+            GameSceneDecor.PrepareScene(gm);
             Assert.IsNotNull(gm, "Game 씬에 GameManager가 있어야 한다");
             Assert.IsNotNull(gm.Catalog.radarPrefab, "카탈로그에 레이더 프리팹");
             Assert.IsNotNull(gm.Catalog.impactMarkerPrefab, "카탈로그에 낙하 지점 표시 프리팹");
@@ -617,6 +623,8 @@ namespace ProjectMeteor.Tests
             yield return null;
 
             GameManager gm = GameManager.Instance;
+
+            GameSceneDecor.PrepareScene(gm);
             Assert.IsNotNull(gm, "Game 씬에 GameManager가 있어야 한다");
             Assert.IsNotNull(gm.Catalog.pylonPrefab, "카탈로그에 송전탑 프리팹");
             Assert.IsNotNull(gm.Catalog.pylonLinkMaterial, "카탈로그에 연결선 재질");
@@ -748,6 +756,8 @@ namespace ProjectMeteor.Tests
             yield return null;
 
             GameManager gm = GameManager.Instance;
+
+            GameSceneDecor.PrepareScene(gm);
             Assert.IsNotNull(gm, "Game 씬에 GameManager가 있어야 한다");
             Assert.AreEqual(5, gm.Asteroids.Count, "게임 시작 때 소행성 5개가 만들어진다 (낮은 궤도 3 + 높은 궤도 2)");
             Assert.IsNotNull(gm.Catalog.asteroidPrefab, "카탈로그에 소행성 프리팹");
@@ -951,6 +961,8 @@ namespace ProjectMeteor.Tests
             yield return null;
 
             GameManager gm = GameManager.Instance;
+
+            GameSceneDecor.PrepareScene(gm);
             Assert.IsNotNull(gm, "Game 씬에 GameManager가 있어야 한다");
             Assert.IsNotNull(gm.Transmission, "송신기-수신기 평가");
             Assert.IsNotNull(gm.TransmissionLinks, "연결선 표시");
@@ -1153,6 +1165,8 @@ namespace ProjectMeteor.Tests
             yield return null;
 
             GameManager gm = GameManager.Instance;
+
+            GameSceneDecor.PrepareScene(gm);
             Assert.IsNotNull(gm, "Game 씬에 GameManager가 있어야 한다");
             Assert.AreEqual(5, gm.Asteroids.Count);
             gm.CursorLockEnabled = false;
@@ -1324,6 +1338,8 @@ namespace ProjectMeteor.Tests
             yield return null;
 
             GameManager gm = GameManager.Instance;
+
+            GameSceneDecor.PrepareScene(gm);
             Assert.IsNotNull(gm, "Game 씬에 GameManager가 있어야 한다");
             gm.CursorLockEnabled = false;
             gm.Waves.Running = false;

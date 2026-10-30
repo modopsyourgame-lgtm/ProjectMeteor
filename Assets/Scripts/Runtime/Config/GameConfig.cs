@@ -60,6 +60,7 @@ namespace ProjectMeteor
         [Tooltip("전선 (3차 3단계, 새티스팩토리식): 최대 길이 · 길이당 비용 · 연결 수 한도 · 처짐 · 철거 선택. 전선 기둥 건설 비용은 build.wirePoleMk1Cost 등")] public WireConfig wire = new WireConfig();
         [Tooltip("개발 도구 (5차 1단계): 시간 배속([ ] 키). 에디터와 개발 빌드에서만 동작한다 - 출시 빌드에서는 이 값과 무관하게 꺼진다")] public DevToolsConfig devTools = new DevToolsConfig();
         [Tooltip("건물 철거 (5차 1단계): X 를 길게 누르는 시간과 회수 비율")] public DemolishConfig demolish = new DemolishConfig();
+        public ResourceConfig resources = new ResourceConfig();
 
         public MeteorConfig GetMeteor(MeteorSize size) => meteors[(int)size];
 

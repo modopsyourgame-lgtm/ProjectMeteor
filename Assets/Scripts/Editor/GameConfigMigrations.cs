@@ -172,6 +172,10 @@ namespace ProjectMeteor.EditorTools
             {
                 if (c.wave.waveInterval == 40f) c.wave.waveInterval = 300f;
             }),
+            new Step(26, "5차4단계: 결정적 자원 배치·스트리밍·채집·재생 설정. 사용자 값 보존", c =>
+            {
+                if (c.resources == null) c.resources = new ResourceConfig();
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

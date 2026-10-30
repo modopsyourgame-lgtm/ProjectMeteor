@@ -354,6 +354,7 @@ MonoBehaviour:
   spawnPlayer: 1
   runWaves: 1
   spawnAsteroids: 1
+  spawnResources: 1
   lockCursor: 1
 --- !u!4 &685806435
 Transform:

@@ -58,6 +58,7 @@ namespace ProjectMeteor
         [SerializeField] bool spawnPlayer = true;
         [SerializeField] bool runWaves = true;
         [SerializeField, Tooltip("게임 시작 때 설정(asteroid 그룹)대로 소행성을 만든다 (2차 7단계)")] bool spawnAsteroids = true;
+        [SerializeField] bool spawnResources = true;
         [SerializeField] bool lockCursor = true;
 
         readonly List<Asteroid> asteroids = new List<Asteroid>();
@@ -80,6 +81,7 @@ namespace ProjectMeteor
         public WaveManager Waves { get; private set; }
         /// <summary>시간 배속 구동기 (5차 1단계, 실행 순서 -150): 개발 도구. 배율이 1 보다 클 때만 각 시스템의 갱신을 잘게 나눈 스텝으로 대신 돌린다</summary>
         public SimulationLoop Sim { get; private set; }
+        public ResourceField Resources { get; private set; }
         /// <summary>탐지 시스템 (2차 5단계): 레이더와 운석별 탐지 여부. <c>Meteor.IsTargetable</c> 이 이 결과를 쓴다.</summary>
         public DetectionSystem Detection { get; private set; }
         /// <summary>탐지된 운석의 예상 낙하 지점을 지표에 그리는 월드 표시 (2차 5단계)</summary>
@@ -154,7 +156,7 @@ namespace ProjectMeteor
         public bool PlayerControlActive => InputLive && !ModalOpen;
 
         /// <summary>테스트용 생성: 설정/카탈로그를 주입하고, 플레이어·웨이브·커서 잠금은 끈 채로 시작한다. withPlayer 면 실제 게임처럼 Awake 에서 플레이어를 스폰한다.</summary>
-        public static GameManager CreateForTests(GameConfig testConfig, PrefabCatalog testCatalog, bool withWaves = false, bool withPlayer = false, bool withAsteroids = false)
+        public static GameManager CreateForTests(GameConfig testConfig, PrefabCatalog testCatalog, bool withWaves = false, bool withPlayer = false, bool withAsteroids = false, bool withResources = false)
         {
             var go = new GameObject("GameManager (Test)");
             go.SetActive(false);
@@ -164,6 +166,7 @@ namespace ProjectMeteor
             gm.spawnPlayer = withPlayer;
             gm.runWaves = withWaves;
             gm.spawnAsteroids = withAsteroids; // 소행성은 운석 낙하 경로 · Nearest 천체 목록에 끼어들므로 기존 테스트는 기본으로 끈다 (소행성 테스트만 켠다)
+            gm.spawnResources = withResources;
             gm.lockCursor = false;
             gm.settingsPrefix = "ProjectMeteor.Tests." + Guid.NewGuid(); // 실제 사용자의 PlayerPrefs와 시험을 분리한다.
             go.SetActive(true);
@@ -250,6 +253,11 @@ namespace ProjectMeteor
             }
 
             if (spawnPlayer) SpawnPlayer();
+            if (spawnResources)
+            {
+                Resources = gameObject.AddComponent<ResourceField>();
+                Resources.Configure(this);
+            }
             if (lockCursor && !Application.isBatchMode) LockCursor();
         }
 

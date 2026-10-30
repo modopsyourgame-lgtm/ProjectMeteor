@@ -369,3 +369,15 @@ NukeEffects는 기존 Fx 진입점에서 호출하며 카메라 진동은 Player
 - **착탄 HUD**: 우측 위 웨이브 패널(크기 불변) 2줄 = 떨어지는 운석(`Meteor.Active` 의 `SecondsToImpact` 최솟값, 탐지 여부와 무관) · 생성 대기 운석(`WaveManager.EarliestPendingImpactSeconds`) 중 가장 빠른 것(정확), 둘 다 없으면 `WaveManager.NextWaveImpactEstimateSeconds`(다음 웨이브까지 + 나올 수 있는 크기 중 가장 빠른 낙하 시간 = 하한, '약'), 게임오버 '종료'. 순수 규칙은 `Core/ImpactEta`. 글자는 정수 키(10초 미만 0.1초, 이상 1초)가 바뀔 때만 다시 만든다.
 - **철거**: 건물을 바라보고(`PlayerInteractor.AimedBuilding`) X 를 `demolish.holdSeconds`(1초) 누르면 `BuildingService.TryDemolish`. 상태기계는 순수 `Core/HoldProgress`(새로 누른 순간 `allowed` 일 때만 시작 - 우주선에서 눌러 둔 채 내려도 시작하지 않음; 해제 · 대상 변경 · `allowed` 해제로 취소). 환불 = `round(CostOf(종류) x refundRatio)` + `round(UpgradeSpent x upgradeRefundRatio)`(비율은 0~1 로 자른다) + 붙은 전선의 지불액(`Dismantle` 안의 기존 환불 통로). **전선 기둥 본체도 100%** (이전의 '기둥 본체 환불 없음'은 운석 파괴 `Break` 와 업그레이드 교체 `Dismantle` 에는 그대로, 플레이어 철거에만 새 규칙). 철거 불가 사유는 `Building.DemolishBlockReason`(핵 사일로 경보 · 발사 중; 5단계의 본부가 override). 알림은 한 칸이라 "철거: 건물 +A, 전선 +B" 한 문장으로 마지막에 쓴다.
 - 시험 도구: `TestWorld.StepWorld(dt)` / `UseMultiplier(m)` / `RunSimFrames`, `SimHarness`(같은 장면을 배율 1 · 8 · 64 로 돌려 사건 목록 · 시각 · 지점이 같은지 견준다; 거친 스텝 하나짜리 음성 대조군이 열화를 잡아내는지도 확인). 엔진 없이 구문만 확인하려면 scratchpad 의 `syntaxcheck` dotnet 프로젝트가 쓸 만하다.
+
+
+## 5차 2~4단계 (Codex)
+
+- 추출기는 종류(tier)1~3/레벨(level)1~3이다. Kind는 Extractor0/ExtractorTier2=14/ExtractorTier3=15. 기존5개FBX슬롯은남기고실제종류는L1/L3/L5를쓴다. U업그레이드는제자리, footprint는종류마다고정, UpgradeSpent실제지출누적. 기존 energy.outputByLevel은호환용이며실제출력은 outputByTier[9].
+- 경제의실제값은 ResourceCost(Wood,Ore). Wallet의Add/CanAfford/TrySpend는pair만받고int자동변환없음. 옛config int*Cost는총점,새*Wood는몫이다. 전선Link.Cost만int나무단위유지,탄두/파편은광석. TestWorld.Fund/Drain/SetFunds/LeaveShort로시험준비금을명시한다. 업그레이드/철거회수는성분별짝수반올림이다.
+- ResourceField는GM컴포넌트이며Resources속성으로접근한다. TestWorld/CreateForTests의trailing withResources는기본OFF,실제씬spawnResources는명시ON. 레거시씬시험은GameSceneDecor.PrepareScene를호출한다. **필드의transform은GMtransform**이므로자식/Collider가0이라고가정하지말고기존FX/소행성과비교한증가량을검사한다.
+- 자원생성은 WorldHash+ResourceMath.GenerateCell(독립고정깊이7),ID=ChunkId+안정된후보slot. gm.Rng/UnityRandom을쓰지않는다. 셀경계양쪽절반간격여백+셀내검사로면경계도지킨다. 상태(매장량/재생마감)/영구제거원은불변geometry LRU와분리한다. GetNodes/QueryObstacles는렌더링밖에서도답하고변이를즉시반영한다.
+- 자원은노드별GO/Collider없음. Catalog treePrefab/orePrefab부품의메시/재질/로컬행렬을읽고500개이하 RenderMeshInstanced배치. 자전/공전행렬은매프레임반영한다. 자원전용에셋재질만enableInstancing=true. Streaming과렌더는LateUpdate1회,ISimStep는재생만,생성+제거합산 cellsPerFrame예산2(시작/순간이동도예산유지). Building.OnEnable이ClearDisc로영구제거하고보상0이다.
+- GatheringController는1권총/2채집(메뉴닫힘때만),FireHeld실시간. 같은광석은주기마다반복,대상변경진행0,고갈뒤재생되어도누름을풀어야재개. ResourceField.TryPick가차폐를처리하고TryGather가지급한다. HudHoldBar는철거우선→채집→Hide단일경로(중간Hide는캐시를깨고매프레임할당을만든다).
+- 배치PlayMode의새카메라는자동GameView렌더를가정하지말것. GPU스파이크는지원URP SingleCameraRequest를명시실행하고endCameraRendering/실제RT픽셀/Profiler카운터를함께단정한다. API제출수와정상GC0만으로그려졌다고주장할수없다. UnityStats는빈화면복귀후에도이전렌더값이남을수있으므로Profiler ON/OFF대조를근거로쓴다.
+- PlayerCameraRig.AimRay는카메라광선의시작을플레이어머리평면으로당긴다. 카메라만뒤로이동해서사거리밖을구성하지말고플레이어를이동후TryPick=false같은구성단정을먼저둔다.

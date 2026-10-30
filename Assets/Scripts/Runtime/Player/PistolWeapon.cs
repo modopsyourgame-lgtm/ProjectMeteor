@@ -3,6 +3,7 @@ using UnityEngine;
 namespace ProjectMeteor
 {
     /// <summary>기본 권총. 좌클릭을 누르고 있는 동안 연사 간격에 맞춰 십자선 방향으로 히트스캔을 쏜다.</summary>
+    [DefaultExecutionOrder(20)]
     public sealed class PistolWeapon : MonoBehaviour
     {
         [SerializeField, Tooltip("권총 모델의 Socket_Muzzle: 사격 궤적이 여기서 시작한다 (1인칭에서는 카메라 앞에 고정된 권총, 3인칭에서는 오른손에 든 권총)")] Transform muzzle;
@@ -10,6 +11,7 @@ namespace ProjectMeteor
         PlayerCameraRig rig;
         BuildController build;
         PlayerController player;
+        GatheringController gathering;
         float cooldown;
 
         public int ShotsFired { get; private set; }
@@ -19,6 +21,7 @@ namespace ProjectMeteor
             rig = GetComponent<PlayerCameraRig>();
             build = GetComponent<BuildController>();
             player = GetComponent<PlayerController>();
+            gathering = GetComponent<GatheringController>();
         }
 
         void Update()
@@ -30,6 +33,7 @@ namespace ProjectMeteor
             if (!gm.PlayerControlActive) return;
             if (player != null && player.IsRiding) return; // 우주선에 타고 있는 동안에는 사격하지 않는다 (3차 2단계: 2차 8단계에는 로켓이었다)
             if (build != null && build.BlocksFire) return; // 건설 도구를 들고 있을 땐 클릭이 사격이 아니다.
+            if (gathering != null && gathering.Tool != HeldTool.Pistol) return;
 
             if (GameInput.FireHeld && cooldown <= 0f)
             {

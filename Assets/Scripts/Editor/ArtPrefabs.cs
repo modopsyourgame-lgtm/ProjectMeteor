@@ -483,6 +483,7 @@ namespace ProjectMeteor.EditorTools
             var pistolWeapon = root.AddComponent<PistolWeapon>();
             root.AddComponent<PlayerInteractor>();
             root.AddComponent<BuildController>();
+            root.AddComponent<GatheringController>();
 
             var col = root.AddComponent<CapsuleCollider>();
             col.direction = 1;

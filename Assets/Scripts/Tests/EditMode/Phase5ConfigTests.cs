@@ -83,6 +83,45 @@ namespace ProjectMeteor.Tests
         const string AssetPath = "Assets/Settings/GameConfig.asset";
 
         [Test]
+        public void Migration26_AddsResources_AndPreservesEveryCustomizedField()
+        {
+            GameConfig c = ScriptableObject.CreateInstance<GameConfig>();
+            try
+            {
+                c.schemaVersion = 25;
+                c.resources = null;
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 25, GameConfigMigrations.Apply(c));
+                Assert.AreEqual(JsonUtility.ToJson(new ResourceConfig()), JsonUtility.ToJson(c.resources));
+                c.schemaVersion = 25;
+                c.resources.seed = 123;
+                c.resources.viewRadius = 275;
+                c.resources.treesPerHectare = 32;
+                c.resources.orePerHectare = 12;
+                c.resources.treeYield = 7;
+                c.resources.treeRegrowSeconds = 19;
+                string before = JsonUtility.ToJson(c.resources);
+                GameConfigMigrations.Apply(c);
+                Assert.AreEqual(before, JsonUtility.ToJson(c.resources));
+                Assert.AreEqual(0, GameConfigMigrations.Apply(c));
+            }
+            finally { Object.DestroyImmediate(c); }
+        }
+
+        [Test]
+        public void ResourceAsset_StoresTheGroupAndMatchesCodeDefaults()
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<GameConfig>(AssetPath);
+            Assert.IsNotNull(asset);
+            Assert.GreaterOrEqual(asset.schemaVersion, 26);
+            Assert.AreEqual(JsonUtility.ToJson(new ResourceConfig()), JsonUtility.ToJson(asset.resources));
+            string yaml = System.IO.File.ReadAllText(System.IO.Path.Combine(Application.dataPath, "Settings/GameConfig.asset"));
+            StringAssert.Contains("  resources:", yaml);
+            Assert.AreEqual(7, asset.resources.cellDepth);
+            Assert.AreEqual(450, asset.resources.viewRadius);
+            Assert.AreEqual(2, asset.resources.cellsPerFrame);
+        }
+
+        [Test]
         public void Migration23_AddsDevToolsAndDemolish_WhenMissing()
         {
             GameConfig c = ScriptableObject.CreateInstance<GameConfig>();

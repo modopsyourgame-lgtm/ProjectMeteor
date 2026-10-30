@@ -209,6 +209,7 @@ namespace ProjectMeteor.EditorTools
             // 참조가 실제로 저장됐는지 되짚어 확인한다. (끊기면 런타임이 조용히 기본값을 쓰게 되므로 여기서 실패시킨다)
             var check = new SerializedObject(gm);
             check.FindProperty("spawnAsteroids").boolValue = true;
+            check.FindProperty("spawnResources").boolValue = true;
             check.ApplyModifiedPropertiesWithoutUndo();
             foreach (string field in new[] { "config", "catalog", "planet", "mainCamera" })
             {

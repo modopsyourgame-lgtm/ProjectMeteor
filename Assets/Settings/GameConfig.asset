@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 25
+  schemaVersion: 26
   planet:
     radius: 6000
     gravity: 22
@@ -454,3 +454,31 @@ MonoBehaviour:
     holdSeconds: 1
     refundRatio: 1
     upgradeRefundRatio: 0.5
+  resources:
+    enabled: 1
+    seed: 20261029
+    cellDepth: 7
+    viewRadius: 450
+    refreshMeters: 12
+    cellsPerFrame: 2
+    maxLoadedNodes: 20000
+    obstacleCacheCells: 512
+    maxViewerAltitude: 600
+    treesPerHectare: 60
+    orePerHectare: 4
+    minSpacing: 3
+    spawnClearRadius: 60
+    treeRadius: 1
+    treeHeight: 6
+    oreRadius: 1.1
+    oreHeight: 1.8
+    gatherRange: 5
+    treeGatherSeconds: 1.5
+    oreGatherSeconds: 1
+    treeYield: 20
+    oreYield: 10
+    oreReserve: 50
+    treeRegrowSeconds: 300
+    oreRegrowSeconds: 600
+    asteroidOreCount: 32
+    shadowDistance: 100

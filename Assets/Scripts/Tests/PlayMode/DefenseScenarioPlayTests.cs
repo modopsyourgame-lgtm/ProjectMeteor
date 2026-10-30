@@ -89,6 +89,7 @@ namespace ProjectMeteor.Tests
             yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
                 GameSceneDecor.GameScenePath, new LoadSceneParameters(LoadSceneMode.Single));
             GameManager gm = GameManager.Instance;
+            GameSceneDecor.PrepareScene(gm);
             Assert.IsNotNull(gm);
             Assert.IsNotNull(gm.Player);
             scenarioConfig = gm.Config; originalInterval = scenarioConfig.wave.waveInterval;

@@ -32,7 +32,8 @@ namespace ProjectMeteor.Tests
 #if UNITY_EDITOR
             savedScale = Time.timeScale; savedCapture = Time.captureDeltaTime; savedVsync = QualitySettings.vSyncCount; savedFps = Application.targetFrameRate; saved = true;
             yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(GameSceneDecor.GameScenePath, new LoadSceneParameters(LoadSceneMode.Single));
-            gm = GameManager.Instance; gm.Waves.Running = false; gm.CursorLockEnabled = false; gm.Planet.RotationSpeedDeg = 0;
+            gm = GameManager.Instance;
+            GameSceneDecor.PrepareScene(gm); gm.Waves.Running = false; gm.CursorLockEnabled = false; gm.Planet.RotationSpeedDeg = 0;
             gm.Player.GetComponent<PlayerCameraRig>().enabled = false;
             camera = gm.MainCamera; camera.fieldOfView = 60;
             target = new RenderTexture(1280, 720, 24); target.Create(); camera.targetTexture = target;

@@ -79,6 +79,11 @@ namespace ProjectMeteor
         public Material wireInvalidMaterial;
         public Material starMaterial;
 
+        [Header("5차 자원·채집 (기본 도형 임시 프리팹)")]
+        public GameObject treePrefab;
+        public GameObject orePrefab;
+        public GameObject gatherToolPrefab;
+
         public GameObject GetExtractorPrefab(int level)
         {
             if (extractorLevelPrefabs == null || extractorLevelPrefabs.Length == 0) return null;

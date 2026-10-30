@@ -1,0 +1,512 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace ProjectMeteor
+{
+    /// <summary>결정적인 자원 배치와 영속 변이 상태. 렌더 링과 장애물 조회 캐시는 서로 독립이다.</summary>
+    [DefaultExecutionOrder(110)]
+    public sealed class ResourceField : MonoBehaviour, ISimStep
+    {
+        public static readonly ChunkId AsteroidCellId = new ChunkId(-1,0,0,0);
+        public static ChunkId AsteroidCell => AsteroidCellId;
+        const int BatchSize = 500;
+        static readonly ResourceConfig PrefabDefaults = new ResourceConfig();
+
+        sealed class NodeState { public int Remaining; public double RegrowAt; public ResourceKind Kind; }
+        readonly struct Disc
+        {
+            public readonly Vector3 Direction;
+            public readonly float Radius;
+            public Disc(Vector3 direction,float radius) { Direction=direction; Radius=radius; }
+        }
+        sealed class BodyData
+        {
+            public CelestialBody Body;
+            public int Salt;
+            public readonly Dictionary<ResourceNodeId,NodeState> States = new Dictionary<ResourceNodeId,NodeState>();
+            public readonly List<Disc> Cleared = new List<Disc>();
+            public ResourceNode[] Fixed;
+        }
+        readonly struct CellKey : IEquatable<CellKey>
+        {
+            public readonly BodyData Body;
+            public readonly ChunkId Cell;
+            public CellKey(BodyData body,ChunkId cell) { Body=body; Cell=cell; }
+            public bool Equals(CellKey other) => ReferenceEquals(Body,other.Body)&&Cell.Equals(other.Cell);
+            public override bool Equals(object obj) => obj is CellKey other&&Equals(other);
+            public override int GetHashCode() => unchecked(Body.GetHashCode()*397^Cell.GetHashCode());
+        }
+        sealed class Geometry
+        {
+            public ResourceNode[] Nodes;
+            public LinkedListNode<CellKey> Order;
+        }
+        sealed class LoadedCell
+        {
+            public CellKey Key;
+            public ResourceNode[] Nodes;
+        }
+        sealed class Template
+        {
+            public ResourceKind Kind;
+            public Mesh Mesh;
+            public Material Material;
+            public int Submesh;
+            public Matrix4x4 Local;
+            public readonly Matrix4x4[] Matrices = new Matrix4x4[BatchSize];
+        }
+        readonly struct VisibleNode
+        {
+            public readonly ResourceKind Kind;
+            public readonly Matrix4x4 Matrix;
+            public readonly bool Shadow;
+            public VisibleNode(ResourceKind kind,Matrix4x4 matrix,bool shadow) { Kind=kind; Matrix=matrix; Shadow=shadow; }
+        }
+
+        GameManager gm;
+        ResourceConfig cfg;
+        bool registered;
+        readonly Dictionary<CelestialBody,BodyData> bodies = new Dictionary<CelestialBody,BodyData>();
+        readonly Dictionary<CellKey,Geometry> geometry = new Dictionary<CellKey,Geometry>();
+        readonly LinkedList<CellKey> lru = new LinkedList<CellKey>();
+        readonly Dictionary<CellKey,LoadedCell> loaded = new Dictionary<CellKey,LoadedCell>();
+        readonly List<CellKey> retire = new List<CellKey>();
+        readonly List<CellKey> wanted = new List<CellKey>();
+        readonly HashSet<CellKey> wantedSet = new HashSet<CellKey>();
+        readonly List<ChunkId> cellScratch = new List<ChunkId>();
+        readonly List<ResourceNode> generationScratch = new List<ResourceNode>();
+        readonly List<ResourceNode> queryScratch = new List<ResourceNode>();
+        readonly List<Template> templates = new List<Template>();
+        readonly List<VisibleNode> visible = new List<VisibleNode>();
+        readonly Plane[] planes = new Plane[6];
+        BodyData viewBody;
+        Vector3 lastViewerLocal,sortDirection;
+        Comparison<CellKey> byDistance;
+        bool hasSelection,lastTooHigh,countsDirty;
+        int loadedGeometryCount, loadedNodeCount;
+
+        public int LoadedCellCount => loaded.Count;
+        public int LoadedNodeCount
+        {
+            get { if (countsDirty) CountLoaded(); return loadedNodeCount; }
+        }
+        public int BuiltLastFrame { get; private set; }
+        public int RetiredLastFrame { get; private set; }
+        public int TotalBuilt { get; private set; }
+        public int TotalRetired { get; private set; }
+        public double LastStreamingMs { get; private set; }
+        public int DrawCallsLastFrame { get; private set; }
+        public int VisibleInstanceCount { get; private set; }
+        public int CachedCellCount => geometry.Count;
+
+        public void Configure(GameManager manager)
+        {
+            if (manager==null) return;
+            if (gm==manager&&cfg==manager.Config.resources) { Register(); return; }
+            Unregister();
+            gm=manager; cfg=gm.Config.resources;
+            if (byDistance==null) byDistance=CompareWanted;
+            bodies.Clear(); geometry.Clear(); lru.Clear(); loaded.Clear();
+            wanted.Clear(); wantedSet.Clear(); hasSelection=false; viewBody=null;
+            loadedGeometryCount=0; loadedNodeCount=0; countsDirty=false;
+            BuiltLastFrame=0; RetiredLastFrame=0; TotalBuilt=0; TotalRetired=0;
+            if (cfg==null) return;
+            if (gm.Planet!=null)
+            {
+                BodyData planet=Data(gm.Planet);
+                if (gm.DropZone!=null && cfg.spawnClearRadius>0f)
+                    AddDisc(planet,gm.DropZone.CenterLocal,cfg.spawnClearRadius);
+            }
+            for (int i=0;i<Building.All.Count;i++)
+            {
+                Building building=Building.All[i];
+                if (building!=null&&!building.IsDestroyed&&building.Body!=null) ClearDisc(building.Body,building.transform.position,building.FootprintRadius);
+            }
+            ExtractTemplates();
+            Register();
+        }
+
+        void OnEnable() => Register();
+        void OnDisable()
+        {
+            Unregister();
+            DrawCallsLastFrame=0; VisibleInstanceCount=0;
+        }
+        void Register()
+        {
+            if (registered||!isActiveAndEnabled||gm==null||gm.Sim==null||cfg==null||!cfg.enabled) return;
+            gm.Sim.Register(this,SimPhase.World); registered=true;
+        }
+        void Unregister()
+        {
+            if (registered&&gm!=null&&gm.Sim!=null) gm.Sim.Unregister(this);
+            registered=false;
+        }
+        void Update()
+        {
+            if (SimulationLoop.IsDriving) return;
+            SimStep(Time.deltaTime);
+        }
+        public void SimStep(float h)
+        {
+            if (!Operational) return;
+            bool changed=false;
+            foreach (BodyData body in bodies.Values)
+                foreach (NodeState state in body.States.Values) changed|=Regrow(state);
+            if (changed||countsDirty) CountLoaded();
+        }
+        bool Operational => isActiveAndEnabled&&gm!=null&&cfg!=null&&cfg.enabled&&gm.State==GameState.Playing;
+
+        void LateUpdate()
+        {
+            DrawCallsLastFrame=0; VisibleInstanceCount=0;
+            if (!Operational) return;
+            Camera camera=gm.MainCamera;
+            Vector3 position=gm.Player!=null ? gm.Player.transform.position : camera!=null ? camera.transform.position : Vector3.zero;
+            CelestialBody body=CelestialBody.Nearest(position);
+            if (body==null) return;
+            UpdateStreaming(body,position);
+            if (camera!=null) Draw(camera);
+        }
+
+        BodyData Data(CelestialBody body)
+        {
+            if (bodies.TryGetValue(body,out BodyData data)) return data;
+            data=new BodyData { Body=body };
+            for (int i=0;i<gm.Asteroids.Count;i++) if (gm.Asteroids[i]==body) { data.Salt=i+1; break; }
+            bodies.Add(body,data);
+            return data;
+        }
+
+        public void UpdateStreaming(CelestialBody body,Vector3 worldPosition)
+        {
+            BuiltLastFrame=0; RetiredLastFrame=0;
+            if (!Operational||body==null) return;
+            long start=Stopwatch.GetTimestamp();
+            BodyData data=Data(body);
+            Vector3 local=body.transform.InverseTransformPoint(worldPosition);
+            bool tooHigh=local.magnitude-body.Radius>NonNegative(cfg.maxViewerAltitude);
+            float refresh=Mathf.Max(1f,Finite(cfg.refreshMeters));
+            if (!hasSelection||viewBody!=data||(local-lastViewerLocal).sqrMagnitude>=refresh*refresh||tooHigh!=lastTooHigh)
+            {
+                wanted.Clear(); wantedSet.Clear();
+                if (!tooHigh)
+                {
+                    if (body is Asteroid) wanted.Add(new CellKey(data,AsteroidCellId));
+                    else
+                    {
+                        ResourceMath.CellsInCap(local,Mathf.Max(1f,Finite(cfg.viewRadius))/body.Radius,cfg.cellDepth,cellScratch);
+                        for (int i=0;i<cellScratch.Count;i++) wanted.Add(new CellKey(data,cellScratch[i]));
+                    }
+                }
+                sortDirection=local.sqrMagnitude>0f ? local.normalized : Vector3.up;
+                wanted.Sort(byDistance);
+                for (int i=0;i<wanted.Count;i++) wantedSet.Add(wanted[i]);
+                viewBody=data; lastViewerLocal=local; hasSelection=true;
+                lastTooHigh=tooHigh;
+            }
+            int budget=Mathf.Max(1,cfg.cellsPerFrame);
+            retire.Clear();
+            foreach (KeyValuePair<CellKey,LoadedCell> entry in loaded) if (!wantedSet.Contains(entry.Key)) retire.Add(entry.Key);
+            for (int i=0;i<retire.Count&&budget>0;i++,budget--)
+            {
+                LoadedCell old=loaded[retire[i]]; loadedGeometryCount-=old.Nodes.Length;
+                loaded.Remove(retire[i]); RetiredLastFrame++; TotalRetired++;
+            }
+            for (int i=0;i<wanted.Count&&budget>0;i++)
+            {
+                CellKey key=wanted[i];
+                if (loaded.ContainsKey(key)) continue;
+                ResourceNode[] nodes=ReadGeometry(key);
+                if (loadedGeometryCount+nodes.Length>Mathf.Max(1,cfg.maxLoadedNodes)) continue;
+                loaded.Add(key,new LoadedCell { Key=key,Nodes=nodes });
+                loadedGeometryCount+=nodes.Length; BuiltLastFrame++; TotalBuilt++; budget--;
+            }
+            if (BuiltLastFrame>0||RetiredLastFrame>0||countsDirty) CountLoaded();
+            LastStreamingMs=(Stopwatch.GetTimestamp()-start)*1000.0/Stopwatch.Frequency;
+        }
+
+        int CompareWanted(CellKey a,CellKey b)
+        {
+            if (a.Cell.Face<0||b.Cell.Face<0) return a.Cell.Face.CompareTo(b.Cell.Face);
+            CubeSphere.CenterDirection(a.Cell,out double ax,out double ay,out double az);
+            CubeSphere.CenterDirection(b.Cell,out double bx,out double by,out double bz);
+            double first=ax*sortDirection.x+ay*sortDirection.y+az*sortDirection.z;
+            double second=bx*sortDirection.x+by*sortDirection.y+bz*sortDirection.z;
+            int order=second.CompareTo(first);
+            if (order!=0) return order;
+            order=a.Cell.Face.CompareTo(b.Cell.Face);
+            if (order!=0) return order;
+            order=a.Cell.X.CompareTo(b.Cell.X);
+            return order!=0 ? order : a.Cell.Y.CompareTo(b.Cell.Y);
+        }
+
+        void CountLoaded()
+        {
+            loadedNodeCount=0;
+            foreach (LoadedCell cell in loaded.Values)
+                for (int i=0;i<cell.Nodes.Length;i++) if (Available(cell.Key.Body,cell.Nodes[i])) loadedNodeCount++;
+            countsDirty=false;
+        }
+
+        ResourceNode[] ReadGeometry(CellKey key)
+        {
+            if (key.Body.Body is Asteroid)
+            {
+                if (!key.Cell.Equals(AsteroidCellId)) return Array.Empty<ResourceNode>();
+                if (key.Body.Fixed==null) key.Body.Fixed=GenerateAsteroid(key.Body);
+                return key.Body.Fixed;
+            }
+            if (geometry.TryGetValue(key,out Geometry entry))
+            {
+                lru.Remove(entry.Order); lru.AddLast(entry.Order); return entry.Nodes;
+            }
+            ResourceMath.GenerateCell(cfg,key.Body.Body.Radius,key.Cell,generationScratch);
+            ResourceNode[] nodes=generationScratch.ToArray();
+            entry=new Geometry { Nodes=nodes,Order=lru.AddLast(key) };
+            geometry.Add(key,entry);
+            int cap=Mathf.Max(1,cfg.obstacleCacheCells);
+            while (geometry.Count>cap)
+            {
+                CellKey oldest=lru.First.Value; lru.RemoveFirst(); geometry.Remove(oldest);
+            }
+            return nodes;
+        }
+
+        ResourceNode[] GenerateAsteroid(BodyData body)
+        {
+            generationScratch.Clear();
+            int count=Mathf.Clamp(cfg.asteroidOreCount,0,Mathf.Max(1,cfg.maxLoadedNodes));
+            double chord=2.0*Math.Sin(Math.Min(Math.PI,Mathf.Max(.1f,Finite(cfg.minSpacing))/body.Body.Radius)*.5);
+            double minSqr=chord*chord;
+            long attempts=Math.Max(count,(long)count*count);
+            for (int slot=0;slot<attempts&&generationScratch.Count<count;slot++)
+            {
+                ulong hash=WorldHash.Hash(cfg.seed,body.Salt,slot,-1);
+                double y=WorldHash.To01(hash)*2.0-1.0, phi=WorldHash.To01(WorldHash.Mix(hash+1))*Math.PI*2.0;
+                double horizontal=Math.Sqrt(Math.Max(0.0,1.0-y*y));
+                Vector3 dir=new Vector3((float)(horizontal*Math.Cos(phi)),(float)y,(float)(horizontal*Math.Sin(phi)));
+                bool close=false;
+                for (int i=0;i<generationScratch.Count;i++) if ((generationScratch[i].LocalDirection-dir).sqrMagnitude<minSqr) { close=true; break; }
+                if (close) continue;
+                generationScratch.Add(new ResourceNode(new ResourceNodeId(AsteroidCellId,slot),ResourceKind.Ore,dir,Mathf.Max(.1f,Finite(cfg.oreRadius)),Mathf.Max(.1f,Finite(cfg.oreHeight)),WorldHash.To01(WorldHash.Mix(hash+2))*360f));
+            }
+            return generationScratch.ToArray();
+        }
+
+        public void GetNodes(CelestialBody body,ChunkId cell,List<ResourceNode> output)
+        {
+            output.Clear();
+            if (gm==null||cfg==null||body==null) return;
+            BodyData data=Data(body);
+            ResourceNode[] nodes=ReadGeometry(new CellKey(data,cell));
+            for (int i=0;i<nodes.Length;i++) if (Available(data,nodes[i])) output.Add(nodes[i]);
+        }
+
+        bool Find(ResourceHandle handle,out BodyData body,out ResourceNode node)
+        {
+            body=null; node=default;
+            if (handle.Body==null||gm==null||cfg==null) return false;
+            body=Data(handle.Body);
+            ResourceNode[] nodes=ReadGeometry(new CellKey(body,handle.Id.Cell));
+            for (int i=0;i<nodes.Length;i++) if (nodes[i].Id==handle.Id) { node=nodes[i]; return true; }
+            return false;
+        }
+        int Initial(ResourceKind kind) => Mathf.Max(1,kind==ResourceKind.Wood ? cfg.treeYield : cfg.oreReserve);
+        bool Regrow(NodeState state)
+        {
+            if (state.Remaining>0||gm.State!=GameState.Playing||gm.PlayTime<state.RegrowAt) return false;
+            state.Remaining=Initial(state.Kind); countsDirty=true; return true;
+        }
+        int Reserve(BodyData body,ResourceNode node)
+        {
+            if (!body.States.TryGetValue(node.Id,out NodeState state)) return Initial(node.Kind);
+            Regrow(state); return state.Remaining;
+        }
+        bool Available(BodyData body,ResourceNode node) => !Cleared(body,node)&&Reserve(body,node)>0;
+        public bool IsAvailable(ResourceHandle handle) => Find(handle,out BodyData body,out ResourceNode node)&&Available(body,node);
+        public int Remaining(ResourceHandle handle) => Find(handle,out BodyData body,out ResourceNode node)&&!Cleared(body,node) ? Reserve(body,node) : 0;
+
+        public bool TryGather(ResourceHandle handle,out ResourceCost gained)
+        {
+            gained=ResourceCost.Zero;
+            if (!Operational||!Find(handle,out BodyData body,out ResourceNode node)||!Available(body,node)) return false;
+            if (!body.States.TryGetValue(node.Id,out NodeState state))
+            { state=new NodeState { Remaining=Initial(node.Kind),Kind=node.Kind }; body.States.Add(node.Id,state); }
+            int amount=Math.Min(state.Remaining,Mathf.Max(1,node.Kind==ResourceKind.Wood ? cfg.treeYield : cfg.oreYield));
+            state.Remaining-=amount;
+            if (state.Remaining==0) state.RegrowAt=gm.PlayTime+NonNegative(node.Kind==ResourceKind.Wood ? cfg.treeRegrowSeconds : cfg.oreRegrowSeconds);
+            gained=node.Kind==ResourceKind.Wood ? new ResourceCost(amount,0) : new ResourceCost(0,amount);
+            gm.Wallet.Add(gained); gm.Stats.ResourcesCollected+=amount; CountLoaded();
+            return true;
+        }
+
+        public void ClearDisc(CelestialBody body,Vector3 worldPosition,float radius)
+        {
+            if (gm==null||cfg==null||body==null) return;
+            AddDisc(Data(body),body.transform.InverseTransformPoint(worldPosition).normalized,NonNegative(radius));
+            CountLoaded();
+        }
+        void AddDisc(BodyData body,Vector3 direction,float radius)
+        {
+            if (direction.sqrMagnitude<=0f) return;
+            direction.Normalize();
+            for (int i=0;i<body.Cleared.Count;i++)
+                if ((body.Cleared[i].Direction-direction).sqrMagnitude<1e-12f&&body.Cleared[i].Radius>=radius) return;
+            body.Cleared.Add(new Disc(direction,radius));
+        }
+        bool Cleared(BodyData body,ResourceNode node)
+        {
+            for (int i=0;i<body.Cleared.Count;i++)
+            {
+                Disc disc=body.Cleared[i];
+                double chord=2.0*Math.Sin(Math.Min(Math.PI,(disc.Radius+node.Radius)/body.Body.Radius)*.5);
+                if ((disc.Direction-node.LocalDirection).sqrMagnitude<=chord*chord) return true;
+            }
+            return false;
+        }
+
+        public void QueryObstacles(CelestialBody body,Vector3 worldPosition,float radius,List<ResourceObstacle> output)
+        {
+            output.Clear();
+            if (gm==null||cfg==null||body==null) return;
+            Vector3 direction=body.transform.InverseTransformPoint(worldPosition).normalized;
+            float search=NonNegative(radius);
+            if (body is Asteroid) { cellScratch.Clear(); cellScratch.Add(AsteroidCellId); }
+            else ResourceMath.CellsInCap(direction,(search+Mathf.Max(cfg.treeRadius,cfg.oreRadius))/body.Radius,cfg.cellDepth,cellScratch);
+            for (int c=0;c<cellScratch.Count;c++)
+            {
+                GetNodes(body,cellScratch[c],queryScratch);
+                for (int i=0;i<queryScratch.Count;i++)
+                {
+                    ResourceNode node=queryScratch[i];
+                    double chord=2.0*Math.Sin(Math.Min(Math.PI,(search+node.Radius)/body.Radius)*.5);
+                    if ((direction-node.LocalDirection).sqrMagnitude<=chord*chord) output.Add(new ResourceObstacle(node.LocalDirection,node.Radius));
+                }
+            }
+        }
+
+        public bool TryPick(Ray ray,float maxDistance,out ResourceHit hit)
+        {
+            hit=default;
+            if (!Operational||!(maxDistance>0f)) return false;
+            if (ray.direction.sqrMagnitude<=0f) return false;
+            ray=new Ray(ray.origin,ray.direction.normalized);
+            float best=maxDistance;
+            Transform ignored=gm.Player!=null ? gm.Player.transform : null;
+            if (Hitscan.Cast(ray,maxDistance,ignored,out RaycastHit obstruction)) best=Mathf.Min(best,obstruction.distance);
+            bool found=false;
+            foreach (LoadedCell cell in loaded.Values)
+            {
+                CelestialBody body=cell.Key.Body.Body;
+                Vector3 origin=body.transform.InverseTransformPoint(ray.origin);
+                Vector3 direction=body.transform.InverseTransformDirection(ray.direction).normalized;
+                for (int i=0;i<cell.Nodes.Length;i++)
+                {
+                    ResourceNode node=cell.Nodes[i];
+                    if (!Available(cell.Key.Body,node)) continue;
+                    Vector3 center=node.LocalDirection*(body.Radius+node.Height*.5f);
+                    // 구면에 수직인 상자 판정: 줄기와 광석의 보수적인 해석적 선택 영역.
+                    Quaternion rotation=SphereMath.SurfaceRotation(node.LocalDirection,Vector3.forward);
+                    Quaternion inverse=Quaternion.Inverse(rotation);
+                    Vector3 localOrigin=inverse*(origin-center), localDirection=inverse*direction;
+                    if (!RayBox(localOrigin,localDirection,new Vector3(node.Radius,node.Height*.5f,node.Radius),out float distance)||distance>best) continue;
+                    best=distance; found=true;
+                    hit=new ResourceHit(new ResourceHandle(body,node.Id),node,distance,ray.GetPoint(distance));
+                }
+            }
+            return found;
+        }
+        static bool RayBox(Vector3 origin,Vector3 direction,Vector3 extent,out float distance)
+        {
+            float near=0f,far=float.PositiveInfinity;
+            for (int axis=0;axis<3;axis++)
+            {
+                float d=direction[axis],o=origin[axis],e=extent[axis];
+                if (Mathf.Abs(d)<1e-7f) { if (o < -e||o>e) { distance=0f; return false; } continue; }
+                float a=(-e-o)/d,b=(e-o)/d;
+                if (a>b) { float swap=a; a=b; b=swap; }
+                near=Mathf.Max(near,a); far=Mathf.Min(far,b);
+                if (near>far) { distance=0f; return false; }
+            }
+            distance=near; return true;
+        }
+
+        void ExtractTemplates()
+        {
+            templates.Clear();
+            if (gm.Catalog==null) return;
+            AddTemplate(gm.Catalog.treePrefab,ResourceKind.Wood);
+            AddTemplate(gm.Catalog.orePrefab,ResourceKind.Ore);
+        }
+        void AddTemplate(GameObject prefab,ResourceKind kind)
+        {
+            if (prefab==null) return;
+            MeshFilter[] filters=prefab.GetComponentsInChildren<MeshFilter>(true);
+            for (int i=0;i<filters.Length;i++)
+            {
+                MeshFilter filter=filters[i];
+                Renderer renderer=filter.GetComponent<Renderer>();
+                if (renderer==null||!renderer.enabled||filter.sharedMesh==null) continue;
+                Material[] materials=renderer.sharedMaterials;
+                for (int sub=0;sub<filter.sharedMesh.subMeshCount&&sub<materials.Length;sub++)
+                    if (materials[sub]!=null) templates.Add(new Template { Kind=kind,Mesh=filter.sharedMesh,Material=materials[sub],Submesh=sub,Local=prefab.transform.worldToLocalMatrix*filter.transform.localToWorldMatrix });
+            }
+        }
+        void Draw(Camera camera)
+        {
+            if (!SystemInfo.supportsInstancing||SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return;
+            GeometryUtility.CalculateFrustumPlanes(camera,planes);
+            visible.Clear();
+            foreach (LoadedCell cell in loaded.Values)
+            {
+                CelestialBody body=cell.Key.Body.Body;
+                if (cell.Key.Body!=viewBody) continue;
+                Matrix4x4 bodyMatrix=body.transform.localToWorldMatrix;
+                for (int i=0;i<cell.Nodes.Length;i++)
+                {
+                    ResourceNode node=cell.Nodes[i];
+                    if (!Available(cell.Key.Body,node)) continue;
+                    Vector3 position=bodyMatrix.MultiplyPoint3x4(node.LocalDirection*body.Radius);
+                    Vector3 up=body.transform.TransformDirection(node.LocalDirection);
+                    float boundsRadius=Mathf.Sqrt(node.Radius*node.Radius+node.Height*node.Height*.25f);
+                    if (!GeometryUtility.TestPlanesAABB(planes,new Bounds(position+up*(node.Height*.5f),Vector3.one*(boundsRadius*2f)))) continue;
+                    float baseRadius=node.Kind==ResourceKind.Wood ? PrefabDefaults.treeRadius : PrefabDefaults.oreRadius;
+                    float baseHeight=node.Kind==ResourceKind.Wood ? PrefabDefaults.treeHeight : PrefabDefaults.oreHeight;
+                    Quaternion rotation=SphereMath.SurfaceRotation(node.LocalDirection,Vector3.forward)*Quaternion.Euler(0f,node.Yaw,0f);
+                    Matrix4x4 matrix=bodyMatrix*Matrix4x4.TRS(node.LocalDirection*body.Radius,rotation,new Vector3(node.Radius/baseRadius,node.Height/baseHeight,node.Radius/baseRadius)*node.Scale);
+                    visible.Add(new VisibleNode(node.Kind,matrix,(position-camera.transform.position).sqrMagnitude<=cfg.shadowDistance*cfg.shadowDistance));
+                }
+            }
+            VisibleInstanceCount=visible.Count;
+            for (int p=0;p<templates.Count;p++)
+            {
+                Template part=templates[p];
+                if (!part.Material.enableInstancing) continue;
+                for (int shadows=0;shadows<2;shadows++)
+                {
+                    int count=0;
+                    for (int n=0;n<visible.Count;n++)
+                    {
+                        VisibleNode node=visible[n];
+                        if (node.Kind!=part.Kind||node.Shadow!=(shadows==1)) continue;
+                        part.Matrices[count++]=node.Matrix*part.Local;
+                        if (count==BatchSize) { Flush(part,camera,count,shadows==1); count=0; }
+                    }
+                    if (count>0) Flush(part,camera,count,shadows==1);
+                }
+            }
+        }
+        void Flush(Template template,Camera camera,int count,bool shadows)
+        {
+            var parameters=new RenderParams(template.Material) { camera=camera,shadowCastingMode=shadows ? ShadowCastingMode.On : ShadowCastingMode.Off,receiveShadows=true,lightProbeUsage=LightProbeUsage.Off };
+            Graphics.RenderMeshInstanced(parameters,template.Mesh,template.Submesh,template.Matrices,count);
+            DrawCallsLastFrame++;
+        }
+        static float Finite(float value) => float.IsNaN(value)||float.IsInfinity(value) ? 0f : value;
+        static float NonNegative(float value) => Mathf.Max(0f,Finite(value));
+    }
+}

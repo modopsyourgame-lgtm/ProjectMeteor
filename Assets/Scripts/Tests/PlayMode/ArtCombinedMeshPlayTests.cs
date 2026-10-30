@@ -87,6 +87,8 @@ namespace ProjectMeteor.Tests
             yield return null;
 
             GameManager gm = GameManager.Instance;
+
+            GameSceneDecor.PrepareScene(gm);
             Assert.IsNotNull(gm);
             gm.CursorLockEnabled = false;
             gm.Waves.Running = false;

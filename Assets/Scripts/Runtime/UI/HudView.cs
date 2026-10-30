@@ -53,6 +53,7 @@ namespace ProjectMeteor
         BuildController build;
         PlayerInteractor interactor;
         PlayerCameraRig rig;
+        GatheringController gathering;
 
         Canvas canvas;
         Text resourceText, powerText, waveText, lifeText, cameraText, targetText, promptText, toastText, menuText;
@@ -368,6 +369,7 @@ namespace ProjectMeteor
                 build = gm.Player.GetComponent<BuildController>();
                 interactor = gm.Player.GetComponent<PlayerInteractor>();
                 rig = gm.Player.GetComponent<PlayerCameraRig>();
+                gathering = gm.Player.GetComponent<GatheringController>();
             }
 
             // 우주선을 조종하는 동안(3차 2단계)에는 십자선 · 조준 건물 정보 · 건설 메뉴 · 상호작용 안내가 숨고 우주선 계기 패널이 켜진다
@@ -378,7 +380,8 @@ namespace ProjectMeteor
             RefreshTopBars();
             status.Refresh(ship);
             RefreshTarget(piloting);
-            holdBar.Refresh(interactor, piloting);   // 5차 1단계: 철거 길게 누르기 진행 막대 (라벨은 아래 RefreshPrompts 가 안내 줄에 쓴다)
+            // 한 경로에서 우선순위를 정해 채집 중 막대를 매 프레임 숨겼다 다시 만들지 않는다.
+            holdBar.Refresh(interactor, piloting, gm.PlayerControlActive && (build == null || !build.MenuOpen) ? gathering : null);
             RefreshPrompts(piloting);
             RefreshMenu(piloting);
             shipPanel.Refresh(ship);
@@ -1149,6 +1152,10 @@ namespace ProjectMeteor
                 // 5차 1단계: 건물을 바라보면 철거 안내 - 가장 낮은 우선순위 (위의 어떤 안내도 없을 때만). 조작이 죽어 있으면(모달 · 게임오버) X 가 듣지 않으므로 안내도 없다.
                 // X 를 눌렀을 때 시작할 수 있는 건물에만 안내한다: 같은 판정(CanDemolish)이라 경보 · 발사 중인 핵 사일로(와 5단계의 본부)처럼 철거할 수 없는 건물에는 헛된 안내가 뜨지 않는다 (사유는 상수 문자열이라 할당 0)
                 prompt = DemolishHintText;
+            }
+            else if (gathering != null && gm.Resources != null && gm.Resources.isActiveAndEnabled && gm.Config.resources.enabled && gm.PlayerControlActive && (build == null || !build.MenuOpen))
+            {
+                prompt = gathering.Tool == HeldTool.Gather ? GatheringController.GatherHint : GatheringController.PistolHint;
             }
             promptText.text = prompt;
             bool nukeWarning = NukeEffects.Instance != null && NukeEffects.Instance.WarningActive;

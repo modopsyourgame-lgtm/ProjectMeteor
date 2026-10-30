@@ -51,6 +51,7 @@ namespace ProjectMeteor.Tests
             yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
                 GameSceneDecor.GameScenePath, new LoadSceneParameters(LoadSceneMode.Single));
             GameManager gm = GameManager.Instance;
+            GameSceneDecor.PrepareScene(gm);
             Assert.IsNotNull(gm);
             gm.Waves.Running = false;
             gm.Planet.RotationSpeedDeg = 0f;

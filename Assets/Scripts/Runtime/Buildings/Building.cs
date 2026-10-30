@@ -135,7 +135,11 @@ namespace ProjectMeteor
         {
             if (!All.Contains(this)) All.Add(this);
             GameManager gm = GameManager.Instance;
-            if (gm != null) gm.Power.MarkLinksDirty();
+            if (gm != null)
+            {
+                gm.Power.MarkLinksDirty();
+                if (gm.Resources != null) gm.Resources.ClearDisc(Body, transform.position, FootprintRadius);
+            }
         }
 
         protected virtual void OnDisable()

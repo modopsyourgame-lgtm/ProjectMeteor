@@ -22,6 +22,7 @@ namespace ProjectMeteor
 
         /// <summary>철거 라벨의 동사</summary>
         public const string DemolishVerb = "철거";
+        public const string GatherVerb = "채집";
 
         /// <summary>바탕과 채움 사이 여백 (px)</summary>
         const float FillInset = 1f;
@@ -96,15 +97,19 @@ namespace ProjectMeteor
         /// 철거 진행을 읽어 막대를 갱신한다 (HudView 가 매 프레임 부른다). 길게 누르는 중(<c>DemolishHolding</c>)이고 우주선을 몰고 있지 않으면(suppressed=false) 막대를 보이고, 아니면 끈다.
         /// 라벨의 대상 이름은 진행 중인 대상(<c>DemolishTarget</c>)의 이름이다.
         /// </summary>
-        public void Refresh(PlayerInteractor interactor, bool suppressed)
+        public void Refresh(PlayerInteractor interactor, bool suppressed, GatheringController gathering = null)
         {
             if (ExternalControl) return;
-            if (suppressed || interactor == null || !interactor.DemolishHolding)
+            if (suppressed)
             {
                 Hide();
                 return;
             }
-            Show(DemolishVerb, interactor.DemolishProgress, interactor.DemolishTarget);
+            if (interactor != null && interactor.DemolishHolding)
+                Show(DemolishVerb, interactor.DemolishProgress, interactor.DemolishTarget);
+            else if (gathering != null && gathering.Holding)
+                ShowNamed(GatherVerb, gathering.Progress, gathering.TargetName);
+            else Hide();
         }
 
         /// <summary>

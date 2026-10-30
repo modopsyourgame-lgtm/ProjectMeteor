@@ -461,6 +461,7 @@ namespace ProjectMeteor.Tests
             yield return null;
 
             c.Gm = GameManager.Instance;
+            GameSceneDecor.PrepareScene(c.Gm);
             Assert.IsNotNull(c.Gm, "Game 씬에 GameManager 가 있어야 한다");
             Assert.AreEqual(5, c.Gm.Asteroids.Count, "게임 시작 때 소행성 5개 (낮은 궤도 3 + 높은 궤도 2)");
             c.Gm.CursorLockEnabled = false;

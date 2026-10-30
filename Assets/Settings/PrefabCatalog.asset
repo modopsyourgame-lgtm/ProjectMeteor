@@ -58,3 +58,6 @@ MonoBehaviour:
   previewInvalidMaterial: {fileID: 2100000, guid: 6ac422bc25aeef841b3fb7738d085a46, type: 2}
   wireInvalidMaterial: {fileID: 2100000, guid: d9d0d1087db04834db569989b51d9854, type: 2}
   starMaterial: {fileID: 2100000, guid: 586329e7d673a4c4e8a1932facba2af6, type: 2}
+  treePrefab: {fileID: 2132811000938508919, guid: c95b39513b93d35408510ae4d2860435, type: 3}
+  orePrefab: {fileID: 1559078008857324674, guid: a77223c3f27ed044a805f112120891ca, type: 3}
+  gatherToolPrefab: {fileID: 2831787826507408178, guid: ee7dc57adb08d714aa232f982c10baf1, type: 3}

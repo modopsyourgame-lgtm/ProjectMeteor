@@ -166,6 +166,8 @@ namespace ProjectMeteor.Tests
             yield return null;
 
             GameManager gm = GameManager.Instance;
+
+            GameSceneDecor.PrepareScene(gm);
             Assert.IsNotNull(gm);
             gm.CursorLockEnabled = false;
             gm.Waves.Running = false;
@@ -283,6 +285,8 @@ namespace ProjectMeteor.Tests
             yield return null;
 
             GameManager gm = GameManager.Instance;
+
+            GameSceneDecor.PrepareScene(gm);
             Assert.IsNotNull(gm);
             Assert.AreEqual(5, gm.Asteroids.Count);
             gm.CursorLockEnabled = false;
