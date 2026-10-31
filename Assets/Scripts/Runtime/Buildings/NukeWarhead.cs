@@ -57,6 +57,8 @@ namespace ProjectMeteor
         public static void Detonate(Vector3 center, NukeConfig config, out int vaporized, out int damaged)
         {
             vaporized = damaged = 0;
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.State != GameState.Playing) return;
             // 격추가 Active에서 즉시 제거하므로 뒤부터 돈다. 탐지는 표적 선정에만 적용하고 폭발은 반경 내 모든 운석에 적용한다.
             for (int i = Meteor.Active.Count - 1; i >= 0; i--)
             {
@@ -68,6 +70,14 @@ namespace ProjectMeteor
                     meteor.TakeDamage(Mathf.Min(config.largeDamage, Mathf.Max(0, meteor.Health - config.survivorHealthFloor)));
                     damaged++;
                 }
+            }
+            // D17: 탐지는 선정에만 적용한다. 지상 적/드론/둥지는 이 폭발 경로에 들어오지 않는다.
+            for (int i = InvasionShip.Active.Count - 1; i >= 0; i--)
+            {
+                InvasionShip ship = InvasionShip.Active[i];
+                if (!CombatTargets.Present(ship) || !NukeTargeting.Inside(ship.TargetPosition, center, config.blastRadius)) continue;
+                ship.TakeDamage(Mathf.Min(config.shipDamage, Mathf.Max(0, ship.Health - config.survivorHealthFloor)));
+                damaged++;
             }
             Fx.NukeBurst(center);
         }

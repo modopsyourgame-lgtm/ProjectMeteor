@@ -11,13 +11,13 @@ namespace ProjectMeteor
     /// 소켓의 transform.forward 방향으로 번갈아 나간다.
     /// </summary>
     [DefaultExecutionOrder(10)]
-    public sealed class Turret : Building
+    public sealed class Turret : Building, IPrioritizedDefense
     {
         [SerializeField, Tooltip("좌우로 도는 모델 노드 (Turret_Yaw, 로컬 Z 둘레)")] Transform yawNode;
         [SerializeField, Tooltip("상하로 도는 모델 노드 (Turret_Pitch, 로컬 X 둘레)")] Transform pitchNode;
         [SerializeField, Tooltip("포구 소켓 (Socket_Muzzle_01, 02): 총알은 번갈아 여기서 나간다")] Transform[] muzzles;
 
-        Meteor target;
+        ICombatTarget target;
         float fireTimer;
         float aimError = 180f;
         int nextMuzzle;
@@ -35,6 +35,7 @@ namespace ProjectMeteor
             get => targetMode;
             set => targetMode = value;
         }
+        public void CycleTargetMode() => TargetMode = TargetSelector.Next(TargetMode);
 
         AimRig Rig => rig ?? (rig = new AimRig(yawNode, pitchNode, muzzles));
 
@@ -77,7 +78,8 @@ namespace ProjectMeteor
         /// <summary>전력 효율 0~1 (전력망 충족률)</summary>
         public float Efficiency => PowerSatisfaction;
 
-        public Meteor Target => target;
+        public Meteor Target => target as Meteor;
+        public ICombatTarget CurrentTarget => target;
 
         public int ShotsFired { get; private set; }
 
@@ -91,13 +93,13 @@ namespace ProjectMeteor
         public void Tick(float dt)
         {
             GameManager gm = GameManager.Instance;
-            if (gm == null || IsDestroyed) return;
+            if (gm == null || gm.State != GameState.Playing || IsDestroyed) return;
             TurretConfig cfg = gm.Config.turret;
             Vector3 origin = MuzzleWorldPosition;
 
             // 표적은 매 틱 고른 기준으로 다시 고른다. 이전에는 한 번 고른 표적을 살아 있고 사거리 안인 동안 붙들었지만,
             // 그러면 더 가까운/더 급한 운석이 나타나도 기준이 지켜지지 않는다. (공용 선택기: TargetSelector)
-            target = TargetSelector.Select(Meteor.Active, origin, cfg.range, targetMode);
+            target = TargetSelector.SelectCombat(origin, cfg.range, targetMode, transform);
 
             if (target == null)
             {
@@ -105,7 +107,7 @@ namespace ProjectMeteor
                 return;
             }
 
-            Vector3 aimPoint = target.transform.position;
+            Vector3 aimPoint = target.TargetPosition;
             aimError = Rig.IsValid ? Rig.Aim(aimPoint - Rig.PivotPosition, cfg.turnSpeedDeg * dt) : 0f;
 
             float efficiency = Efficiency;
@@ -113,7 +115,7 @@ namespace ProjectMeteor
             if (fireTimer > 0f) fireTimer -= dt * efficiency;
             if (efficiency > 0f && fireTimer <= 0f && aimError <= cfg.aimToleranceDeg)
             {
-                Fire(cfg, aimPoint);
+                if (!Fire(cfg, aimPoint)) { fireTimer = Mathf.Max(0, fireTimer); return; }
                 // 대입이 아니라 누적: 프레임 간격에 걸린 초과분을 다음 발에 이월해야 저프레임에서도 평균 발사율이 유지된다.
                 fireTimer += 1f / Mathf.Max(0.01f, cfg.fireRate);
             }
@@ -123,9 +125,8 @@ namespace ProjectMeteor
         /// 포구 소켓(번갈아)에서 소켓의 앞쪽 방향으로 쏜다: 예광은 소켓 위치에서 transform.forward 로 표적까지의 거리만큼 뻗는다.
         /// 피해는 조준 오차가 허용 범위 안일 때 표적에 바로 준다 (히트스캔).
         /// </summary>
-        void Fire(TurretConfig cfg, Vector3 aimPoint)
+        bool Fire(TurretConfig cfg, Vector3 aimPoint)
         {
-            ShotsFired++;
             Vector3 origin, end;
             Transform muzzle = null;
             if (Rig.IsValid)
@@ -140,9 +141,12 @@ namespace ProjectMeteor
                 origin = MuzzleWorldPosition;
                 end = aimPoint;
             }
+            if (!TargetSelector.HasLineOfFire(target, origin, transform)) return false;
+            ShotsFired++;
             Fx.DefenseShot(origin, end, muzzle);
             Fx.Spark(aimPoint);
             target.TakeDamage(cfg.damage);
+            return true;
         }
     }
 }

@@ -293,10 +293,14 @@ namespace ProjectMeteor.Tests
         TestWorld world;
         bool settingsSaved;
         int savedVSync, savedTargetFrameRate;
+        float initialBallisticLife;
+        int ballisticImpacts;
+        double ballisticDamage;
 
         [TearDown]
         public void TearDown()
         {
+            Meteor.Ended -= OnBallisticImpact;
             if (settingsSaved)
             {
                 QualitySettings.vSyncCount = savedVSync;
@@ -309,13 +313,50 @@ namespace ProjectMeteor.Tests
 
         static string Deg(double rad) => (rad * 180.0 / Math.PI).ToString("F4", System.Globalization.CultureInfo.InvariantCulture);
 
+        // 이 클래스는 전체 낙하의 기하/시간을 검사한다. 피해는 그대로 적용하되 마지막 표본 전에 게임오버로 멈추지 않게 한다.
+        TestWorld CreateBallisticWorld(int totalImpacts, Action<GameConfig> tweak = null, bool withWaves = false)
+        {
+            float originalLife = 0, largestDamage = 0;
+            TestWorld result = TestWorld.Create(c =>
+            {
+                tweak?.Invoke(c);
+                originalLife = c.planet.maxLife;
+                foreach (MeteorConfig meteor in c.meteors) largestDamage = Math.Max(largestDamage, meteor.planetDamage);
+                c.planet.maxLife = originalLife + totalImpacts * largestDamage;
+            }, withWaves: withWaves);
+            initialBallisticLife = result.Planet.Life;
+            ballisticImpacts = 0; ballisticDamage = 0;
+            Meteor.Ended += OnBallisticImpact;
+            Metric.Log($"낙하 물리 fixture: 최대표본{totalImpacts} × 최대기존피해{largestDamage} + 기존생명력{originalLife} = {initialBallisticLife}; 충돌피해·낙하·자전 설정 유지");
+            return result;
+        }
+
+        void OnBallisticImpact(MeteorEnd end)
+        {
+            if (!end.Impacted) return;
+            ballisticImpacts++;
+            ballisticDamage += end.Meteor.Settings.planetDamage;
+        }
+
+        void AssertAllBallisticImpactsCompleted(int expected)
+        {
+            Assert.AreEqual(expected, ballisticImpacts, "모든 원래 표본의 실제 충돌 이벤트를 기록한다");
+            Assert.AreEqual(0, Meteor.Active.Count, "생존/게임오버 때문에 낙하를 덜 끝낸 표본이 남으면 안 된다");
+            Assert.AreEqual(GameState.Playing, world.Gm.State, "물리 시험은 전체 낙하가 끝날 때까지 게임오버와 분리한다");
+            Assert.Greater(ballisticDamage, 0, "충돌 피해를 0으로 만들어 통과시킨 구성이 아니다");
+            Assert.Less(world.Planet.Life, initialBallisticLife);
+            Assert.AreEqual(initialBallisticLife - ballisticDamage, world.Planet.Life, .001,
+                "원래 크기별 충돌 피해가 실제 행성 생명력에서 빠져야 한다");
+            Metric.Log($"낙하 물리 fixture 완료: 충돌{ballisticImpacts}/{expected}, 생명력{initialBallisticLife}→{world.Planet.Life}, 실제누적피해{ballisticDamage}, Playing/잔여0");
+        }
+
         [TestCase(0)]
         [TestCase(30)]
         [TestCase(60)]
         [TestCase(90)]
         public void FastForwardedFalls_LandInsideTheZone_AtThePredictedPoint(int minutes)
         {
-            world = TestWorld.Create(DropZoneTestUtil.ManyMeteors);
+            world = CreateBallisticWorld(125, DropZoneTestUtil.ManyMeteors);
             GameManager gm = world.Gm;
             Planet planet = world.Planet;
             WaveManager waves = gm.Waves;
@@ -401,6 +442,7 @@ namespace ProjectMeteor.Tests
                 Metric.Log($"끝에서 끝까지 {minutes}분(구역 반경 {radius:F4}m, 운석 {total}개): 실제 충돌 지점과 구역 중심 사이 호 길이 최댓값 {maxArc:F4}m (반경 대비 {maxArc / radius:P3}), 구역 밖(엄밀 판정) {strictOutside}개, 경계를 넘은 최대 거리 {Math.Max(0.0, maxOvershoot):F5}m | 예측 충돌 지점과의 오차 최대 {maxError:F5}m, 평균 {sumError / total:F5}m | 보정이 돌린 생성 방향 {minCorrection:F1}~{maxCorrection:F1}m |{sizes.TrimEnd('/')}");
             }
             Assert.Greater(endClock, 390.0, "대형 운석까지 낙하한 총 시뮬레이션 시간");
+            AssertAllBallisticImpactsCompleted(125);
         }
 
         [TestCase(0)]
@@ -410,7 +452,7 @@ namespace ProjectMeteor.Tests
         public void Control_WithoutTheSpinCorrection_TheMeteorsMissTheirTargets(int minutes)
         {
             // 대조군: 목표를 '지금 행성 회전'으로 월드 방향으로 옮겨 곧게 떨어뜨린다 (생성 방향 = 충돌 방향, 자전 무시).
-            world = TestWorld.Create(DropZoneTestUtil.ManyMeteors);
+            world = CreateBallisticWorld(125, DropZoneTestUtil.ManyMeteors);
             GameManager gm = world.Gm;
             Planet planet = world.Planet;
             DropZone zone = gm.DropZone;
@@ -467,12 +509,13 @@ namespace ProjectMeteor.Tests
                 }
                 Metric.Log($"대조군(자전 보정 끔) {minutes}분(구역 반경 {radius:F4}m, 운석 {total}개): 목표에서 빗나간 거리 {minMiss:F1}~{maxMiss:F1}m (평균 {sumMiss / total:F1}m), 구역 밖 {outside}/{total}개, 구역 경계를 넘은 최대 거리 {Math.Max(0.0, maxOvershoot):F1}m");
             }
+            AssertAllBallisticImpactsCompleted(125);
         }
 
         [Test]
         public void FallTimes_PerSize_CalculatedVersusSimulated_AndTheRealFrameRateError()
         {
-            world = TestWorld.Create(c => c.wave.spawnSpreadSeconds = 0f);
+            world = CreateBallisticWorld(6, c => c.wave.spawnSpreadSeconds = 0f);
             GameManager gm = world.Gm;
             Planet planet = world.Planet;
             GameConfig cfg = world.Config;
@@ -565,6 +608,7 @@ namespace ProjectMeteor.Tests
 
             Metric.Log($"크기별 낙하 시간(생성 고도 {cfg.wave.spawnAltitude}m, 행성 자전 {spinRate}°/초) 빨리 감기:{fastLine.TrimEnd('/')}");
             Metric.Log($"크기별 낙하(1/60초 프레임 {Math.Round(frame[2] * 60.0)}프레임까지): {frameLine.TrimEnd('/')} | 한 프레임 동안의 지표 이동량(충돌 프레임 보간이 없을 때의 오차 한계) {bound:F4}m");
+            AssertAllBallisticImpactsCompleted(6);
         }
 
         [TestCase("1/60초 고정", 0)]
@@ -575,7 +619,7 @@ namespace ProjectMeteor.Tests
             // 목표가 구역 경계에서 2cm 안쪽인 운석 24개(경계 둘레 15°마다, 소/중/대 섞음)를 실제 프레임 길이로 끝까지 떨어뜨리고 충돌 지점이 구역 안(엄밀 판정)인지 본다.
             // 충돌 프레임의 접촉 시각을 보간하지 않으면 충돌 지점이 목표에서 자전 반대 방향으로 한 프레임 동안의 지표 이동량(1/60초 약 1.4m, 1/3초 약 28m)만큼 밀려
             // 경계 쪽 목표가 구역 밖에 떨어진다. 구역 중심은 자전축에서 멀어(sinβ ≈ 1) 이동량이 가장 크다.
-            world = TestWorld.Create(c => c.wave.spawnSpreadSeconds = 0f);
+            world = CreateBallisticWorld(24, c => c.wave.spawnSpreadSeconds = 0f);
             GameManager gm = world.Gm;
             Planet planet = world.Planet;
             DropZone zone = gm.DropZone;
@@ -629,6 +673,7 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(0, outside, "경계 2cm 안쪽 목표의 충돌 지점이 구역 밖 (엄밀 판정)");
                 Assert.Less(maxError, 0.02, "예측 충돌 지점과의 오차(m): 프레임 길이와 무관해야 한다");
             }
+            AssertAllBallisticImpactsCompleted(24);
         }
 
         [UnityTest]
@@ -638,7 +683,7 @@ namespace ProjectMeteor.Tests
             // 위 테스트들은 프레임 순서를 직접 흉내 낸다(행성 회전 후 Advance). 이 테스트는 실제 Unity Update 루프
             // (Planet.Update -100 -> WaveManager.Update(생성) -> Meteor.Update, 가변 Time.deltaTime)에서 같은 보장이 성립하는지 본다:
             // 생성 고도를 낮춰(150m) 몇 초 만에 끝나게 하고, 자전을 빠르게(30°/s = 60fps 에서 한 프레임 약 52m) 두어 프레임 하나의 어긋남도 크게 드러나게 한다.
-            world = TestWorld.Create(c =>
+            world = CreateBallisticWorld(8, c =>
             {
                 c.wave.firstWaveDelay = 0.2f;
                 c.wave.waveInterval = 1000f;
@@ -710,6 +755,7 @@ namespace ProjectMeteor.Tests
                 Metric.Log($"실제 Update 루프(가변 Time.deltaTime, 자전 {planet.RotationSpeedDeg}°/s, 생성 고도 {gm.Config.wave.spawnAltitude}m): 프레임 {frames}개, 최대 프레임 길이 {maxDt * 1000f:F1}ms (한 프레임 지표 이동량 {frameMeters:F2}m), 운석 8개, 생성 프레임의 고도 편차 {altitudeDeviationAtSpawn:F5}m (한 번 Advance 됐다면 {advanceInOneFrame:F3}m 줄었을 것 -> 생성 프레임에는 낙하하지 않음), 예측 충돌 지점과의 오차 최대 {maxError:F5}m, 구역 중심 호 길이 최댓값 {maxArc:F3}m, 구역 밖 {outside}개");
             }
             DropZoneTestUtil.Clock = 0.0;
+            AssertAllBallisticImpactsCompleted(8);
         }
 
         /// <summary>이전 Meteor.Advance 방식(위치에 매 프레임 이동량을 float 로 더해 감)을 그대로 재현한 대조군. 충돌 지점이 직선 낙하 방향에서 벗어난 호 길이(m)와 프레임 수를 돌려준다.</summary>
@@ -736,7 +782,7 @@ namespace ProjectMeteor.Tests
         {
             // 생성 고도 8000m 에서는 한 번 떨어지는 동안 1만~2만 4천 프레임이 쌓인다. 위치에 프레임마다 이동량을 더하던 이전 방식은 6000m 이상 좌표의
             // float 반올림이 한쪽으로 쌓여 충돌 지점이 직선 방향에서 수십 cm~수 m 벗어났다. 지금 방식(방향 + 거리 상태에서 위치를 매번 다시 계산)은 쌓이지 않는다.
-            world = TestWorld.Create();
+            world = CreateBallisticWorld(12);
             Planet planet = world.Planet;
             GameConfig cfg = world.Config;
             planet.RotationSpeedDeg = 0f;   // 자전 없음: 곧게 떨어진 점이 그대로 목표
@@ -785,12 +831,13 @@ namespace ProjectMeteor.Tests
             Assert.Less(maxNew, 0.01, "지금 방식: 1/60초 프레임으로 끝까지 떨어져도 충돌 지점이 직선 방향에서 1cm 이상 벗어나지 않는다");
             Assert.Greater(maxOld, maxNew, "이전 방식(대조군)은 더 크게 벗어난다");
             Metric.Log($"운석 낙하 float 누적 오차(1/60초 프레임, 방향 4개 x 크기 3개, 자전 없음):{line.TrimEnd('/')} | 이전 방식 평균 {sumOld / count:F3}m, 두 방식의 낙하 프레임 수 차이 최대 {maxFrameGap}프레임");
+            AssertAllBallisticImpactsCompleted(12);
         }
 
         [Test]
         public void WithSpawnSpread_TheCorrectionUsesTheSpinAtTheMomentOfSpawn_NotTheWaveStart()
         {
-            world = TestWorld.Create(c =>
+            world = CreateBallisticWorld(30, c =>
             {
                 DropZoneTestUtil.ManyMeteors(c);
                 c.wave.spawnSpreadSeconds = 12f;   // 기본 설정: 웨이브 운석이 12초에 걸쳐 흩어져 생성된다
@@ -869,12 +916,13 @@ namespace ProjectMeteor.Tests
             Assert.Less(maxError, 0.05, "생성 시각에 맞춘 보정: 예측 충돌 지점과의 오차(m)");
             Assert.LessOrEqual(maxArc, radius + 0.05, "구역 안(허용 0.05m)");
             Metric.Log($"생성 흩어짐(12초) 보정: 운석 30개의 생성 시각 자전 각도 {minSpin - spinAtWaveStart:F3}°~{maxSpin - spinAtWaveStart:F3}° (웨이브 시작 기준), 생성 시각 기준 보정의 충돌 오차 최대 {maxError:F5}m, 구역 중심에서 최대 {maxArc:F4}m (반경 {radius}m) / 웨이브 시작 시각 기준으로 보정했다면 생성 방향이 최대 {counterfactualMax:F1}m 어긋났을 것");
+            AssertAllBallisticImpactsCompleted(30);
         }
 
         [Test]
         public void WhenThePlanetDoesNotSpin_ThereIsNoCorrection()
         {
-            world = TestWorld.Create(DropZoneTestUtil.ManyMeteors);
+            world = CreateBallisticWorld(25, DropZoneTestUtil.ManyMeteors);
             Planet planet = world.Planet;
             planet.RotationSpeedDeg = 0f;
             planet.Rotate(70f);
@@ -902,10 +950,13 @@ namespace ProjectMeteor.Tests
                     buffer.AddRange(Meteor.Active);
                     foreach (Meteor m in buffer) m.Advance(1f);
                 }
+                Assert.AreEqual(25, rec.Records.Count, "비회전 대조도 모든 원래25개 충돌을 확인한다");
+                Assert.AreEqual(0, Meteor.Active.Count);
                 double maxError = rec.Records.Max(rc => DropZoneMath.AngleRad(rc.End.LocalPoint, rc.End.PredictedLocalDirection) * planet.Radius);
                 Assert.Less(maxError, 0.05);
                 Metric.Log($"자전 속도 0: 생성 방향 보정량 최대 {maxDifference:F5}m (보정 없음), 충돌 지점 오차 최대 {maxError:F5}m, 운석 {rec.Records.Count}개");
             }
+            AssertAllBallisticImpactsCompleted(25);
         }
     }
 }

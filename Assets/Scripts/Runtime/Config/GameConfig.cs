@@ -16,6 +16,7 @@ namespace ProjectMeteor
         Nearest = 0,
         /// <summary>가장 먼저 지표에 닿을 운석 (지표에 닿기까지 남은 시간이 가장 짧은 것)</summary>
         EarliestImpact = 1,
+        EnemyFirst = 2,
     }
 
     /// <summary>
@@ -64,6 +65,9 @@ namespace ProjectMeteor
         public BuildingHealthConfig health = new BuildingHealthConfig();
         public HeadquartersConfig headquarters = new HeadquartersConfig();
         public SurfaceNavConfig nav = new SurfaceNavConfig();
+        public EnemyConfig enemy = new EnemyConfig();
+        public NestConfig nest = new NestConfig();
+        public InvasionConfig invasion = new InvasionConfig();
 
         public MeteorConfig GetMeteor(MeteorSize size) => meteors[(int)size];
 
@@ -277,6 +281,7 @@ namespace ProjectMeteor
         public float trailSeconds = 1.2f;
         public float trailWidth = 2f;
         public int buildWood = 100;
+        public float shipDamage = 300f;
     }
 
     [Serializable]
@@ -290,6 +295,7 @@ namespace ProjectMeteor
         [Tooltip("유도 회전 속도 (도/초): 표적 방향으로 비행 방향을 돌릴 수 있는 최대 각속도. 표적 방향으로 곧장 향하는 단순 추격이라 가까운 거리에서 표적이 옆으로 빠르게 지나가면 이 값이 모자라 놓친다")] [Min(0f)] public float turnSpeedDeg = 360f;
         [Tooltip("수명 (초). 표적을 잃어도 직진하다가 이 시간이 지나면 사라진다")] [Min(0.1f)] public float missileLifetime = 8f;
         [Tooltip("명중 판정 여유 (m): 명중 구 = 운석 반지름 + 이 값. 이동 구간(선분)과 이 구의 최소 거리로 판정해서 저프레임에서도 뚫고 지나가지 않는다")] [Min(0f)] public float hitMargin = 0.5f;
+        public TurretTargetMode defaultTargetMode = TurretTargetMode.Nearest;
     }
 
     /// <summary>
@@ -304,6 +310,7 @@ namespace ProjectMeteor
         [Tooltip("초당 피해 (전력 효율 100% 기준. 실제 초당 피해 = 이 값 x 효율)")] public float damagePerSecond = 40f;
         [Tooltip("빔 굵기 (m, 시각 효과)")] [Min(0.01f)] public float beamWidth = 0.3f;
         [Tooltip("빔이 닿은 지점에 스파크를 내는 간격 (초, 시각 효과)")] [Min(0.02f)] public float sparkIntervalSeconds = 0.1f;
+        public TurretTargetMode defaultTargetMode = TurretTargetMode.Nearest;
     }
 
     /// <summary>

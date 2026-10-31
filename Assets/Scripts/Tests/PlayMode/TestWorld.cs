@@ -76,7 +76,7 @@ namespace ProjectMeteor.Tests
         /// <param name="withPlayer">true 면 실제 게임처럼 GameManager 가 Awake 에서 플레이어를 스폰한다 (낙하 구역 중심이 그 스폰 지점으로 정해진다). 기본은 플레이어 없음.</param>
         /// <param name="asteroids">true 면 실제 게임처럼 GameManager 가 Awake 에서 설정(asteroid 그룹)대로 소행성 5개를 만든다 (2차 7단계). 기본은 없음: 소행성은 운석 낙하 경로와 Nearest 천체 목록에 끼어들기 때문에 소행성 테스트만 켠다.
         /// 테스트에는 Update 가 돌지 않으므로 소행성은 <see cref="StepSky"/> / <see cref="SetSky"/> 로 움직인다.</param>
-        public static TestWorld Create(Action<GameConfig> tweak = null, bool withWaves = false, bool terrain = false, bool withPlayer = false, bool asteroids = false, bool withResources = false, bool withHeadquarters = false)
+        public static TestWorld Create(Action<GameConfig> tweak = null, bool withWaves = false, bool terrain = false, bool withPlayer = false, bool asteroids = false, bool withResources = false, bool withHeadquarters = false, bool withEnemies = false, bool withInvasions = false)
         {
             ResetStatics();
             var world = new TestWorld();
@@ -85,7 +85,7 @@ namespace ProjectMeteor.Tests
             world.Config.planetSurface.enabled = terrain;
             tweak?.Invoke(world.Config);
             world.Catalog = LoadAsset<PrefabCatalog>(CatalogPath);
-            world.Gm = GameManager.CreateForTests(world.Config, world.Catalog, withWaves, withPlayer, asteroids, withResources, withHeadquarters);
+            world.Gm = GameManager.CreateForTests(world.Config, world.Catalog, withWaves, withPlayer, asteroids, withResources, withHeadquarters, withEnemies, withInvasions);
             return world;
         }
 
@@ -104,6 +104,9 @@ namespace ProjectMeteor.Tests
         {
             Building.All.Clear();
             Meteor.Active.Clear();
+            Enemy.Active.Clear();
+            Nest.Active.Clear();
+            InvasionShip.Active.Clear();
             Debris.All.Clear();
             DestroyMissiles();
             GameInput.ResetToDevice();

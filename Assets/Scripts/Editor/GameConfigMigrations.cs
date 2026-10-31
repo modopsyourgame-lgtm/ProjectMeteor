@@ -185,6 +185,12 @@ namespace ProjectMeteor.EditorTools
             {
                 if (c.nav == null) c.nav = new SurfaceNavConfig();
             }),
+            new Step(29, "5차7단계: 적·둥지·침공·방어 우선순위 설정, 사용자 값 보존", c =>
+            {
+                if (c.enemy == null) c.enemy = new EnemyConfig();
+                if (c.nest == null) c.nest = new NestConfig();
+                if (c.invasion == null) c.invasion = new InvasionConfig();
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

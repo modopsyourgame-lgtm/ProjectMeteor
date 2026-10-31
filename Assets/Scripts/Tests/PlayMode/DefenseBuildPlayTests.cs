@@ -295,16 +295,18 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void MissileLauncherAndLaser_AlwaysPickTheNearestMeteor_EvenWhenTheTurretDefaultIsEarliestImpact()
+        public void MissileLauncherAndLaser_DefaultToNearestIndependently_WhenTheTurretDefaultIsEarliestImpact()
         {
             world.Dispose();
             world = TestWorld.Create(c => c.turret.defaultTargetMode = TurretTargetMode.EarliestImpact);
-            Assert.IsNull(typeof(MissileLauncher).GetProperty("TargetMode"), "T키 전환은 포탑에만 있다 (미사일/레이저는 가장 가까운 운석 고정)");
-            Assert.IsNull(typeof(Laser).GetProperty("TargetMode"));
+            Assert.IsNotNull(typeof(MissileLauncher).GetProperty("TargetMode"), "세 방어시설이 각각 T키 우선순위를 소유한다");
+            Assert.IsNotNull(typeof(Laser).GetProperty("TargetMode"));
 
             MissileLauncher launcher = world.SpawnMissileLauncher(TestWorld.Dir(0f, 90f));
             Laser laser = world.SpawnLaser(world.Offset(TestWorld.Dir(0f, 90f), 12f, Vector3.right));
             Turret turret = world.SpawnTurret(world.Offset(TestWorld.Dir(0f, 90f), 6f, Vector3.left));
+            Assert.AreEqual(TurretTargetMode.Nearest, launcher.TargetMode);
+            Assert.AreEqual(TurretTargetMode.Nearest, laser.TargetMode);
             Assert.AreEqual(TurretTargetMode.EarliestImpact, turret.TargetMode, "포탑은 설정의 기본 조준 기준으로 시작");
 
             // 포탑 조준 테스트(3단계)와 같은 구성: 가깝고 느린 큰 운석 vs 멀고 빠르고 낮은 작은 운석

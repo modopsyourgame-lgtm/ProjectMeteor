@@ -34,8 +34,73 @@ namespace ProjectMeteor
     {
         public static bool IsEligible(ITargetCandidate candidate, Vector3 origin, float range)
         {
-            return candidate != null && candidate.IsTargetable && range >= 0f &&
+            return candidate != null && !(candidate is Object obj && obj == null) && candidate.IsTargetable && range >= 0f &&
                 (candidate.TargetPosition - origin).sqrMagnitude <= range * range;
+        }
+
+        /// <summary>혼합 표적의 순수 선택. 기존 ITargetCandidate 선택기와 그 순수 운석 대역은 유지한다.</summary>
+        public static T SelectCombat<T>(IReadOnlyList<T> candidates, Vector3 origin, float range, TurretTargetMode mode)
+            where T : class, ICombatTarget
+        {
+            T best = null;
+            if (candidates == null) return null;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                T candidate = candidates[i];
+                if (!CombatEligible(candidate, origin, range)) continue;
+                if (BetterCombat(candidate, best, origin, mode)) best = candidate;
+            }
+            return best;
+        }
+
+        /// <summary>원본 목록을 즉시 읽는다. 동률은 Meteor→Enemy→Nest→Ship, 각 목록의 앞쪽이다.</summary>
+        public static ICombatTarget SelectCombat(Vector3 origin, float range, TurretTargetMode mode, Transform owner)
+        {
+            ICombatTarget best = null;
+            for (int i = 0; i < Meteor.Active.Count; i++) Consider(Meteor.Active[i]);
+            for (int i = 0; i < Enemy.Active.Count; i++) Consider(Enemy.Active[i]);
+            for (int i = 0; i < Nest.Active.Count; i++) Consider(Nest.Active[i]);
+            for (int i = 0; i < InvasionShip.Active.Count; i++) Consider(InvasionShip.Active[i]);
+            return best;
+
+            void Consider(ICombatTarget candidate)
+            {
+                if (!CombatEligible(candidate, origin, range) || !BetterCombat(candidate, best, origin, mode)) return;
+                if (HasLineOfFire(candidate, origin, owner)) best = candidate;
+            }
+        }
+
+        static bool CombatEligible(ICombatTarget candidate, Vector3 origin, float range)
+            => CombatTargets.Present(candidate) && IsEligible(candidate, origin, range);
+
+        static bool BetterCombat(ICombatTarget candidate, ICombatTarget best, Vector3 origin, TurretTargetMode mode)
+        {
+            if (best == null) return true;
+            bool meteor = candidate.Kind == CombatTargetKind.Meteor, bestMeteor = best.Kind == CombatTargetKind.Meteor;
+            if (mode != TurretTargetMode.Nearest && meteor != bestMeteor)
+                return mode == TurretTargetMode.EnemyFirst ? !meteor : meteor;
+            float distance = (candidate.TargetPosition - origin).sqrMagnitude;
+            float bestDistance = (best.TargetPosition - origin).sqrMagnitude;
+            if (meteor && mode != TurretTargetMode.Nearest)
+            {
+                float seconds = candidate.SecondsToImpact, bestSeconds = best.SecondsToImpact;
+                if (float.IsNaN(seconds)) seconds = float.PositiveInfinity;
+                if (float.IsNaN(bestSeconds)) bestSeconds = float.PositiveInfinity;
+                return seconds < bestSeconds || seconds == bestSeconds && distance < bestDistance;
+            }
+            return distance < bestDistance;
+        }
+
+        /// <summary>운석의 기존 직접 사격 규칙은 유지한다. 새 표적은 실제 지표/건물/다른 충돌체 뒤로 쏘지 않는다.</summary>
+        public static bool HasLineOfFire(ICombatTarget candidate, Vector3 origin, Transform owner)
+        {
+            if (!CombatTargets.Present(candidate)) return false;
+            if (candidate.Kind == CombatTargetKind.Meteor) return true;
+            Vector3 delta = candidate.TargetPosition - origin;
+            float distance = delta.magnitude;
+            if (!(distance > 0f)) return true;
+            if (!Hitscan.Cast(new Ray(origin, delta / distance), distance, owner, out RaycastHit hit)) return true;
+            return candidate is Component component && component != null && hit.collider.transform.IsChildOf(component.transform);
         }
         /// <summary>
         /// 구형 천체 위로 곧게 떨어지는 구체가 지표에 닿기까지 남은 시간 (초) = max(0, (중심까지 거리 - (천체 반지름 + 구체 반지름)) / 낙하 속도).
@@ -67,7 +132,7 @@ namespace ProjectMeteor
                 float sqr = (c.TargetPosition - origin).sqrMagnitude;
                 if (!(sqr <= rangeSqr)) continue; // 사거리 밖 (NaN 위치도 여기서 걸러진다)
 
-                if (mode == TurretTargetMode.EarliestImpact)
+                if (mode == TurretTargetMode.EarliestImpact || mode == TurretTargetMode.EnemyFirst)
                 {
                     float seconds = c.SecondsToImpact;
                     if (float.IsNaN(seconds)) seconds = float.PositiveInfinity;
@@ -91,13 +156,15 @@ namespace ProjectMeteor
         /// <summary>T키로 순환하는 다음 기준 (가장 가까운 -> 가장 먼저 닿을 -> 가장 가까운 ...)</summary>
         public static TurretTargetMode Next(TurretTargetMode mode)
         {
-            return mode == TurretTargetMode.Nearest ? TurretTargetMode.EarliestImpact : TurretTargetMode.Nearest;
+            return mode == TurretTargetMode.Nearest ? TurretTargetMode.EnemyFirst :
+                mode == TurretTargetMode.EnemyFirst ? TurretTargetMode.EarliestImpact : TurretTargetMode.Nearest;
         }
 
         /// <summary>기준의 표시 이름 (정보 패널과 알림이 같이 쓴다)</summary>
         public static string Label(TurretTargetMode mode)
         {
-            return mode == TurretTargetMode.EarliestImpact ? "가장 먼저 지표에 닿을 운석" : "가장 가까운 운석";
+            return mode == TurretTargetMode.EarliestImpact ? "운석 우선" :
+                mode == TurretTargetMode.EnemyFirst ? "적 우선" : "가장 가까운 것";
         }
     }
 }

@@ -21,6 +21,7 @@ namespace ProjectMeteor.Tests
 #if UNITY_EDITOR
             yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
                 GameSceneDecor.GameScenePath, new LoadSceneParameters(LoadSceneMode.Single));
+            GameSceneDecor.StopCombat(GameManager.Instance);
 #else
             yield break;
 #endif
@@ -105,6 +106,7 @@ namespace ProjectMeteor.Tests
             input.RestartPressed = false;
             yield return null;
             GameManager restarted = GameManager.Instance;
+            GameSceneDecor.StopCombat(restarted);
             Assert.IsNotNull(restarted); Assert.AreNotSame(old, restarted);
             Assert.AreEqual(GameState.Playing, restarted.State);
             Assert.AreEqual(GameOverReason.None, restarted.EndReason);

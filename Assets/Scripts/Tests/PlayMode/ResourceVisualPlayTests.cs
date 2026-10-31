@@ -57,6 +57,7 @@ namespace ProjectMeteor.Tests
             yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
                 GameSceneDecor.GameScenePath, new LoadSceneParameters(LoadSceneMode.Single));
             gm = GameManager.Instance;
+            GameSceneDecor.StopCombat(gm);
             Assert.IsNotNull(gm);
             Assert.IsNotNull(gm.Resources, "actual scene enables resources; no legacy PrepareScene opt-out");
             Assert.IsTrue(gm.Resources.enabled);

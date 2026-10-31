@@ -180,12 +180,16 @@ namespace ProjectMeteor
         /// 포탑이 아닌 건물이거나 아무것도 안 보고 있으면 아무 일도 없다. 바꿨으면 true.
         /// </summary>
         public bool CycleAimedTurretMode()
+            => CycleAimedDefenseMode();
+
+        public bool CycleAimedDefenseMode()
         {
             GameManager gm = GameManager.Instance;
-            var turret = AimedBuilding as Turret;
-            if (gm == null || turret == null || turret.IsDestroyed) return false;
-            turret.TargetMode = TargetSelector.Next(turret.TargetMode);
-            gm.Toast(TargetModeToast(turret.TargetMode));
+            Building building = AimedBuilding;
+            if (gm == null || building == null || building.IsDestroyed || !(building is IPrioritizedDefense defense)) return false;
+            defense.CycleTargetMode();
+            gm.Toast(building is Turret ? TargetModeToast(defense.TargetMode) :
+                building.DisplayName + " 조준 기준: " + TargetSelector.Label(defense.TargetMode));
             return true;
         }
 

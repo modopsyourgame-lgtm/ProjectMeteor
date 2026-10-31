@@ -52,6 +52,7 @@ namespace ProjectMeteor.EditorTools
             ArtModels.EnsureReady(); // 에셋 연결: 아트 모델 공유 재질을 만들고(이미 있으면 갱신) 모델을 다시 가져와 재질 재매핑을 적용한다
             PrefabCatalog catalog = LoadOrCreate<PrefabCatalog>(CatalogPath);
             PrefabFactory.Populate(catalog, mats, gameConfig);
+            CombatPrefabs.Populate(catalog, gameConfig);
             NukeAudioAssets.Build(gameConfig, catalog);
 
             AssetDatabase.SaveAssets(); // 씬을 만들기 전에 에셋을 디스크에 확정한다.
@@ -211,6 +212,8 @@ namespace ProjectMeteor.EditorTools
             check.FindProperty("spawnAsteroids").boolValue = true;
             check.FindProperty("spawnResources").boolValue = true;
             check.FindProperty("spawnHeadquarters").boolValue = true;
+            check.FindProperty("spawnEnemies").boolValue = true;
+            check.FindProperty("spawnInvasions").boolValue = true;
             check.ApplyModifiedPropertiesWithoutUndo();
             foreach (string field in new[] { "config", "catalog", "planet", "mainCamera" })
             {

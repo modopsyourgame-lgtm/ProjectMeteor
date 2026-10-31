@@ -116,6 +116,7 @@ namespace ProjectMeteor.Tests
 #if UNITY_EDITOR
             yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(GameSceneDecor.GameScenePath, new LoadSceneParameters(LoadSceneMode.Single));
             gm = GameManager.Instance;
+            GameSceneDecor.StopCombat(gm);
             Assert.IsNotNull(gm); Assert.IsNotNull(gm.Navigation); Assert.IsNotNull(gm.Resources); Assert.IsNotNull(gm.Headquarters);
             Assert.AreEqual(1, Building.All.Count);
             gm.CursorLockEnabled = false; gm.Waves.Running = false; gm.Planet.RotationSpeedDeg = 0;

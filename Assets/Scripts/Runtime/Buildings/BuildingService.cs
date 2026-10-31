@@ -140,7 +140,27 @@ namespace ProjectMeteor
         /// </summary>
         public bool HasClearance(CelestialBody body, Vector3 point, float radius, Building ignore = null)
         {
-            return Blocker(body, point, radius, ignore) == null && !ShipBlocks(body, point, radius);
+            return Blocker(body, point, radius, ignore) == null && !ShipBlocks(body, point, radius) && !HostileBlocks(body, point, radius);
+        }
+
+        public bool HostileBlocks(CelestialBody body, Vector3 point, float radius)
+        {
+            if (body == null) return false;
+            Vector3 direction = body.transform.InverseTransformPoint(point).normalized;
+            float gap = gm.Config.build.footprint.gap;
+            for (int i = 0; i < Nest.Active.Count; i++)
+            {
+                Nest nest = Nest.Active[i];
+                if (nest != null && nest.IsAlive && nest.isActiveAndEnabled && nest.Body == body
+                    && SurfaceNav.ArcDistance(direction, nest.LocalDirection, body.Radius) < BuildRules.RequiredDistance(radius, nest.FootprintRadius, gap)) return true;
+            }
+            for (int i = 0; i < InvasionShip.Active.Count; i++)
+            {
+                InvasionShip ship = InvasionShip.Active[i];
+                if (ship != null && ship.IsAlive && ship.isActiveAndEnabled && (ship.IsGroundObstacle || ship.State == InvasionShipState.Descending) && ship.Body == body
+                    && SurfaceNav.ArcDistance(direction, ship.LandingLocalDirection, body.Radius) < BuildRules.RequiredDistance(radius, ship.FootprintRadius, gap)) return true;
+            }
+            return false;
         }
 
         /// <summary>

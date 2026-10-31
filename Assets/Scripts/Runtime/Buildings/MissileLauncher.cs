@@ -12,13 +12,14 @@ namespace ProjectMeteor
     /// 미사일은 미사일 소켓(Socket_Missile_01~04)에서 번갈아 소켓의 transform.forward 방향으로 나간다.
     /// </summary>
     [DefaultExecutionOrder(10)]
-    public sealed class MissileLauncher : Building
+    public sealed class MissileLauncher : Building, IPrioritizedDefense
     {
         [SerializeField, Tooltip("좌우로 도는 모델 노드 (MissileLauncher_Yaw, 로컬 Z 둘레)")] Transform yawNode;
         [SerializeField, Tooltip("상하로 도는 모델 노드 (MissileLauncher_Pitch, 로컬 X 둘레)")] Transform pitchNode;
         [SerializeField, Tooltip("미사일 소켓 (Socket_Missile_01~04): 미사일은 번갈아 여기서 나간다")] Transform[] sockets;
 
-        Meteor target;
+        ICombatTarget target;
+        TurretTargetMode targetMode;
         float reloadRemaining;
         AimRig rig;
 
@@ -38,7 +39,16 @@ namespace ProjectMeteor
         /// <summary>전력 효율 0~1 (전력망 충족률)</summary>
         public float Efficiency => PowerSatisfaction;
 
-        public Meteor Target => target;
+        public Meteor Target => target as Meteor;
+        public ICombatTarget CurrentTarget => target;
+        public TurretTargetMode TargetMode { get => targetMode; set => targetMode = value; }
+        public void CycleTargetMode() => TargetMode = TargetSelector.Next(TargetMode);
+
+        void Awake()
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm != null) targetMode = gm.Config.missileLauncher.defaultTargetMode;
+        }
 
         /// <summary>지금까지 쏜 미사일 수</summary>
         public int MissilesLaunched { get; private set; }
@@ -75,13 +85,13 @@ namespace ProjectMeteor
         public void Tick(float dt)
         {
             GameManager gm = GameManager.Instance;
-            if (gm == null || IsDestroyed) return;
+            if (gm == null || gm.State != GameState.Playing || IsDestroyed) return;
             MissileLauncherConfig cfg = gm.Config.missileLauncher;
 
             float efficiency = Efficiency;
             if (reloadRemaining > 0f) reloadRemaining -= dt * efficiency;
 
-            target = TargetSelector.Select(Meteor.Active, MuzzleWorldPosition, cfg.range, TurretTargetMode.Nearest);
+            target = TargetSelector.SelectCombat(MuzzleWorldPosition, cfg.range, targetMode, transform);
             if (target == null)
             {
                 if (reloadRemaining < 0f) reloadRemaining = 0f; // 쏠 곳이 없는 동안 타이머가 음수로 쌓이지 않게
@@ -120,6 +130,7 @@ namespace ProjectMeteor
                 direction = direction.sqrMagnitude > 1e-6f ? direction.normalized : transform.up;
             }
 
+            if (!TargetSelector.HasLineOfFire(target, origin, transform)) return false;
             GameObject go = Instantiate(prefab, origin, Quaternion.LookRotation(direction, transform.up));
             go.name = prefab.name;
             var missile = go.GetComponent<Missile>();
@@ -128,7 +139,7 @@ namespace ProjectMeteor
                 Destroy(go);
                 return false;
             }
-            missile.Init(target, direction, cfg);
+            missile.InitCombat(target, direction, cfg, transform);
             MissilesLaunched++;
             Fx.Spark(origin);
             return true;

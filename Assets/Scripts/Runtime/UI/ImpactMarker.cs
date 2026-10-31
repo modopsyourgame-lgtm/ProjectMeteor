@@ -37,10 +37,23 @@ namespace ProjectMeteor
         /// </summary>
         public void Show(Planet planet, Meteor meteor, Vector3 localDirection, float radius, DetectionConfig cfg)
         {
-            if (transform.parent != planet.transform) transform.SetParent(planet.transform, false);
+            ShowAt(planet, localDirection, radius, cfg);
             Meteor = meteor;
+        }
+
+        public void SetMaterial(Material material)
+        {
+            if (material == null) return;
+            if (ring != null) ring.sharedMaterial = material;
+            if (pillar != null && pillar.TryGetComponent(out Renderer renderer)) renderer.sharedMaterial = material;
+        }
+
+        public void ShowAt(CelestialBody body, Vector3 localDirection, float radius, DetectionConfig cfg)
+        {
+            if (transform.parent != body.transform) transform.SetParent(body.transform, false);
+            Meteor = null;
             LocalDirection = localDirection;
-            transform.localPosition = localDirection * (planet.Radius + cfg.impactMarkerLift);
+            transform.localPosition = localDirection * (body.Radius + cfg.impactMarkerLift);
             transform.localRotation = SphereMath.AlignRotation(Vector3.up, localDirection);
 
             if (pillar != null)

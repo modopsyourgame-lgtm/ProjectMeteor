@@ -9,45 +9,56 @@ namespace ProjectMeteor
         public Vector3 Point, Velocity;
         public float FlightSeconds;
         public int Count;
+        public int Score;
     }
 
     /// <summary>공용 IsTargetable/사거리 규칙 위에 얹는 범위 무기 조준 정책. 배열은 재사용한다.</summary>
     public sealed class NukeTargeting
     {
-        readonly List<Meteor> targets = new List<Meteor>(32);
+        readonly List<ICombatTarget> targets = new List<ICombatTarget>(32);
         readonly List<Vector3> points = new List<Vector3>(32);
         readonly List<Vector3> velocities = new List<Vector3>(32);
+        readonly List<int> weights = new List<int>(32);
 
         public bool TrySelect(Vector3 origin, NukeConfig c, float warning, out NukeAim aim)
         {
             aim = default;
             targets.Clear();
             float averageTime = 0;
+            int totalScore = 0, minimum = Mathf.Max(1, c.minimumTargets);
             foreach (Meteor m in Meteor.Active)
             {
                 if (m == null || !NukeWarhead.Vaporizes(m.Size) || !TargetSelector.IsEligible(m, origin, c.range)) continue;
                 targets.Add(m);
+                totalScore++;
                 averageTime += Vector3.Distance(origin, m.TargetPosition) / Mathf.Max(1, c.missileSpeed);
             }
-            if (targets.Count < c.minimumTargets) return false;
+            foreach (InvasionShip ship in InvasionShip.Active)
+            {
+                if (!CombatTargets.Present(ship) || !TargetSelector.IsEligible(ship, origin, c.range)) continue;
+                targets.Add(ship); totalScore += minimum;
+                averageTime += Vector3.Distance(origin, ship.TargetPosition) / Mathf.Max(1, c.missileSpeed);
+            }
+            if (targets.Count == 0 || totalScore < minimum) return false;
             float flight = averageTime / targets.Count;
             Vector3 center = default;
-            int count = 0;
+            int count = 0, score = 0;
             var planet = GameManager.Instance != null ? GameManager.Instance.Planet : null;
             for (int iteration = 0; iteration < Mathf.Max(1, c.predictionIterations); iteration++)
             {
-                points.Clear(); velocities.Clear();
+                points.Clear(); velocities.Clear(); weights.Clear();
                 float horizon = Mathf.Max(0, warning) + flight;
-                foreach (Meteor m in targets)
+                foreach (ICombatTarget target in targets)
                 {
-                    if (m.SecondsToImpact <= horizon) continue;
-                    Vector3 velocity = m.FallVelocity;
-                    points.Add(m.TargetPosition + velocity * horizon);
+                    if (!CombatTargets.Present(target) || target.SecondsToImpact <= horizon) continue;
+                    Vector3 velocity = target.Velocity;
+                    points.Add(target.TargetPosition + velocity * horizon);
                     velocities.Add(velocity);
+                    weights.Add(target.Kind == CombatTargetKind.InvasionShip ? minimum : 1);
                 }
-                count = LargestCluster(points, origin, c.range, c.blastRadius, out center,
+                score = LargestWeightedCluster(points, weights, origin, c.range, c.blastRadius, out center, out count,
                     planet != null ? planet.Center : Vector3.zero, planet != null ? planet.Radius : 0);
-                if (count < c.minimumTargets) return false;
+                if (score < minimum) return false;
                 flight = Vector3.Distance(origin, center) / Mathf.Max(1, c.missileSpeed);
             }
             Vector3 meanVelocity = Vector3.zero;
@@ -57,8 +68,8 @@ namespace ProjectMeteor
                 if (!Inside(points[i], center, c.blastRadius)) continue;
                 meanVelocity += velocities[i]; included++;
             }
-            aim = new NukeAim { Point = center, Velocity = meanVelocity / Mathf.Max(1, included), FlightSeconds = flight, Count = count };
-            return count >= c.minimumTargets;
+            aim = new NukeAim { Point = center, Velocity = meanVelocity / Mathf.Max(1, included), FlightSeconds = flight, Count = count, Score = score };
+            return score >= minimum;
         }
 
         public static bool Inside(Vector3 point, Vector3 center, float radius)
@@ -73,35 +84,47 @@ namespace ProjectMeteor
         public static int LargestCluster(IReadOnlyList<Vector3> p, Vector3 origin, float range, float radius, out Vector3 center,
             Vector3 bodyCenter = default, float bodyRadius = 0)
         {
+            LargestWeightedCluster(p, null, origin, range, radius, out center, out int count, bodyCenter, bodyRadius);
+            return count;
+        }
+
+        /// <summary>가중 점수와 실제 개수는 별개다. 운석만의 기존 공개 군집 함수는 모두 가중치1로 위임한다.</summary>
+        public static int LargestWeightedCluster(IReadOnlyList<Vector3> p, IReadOnlyList<int> weights,
+            Vector3 origin, float range, float radius, out Vector3 center, out int actualCount,
+            Vector3 bodyCenter = default, float bodyRadius = 0)
+        {
             Vector3 best = origin;
-            int bestCount = 0;
+            int bestCount = 0, bestScore = 0, totalScore = 0;
+            int Weight(int index) => weights == null ? 1 : Math.Max(0, weights[index]);
+            for (int i = 0; i < p.Count; i++) totalScore += Weight(i);
             void Consider(Vector3 candidate)
             {
                 if (!Inside(candidate, origin, range) || (bodyRadius > 0 && Inside(candidate, bodyCenter, bodyRadius))) return;
-                int count = 0;
-                for (int i = 0; i < p.Count; i++) if (Inside(p[i], candidate, radius)) count++;
-                if (count > bestCount) { bestCount = count; best = candidate; }
+                int count = 0, score = 0;
+                for (int i = 0; i < p.Count; i++) if (Inside(p[i], candidate, radius)) { count++; score += Weight(i); }
+                if (score > bestScore) { bestScore = score; bestCount = count; best = candidate; }
             }
             Vector3 mean = Vector3.zero;
             for (int i = 0; i < p.Count; i++) mean += p[i];
             if (p.Count > 0) Consider(mean / p.Count);
             Consider(origin);
-            for (int i = 0; i < p.Count && bestCount < p.Count; i++) Consider(p[i]);
-            for (int i = 0; i < p.Count && bestCount < p.Count; i++)
-            for (int j = i + 1; j < p.Count && bestCount < p.Count; j++)
+            for (int i = 0; i < p.Count && bestScore < totalScore; i++) Consider(p[i]);
+            for (int i = 0; i < p.Count && bestScore < totalScore; i++)
+            for (int j = i + 1; j < p.Count && bestScore < totalScore; j++)
             {
                 if (!Inside(p[i], p[j], radius * 2)) continue;
                 Consider((p[i] + p[j]) * .5f);
                 // 사거리 구 경계에 걸친 무리도 검사한다.
                 if (ThreeSpheres(origin, range, p[i], radius, p[j], radius, out var ra, out var rb)) { Consider(ra); Consider(rb); }
-                for (int k = j + 1; k < p.Count && bestCount < p.Count; k++)
+                for (int k = j + 1; k < p.Count && bestScore < totalScore; k++)
                 {
                     if (!Inside(p[i], p[k], radius * 2) || !Inside(p[j], p[k], radius * 2)) continue;
                     if (ThreeSpheres(p[i], radius, p[j], radius, p[k], radius, out var a, out var b)) { Consider(a); Consider(b); Consider((a + b) * .5f); }
                 }
             }
             center = best;
-            return bestCount;
+            actualCount = bestCount;
+            return bestScore;
         }
 
         static bool ThreeSpheres(Vector3 a, float ar, Vector3 b, float br, Vector3 c, float cr, out Vector3 first, out Vector3 second)

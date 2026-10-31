@@ -23,6 +23,7 @@ namespace ProjectMeteor.Tests
         /// <summary>레거시 장면 회귀는 도입 전 환경을 명시한다. 새 기본 흐름 시험은 호출하지 않는다.</summary>
         public static void PrepareScene(GameManager gm)
         {
+            StopCombat(gm);
             if (gm != null && gm.Headquarters != null)
             {
                 Headquarters hq = gm.Headquarters;
@@ -31,6 +32,17 @@ namespace ProjectMeteor.Tests
                 if (gm.Player != null) gm.Player.PlaceOnSurface(gm.Planet, gm.DropZone.CenterWorldDirection);
             }
             if (gm != null && gm.Resources != null) gm.Resources.enabled = false;
+        }
+
+        /// <summary>기존 고정 부하/촬영 시험은 본부·자원을 유지하되 새 전투만 명시적으로 끈다.</summary>
+        public static void StopCombat(GameManager gm)
+        {
+            if (gm == null) return;
+            if (gm.Enemies != null) { gm.Enemies.Running = false; gm.Enemies.enabled = false; }
+            if (gm.Invasions != null) { gm.Invasions.Running = false; gm.Invasions.enabled = false; }
+            for (int i = Enemy.Active.Count - 1; i >= 0; i--) if (Enemy.Active[i] != null) Enemy.Active[i].Despawn();
+            for (int i = Nest.Active.Count - 1; i >= 0; i--) if (Nest.Active[i] != null) Nest.Active[i].Despawn();
+            for (int i = InvasionShip.Active.Count - 1; i >= 0; i--) if (InvasionShip.Active[i] != null) InvasionShip.Active[i].Despawn();
         }
 
         static bool TryFindLoadedGameScene(out Scene game)

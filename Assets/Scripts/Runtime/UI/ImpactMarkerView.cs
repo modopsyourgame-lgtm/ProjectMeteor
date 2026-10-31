@@ -14,6 +14,11 @@ namespace ProjectMeteor
         GameManager gm;
         readonly List<ImpactMarker> pool = new List<ImpactMarker>();
         readonly List<Meteor> scratch = new List<Meteor>();
+        readonly List<ImpactMarker> shipPool = new List<ImpactMarker>();
+        readonly List<InvasionShip> ships = new List<InvasionShip>();
+        public int ShipActiveCount { get; private set; }
+        public int ShipPoolSize => shipPool.Count;
+        public ImpactMarker ActiveShipMarker(int index) => shipPool[index];
 
         /// <summary>지금 보이는 표시 수</summary>
         public int ActiveCount { get; private set; }
@@ -57,11 +62,30 @@ namespace ProjectMeteor
             }
             for (int i = count; i < pool.Count; i++) pool[i].Hide();
             ActiveCount = count;
+            int shipCount = 0;
+            if (prefab != null && detection != null)
+            {
+                detection.CopySoonestShips(ships, gm.Config.invasion.markerLimit);
+                for (int i = 0; i < ships.Count; i++)
+                {
+                    ImpactMarker marker = AcquireFrom(shipPool, i, prefab);
+                    if (marker == null) break;
+                    InvasionShip ship = ships[i];
+                    marker.SetMaterial(gm.Catalog.invasionMarkerMaterial);
+                    marker.ShowAt(ship.Body, ship.LandingLocalDirection, gm.Config.invasion.markerRadius, gm.Config.detection);
+                    shipCount++;
+                }
+            }
+            for (int i = shipCount; i < shipPool.Count; i++) shipPool[i].Hide();
+            ShipActiveCount = shipCount;
         }
 
         ImpactMarker Acquire(int index, GameObject prefab)
+            => AcquireFrom(pool, index, prefab);
+
+        ImpactMarker AcquireFrom(List<ImpactMarker> items, int index, GameObject prefab)
         {
-            while (pool.Count <= index)
+            while (items.Count <= index)
             {
                 GameObject go = Instantiate(prefab);
                 go.name = prefab.name;
@@ -72,9 +96,9 @@ namespace ProjectMeteor
                     return null;
                 }
                 go.SetActive(false);
-                pool.Add(marker);
+                items.Add(marker);
             }
-            return pool[index];
+            return items[index];
         }
 
         void OnDestroy()
@@ -84,6 +108,8 @@ namespace ProjectMeteor
                 if (pool[i] != null) Destroy(pool[i].gameObject);
             }
             pool.Clear();
+            for (int i = 0; i < shipPool.Count; i++) if (shipPool[i] != null) Destroy(shipPool[i].gameObject);
+            shipPool.Clear();
         }
     }
 }

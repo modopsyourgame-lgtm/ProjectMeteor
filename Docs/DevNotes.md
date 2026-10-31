@@ -413,3 +413,16 @@ NukeEffects는 기존 Fx 진입점에서 호출하며 카메라 진동은 Player
 - `RecoveryAllowed`는 기본 true이고 `Configure`가 덮어쓰지 않는다. 도달/회귀/성능 시험에서는 생성 직후와 워밍업 전부터 false로 설정해야 한다. 실제100개 도달 결과를 안전장치가 대신 만들게 하지 않는다. 새 trace는 콜백이 없으면 스냅샷/문자열을 만들지 않는 진단 전용 관찰 API다.
 - Unity C# 오류0만 확인하지 말고 importer의 invalid GUID와 XML 실행 목록도 대조한다. 새 Safety시험 `.meta`의33자리 GUID 때문에 해당 소스가 통째로 무시됐던 이력이 있다.32자리로 보정 후 실제Safety6개 실행·통과를 확인했다.
 - 재개 집중33/33·별도Safety6/6·최종Edit664/664·전체Play971/971(C#0/0·실패/skip0), 전행성100/100/순진행 정체0/관통0/복구0. 성능100개 scoped GC0, 추가프레임5.495ms. 상세근거는Phase5Log/Phase5Report를확인한다. 전체Play에는이어서8단계로커밋할독립촬영WIP1개도포함됐다.
+
+## 5차 7단계 — 적·침공 통합 (Codex)
+
+- 공유 계약: Docs/Phase5Notes/step7_contract.md. 현재 schema29: enemy/nest/invasion 새 그룹과 레이저/미사일 기본 우선순위, 핵 shipDamage를 저장한다. 기존 사용자 수치 보존.
+- Enemy/Nest/InvasionShip은 ICombatTarget; Player/Building은 기존 IHealthTarget. 기존 Meteor.Target/Init(Meteor)·순수 Select API는 유지하며 CurrentTarget/InitCombat으로 확장했다. Unity Object가 파괴된 뒤 인터페이스 참조는 null이 아니므로 CombatTargets.Present/Alive를 먼저 검사한다.
+- Defense의 T순환은 Nearest(0)→EnemyFirst(2)→EarliestImpact(1). 마지막 모드는 운석 종류 우선, 그 안에서 기존 ETA순이다. 새 비운석 표적은 Hitscan.Cast로 실제 차폐를 확인한다. 미사일 비행 중에는 탐지조건이 아닌 IsPresent를 사용하며, 레이저의 전력예약도 IsPresent로 유지해 레이더 되먹임을 막는다.
+- Enemy는 SurfaceMover.ExternallyDriven=true로 두고 World ISimStep에서 한 번만 구동한다. 같은 표적 갱신은 SetDestination(direction,stop,true); 새 표적은 false. 목표 자체의 이동량을 누적 진행 기준에서 보정해 표적 접근만으로 적의 정체 시계가 초기화되지 않게 한다.
+- InvasionShip은 Descending만 타격/탐지 대상이고 Landed/Unloading만 내비 장애물이다. 하강 예정지는 건설에 예약, 매 하강 스텝 시작 점유 재검사, 막힘은 LandingAborted와 남은 병력 SuppressedCount를 기록하고 즉시 이탈한다. 자기 선박은 검사에서 제외한다. 큰 h/작은 h의 경계 잔여시간을 유지하며 지상 상태의 disable/enable 모두 ObstacleVersion을 갱신한다.
+- 직접 Spawn은 시험/연출용 저수준 factory다. Director는 건물 수로 천체를 뽑고 합법 착륙점을 찾는다. 하차 실패/상한은 유실 처리하며 누적 backlog 없음. 토착 생물은 Planet만, 소행성에는 침략군만 간다.
+- GameOver가 World 중 발생해도 그 뒤 Defense/Projectile에서 피해·결제가 일어나지 않게 Tick/Step 가드를 둔다. 기존 다량 운석 궤도 시험은 정상 게임HP1000을 모두 소진하므로, 그 물리 fixture만 표본수×최대기존피해+원래HP로 실행한다. 피해/표본/낙하/오차/시간한도는 유지하고 실제 전량 충돌/생명력 회계를 추가했다.
+- TestWorld의 withEnemies/withInvasions는 끝의 기본OFF 옵션이다. 기존 실제씬 고정 fixture는 GameSceneDecor.StopCombat으로 새 전투만 정리한다. 실제 기본 게임30분 시험에는 StopCombat을 사용하면 안 된다.
+- build는 CombatPrefabs를 통해4적/둥지/침공선 별도 primitive prefab과 재질·카탈로그를 만든다. Game.unity는 spawnEnemies/spawnInvasions=true를 명시 저장한다. 기존 prefab·머티리얼/씬 재직렬화 noise는 의도한 참조/flag를 제외하고 복원한다.
+- 검증 결과와 보정 횟수의 최종 근거는 Docs/Phase5Log.md 및 Phase5Report.md의 실행 태그/전체 XML이다. 부분 통과를 전체 통과로 해석하지 않는다.

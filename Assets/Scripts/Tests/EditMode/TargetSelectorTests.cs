@@ -63,6 +63,7 @@ namespace ProjectMeteor.Tests
             SimMeteor earliest = Pick(list, TurretTargetMode.EarliestImpact);
             Assert.AreSame(slowHigh, nearest, "가장 가까운 운석 = 가깝고 느린 것");
             Assert.AreSame(fastLow, earliest, "가장 먼저 지표에 닿을 운석 = 멀고 빠른 것");
+            Assert.AreSame(fastLow, Pick(list, TurretTargetMode.EnemyFirst), "기존 운석 전용 순수 API도 적이 없으면 운석 ETA로 폴백한다");
 
             // 목록 순서와 무관하다
             list.Reverse();
@@ -269,18 +270,22 @@ namespace ProjectMeteor.Tests
         [Test]
         public void ModeTexts_AndTheCycle_AreFixed()
         {
-            Assert.AreEqual("가장 가까운 운석", TargetSelector.Label(TurretTargetMode.Nearest));
-            Assert.AreEqual("가장 먼저 지표에 닿을 운석", TargetSelector.Label(TurretTargetMode.EarliestImpact));
+            Assert.AreEqual("가장 가까운 것", TargetSelector.Label(TurretTargetMode.Nearest));
+            Assert.AreEqual("운석 우선", TargetSelector.Label(TurretTargetMode.EarliestImpact));
+            Assert.AreEqual("적 우선", TargetSelector.Label(TurretTargetMode.EnemyFirst));
 
-            Assert.AreEqual("조준 기준  가장 가까운 운석  [T]", HudView.TurretTargetModeText(TurretTargetMode.Nearest));
-            Assert.AreEqual("조준 기준  가장 먼저 지표에 닿을 운석  [T]", HudView.TurretTargetModeText(TurretTargetMode.EarliestImpact));
+            Assert.AreEqual("조준 기준  가장 가까운 것  [T]", HudView.TurretTargetModeText(TurretTargetMode.Nearest));
+            Assert.AreEqual("조준 기준  운석 우선  [T]", HudView.TurretTargetModeText(TurretTargetMode.EarliestImpact));
+            Assert.AreEqual("조준 기준  적 우선  [T]", HudView.TurretTargetModeText(TurretTargetMode.EnemyFirst));
 
-            Assert.AreEqual("포탑 조준 기준: 가장 가까운 운석", PlayerInteractor.TargetModeToast(TurretTargetMode.Nearest));
-            Assert.AreEqual("포탑 조준 기준: 가장 먼저 지표에 닿을 운석", PlayerInteractor.TargetModeToast(TurretTargetMode.EarliestImpact));
+            Assert.AreEqual("포탑 조준 기준: 가장 가까운 것", PlayerInteractor.TargetModeToast(TurretTargetMode.Nearest));
+            Assert.AreEqual("포탑 조준 기준: 운석 우선", PlayerInteractor.TargetModeToast(TurretTargetMode.EarliestImpact));
+            Assert.AreEqual("포탑 조준 기준: 적 우선", PlayerInteractor.TargetModeToast(TurretTargetMode.EnemyFirst));
 
-            Assert.AreEqual(TurretTargetMode.EarliestImpact, TargetSelector.Next(TurretTargetMode.Nearest));
+            Assert.AreEqual(TurretTargetMode.EnemyFirst, TargetSelector.Next(TurretTargetMode.Nearest));
+            Assert.AreEqual(TurretTargetMode.EarliestImpact, TargetSelector.Next(TurretTargetMode.EnemyFirst));
             Assert.AreEqual(TurretTargetMode.Nearest, TargetSelector.Next(TurretTargetMode.EarliestImpact));
-            Assert.AreEqual(TurretTargetMode.Nearest, TargetSelector.Next(TargetSelector.Next(TurretTargetMode.Nearest)), "두 번 누르면 제자리");
+            Assert.AreEqual(TurretTargetMode.Nearest, TargetSelector.Next(TargetSelector.Next(TargetSelector.Next(TurretTargetMode.Nearest))), "세 번 누르면 제자리");
 
             Metric.Log($"조준 기준 표시: 패널 '{HudView.TurretTargetModeText(TurretTargetMode.Nearest)}' / '{HudView.TurretTargetModeText(TurretTargetMode.EarliestImpact)}', 알림 '{PlayerInteractor.TargetModeToast(TurretTargetMode.Nearest)}' / '{PlayerInteractor.TargetModeToast(TurretTargetMode.EarliestImpact)}', 순환 Nearest -> {TargetSelector.Next(TurretTargetMode.Nearest)} -> {TargetSelector.Next(TargetSelector.Next(TurretTargetMode.Nearest))}");
         }

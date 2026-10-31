@@ -417,22 +417,29 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(TurretTargetMode.Nearest, aimed.TargetMode);
             Assert.AreEqual("대기", gm.ToastText);
 
-            // T: Nearest -> EarliestImpact
+            // T: Nearest -> EnemyFirst
             input.TargetModePressed = true;
             yield return null;
             input.TargetModePressed = false;
-            Assert.AreEqual(TurretTargetMode.EarliestImpact, aimed.TargetMode, "T 1회");
+            Assert.AreEqual(TurretTargetMode.EnemyFirst, aimed.TargetMode, "T 1회");
             Assert.AreEqual(TurretTargetMode.EarliestImpact, other.TargetMode, "다른 포탑은 안 바뀐다");
-            Assert.AreEqual("포탑 조준 기준: 가장 먼저 지표에 닿을 운석", gm.ToastText);
+            Assert.AreEqual("포탑 조준 기준: 적 우선", gm.ToastText);
             Assert.IsTrue(gm.ToastVisible);
 
-            // T: EarliestImpact -> Nearest
+            // T: EnemyFirst -> EarliestImpact
             input.TargetModePressed = true;
             yield return null;
             input.TargetModePressed = false;
-            Assert.AreEqual(TurretTargetMode.Nearest, aimed.TargetMode, "T 2회: 제자리");
+            Assert.AreEqual(TurretTargetMode.EarliestImpact, aimed.TargetMode, "T 2회");
             Assert.AreEqual(TurretTargetMode.EarliestImpact, other.TargetMode, "다른 포탑은 안 바뀐다");
-            Assert.AreEqual("포탑 조준 기준: 가장 가까운 운석", gm.ToastText);
+            Assert.AreEqual("포탑 조준 기준: 운석 우선", gm.ToastText);
+
+            input.TargetModePressed = true;
+            yield return null;
+            input.TargetModePressed = false;
+            Assert.AreEqual(TurretTargetMode.Nearest, aimed.TargetMode, "T 3회: 제자리");
+            Assert.AreEqual(TurretTargetMode.EarliestImpact, other.TargetMode, "다른 포탑은 안 바뀐다");
+            Assert.AreEqual("포탑 조준 기준: 가장 가까운 것", gm.ToastText);
 
             // 누르고 있지 않은 프레임에는 계속 가만히 있다
             yield return null;
@@ -451,7 +458,7 @@ namespace ProjectMeteor.Tests
             input.TargetModePressed = true;
             yield return null;
             input.TargetModePressed = false;
-            Assert.AreEqual(TurretTargetMode.EarliestImpact, aimed.TargetMode, "메뉴가 열려 있어도 T 는 동작");
+            Assert.AreEqual(TurretTargetMode.EnemyFirst, aimed.TargetMode, "메뉴가 열려 있어도 T 는 동작");
             Assert.AreEqual(BuildTool.Wire, build.Tool, "T 는 도구 상태를 바꾸지 않는다");
             Assert.IsTrue(build.MenuOpen);
             Assert.IsNull(build.WireFirst, "T 로 전선 선택이 일어나지 않는다");
@@ -484,7 +491,7 @@ namespace ProjectMeteor.Tests
             input.TargetModePressed = false;
             Assert.AreEqual(TurretTargetMode.EarliestImpact, other.TargetMode, "하늘을 보고 누르면 아무 일도 없다");
             Assert.AreEqual("대기", gm.ToastText);
-            Metric.Log("T키 조준 기준 전환: 정면 포탑 Nearest -> EarliestImpact -> Nearest (등 뒤 포탑 EarliestImpact 유지, 알림 '포탑 조준 기준: 가장 먼저 지표에 닿을 운석' / '포탑 조준 기준: 가장 가까운 운석'), 건설 메뉴·전선 도구를 든 채로도 전환(도구·자원 불변), 추출기를 보고 누르면 변화·알림 없음, 하늘을 보고 누르면 변화·알림 없음");
+            Metric.Log("T키 조준 기준 전환: Nearest -> EnemyFirst -> EarliestImpact -> Nearest; 등 뒤 포탑 유지, 메뉴/도구/자원 불변, 추출기/하늘 무동작");
         }
     }
 }

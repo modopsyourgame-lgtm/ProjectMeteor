@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 28
+  schemaVersion: 29
   planet:
     radius: 6000
     gravity: 22
@@ -141,6 +141,7 @@ MonoBehaviour:
     turnSpeedDeg: 360
     missileLifetime: 8
     hitMargin: 0.5
+    defaultTargetMode: 0
   nuke:
     buildCost: 600
     energyConsumption: 30
@@ -172,6 +173,7 @@ MonoBehaviour:
     trailSeconds: 1.2
     trailWidth: 2
     buildWood: 100
+    shipDamage: 300
   nukeFx:
     effectDistance: 3000
     flashSeconds: 0.65
@@ -220,6 +222,7 @@ MonoBehaviour:
     damagePerSecond: 40
     beamWidth: 0.3
     sparkIntervalSeconds: 0.1
+    defaultTargetMode: 0
   defenseRange:
     segments: 128
     width: 0.8
@@ -535,3 +538,77 @@ MonoBehaviour:
     recoverySearchRadius: 20
     recoverySearchStep: 1
     recoveryDirectionSamples: 32
+  enemy:
+    detectionRadius: 180
+    retargetSeconds: 0.25
+    dropMergeRadius: 2
+    maxActive: 200
+    archetypes:
+    - hitPoints: 40
+      damage: 6
+      attackInterval: 1
+      attackRange: 1.5
+      oreDrop: 3
+    - hitPoints: 70
+      damage: 10
+      attackInterval: 1.2
+      attackRange: 2
+      oreDrop: 5
+    - hitPoints: 100
+      damage: 8
+      attackInterval: 1.2
+      attackRange: 35
+      oreDrop: 8
+    - hitPoints: 60
+      damage: 6
+      attackInterval: 1
+      attackRange: 100
+      oreDrop: 6
+  nest:
+    seed: 20261031
+    count: 24
+    oreReward: 30
+    placementAttempts: 4096
+    minHeadquartersDistance: 1200
+    minSpacing: 500
+    hitPoints: 300
+    footprintRadius: 3
+    spawnRing: 6
+    firstSpawnDelay: 30
+    stageSeconds: 900
+    spawnIntervals:
+    - 60
+    - 45
+    - 30
+    - 20
+    groupSizes: 01000000020000000300000004000000
+    populationCaps: 18000000280000003c00000050000000
+    spawnAttempts: 32
+  invasion:
+    seed: 20261101
+    firstInvasionSeconds: 900
+    checkInterval: 120
+    initialChance: 0.2
+    maxChance: 0.8
+    chanceRampSeconds: 2700
+    initialTroops: 3
+    maxTroops: 12
+    droneEvery: 3
+    troopGrowthSeconds: 600
+    hitPoints: 1200
+    startAltitude: 2000
+    descentSpeed: 40
+    landPause: 2
+    unloadInterval: 1
+    takeoffSpeed: 60
+    exitAltitude: 2500
+    footprintRadius: 7.5
+    hitRadius: 8
+    troopSpawnRing: 12
+    landingOffsetMin: 80
+    landingOffsetMax: 160
+    placementAttempts: 32
+    shotDownOre: 30
+    markerLimit: 4
+    markerRadius: 12
+    bodyHeight: 4

@@ -39,7 +39,7 @@ namespace ProjectMeteor
     /// 2차 7단계: 떨어지는 경로에서 소행성(움직이는 천체)과 부딪히면 거기서 사라지고 소행성 위 피해 반경 안의 시설만 부순다
     /// (행성 생명력 변화 없음 · 파편 없음 · 소행성에는 생명력이 없다). 운석은 소행성 중력의 영향을 받지 않고 여전히 행성 중심으로 곧게 떨어진다.
     /// </summary>
-    public sealed class Meteor : MonoBehaviour, IDamageable, ITargetCandidate
+    public sealed class Meteor : MonoBehaviour, ICombatTarget
     {
         /// <summary>떠 있는 모든 운석. 포탑의 표적 탐색이 이 목록을 쓴다.</summary>
         public static readonly List<Meteor> Active = new List<Meteor>();
@@ -83,7 +83,11 @@ namespace ProjectMeteor
         /// 살아 있고 탐지됐어야 한다 (2차 5단계: <see cref="IsDetected"/>). 포탑 · 미사일 발사대 · 레이저가 모두 이 한 곳을 거치므로 시설 코드에는 탐지 분기가 없다.
         /// 플레이어 권총(히트스캔)은 이 값을 쓰지 않는다 - 콜라이더에 맞으면 탐지 여부와 무관하게 피해를 준다. 이미 날고 있는 미사일도 이 값이 아니라 IsAlive 로 추적을 이어 간다.
         /// </summary>
-        public bool IsTargetable => IsAlive && IsDetected;
+        public bool IsPresent => IsAlive && isActiveAndEnabled;
+        public bool IsTargetable => IsPresent && IsDetected;
+        public CombatTargetKind Kind => CombatTargetKind.Meteor;
+        public float HitRadius => Settings != null ? Settings.visualRadius : 0f;
+        public Vector3 Velocity => FallVelocity;
 
         /// <summary>
         /// 탐지됐는가 (2차 5단계): 지표 위 고도 &lt;= 예상 낙하 지점의 탐지 고도. 값은 <see cref="DetectionSystem"/> 이 캐시한다(운석 이동 · 레이더 · 전력 변화 때만 다시 계산).
@@ -266,6 +270,8 @@ namespace ProjectMeteor
         /// <summary>낙하 진행. 지표에 닿는 순간 충돌 처리까지 한다.</summary>
         public void Advance(float dt)
         {
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.State != GameState.Playing) return;
             if (!IsAlive || planet == null) return;
 
             // 누군가 transform 을 직접 옮겼으면(텔레포트) 그 위치를 새 낙하 상태로 받아들인다 (PlayerController 와 같은 규칙)

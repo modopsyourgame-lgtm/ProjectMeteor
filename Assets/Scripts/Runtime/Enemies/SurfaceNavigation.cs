@@ -28,6 +28,21 @@ namespace ProjectMeteor
                 if (SurfaceNav.ArcDistance(localDirection, direction, body.Radius) <= radius + footprint)
                     output.Add(new NavObstacle(direction, footprint));
             }
+            for (int i = 0; i < Nest.Active.Count; i++)
+            {
+                Nest nest = Nest.Active[i];
+                if (nest == null || !nest.IsPresent || nest.Body != body) continue;
+                if (SurfaceNav.ArcDistance(localDirection, nest.LocalDirection, body.Radius) <= radius + nest.FootprintRadius)
+                    output.Add(new NavObstacle(nest.LocalDirection, nest.FootprintRadius));
+            }
+            for (int i = 0; i < InvasionShip.Active.Count; i++)
+            {
+                InvasionShip ship = InvasionShip.Active[i];
+                if (ship == null || !ship.IsGroundObstacle || ship.Body != body) continue;
+                float footprint = ship.FootprintRadius;
+                if (SurfaceNav.ArcDistance(localDirection, ship.LandingLocalDirection, body.Radius) <= radius + footprint)
+                    output.Add(new NavObstacle(ship.LandingLocalDirection, footprint));
+            }
             ResourceField field = ActiveResources;
             if (field == null) return;
             field.QueryObstacles(body, body.transform.TransformPoint(localDirection * body.Radius), radius, resources);

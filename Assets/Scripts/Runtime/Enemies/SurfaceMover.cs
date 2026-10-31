@@ -49,7 +49,7 @@ namespace ProjectMeteor
         SurfaceNavigation navigation;
         Vector3 up = Vector3.up, heading = Vector3.forward, destination, queryOrigin, progressOrigin;
         bool hasDestination, registered, externallyDriven, cacheValid;
-        int structureVersion, side, pathIndex;
+        int structureVersion, nestVersion, shipVersion, side, pathIndex;
         ResourceField cachedResources;
         float stoppingDistance, cachedRadius, noGoalProgress, bestRemaining, repathRemaining, stuckSeconds;
         readonly List<NavObstacle> obstacles = new List<NavObstacle>();
@@ -67,6 +67,10 @@ namespace ProjectMeteor
         float pathProgressDistance, pathBestRemaining, goalBestRemaining;
         int pathClockIndex = -1, recoveryStage;
         bool goalStallReported;
+        Vector3 pathDestination;
+        float pathStoppingDistance;
+        bool trackedGoalDirty;
+        double targetMotionOffset;
 
         /// <summary>선택적인 읽기 전용 관찰 콜백. 문자열이나 스냅샷 저장은 호출자가 맡는다.</summary>
         public Action<SurfaceMoverTrace> Trace { get; set; }
@@ -136,6 +140,7 @@ namespace ProjectMeteor
             TotalDistance = 0; StepCount = 0; PathSearchCount = 0; DepenetrationStepCount = 0; PlanningEgressStepCount = 0;
             tracePathGeneration = 0; traceElapsedSeconds = 0; tracePathInstalledAt = 0;
             traceBefore = up; traceDesired = heading; traceStepSeconds = 0;
+            targetMotionOffset = 0; trackedGoalDirty = false;
             ResetPathClock(); ResetGoalClock();
             GoalStuckCount = 0; RecoveryRepathCount = 0; RecoveryRelocationCount = 0; RecoveryAttemptCount = 0; RecoveryRelocationDistance = 0;
             if (body != null) { transform.SetParent(body.transform, false); WriteTransform(); }
@@ -150,9 +155,30 @@ namespace ProjectMeteor
             TraceCancellation(SurfaceMoverPathCancelReason.DestinationChanged, up);
             destination = normalized; this.stoppingDistance = stop;
             hasDestination = true; path.Clear(); pathIndex = 0; side = 0;
+            targetMotionOffset = 0; trackedGoalDirty = false;
             bestRemaining = RemainingDistance; noGoalProgress = 0; repathRemaining = 0;
             progressOrigin = up; stuckSeconds = 0;
             ResetPathClock(); ResetGoalClock();
+        }
+
+        /// <summary>같은 배우의 움직임은 경로/정체 시계를 보존한다. 새 배우는 좌표가 같아도 새 추적으로 시작한다.</summary>
+        public void SetDestination(Vector3 localDirection, float stoppingDistance, bool sameTarget)
+        {
+            if (!sameTarget || !hasDestination)
+            {
+                hasDestination = false; // 기존 두 인자 API의 동일 좌표 최적화를 새 표적에는 적용하지 않는다.
+                SetDestination(localDirection, stoppingDistance);
+                return;
+            }
+            Vector3 normalized = SurfaceNav.Unit(localDirection);
+            float stop = NonNegative(stoppingDistance);
+            if (destination.Equals(normalized) && this.stoppingDistance.Equals(stop)) return;
+            float oldDistance = RemainingDistance;
+            destination = normalized; this.stoppingDistance = stop;
+            targetMotionOffset += (double)RemainingDistance - oldDistance;
+            trackedGoalDirty = pathIndex < path.Count && (SurfaceNav.ArcDistance(pathDestination, destination, body.Radius) >= Positive(gm.Config.nav.progressDistance)
+                || !pathStoppingDistance.Equals(stop));
+            if (Reached) ResetGoalClock();
         }
 
         void OnEnable() => Register();
@@ -208,12 +234,13 @@ namespace ProjectMeteor
         {
             if (navigation == null) navigation = gm.Navigation;
             float radius = QueryRadius(config);
-            if (cacheValid && structureVersion == Building.StructureVersion && cachedRadius.Equals(radius)
+            if (cacheValid && structureVersion == Building.StructureVersion && nestVersion == Nest.Version && shipVersion == InvasionShip.ObstacleVersion && cachedRadius.Equals(radius)
                 && SurfaceNav.ArcDistance(queryOrigin, up, body.Radius) < Positive(config.queryRefreshMeters)
                 && navigation.VersionsMatch(body, cachedResources, cells, versions)) return;
             navigation.QueryObstacles(body, up, radius, obstacles);
             navigation.CaptureVersions(body, up, radius, cells, versions);
             cachedResources = navigation.ActiveResources; structureVersion = Building.StructureVersion;
+            nestVersion = Nest.Version; shipVersion = InvasionShip.ObstacleVersion;
             cachedRadius = radius; queryOrigin = up; cacheValid = true;
         }
 
@@ -307,6 +334,17 @@ namespace ProjectMeteor
                     path.Clear(); pathIndex = 0;
                 }
                 repathRemaining = Mathf.Max(0f, repathRemaining - dt);
+                if (trackedGoalDirty && pathIndex < path.Count && repathRemaining <= 0f)
+                {
+                    // 매 표적 갱신마다 경로를 버리지 않고 기존 재탐색 간격에 맞춰 최신 끝점으로 갱신한다.
+                    PathSearchCount++;
+                    pathIndex = 0;
+                    bool found = SurfaceNav.FindPath(up, ApproachGoal(), body.Radius, agent, clearance, planningObstacles, config.localGridSize, Positive(config.localGridSpacing), workspace, path);
+                    repathRemaining = NonNegative(config.repathSeconds); trackedGoalDirty = false;
+                    ResetPathClock();
+                    if (found) RecordPathInstallation(before);
+                    else EmitTrace(SurfaceMoverTraceStage.PathSearchFailed, SurfaceMoverPathCancelReason.None, before);
+                }
                 if (pathIndex >= path.Count && noGoalProgress >= NonNegative(config.stuckSeconds) && repathRemaining <= 0f)
                 {
                     PathSearchCount++; pathIndex = 0;
@@ -315,10 +353,8 @@ namespace ProjectMeteor
                     noGoalProgress = 0f;
                     if (found)
                     {
-                        unchecked { tracePathGeneration++; }
-                        tracePathInstalledAt = traceElapsedSeconds;
                         ResetPathClock();
-                        EmitTrace(SurfaceMoverTraceStage.PathInstalled, SurfaceMoverPathCancelReason.None, before);
+                        RecordPathInstallation(before);
                     }
                     else EmitTrace(SurfaceMoverTraceStage.PathSearchFailed, SurfaceMoverPathCancelReason.None, before);
                 }
@@ -370,7 +406,7 @@ namespace ProjectMeteor
                 EmitTrace(SurfaceMoverTraceStage.ProgressReset, SurfaceMoverPathCancelReason.None, before);
             }
             else stuckSeconds += dt;
-            float left = RemainingDistance;
+            float left = ProgressRemaining;
             if (left <= bestRemaining - Positive(config.progressDistance)) { bestRemaining = left; noGoalProgress = 0f; }
             else noGoalProgress += dt;
             if (Reached) { stuckSeconds = 0f; noGoalProgress = 0f; }
@@ -407,13 +443,13 @@ namespace ProjectMeteor
 
         void ResetGoalClock()
         {
-            goalStuckTime = 0; goalBestRemaining = RemainingDistance; goalStallReported = false;
+            goalStuckTime = 0; goalBestRemaining = ProgressRemaining; goalStallReported = false;
             recoveryStage = 0; recoveryLastAttempt = 0;
         }
 
         void UpdateGoalProgress(float dt, SurfaceNavConfig config, Vector3 before)
         {
-            float remaining = RemainingDistance;
+            float remaining = ProgressRemaining;
             if (Reached || remaining <= goalBestRemaining - Positive(config.progressDistance))
             {
                 ResetGoalClock();
@@ -446,9 +482,7 @@ namespace ProjectMeteor
                 ResetPathClock();
                 if (found)
                 {
-                    unchecked { tracePathGeneration++; }
-                    tracePathInstalledAt = traceElapsedSeconds;
-                    EmitTrace(SurfaceMoverTraceStage.PathInstalled, SurfaceMoverPathCancelReason.None, up);
+                    RecordPathInstallation(up);
                 }
                 else EmitTrace(SurfaceMoverTraceStage.PathSearchFailed, SurfaceMoverPathCancelReason.None, up);
                 EmitTrace(SurfaceMoverTraceStage.RecoveryRepath, SurfaceMoverPathCancelReason.None, up);
@@ -468,7 +502,7 @@ namespace ProjectMeteor
             RecoveryRelocationCount++; RecoveryRelocationDistance += distance;
             path.Clear(); pathIndex = 0; ResetPathClock();
             cacheValid = false; progressOrigin = up; stuckSeconds = 0;
-            noGoalProgress = 0; bestRemaining = RemainingDistance;
+            noGoalProgress = 0; bestRemaining = ProgressRemaining;
             // 이동과 점프를 분리한다. 목표 쪽으로 실제 .5m 이상 가까워졌을 때만 전역 정체 시계를 초기화한다.
             UpdateGoalProgress(0, config, before);
             EmitTrace(SurfaceMoverTraceStage.RecoveryRelocated, SurfaceMoverPathCancelReason.None, before);
@@ -522,6 +556,15 @@ namespace ProjectMeteor
         {
             DVec3 first = DVec3.From(a).Normalized, last = DVec3.From(b).Normalized;
             return Math.Atan2(DVec3.Cross(first, last).Length, DVec3.Dot(first, last)) * body.Radius;
+        }
+
+        float ProgressRemaining => (float)((double)RemainingDistance - targetMotionOffset);
+        void RecordPathInstallation(Vector3 before)
+        {
+            unchecked { tracePathGeneration++; }
+            tracePathInstalledAt = traceElapsedSeconds;
+            pathDestination = destination; pathStoppingDistance = stoppingDistance; trackedGoalDirty = false;
+            EmitTrace(SurfaceMoverTraceStage.PathInstalled, SurfaceMoverPathCancelReason.None, before);
         }
 
         void WriteTransform()

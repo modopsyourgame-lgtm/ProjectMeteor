@@ -85,6 +85,18 @@ namespace ProjectMeteor
         public GameObject gatherToolPrefab;
         public GameObject headquartersPrefab;
 
+        [Header("5차 적·침공 (기본 도형 임시 프리팹)")]
+        public GameObject[] enemyPrefabs = new GameObject[4];
+        public GameObject nestPrefab;
+        public GameObject invasionShipPrefab;
+        public Material invasionMarkerMaterial;
+
+        public GameObject GetEnemyPrefab(EnemyKind kind)
+        {
+            int i = (int)kind;
+            return enemyPrefabs != null && i >= 0 && i < enemyPrefabs.Length ? enemyPrefabs[i] : null;
+        }
+
         public GameObject GetExtractorPrefab(int level)
         {
             if (extractorLevelPrefabs == null || extractorLevelPrefabs.Length == 0) return null;

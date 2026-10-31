@@ -371,8 +371,10 @@ namespace ProjectMeteor
         /// tagColorHex 는 태그 색의 RRGGBB (UiKit.Hex 결과, 비우면 색 없이 굵게만).
         /// </summary>
         public static string WaveTitle(int waveNumber, int multiplier, int effectiveTenths, string tagColorHex)
+            => WaveTitleFrom("웨이브 " + waveNumber.ToString(Inv), multiplier, effectiveTenths, tagColorHex);
+
+        static string WaveTitleFrom(string title, int multiplier, int effectiveTenths, string tagColorHex)
         {
-            string title = "웨이브 " + waveNumber.ToString(Inv);
             if (multiplier == 1) return title;
 
             var sb = new StringBuilder(title, 96);
@@ -401,6 +403,17 @@ namespace ProjectMeteor
         public static string WavePanel(int waveNumber, int multiplier, int effectiveTenths, string tagColorHex, bool over, EtaKind kind, int value, bool tenths)
         {
             return WaveTitle(waveNumber, multiplier, effectiveTenths, tagColorHex) + "\n" + (over ? WaveEnded : ImpactLine(kind, value, tenths));
+        }
+
+        public static string WavePanel(int waveNumber, int multiplier, int effectiveTenths, string tagColorHex, bool over,
+            EtaKind kind, int value, bool tenths, int invasionSeconds, int invasionCount)
+        {
+            if (over || invasionCount <= 0) return WavePanel(waveNumber, multiplier, effectiveTenths, tagColorHex, over, kind, value, tenths);
+            string seconds = invasionSeconds > 9999 ? "9999+" : Math.Max(0, invasionSeconds).ToString(Inv);
+            int extra = Math.Max(0, invasionCount - 1);
+            string alert = "침공 착륙 <b>" + seconds + "</b>초";
+            if (extra > 0) alert += " (+" + (extra > 999 ? "999+" : extra.ToString(Inv)) + ")";
+            return "<size=18>" + WaveTitleFrom(alert, multiplier, effectiveTenths, tagColorHex) + "</size>\n" + ImpactLine(kind, value, tenths);
         }
 
         public static string HealthSuffix(int hitPoints, int maximum)

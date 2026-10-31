@@ -62,3 +62,11 @@ MonoBehaviour:
   orePrefab: {fileID: 1559078008857324674, guid: a77223c3f27ed044a805f112120891ca, type: 3}
   gatherToolPrefab: {fileID: 2831787826507408178, guid: ee7dc57adb08d714aa232f982c10baf1, type: 3}
   headquartersPrefab: {fileID: 5993561765542075995, guid: e3da36eb7c02a554484efda62e94e744, type: 3}
+  enemyPrefabs:
+  - {fileID: 3746661733087684220, guid: a603a2d5ee5cef247a33a4b001a443b7, type: 3}
+  - {fileID: 6046757995526099749, guid: 57a83b5eb387574498c0b0a89d0a7b47, type: 3}
+  - {fileID: 5018222996257260959, guid: 5bfa8a4483d6ce24e8ffe549b58af569, type: 3}
+  - {fileID: 7999602783592371315, guid: 60438486531f004478a02f1f63f3ae1c, type: 3}
+  nestPrefab: {fileID: 649210238405189867, guid: 84b71021c5243f3469698f39f3b46a55, type: 3}
+  invasionShipPrefab: {fileID: 7477360416192900627, guid: 7bd396859c86e3b48a1ed26dae7b234d, type: 3}
+  invasionMarkerMaterial: {fileID: 2100000, guid: 6f2eecafe2451624bab780f88c056998, type: 2}

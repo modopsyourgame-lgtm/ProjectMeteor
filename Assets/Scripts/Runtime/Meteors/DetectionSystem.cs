@@ -34,6 +34,11 @@ namespace ProjectMeteor
         double cosZone = -1.0;
         readonly List<RadarSnapshot> radars = new List<RadarSnapshot>();
         readonly List<Meteor> detected = new List<Meteor>();
+        struct BodyRadarSnapshot { public CelestialBody Body; public Vector3d Direction; public float Efficiency; }
+        struct ShipCache { public int Epoch; public CelestialBody Body; public Vector3 Direction; public float Altitude, Limit; public bool Detected; }
+        readonly List<BodyRadarSnapshot> bodyRadars = new List<BodyRadarSnapshot>();
+        readonly Dictionary<InvasionShip, ShipCache> shipCache = new Dictionary<InvasionShip, ShipCache>();
+        public int ShipEvaluationCount { get; private set; }
         // 낙하가 임박한 순서로 정렬한 탐지 운석 (Refresh 뒤 처음 필요할 때 한 번 만든다: HUD 마커와 낙하 지점 표시가 같이 쓴다). 키는 운석마다 한 번만 계산한다.
         Meteor[] sortedItems = new Meteor[0];
         float[] sortedKeys = new float[0];
@@ -110,6 +115,7 @@ namespace ProjectMeteor
             epoch++;               // 이 호출 이전에 계산된 캐시는 모두 낡은 것
             snapshotValid = false; // 효율은 프레임마다 다시 읽는다 (알리지 않고 변한 전력 상태도 한 프레임 안에 반영)
             sortedValid = false;
+            shipCache.Clear(); // capacity is retained; destroyed actors are not held after this refresh.
             Prepare();
             RefreshCount++;
 
@@ -143,6 +149,65 @@ namespace ProjectMeteor
         {
             IsDetected(meteor);
             return meteor.DetectionAltitudeCache;
+        }
+
+        public bool IsDetected(InvasionShip ship)
+        {
+            if (ship == null || !ship.IsPresent || ship.Body == null) return false;
+            int current = Prepare();
+            float altitude = ship.AltitudeMeters;
+            Vector3 direction = ship.LandingLocalDirection;
+            if (!shipCache.TryGetValue(ship, out ShipCache value) || value.Epoch != current || value.Body != ship.Body
+                || !value.Altitude.Equals(altitude) || !value.Direction.Equals(direction))
+            {
+                double limit = ShipDetectionAltitude(ship.Body, Normalize(direction));
+                value = new ShipCache { Epoch = current, Body = ship.Body, Direction = direction, Altitude = altitude,
+                    Limit = (float)limit, Detected = DetectionMath.IsDetected(altitude, limit) };
+                shipCache[ship] = value;
+                ShipEvaluationCount++;
+            }
+            return value.Detected;
+        }
+
+        public float DetectionAltitudeFor(InvasionShip ship)
+        {
+            if (ship == null || !ship.IsPresent || ship.Body == null) return 0f;
+            IsDetected(ship);
+            return shipCache[ship].Limit;
+        }
+
+        public int CopySoonestShips(List<InvasionShip> into, int max)
+        {
+            into.Clear();
+            if (max <= 0) return 0;
+            List<InvasionShip> active = InvasionShip.Active;
+            for (int i = 0; i < active.Count; i++)
+            {
+                InvasionShip ship = active[i];
+                if (!IsDetected(ship)) continue;
+                float seconds = ship.SecondsToImpact;
+                if (float.IsNaN(seconds)) seconds = float.PositiveInfinity;
+                int at = into.Count;
+                while (at > 0 && into[at - 1].SecondsToImpact > seconds) at--;
+                if (at >= max) continue;
+                into.Insert(at, ship);
+                if (into.Count > max) into.RemoveAt(into.Count - 1);
+            }
+            return into.Count;
+        }
+
+        double ShipDetectionAltitude(CelestialBody body, Vector3d direction)
+        {
+            double cosine = DetectionMath.CosOfZone(cfg.radar.zoneRadius, body.Radius), contribution = 0;
+            for (int i = 0; i < bodyRadars.Count; i++)
+            {
+                BodyRadarSnapshot radar = bodyRadars[i];
+                if (radar.Body != body) continue;
+                Vector3d u = radar.Direction;
+                if (DetectionMath.InZoneByDot(direction.X * u.X + direction.Y * u.Y + direction.Z * u.Z, cosine))
+                    contribution += cfg.radar.altitudeBonus * Mathf.Clamp01(radar.Efficiency);
+            }
+            return DetectionMath.Cap(cfg.detection.baseAltitude, cfg.detection.maxAltitude, contribution);
         }
 
         /// <summary>
@@ -245,7 +310,16 @@ namespace ProjectMeteor
             snapshotValid = true;
             SnapshotCount++;
             radars.Clear();
+            bodyRadars.Clear();
             Planet planet = gm.Planet;
+            IReadOnlyList<Radar> all = Radar.Radars;
+            for (int i = 0; i < all.Count; i++)
+            {
+                Radar radar = all[i];
+                if (radar == null || radar.IsDestroyed || radar.Body == null) continue;
+                bodyRadars.Add(new BodyRadarSnapshot { Body = radar.Body,
+                    Direction = Normalize(radar.Body.transform.InverseTransformPoint(radar.transform.position)), Efficiency = radar.Efficiency });
+            }
             if (planet == null) return;
 
             cosZone = DetectionMath.CosOfZone(cfg.radar.zoneRadius, planet.Radius);

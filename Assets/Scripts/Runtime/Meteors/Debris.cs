@@ -41,10 +41,33 @@ namespace ProjectMeteor
             return d;
         }
 
-        void Init(int amount, GameManager gm)
+        /// <summary>새 적의 드롭만 같은 천체의 착지 파편에 합친다. 지급은 기존 Collect 경로를 쓴다.</summary>
+        public static Debris SpawnMerged(GameManager gm, CelestialBody body, Vector3 position, int amount)
+        {
+            if (gm == null || body == null || amount <= 0) return null;
+            float radius = gm.Config.enemy.dropMergeRadius;
+            if (!(radius >= 0) || float.IsInfinity(radius)) radius = 0;
+            for (int i = 0; i < All.Count; i++)
+            {
+                Debris existing = All[i];
+                if (existing == null || !existing.isActiveAndEnabled || existing.Collected || !existing.Landed || existing.Body != body
+                    || (existing.transform.position - position).sqrMagnitude > radius * radius) continue;
+                if (amount > int.MaxValue - existing.Amount) continue;
+                existing.Amount += amount;
+                return existing;
+            }
+            if (gm.Catalog == null || gm.Catalog.debrisPrefab == null) return null;
+            GameObject go = Instantiate(gm.Catalog.debrisPrefab, position, Random.rotation);
+            Debris debris = go.GetComponent<Debris>();
+            if (debris == null) { Destroy(go); return null; }
+            debris.Init(amount, gm, body);
+            return debris;
+        }
+
+        void Init(int amount, GameManager gm, CelestialBody explicitBody = null)
         {
             Amount = amount;
-            body = CelestialBody.Nearest(transform.position);
+            body = explicitBody != null ? explicitBody : CelestialBody.Nearest(transform.position);
             if (body == null) body = gm.Planet;
             fx = gm.Config.fx;
             spinAxis = Random.onUnitSphere;

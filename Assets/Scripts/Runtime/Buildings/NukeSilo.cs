@@ -45,6 +45,7 @@ namespace ProjectMeteor
         public bool Automatic { get { Initialize(); return automatic; } }
         public int LaunchCount { get; private set; }
         public int CandidateCount => aim.Count;
+        public int CandidateScore => aim.Score;
         public NukeWarhead LastWarhead { get; private set; }
         public Missile FlyingMissile => round != null ? round.GetComponent<Missile>() : null;
 
@@ -72,7 +73,7 @@ namespace ProjectMeteor
         public void Tick(float dt)
         {
             var gm = GameManager.Instance;
-            if (gm == null || IsDestroyed) return;
+            if (gm == null || gm.State != GameState.Playing || IsDestroyed) return;
             Initialize();
             dt = Mathf.Max(0, dt);
             notice = Mathf.Max(0, notice - dt);

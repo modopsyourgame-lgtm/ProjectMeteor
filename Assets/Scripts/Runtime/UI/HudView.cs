@@ -82,6 +82,8 @@ namespace ProjectMeteor
         bool lastWaveOver;
         int lastWaveMultiplier = int.MinValue, lastWaveEffectiveTenths = -1;
         int lastWaveEta = -1, lastWaveEtaValue = int.MinValue;
+        int lastInvasionSeconds = -1, lastInvasionCount = -1;
+        readonly List<InvasionShip> waveShips = new List<InvasionShip>();
         bool lastWaveEtaTenths;
         string warnHex = string.Empty;
         int lastCameraMode = -1;
@@ -138,6 +140,7 @@ namespace ProjectMeteor
             public RectTransform Leader;
             public Text Label;
             public Meteor Meteor;
+            public InvasionShip Ship;
             public bool Shown;
             public Vector2 ProjectedViewport;
             public Rect DisplayBounds;
@@ -151,6 +154,18 @@ namespace ProjectMeteor
         static readonly Rect MarkerLocalBounds = MakeMarkerBounds();
         RectTransform markerRoot;
         readonly List<MeteorMarker> meteorMarkers = new List<MeteorMarker>();
+        readonly List<MeteorMarker> shipMarkers = new List<MeteorMarker>();
+        readonly List<InvasionShip> shipMarkerScratch = new List<InvasionShip>();
+        static readonly Color ShipMarkerColor = new Color(1f, .38f, .24f, .95f);
+        public int InvasionMarkerCount { get; private set; }
+        public int VisibleInvasionMarkerCount { get; private set; }
+        public int InvasionMarkerPoolSize => shipMarkers.Count;
+        public int InvasionMarkerLabelWrites { get; private set; }
+        public InvasionShip InvasionMarkerShip(int index) => shipMarkers[index].Ship;
+        public bool InvasionMarkerShown(int index) => shipMarkers[index].Shown;
+        public string InvasionMarkerLabel(int index) => shipMarkers[index].Label.text;
+        public Rect InvasionMarkerBounds(int index) => shipMarkers[index].DisplayBounds;
+        public Vector2 InvasionMarkerProjectedViewport(int index) => shipMarkers[index].ProjectedViewport;
         readonly List<Meteor> markerScratch = new List<Meteor>();
         readonly List<RectTransform> markerPanels = new List<RectTransform>();
         readonly List<Rect> markerPanelRects = new List<Rect>();
@@ -517,9 +532,12 @@ namespace ProjectMeteor
                 eta = ImpactEta.Compute(ImpactEta.LiveMin(Meteor.Active), waves.EarliestPendingImpactSeconds, waves.NextWaveImpactEstimateSeconds, out float etaSeconds);
                 if (eta != EtaKind.None) etaValue = ImpactEta.DisplayValue(etaSeconds, out etaTenths);
             }
+            int invasionCount = gm.Detection != null && !over ? gm.Detection.CopySoonestShips(waveShips, int.MaxValue) : 0;
+            int invasionSeconds = invasionCount > 0 ? Mathf.Max(0, Mathf.CeilToInt(waveShips[0].SecondsToImpact)) : -1;
 
             if (waveNumber == lastWaveNumber && over == lastWaveOver && multiplier == lastWaveMultiplier && effectiveTenths == lastWaveEffectiveTenths
-                && (int)eta == lastWaveEta && etaValue == lastWaveEtaValue && etaTenths == lastWaveEtaTenths) return;
+                && (int)eta == lastWaveEta && etaValue == lastWaveEtaValue && etaTenths == lastWaveEtaTenths
+                && invasionSeconds == lastInvasionSeconds && invasionCount == lastInvasionCount) return;
 
             lastWaveNumber = waveNumber;
             lastWaveOver = over;
@@ -528,7 +546,8 @@ namespace ProjectMeteor
             lastWaveEta = (int)eta;
             lastWaveEtaValue = etaValue;
             lastWaveEtaTenths = etaTenths;
-            waveText.text = HudText.WavePanel(waveNumber, multiplier, effectiveTenths, warnHex, over, eta, etaValue, etaTenths);
+            lastInvasionSeconds = invasionSeconds; lastInvasionCount = invasionCount;
+            waveText.text = HudText.WavePanel(waveNumber, multiplier, effectiveTenths, warnHex, over, eta, etaValue, etaTenths, invasionSeconds, invasionCount);
             WaveWriteCount++;
         }
 
@@ -550,6 +569,7 @@ namespace ProjectMeteor
             TargetRebuildCount++;
             bool defense = b is NukeSilo || b is Turret || b is MissileLauncher || b is Laser || b is ShieldGenerator || b is Radar || b is Pylon || b is RelayNode; // 줄이 많고 긴 시설 패널 (레이더 · 송전탑 · 송수신기 포함, 전선 줄까지 최대 6줄)
             targetPanelRect.sizeDelta = defense ? TurretPanelSize : TargetPanelSize;
+            targetText.rectTransform.sizeDelta = defense ? new Vector2(508, 168) : new Vector2(440, 118);
             string grid = g != null ? "전력망  생산 " + F(g.Production) + " / 소비 " + F(g.Consumption) : "전력망 없음";
             string wires = WireUsageLine(b);   // 3차 3단계: 모든 건물에 '전선 연결 n/m' 줄 (전선만 센다). 정수 둘이 그대로이면 같은 문자열
             string title = "<b>" + b.DisplayName + "</b>";
@@ -574,7 +594,7 @@ namespace ProjectMeteor
                     + "\n" + grid
                     + "\n" + wires
                     + "\n" + TurretTargetModeText(turret.TargetMode)
-                    + "\n표적  " + (turret.Target != null ? "조준 중" : "없음");
+                    + "\n표적  " + CombatTargetText(turret.CurrentTarget);
                 return;
             }
 
@@ -598,7 +618,7 @@ namespace ProjectMeteor
                     + "\n" + grid
                     + "\n" + wires
                     + "\n" + MissileReloadText(missile.ReloadRemaining, missile.Efficiency)
-                    + "\n표적  " + (missile.Target != null ? "조준 중" : "없음");
+                    + "\n<size=18>" + TurretTargetModeText(missile.TargetMode) + " · 표적 " + CombatTargetText(missile.CurrentTarget) + "</size>";
                 return;
             }
 
@@ -610,7 +630,7 @@ namespace ProjectMeteor
                     + "\n" + grid
                     + "\n" + wires
                     + "\n" + LaserBeamText(laser.IsEngaging, laser.BeamActive, gm.Config.laser.damagePerSecond, laser.Efficiency)
-                    + "\n표적  " + (laser.Target != null ? "조준 중" : "없음");
+                    + "\n<size=18>" + TurretTargetModeText(laser.TargetMode) + " · 표적 " + CombatTargetText(laser.CurrentTarget) + "</size>";
                 return;
             }
 
@@ -731,7 +751,7 @@ namespace ProjectMeteor
             if (b is Turret turret)
             {
                 targetKey.Add((int)turret.TargetMode);
-                targetKey.Add(turret.Target != null);
+                targetKey.Add(CombatTargetKey(turret.CurrentTarget));
             }
             else if (b is NukeSilo nuke)
             {
@@ -742,7 +762,8 @@ namespace ProjectMeteor
             }
             else if (b is MissileLauncher missile)
             {
-                targetKey.Add(missile.Target != null);
+                targetKey.Add((int)missile.TargetMode);
+                targetKey.Add(CombatTargetKey(missile.CurrentTarget));
                 float remaining = missile.ReloadRemaining;
                 int state = remaining <= 0f ? 0 : efficiency <= 0f ? 1 : 2;
                 targetKey.Add(state);
@@ -751,7 +772,8 @@ namespace ProjectMeteor
             }
             else if (b is Laser laser)
             {
-                targetKey.Add(laser.Target != null);
+                targetKey.Add((int)laser.TargetMode);
+                targetKey.Add(CombatTargetKey(laser.CurrentTarget));
                 targetKey.Add(laser.IsEngaging);
                 if (laser.IsEngaging)
                 {
@@ -913,23 +935,27 @@ namespace ProjectMeteor
         // ── 탐지된 운석 마커 ────────────────────────────────────
 
         MeteorMarker AcquireMarker(int index)
+            => AcquireMarker(meteorMarkers, index, false);
+
+        MeteorMarker AcquireMarker(List<MeteorMarker> items, int index, bool ship)
         {
-            while (meteorMarkers.Count <= index)
+            while (items.Count <= index)
             {
-                int n = meteorMarkers.Count;
-                RectTransform r = UiKit.Rect(markerRoot, "MeteorMarker" + n, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(MarkerRootSize, MarkerRootSize));
-                RectTransform leader = UiKit.Panel(r, "Leader", new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero, MarkerColor);
+                int n = items.Count;
+                Color color = ship ? ShipMarkerColor : MarkerColor;
+                RectTransform r = UiKit.Rect(markerRoot, (ship ? "InvasionMarker" : "MeteorMarker") + n, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(MarkerRootSize, MarkerRootSize));
+                RectTransform leader = UiKit.Panel(r, "Leader", new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero, color);
                 leader.gameObject.SetActive(false);
-                RectTransform diamond = UiKit.Panel(r, "Diamond", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(MarkerDiamondSize, MarkerDiamondSize), MarkerColor);
+                RectTransform diamond = UiKit.Panel(r, "Diamond", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(MarkerDiamondSize, MarkerDiamondSize), color);
                 diamond.localRotation = Quaternion.Euler(0f, 0f, 45f);
-                Text label = UiKit.Label(r, "Label", 19, TextAnchor.MiddleLeft, MarkerColor, MarkerLabelX, MarkerLabelY, MarkerLabelWidth, MarkerLabelHeight);
+                Text label = UiKit.Label(r, "Label", 19, TextAnchor.MiddleLeft, color, MarkerLabelX, MarkerLabelY, MarkerLabelWidth, MarkerLabelHeight);
                 var outline = label.gameObject.AddComponent<Outline>();
                 outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
                 outline.effectDistance = new Vector2(MarkerOutline, -MarkerOutline);
                 r.gameObject.SetActive(false);
-                meteorMarkers.Add(new MeteorMarker { Root = r, Leader = leader, Label = label });
+                items.Add(new MeteorMarker { Root = r, Leader = leader, Label = label });
             }
-            return meteorMarkers[index];
+            return items[index];
         }
 
         /// <summary>
@@ -1002,6 +1028,69 @@ namespace ProjectMeteor
             }
             DetectionMarkerCount = tracked;
             VisibleDetectionMarkerCount = visible;
+            RefreshInvasionMarkers();
+        }
+
+        void RefreshInvasionMarkers()
+        {
+            int tracked = 0, visible = 0;
+            DetectionSystem detection = gm.Detection;
+            Camera cam = gm.MainCamera;
+            if (detection != null && markerRoot != null)
+            {
+                detection.CopySoonestShips(shipMarkerScratch, gm.Config.invasion.markerLimit);
+                RectTransform root = (RectTransform)canvas.transform;
+                Vector2 size = root.rect.size;
+                if (shipMarkerScratch.Count > 0)
+                {
+                    ReadMarkerPanels(root);
+                    for (int i = 0; i < DetectionMarkerCount; i++)
+                        if (meteorMarkers[i].Shown) markerPanelRects.Add(meteorMarkers[i].DisplayBounds);
+                }
+                for (int i = 0; i < shipMarkerScratch.Count; i++)
+                {
+                    MeteorMarker marker = AcquireMarker(shipMarkers, i, true);
+                    InvasionShip ship = shipMarkerScratch[i];
+                    marker.Ship = ship; tracked++;
+                    Vector3 vp = cam != null ? cam.WorldToViewportPoint(ship.TargetPosition) : new Vector3(0, 0, -1);
+                    bool shown = vp.z > 0 && vp.x >= 0 && vp.x <= 1 && vp.y >= 0 && vp.y <= 1;
+                    if (shown)
+                    {
+                        marker.ProjectedViewport = new Vector2(vp.x, vp.y);
+                        Vector2 source = new Vector2(vp.x * size.x, (1 - vp.y) * size.y);
+                        Vector2 displayed = markerLayout.Place(source, MarkerLocalBounds, size, markerPanelRects, gm.Config.hud.markerAvoidancePadding);
+                        marker.DisplayBounds = HudMarkerLayout.BoundsAt(displayed, MarkerLocalBounds);
+                        markerPanelRects.Add(marker.DisplayBounds);
+                        marker.Root.anchorMin = marker.Root.anchorMax = new Vector2(displayed.x / size.x, 1 - displayed.y / size.y);
+                        marker.Root.anchoredPosition = Vector2.zero;
+                        Vector2 delta = new Vector2(source.x - displayed.x, displayed.y - source.y);
+                        bool leader = delta.sqrMagnitude > .000001f && gm.Config.hud.markerLeaderWidth > 0;
+                        if (marker.Leader.gameObject.activeSelf != leader) marker.Leader.gameObject.SetActive(leader);
+                        if (leader)
+                        {
+                            marker.Leader.sizeDelta = new Vector2(delta.magnitude, gm.Config.hud.markerLeaderWidth);
+                            marker.Leader.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg);
+                        }
+                        int altitude = Mathf.RoundToInt(ship.AltitudeMeters);
+                        int seconds = Mathf.RoundToInt(ship.SecondsToImpact);
+                        if (altitude != marker.LastAltitude || seconds != marker.LastSeconds)
+                        {
+                            marker.LastAltitude = altitude; marker.LastSeconds = seconds;
+                            marker.Label.text = "침공 " + DetectedMeteorLabel(ship.AltitudeMeters, ship.SecondsToImpact);
+                            InvasionMarkerLabelWrites++;
+                        }
+                        visible++;
+                    }
+                    marker.Shown = shown;
+                    if (marker.Root.gameObject.activeSelf != shown) marker.Root.gameObject.SetActive(shown);
+                }
+            }
+            for (int i = tracked; i < shipMarkers.Count; i++)
+            {
+                MeteorMarker marker = shipMarkers[i]; marker.Ship = null; marker.Shown = false;
+                if (marker.Root.gameObject.activeSelf) marker.Root.gameObject.SetActive(false);
+            }
+            InvasionMarkerCount = tracked; VisibleInvasionMarkerCount = visible;
         }
 
         void ReadMarkerPanels(RectTransform canvasRoot)
@@ -1078,6 +1167,20 @@ namespace ProjectMeteor
         public static string TurretTargetModeText(TurretTargetMode mode)
         {
             return "조준 기준  " + TargetSelector.Label(mode) + "  [T]";
+        }
+
+        static int CombatTargetKey(ICombatTarget target) => CombatTargets.Present(target) ? (int)target.Kind + 1 : 0;
+        static string CombatTargetText(ICombatTarget target)
+        {
+            if (!CombatTargets.Present(target)) return "없음";
+            switch (target.Kind)
+            {
+                case CombatTargetKind.GroundEnemy: return "지상 적 조준 중";
+                case CombatTargetKind.AirEnemy: return "비행 적 조준 중";
+                case CombatTargetKind.InvasionShip: return "침공선 조준 중";
+                case CombatTargetKind.Nest: return "둥지 조준 중";
+                default: return "조준 중";
+            }
         }
 
         // ── 우주선 안내 문구 (3차 2단계, 순수 함수) ───────────────────

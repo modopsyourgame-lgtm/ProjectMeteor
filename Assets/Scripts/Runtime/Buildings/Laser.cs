@@ -15,15 +15,16 @@ namespace ProjectMeteor
     /// 에셋 연결 4단계: 모델의 Laser_Yaw / Laser_Pitch 노드를 <see cref="AimRig"/> 로 표적 쪽에 바로 맞추고(회전 시간 없음), 빔은 빔 소켓(Socket_Beam)에서 나간다.
     /// </summary>
     [DefaultExecutionOrder(10)]
-    public sealed class Laser : Building
+    public sealed class Laser : Building, IPrioritizedDefense
     {
         [SerializeField, Tooltip("좌우로 도는 모델 노드 (Laser_Yaw, 로컬 Z 둘레)")] Transform yawNode;
         [SerializeField, Tooltip("상하로 도는 모델 노드 (Laser_Pitch, 로컬 X 둘레)")] Transform pitchNode;
         [SerializeField, Tooltip("빔이 나가는 소켓 (Socket_Beam): 빔의 시작점이자 방향(transform.forward)")] Transform beamSocket;
         [SerializeField] LineRenderer beam;
 
-        Meteor target;
-        Meteor reservedTarget;
+        ICombatTarget target;
+        ICombatTarget reservedTarget;
+        TurretTargetMode targetMode;
         bool engaging;
         bool beamActive;
         float sparkTimer;
@@ -47,7 +48,10 @@ namespace ProjectMeteor
         /// <summary>전력 효율 0~1 (전력망 충족률)</summary>
         public float Efficiency => PowerSatisfaction;
 
-        public Meteor Target => target;
+        public Meteor Target => target as Meteor;
+        public ICombatTarget CurrentTarget => target;
+        public TurretTargetMode TargetMode { get => targetMode; set => targetMode = value; }
+        public void CycleTargetMode() => TargetMode = TargetSelector.Next(TargetMode);
 
         /// <summary>최초 탐지한 표적에 대한 교전 전력을 예약 중인가. 현재 탐지가 끊기면 이 값이 true 여도 빔은 꺼진다.</summary>
         public bool IsEngaging => engaging;
@@ -80,6 +84,8 @@ namespace ProjectMeteor
         void Awake()
         {
             if (beam != null) beam.enabled = false;
+            GameManager gm = GameManager.Instance;
+            if (gm != null) targetMode = gm.Config.laser.defaultTargetMode;
         }
 
         void Update()
@@ -92,13 +98,13 @@ namespace ProjectMeteor
         public void Tick(float dt)
         {
             GameManager gm = GameManager.Instance;
-            if (gm == null || IsDestroyed) return;
+            if (gm == null || gm.State != GameState.Playing || IsDestroyed) return;
             LaserConfig cfg = gm.Config.laser;
             Vector3 origin = EmitterWorldPosition;
 
-            if (reservedTarget != null && (!reservedTarget.IsAlive || !reservedTarget.isActiveAndEnabled ||
+            if (reservedTarget != null && (!CombatTargets.Present(reservedTarget) ||
                 (reservedTarget.TargetPosition - origin).sqrMagnitude > cfg.range * cfg.range)) reservedTarget = null;
-            target = TargetSelector.Select(Meteor.Active, origin, cfg.range, TurretTargetMode.Nearest);
+            target = TargetSelector.SelectCombat(origin, cfg.range, targetMode, transform);
             if (target != null) reservedTarget = target;
 
             // 교전 상태가 바뀌면 소비전력이 바뀐다 -> 효율을 읽기 전에 전력망을 다시 계산하게 한다
@@ -111,9 +117,10 @@ namespace ProjectMeteor
 
             float efficiency = engaging ? Efficiency : 0f;
             // Efficiency 가 새 소비를 반영해 전력망을 푼 뒤 탐지를 확인한다. 레이더와 같은 망이면 여기서 탐지를 잃을 수 있다.
-            if (target != null && !target.IsTargetable) target = null;
+            if (target != null && (!CombatTargets.Present(target) || !target.IsTargetable)) target = null;
             if (target != null && Rig.IsValid) Rig.Aim(target.TargetPosition - Rig.PivotPosition, 360f);
             origin = EmitterWorldPosition;
+            if (target != null && !TargetSelector.HasLineOfFire(target, origin, transform)) target = null;
             beamActive = target != null && engaging && efficiency > 0f;
 
             if (beamActive)

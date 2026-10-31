@@ -356,6 +356,8 @@ MonoBehaviour:
   spawnAsteroids: 1
   spawnResources: 1
   spawnHeadquarters: 1
+  spawnEnemies: 1
+  spawnInvasions: 1
   lockCursor: 1
 --- !u!4 &685806435
 Transform:

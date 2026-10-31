@@ -1,0 +1,232 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ProjectMeteor
+{
+    /// <summary>단순 지상/비행 전투 배우. 이동기는 이 배우만 외부 구동한다.</summary>
+    public sealed class Enemy : MonoBehaviour, ICombatTarget, ISimStep
+    {
+        public static readonly List<Enemy> Active = new List<Enemy>();
+        static readonly EnemyConfig FallbackSettings = new EnemyConfig();
+        GameManager gm;
+        CelestialBody body;
+        Collider hitCollider;
+        float health, retargetRemaining, attackRemaining;
+        bool configured, ended, registered;
+        Vector3 previousPosition, velocity;
+        IHealthTarget target;
+
+        public EnemyKind Archetype { get; private set; }
+        public CelestialBody Body => body;
+        public SurfaceMover Mover { get; private set; }
+        public IHealthTarget Target => target;
+        public float Health => ended ? 0 : Mathf.Min(health, MaxHealth);
+        public float MaxHealth => Positive(Settings.hitPoints);
+        public int AttackCount { get; private set; }
+        public bool IsAlive => configured && !ended && Health > 0;
+        public bool IsPresent => IsAlive && isActiveAndEnabled;
+        public bool IsTargetable => IsPresent;
+        public CombatTargetKind Kind => Archetype == EnemyKind.Drone ? CombatTargetKind.AirEnemy : CombatTargetKind.GroundEnemy;
+        public Vector3 TargetPosition => hitCollider != null && hitCollider.enabled ? ColliderCenter(hitCollider) : transform.position + transform.up * AgentRadius;
+        public float HitRadius
+        {
+            get
+            {
+                if (hitCollider is SphereCollider sphere)
+                {
+                    Vector3 scale = sphere.transform.lossyScale;
+                    return sphere.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Max(Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
+                }
+                return hitCollider != null ? hitCollider.bounds.extents.magnitude : AgentRadius;
+            }
+        }
+        public Vector3 Velocity => velocity;
+        public float SecondsToImpact => float.PositiveInfinity;
+        internal GameManager Manager => gm;
+        EnemyArchetypeConfig Settings => gm != null ? gm.Config.enemy.Get(Archetype) : FallbackSettings.Get(Archetype);
+        float AgentRadius => gm != null ? NonNegative(gm.Config.nav.agentRadius) : 0;
+        bool Melee => Archetype == EnemyKind.Spider || Archetype == EnemyKind.Insect;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Active.Clear();
+
+        public static Enemy Spawn(GameManager gm, EnemyKind kind, CelestialBody body, Vector3 localDirection)
+        {
+            if (gm == null || body == null || gm.State != GameState.Playing || Active.Count >= Math.Max(0, gm.Config.enemy.maxActive)) return null;
+            GameObject prefab = gm.Catalog != null ? gm.Catalog.GetEnemyPrefab(kind) : null;
+            if (prefab == null) return null;
+            GameObject go = Instantiate(prefab, body.transform, false);
+            Enemy enemy = go.GetComponent<Enemy>();
+            if (enemy == null) { Destroy(go); return null; }
+            enemy.Configure(gm, kind, body, localDirection);
+            return enemy;
+        }
+
+        public void Configure(GameManager manager, EnemyKind kind, CelestialBody celestialBody, Vector3 localDirection)
+        {
+            Unregister(); Active.Remove(this);
+            gm = manager; body = celestialBody; Archetype = (EnemyKind)Mathf.Clamp((int)kind, 0, 3);
+            configured = gm != null && body != null; ended = !configured;
+            if (!configured) return;
+            health = MaxHealth; AttackCount = 0; target = null; retargetRemaining = 0; attackRemaining = 0; velocity = Vector3.zero;
+            hitCollider = GetComponent<Collider>();
+            Mover = GetComponent<SurfaceMover>();
+            if (Mover == null) Mover = gameObject.AddComponent<SurfaceMover>();
+            Mover.ExternallyDriven = true;
+            Mover.Configure(gm, body, localDirection, Archetype == EnemyKind.Drone ? SurfaceMoveMode.Flying : SurfaceMoveMode.Ground);
+            previousPosition = TargetPosition;
+            if (isActiveAndEnabled) { Active.Add(this); Register(); }
+            if (Melee) gm.Stats.NativeEnemiesSpawned++; else gm.Stats.InvaderEnemiesSpawned++;
+        }
+
+        void OnEnable() { if (configured && !ended && !Active.Contains(this)) Active.Add(this); Register(); }
+        void OnDisable() { Active.Remove(this); Unregister(); velocity = Vector3.zero; }
+        void Register()
+        {
+            if (registered || !configured || ended || !isActiveAndEnabled || gm.Sim == null) return;
+            gm.Sim.Register(this, SimPhase.World); registered = true;
+        }
+        void Unregister() { if (registered && gm != null && gm.Sim != null) gm.Sim.Unregister(this); registered = false; }
+        void Update()
+        {
+            if (SimulationLoop.IsDriving) return;
+            SimStep(Time.deltaTime);
+        }
+
+        public void SimStep(float h)
+        {
+            if (!IsPresent || gm.State != GameState.Playing || !(h > 0) || !SurfaceNav.Finite(h)) return;
+            double remaining = h;
+            float maxStep = Positive(gm.Config.nav.maxSubstepSeconds);
+            while (remaining > 0 && IsPresent && gm.State == GameState.Playing)
+            {
+                float dt = (float)Math.Min(remaining, maxStep);
+                StepActor(dt);
+                remaining -= dt;
+                if (remaining < h * 1e-12) break;
+            }
+            Vector3 current = TargetPosition;
+            velocity = (current - previousPosition) / h;
+            previousPosition = current;
+        }
+
+        void StepActor(float h)
+        {
+            retargetRemaining -= h;
+            if (retargetRemaining <= 0 || !Valid(target))
+            {
+                IHealthTarget previous = target;
+                target = ChooseTarget();
+                if (target != null)
+                {
+                    Vector3 direction = body.transform.InverseTransformPoint(HealthPosition(target)).normalized;
+                    float stop = Archetype == EnemyKind.Drone ? 0 : Footprint(target) + AgentRadius + NonNegative(gm.Config.nav.clearance);
+                    Mover.SetDestination(direction, stop, ReferenceEquals(previous, target));
+                }
+                float retargetInterval = Positive(gm.Config.enemy.retargetSeconds);
+                retargetRemaining = retargetRemaining <= 0 ? retargetInterval + retargetRemaining % retargetInterval : retargetInterval;
+            }
+            if (!Valid(target)) { attackRemaining = Mathf.Max(0, attackRemaining - h); return; }
+            if (!WithinAttackRange(target)) Mover.SimStep(h);
+            attackRemaining -= h;
+            if (!Valid(target) || !WithinAttackRange(target)) { attackRemaining = Mathf.Max(0, attackRemaining); return; }
+            float interval = Positive(Settings.attackInterval);
+            while (attackRemaining <= 0 && gm.State == GameState.Playing && IsPresent && Valid(target) && WithinAttackRange(target))
+            {
+                AttackCount++;
+                if (!Melee) Fx.Tracer(TargetPosition, HealthPosition(target));
+                target.TakeHit(NonNegative(Settings.damage));
+                attackRemaining += interval;
+            }
+        }
+
+        IHealthTarget ChooseTarget()
+        {
+            IHealthTarget nearest = null, fallback = null;
+            float nearestSqr = NonNegative(gm.Config.enemy.detectionRadius); nearestSqr *= nearestSqr;
+            float fallbackSqr = float.PositiveInfinity;
+            IHealthTarget player = gm.PlayerHealth;
+            if (Valid(player))
+            {
+                float sqr = (HealthPosition(player) - TargetPosition).sqrMagnitude;
+                if (sqr <= nearestSqr) { nearest = player; nearestSqr = sqr; }
+            }
+            for (int i = 0; i < Building.All.Count; i++)
+            {
+                Building building = Building.All[i];
+                if (!Valid(building)) continue;
+                float sqr = (HealthPosition(building) - TargetPosition).sqrMagnitude;
+                if (sqr < fallbackSqr) { fallback = building; fallbackSqr = sqr; }
+                if (sqr < nearestSqr || nearest == null && sqr <= nearestSqr) { nearest = building; nearestSqr = sqr; }
+            }
+            if (nearest != null) return nearest;
+            if (Valid(gm.Headquarters)) return gm.Headquarters;
+            return fallback;
+        }
+        bool Valid(IHealthTarget value)
+        {
+            if (value == null || value is UnityEngine.Object obj && obj == null) return false;
+            if (value is Behaviour behaviour && !behaviour.isActiveAndEnabled) return false;
+            if (value is PlayerHealth && (gm.Player == null || gm.Player.IsRiding)) return false;
+            return value.IsAlive && value.Body == body;
+        }
+        static float Footprint(IHealthTarget value) => value is Building building ? building.FootprintRadius : 0;
+        bool WithinAttackRange(IHealthTarget value)
+        {
+            float range = NonNegative(Settings.attackRange);
+            Vector3 targetPosition = HealthPosition(value);
+            if (!Melee)
+            {
+                Vector3 delta = targetPosition - TargetPosition;
+                float distance = delta.magnitude;
+                if (distance > range) return false;
+                // Cast가 물리 transform을 동기화한다. 지표/건물 뒤의 사거리 내 표적은 계속 접근한다.
+                if (!(distance > 0)) return true;
+                if (!Hitscan.Cast(new Ray(TargetPosition, delta / distance), distance, transform, out RaycastHit hit)) return true;
+                return value is Component component && component != null && hit.collider.transform.IsChildOf(component.transform);
+            }
+            Vector3 direction = body.transform.InverseTransformPoint(targetPosition).normalized;
+            float gap = SurfaceNav.ArcDistance(Mover.LocalDirection, direction, body.Radius) - Footprint(value) - AgentRadius;
+            return gap <= range;
+        }
+
+        public void TakeDamage(float amount)
+        {
+            if (!IsAlive || !(amount > 0) || !SurfaceNav.Finite(amount)) return;
+            health = Mathf.Max(0, Health - amount);
+            if (health > 0) return;
+            Vector3 position = TargetPosition;
+            int ore = Math.Max(0, Settings.oreDrop);
+            gm.Stats.EnemiesKilled++;
+            EndActor();
+            Debris.SpawnMerged(gm, body, position, ore);
+        }
+        public void Despawn() { if (ended) return; EndActor(); }
+        void EndActor()
+        {
+            ended = true; health = 0; target = null; velocity = Vector3.zero;
+            Active.Remove(this); Unregister();
+            gameObject.SetActive(false);
+            Destroy(gameObject);
+        }
+        static float NonNegative(float value) => SurfaceNav.Finite(value) ? Mathf.Max(0, value) : 0;
+        static float Positive(float value) => Mathf.Max(SurfaceNav.PositionEpsilon, NonNegative(value));
+        internal static Vector3 ColliderCenter(Collider collider)
+        {
+            if (collider is SphereCollider sphere) return sphere.transform.TransformPoint(sphere.center);
+            if (collider is BoxCollider box) return box.transform.TransformPoint(box.center);
+            if (collider is CapsuleCollider capsule) return capsule.transform.TransformPoint(capsule.center);
+            return collider.bounds.center;
+        }
+        static Vector3 HealthPosition(IHealthTarget value)
+        {
+            if (value is Building building)
+            {
+                Collider collider = building.GetComponent<Collider>();
+                if (collider != null && collider.enabled) return ColliderCenter(collider);
+            }
+            return value.HitPosition;
+        }
+    }
+}

@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace ProjectMeteor
 {
-    public enum MissileOutcome { Flying, Hit, Expired }
+    public enum MissileOutcome { Flying, Hit, Expired, Blocked }
 
     /// <summary>
     /// 미사일 발사대가 쏜 유도 미사일 (2차 4단계). 표적 운석 하나를 매 프레임 추적한다: 비행 방향을 표적 방향으로 초당 turnSpeedDeg 까지 돌리며 일정한 속도로 날아간다.
@@ -20,7 +20,9 @@ namespace ProjectMeteor
         /// <summary>날고 있는 모든 미사일 (명중/소멸하면 바로 빠진다)</summary>
         public static readonly List<Missile> Active = new List<Missile>();
 
-        Meteor target;
+        ICombatTarget target;
+        Transform launchOwner;
+        bool collideWithWorld;
         Vector3 direction = Vector3.forward;
         float speed;
         float turnSpeedDeg;
@@ -35,10 +37,11 @@ namespace ProjectMeteor
         public MissileOutcome Outcome { get; private set; }
 
         /// <summary>추적하던 표적 (사라졌어도 마지막 참조가 남는다. 지금도 유효한지는 <see cref="IsTracking"/>)</summary>
-        public Meteor Target => target;
+        public Meteor Target => target as Meteor;
+        public ICombatTarget CurrentTarget => target;
 
         /// <summary>표적이 살아 있어 지금 쫓고 있는가</summary>
-        public bool IsTracking => target != null && target.IsAlive;
+        public bool IsTracking => CombatTargets.Present(target);
 
         public Vector3 Direction => direction;
         public float Speed => speed;
@@ -63,17 +66,22 @@ namespace ProjectMeteor
         static void ResetStatics() => Active.Clear();
 
         public void Init(Meteor targetMeteor, Vector3 launchDirection, MissileLauncherConfig cfg)
+            => InitCombat(targetMeteor, launchDirection, cfg);
+
+        public void InitCombat(ICombatTarget combatTarget, Vector3 launchDirection, MissileLauncherConfig cfg, Transform owner = null)
         {
             pointGuidance = null;
             pointReached = null;
-            target = targetMeteor;
+            target = combatTarget;
+            launchOwner = owner;
+            collideWithWorld = CombatTargets.Alive(target) && target.Kind != CombatTargetKind.Meteor;
             direction = launchDirection.sqrMagnitude > 1e-8f ? launchDirection.normalized : transform.forward;
             speed = cfg.missileSpeed;
             turnSpeedDeg = cfg.turnSpeedDeg;
             lifetime = cfg.missileLifetime;
             damage = cfg.damage;
             hitMargin = cfg.hitMargin;
-            lastTargetPosition = target != null ? target.TargetPosition : transform.position;
+            lastTargetPosition = CombatTargets.Present(target) ? target.TargetPosition : transform.position;
             Outcome = MissileOutcome.Flying;
             transform.rotation = Quaternion.LookRotation(direction);
             if (!Active.Contains(this)) Active.Add(this);
@@ -83,6 +91,7 @@ namespace ProjectMeteor
         public void InitPointFlight(float metersPerSecond, float seconds, System.Func<Missile, Vector3> guidance, System.Func<Missile, bool> reached)
         {
             target = null;
+            launchOwner = null; collideWithWorld = false;
             speed = Mathf.Max(1, metersPerSecond);
             lifetime = Mathf.Max(.01f, seconds);
             pointGuidance = guidance; pointReached = reached;
@@ -111,6 +120,8 @@ namespace ProjectMeteor
         /// <summary>한 프레임 진행: 표적 쪽으로 방향을 돌리고, 날아가고, 명중을 판정하고, 수명을 줄인다.</summary>
         public void Step(float dt)
         {
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.State != GameState.Playing) return;
             if (Outcome != MissileOutcome.Flying || !(dt > 0f)) return;
             Steps++;
             if (pointGuidance != null)
@@ -133,6 +144,8 @@ namespace ProjectMeteor
                 }
             }
             Vector3 to = from + direction * (speed * dt);
+            bool sphereHit = false;
+            float fraction = 0;
 
             if (tracking)
             {
@@ -142,8 +155,18 @@ namespace ProjectMeteor
                 float closest = ShieldMath.SegmentMinDistanceToOrigin(relStart, relEnd);
                 if (closest < ClosestApproach) ClosestApproach = closest;
 
-                float radius = target.Settings.visualRadius + hitMargin;
-                if (ShieldMath.SegmentSphereEntry(relStart, relEnd, radius, out float fraction))
+                float radius = target.HitRadius + hitMargin;
+                sphereHit = ShieldMath.SegmentSphereEntry(relStart, relEnd, radius, out fraction);
+            }
+            // 새 표적 앞의 실제 차폐는 명중 여유 구보다 우선한다. 여유 반경으로 얇은 벽 너머에 피해를 주지 않는다.
+            if (collideWithWorld && WorldBlock(from, to, out RaycastHit blocked))
+            {
+                HitPoint = blocked.point; transform.position = HitPoint;
+                Outcome = MissileOutcome.Blocked; Fx.Spark(HitPoint); Finish(); return;
+            }
+            if (tracking)
+            {
+                if (sphereHit)
                 {
                     HitPoint = from + (to - from) * fraction;
                     transform.position = HitPoint;
@@ -169,6 +192,15 @@ namespace ProjectMeteor
         {
             Active.Remove(this);
             Destroy(gameObject);
+        }
+
+        bool WorldBlock(Vector3 from, Vector3 to, out RaycastHit hit)
+        {
+            Vector3 delta = to - from;
+            float distance = delta.magnitude;
+            if (!(distance > 0)) { hit = default; return false; }
+            if (!Hitscan.Cast(new Ray(from, delta / distance), distance, launchOwner, out hit)) return false;
+            return !(IsTracking && target is Component component && component != null && hit.collider.transform.IsChildOf(component.transform));
         }
 
         void StepPoint(float dt)
