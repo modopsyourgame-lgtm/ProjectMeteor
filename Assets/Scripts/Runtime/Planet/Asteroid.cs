@@ -41,6 +41,7 @@ namespace ProjectMeteor
 
         public override string BodyName => displayName;
         public override float Radius => radius;
+        public override Collider SurfaceCollider => collision;
         public override float Gravity => gravity;
 
         /// <summary>소속 궤도 번호 (<c>asteroid.orbits</c> 의 인덱스)</summary>

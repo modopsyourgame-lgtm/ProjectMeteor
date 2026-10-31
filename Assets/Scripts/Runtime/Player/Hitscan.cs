@@ -5,13 +5,20 @@ namespace ProjectMeteor
     /// <summary>광선 한 줄로 가장 가까운 충돌을 찾는 히트스캔. 권총, 조준 대상 선택, 배치 판정이 같이 쓴다.</summary>
     public static class Hitscan
     {
-        static readonly RaycastHit[] Buffer = new RaycastHit[64];
+        static RaycastHit[] Buffer = new RaycastHit[64];
 
         /// <param name="ignoreRoot">이 트랜스폼 아래의 콜라이더는 무시한다 (플레이어 자신)</param>
         public static bool Cast(Ray ray, float range, Transform ignoreRoot, out RaycastHit best)
         {
             Physics.SyncTransforms(); // 운석/행성이 이번 프레임에 움직인 위치를 반영
-            int n = Physics.RaycastNonAlloc(ray, Buffer, range, ~0, QueryTriggerInteraction.Ignore);
+            int n;
+            while (true)
+            {
+                n = Physics.RaycastNonAlloc(ray, Buffer, range, ~0, QueryTriggerInteraction.Ignore);
+                if (n < Buffer.Length) break;
+                // 포화된 NonAlloc 결과는 최근접 후보를 포함한다고 보장되지 않는다. 커진 배열은 다음 사격에서도 재사용한다.
+                Buffer = new RaycastHit[checked(Buffer.Length * 2)];
+            }
 
             best = default;
             float bestDistance = float.MaxValue;
@@ -39,7 +46,8 @@ namespace ProjectMeteor
         {
             if (hit.collider == null) return;
             CelestialBody body = hit.collider.GetComponentInParent<CelestialBody>();
-            if (body == null || hit.collider.GetComponentInParent<Building>() != null) return;
+            // 적·둥지의 SphereCollider도 천체 직계 자식일 수 있다. 형식이나 부모가 아니라 실제 지표 충돌체 참조로 구분한다.
+            if (body == null || hit.collider != body.SurfaceCollider) return;
             if (!SphereMath.RaySphere(ray, body.Center, body.Radius, out float t)) return;
             hit.distance = t;
             hit.point = ray.GetPoint(t);

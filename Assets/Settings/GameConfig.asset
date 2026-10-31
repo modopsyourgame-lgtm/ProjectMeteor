@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 27
+  schemaVersion: 28
   planet:
     radius: 6000
     gravity: 22
@@ -513,3 +513,25 @@ MonoBehaviour:
     production: 20
     repairReferenceCost: 200
     repairReferenceWood: 100
+  nav:
+    groundSpeed: 4
+    flightSpeed: 8
+    agentRadius: 0.5
+    clearance: 0.1
+    flightAltitude: 60
+    maxSubstepSeconds: 0.1
+    maxSubstepDistance: 0.5
+    lookahead: 8
+    queryRadius: 50
+    queryRefreshMeters: 6
+    stuckSeconds: 3
+    progressDistance: 0.5
+    repathSeconds: 1
+    localGridSize: 41
+    localGridSpacing: 1.5
+    goalStallSeconds: 10
+    recoveryEnabled: 1
+    recoveryDelaySeconds: 30
+    recoverySearchRadius: 20
+    recoverySearchStep: 1
+    recoveryDirectionSamples: 32

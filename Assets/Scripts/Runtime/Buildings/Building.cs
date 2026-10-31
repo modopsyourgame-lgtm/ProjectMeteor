@@ -15,6 +15,7 @@ namespace ProjectMeteor
     {
         /// <summary>살아 있는 모든 시설. 운석 충돌 판정/배치 간격 판정/전력망 계산이 이 목록을 쓴다.</summary>
         public static readonly List<Building> All = new List<Building>();
+        public static int StructureVersion { get; private set; }
 
         static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
         static readonly BuildingHealthConfig FallbackHealth = new BuildingHealthConfig();
@@ -206,13 +207,13 @@ namespace ProjectMeteor
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => All.Clear();
+        static void ResetStatics() { All.Clear(); StructureVersion = 0; }
 
         // 건물이 생기거나 사라질 때는 송전탑 근접 간선도 다시 계산해야 한다 (2차 6단계): MarkLinksDirty = 간선 재계산 표시 + MarkDirty.
         // 재계산 자체는 다음 질의 때 한 번만 한다 (생성 직후 위치가 정해진 뒤에 읽고, 한꺼번에 여럿이 생겨도 한 번).
         protected virtual void OnEnable()
         {
-            if (!All.Contains(this)) All.Add(this);
+            if (!All.Contains(this)) { All.Add(this); unchecked { StructureVersion++; } }
             GameManager gm = GameManager.Instance;
             if (gm != null)
             {
@@ -223,7 +224,7 @@ namespace ProjectMeteor
 
         protected virtual void OnDisable()
         {
-            All.Remove(this);
+            UnregisterStructure();
             GameManager gm = GameManager.Instance;
             if (gm == null) return;
             // 파괴(Break)/철거(Dismantle)된 건물은 그 호출에서 이미 표시했다. 프레임 끝에 Destroy 가 반영되며 불리는 OnDisable 에서 또 표시하면
@@ -241,6 +242,11 @@ namespace ProjectMeteor
         {
         }
 
+        void UnregisterStructure()
+        {
+            if (All.Remove(this)) { unchecked { StructureVersion++; } }
+        }
+
         /// <summary>운석 충돌 등으로 파괴된다. 연결된 전선도 함께 사라지고 지불액을 돌려주지만 건물 자체의 설치비는 돌려주지 않는다 (5차 1단계의 설치비 환불은 플레이어의 철거 <see cref="BuildingService.TryDemolish"/> 에만 있다).</summary>
         public void Break()
         {
@@ -248,7 +254,7 @@ namespace ProjectMeteor
             float remainingHitPoints = HitPoints;
             IsDestroyed = true;
             hitPoints = 0f;
-            All.Remove(this);
+            UnregisterStructure();
             OnRemoved();
 
             GameManager gm = GameManager.Instance;
@@ -272,7 +278,7 @@ namespace ProjectMeteor
             if (IsDestroyed) return;
             IsDestroyed = true;
             hitPoints = 0f;
-            All.Remove(this);
+            UnregisterStructure();
             OnRemoved();
 
             GameManager gm = GameManager.Instance;

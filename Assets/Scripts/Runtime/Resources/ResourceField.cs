@@ -15,7 +15,7 @@ namespace ProjectMeteor
         const int BatchSize = 500;
         static readonly ResourceConfig PrefabDefaults = new ResourceConfig();
 
-        sealed class NodeState { public int Remaining; public double RegrowAt; public ResourceKind Kind; }
+        sealed class NodeState { public int Remaining; public double RegrowAt; public ResourceKind Kind; public ResourceNode Node; }
         readonly struct Disc
         {
             public readonly Vector3 Direction;
@@ -27,6 +27,8 @@ namespace ProjectMeteor
             public CelestialBody Body;
             public int Salt;
             public readonly Dictionary<ResourceNodeId,NodeState> States = new Dictionary<ResourceNodeId,NodeState>();
+            public readonly Dictionary<ChunkId,List<NodeState>> StatesByCell = new Dictionary<ChunkId,List<NodeState>>();
+            public readonly Dictionary<ChunkId,int> ObstacleVersions = new Dictionary<ChunkId,int>();
             public readonly List<Disc> Cleared = new List<Disc>();
             public ResourceNode[] Fixed;
         }
@@ -155,7 +157,7 @@ namespace ProjectMeteor
             if (!Operational) return;
             bool changed=false;
             foreach (BodyData body in bodies.Values)
-                foreach (NodeState state in body.States.Values) changed|=Regrow(state);
+                foreach (NodeState state in body.States.Values) changed|=Regrow(body,state);
             if (changed||countsDirty) CountLoaded();
         }
         bool Operational => isActiveAndEnabled&&gm!=null&&cfg!=null&&cfg.enabled&&gm.State==GameState.Playing;
@@ -316,15 +318,17 @@ namespace ProjectMeteor
             return false;
         }
         int Initial(ResourceKind kind) => Mathf.Max(1,kind==ResourceKind.Wood ? cfg.treeYield : cfg.oreReserve);
-        bool Regrow(NodeState state)
+        bool Regrow(BodyData body,NodeState state)
         {
             if (state.Remaining>0||gm.State!=GameState.Playing||gm.PlayTime<state.RegrowAt) return false;
-            state.Remaining=Initial(state.Kind); countsDirty=true; return true;
+            state.Remaining=Initial(state.Kind); countsDirty=true;
+            if (!Cleared(body,state.Node)) BumpObstacleVersion(body,state.Node.Id.Cell);
+            return true;
         }
         int Reserve(BodyData body,ResourceNode node)
         {
             if (!body.States.TryGetValue(node.Id,out NodeState state)) return Initial(node.Kind);
-            Regrow(state); return state.Remaining;
+            Regrow(body,state); return state.Remaining;
         }
         bool Available(BodyData body,ResourceNode node) => !Cleared(body,node)&&Reserve(body,node)>0;
         public bool IsAvailable(ResourceHandle handle) => Find(handle,out BodyData body,out ResourceNode node)&&Available(body,node);
@@ -335,10 +339,19 @@ namespace ProjectMeteor
             gained=ResourceCost.Zero;
             if (!Operational||!Find(handle,out BodyData body,out ResourceNode node)||!Available(body,node)) return false;
             if (!body.States.TryGetValue(node.Id,out NodeState state))
-            { state=new NodeState { Remaining=Initial(node.Kind),Kind=node.Kind }; body.States.Add(node.Id,state); }
+            {
+                state=new NodeState { Remaining=Initial(node.Kind),Kind=node.Kind,Node=node }; body.States.Add(node.Id,state);
+                if (!body.StatesByCell.TryGetValue(node.Id.Cell,out List<NodeState> states))
+                { states=new List<NodeState>(); body.StatesByCell.Add(node.Id.Cell,states); }
+                states.Add(state);
+            }
             int amount=Math.Min(state.Remaining,Mathf.Max(1,node.Kind==ResourceKind.Wood ? cfg.treeYield : cfg.oreYield));
             state.Remaining-=amount;
-            if (state.Remaining==0) state.RegrowAt=gm.PlayTime+NonNegative(node.Kind==ResourceKind.Wood ? cfg.treeRegrowSeconds : cfg.oreRegrowSeconds);
+            if (state.Remaining==0)
+            {
+                state.RegrowAt=gm.PlayTime+NonNegative(node.Kind==ResourceKind.Wood ? cfg.treeRegrowSeconds : cfg.oreRegrowSeconds);
+                BumpObstacleVersion(body,node.Id.Cell);
+            }
             gained=node.Kind==ResourceKind.Wood ? new ResourceCost(amount,0) : new ResourceCost(0,amount);
             gm.Wallet.Add(gained); gm.Stats.ResourcesCollected+=amount; CountLoaded();
             return true;
@@ -357,6 +370,27 @@ namespace ProjectMeteor
             for (int i=0;i<body.Cleared.Count;i++)
                 if ((body.Cleared[i].Direction-direction).sqrMagnitude<1e-12f&&body.Cleared[i].Radius>=radius) return;
             body.Cleared.Add(new Disc(direction,radius));
+            if (body.Body is Asteroid) BumpObstacleVersion(body,AsteroidCellId);
+            else
+            {
+                ResourceMath.CellsInCap(direction,(radius+Mathf.Max(NonNegative(cfg.treeRadius),NonNegative(cfg.oreRadius)))/body.Body.Radius,cfg.cellDepth,versionCells);
+                for (int i=0;i<versionCells.Count;i++) BumpObstacleVersion(body,versionCells[i]);
+            }
+        }
+        readonly List<ChunkId> versionCells = new List<ChunkId>();
+        static void BumpObstacleVersion(BodyData body,ChunkId cell)
+        {
+            body.ObstacleVersions.TryGetValue(cell,out int previous);
+            body.ObstacleVersions[cell]=unchecked(previous+1);
+        }
+        /// <summary>렌더·기하 LRU와 무관한 셀 가용성 버전. 마감시각만 폴링해도 재생을 먼저 반영한다.</summary>
+        public int GetObstacleVersion(CelestialBody body,ChunkId cell)
+        {
+            if (gm==null||cfg==null||body==null) return 0;
+            BodyData data=Data(body);
+            if (data.StatesByCell.TryGetValue(cell,out List<NodeState> states))
+                for (int i=0;i<states.Count;i++) Regrow(data,states[i]);
+            return data.ObstacleVersions.TryGetValue(cell,out int version) ? version : 0;
         }
         bool Cleared(BodyData body,ResourceNode node)
         {

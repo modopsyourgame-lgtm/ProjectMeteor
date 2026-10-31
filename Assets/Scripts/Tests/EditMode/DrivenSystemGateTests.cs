@@ -17,7 +17,7 @@ namespace ProjectMeteor.Tests
     static class DrivenGateScanner
     {
         /// <summary>구동기가 대신 부르는 시스템 갱신 호출들의 이름 (Update 안에서 가드보다 먼저 나오면 안 된다)</summary>
-        public static readonly string[] SimulationCalls = { "Tick", "Advance", "Step", "Evaluate", "Refresh", "UpdateOrbit", "Fall" };
+        public static readonly string[] SimulationCalls = { "Tick", "Advance", "Step", "SimStep", "Evaluate", "Refresh", "UpdateOrbit", "Fall" };
 
         static readonly Regex UpdateHeader = new Regex(@"\bvoid\s+Update\s*\(\s*\)\s*\{");
         static readonly Regex EarlyReturnGate = new Regex(@"\bif\s*\(\s*SimulationLoop\s*\.\s*IsDriving\s*\)\s*(\{\s*)?return\b");
@@ -339,6 +339,9 @@ namespace ProjectMeteor.Tests
             yield return new TestCaseData("Buildings/NukeSilo.cs", "Tick").SetName("NukeSilo");
             yield return new TestCaseData("Buildings/Missile.cs", "Step").SetName("Missile");
             yield return new TestCaseData("Buildings/ShieldGenerator.cs", "Tick").SetName("ShieldGenerator");
+            yield return new TestCaseData("Resources/ResourceField.cs", "SimStep").SetName("ResourceField");
+            yield return new TestCaseData("Player/PlayerHealth.cs", "SimStep").SetName("PlayerHealth");
+            yield return new TestCaseData("Enemies/SurfaceMover.cs", "SimStep").SetName("SurfaceMover");
         }
 
         [TestCaseSource(nameof(GatedSystems))]
@@ -363,12 +366,13 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void TheListCoversAllThirteenGatedSystems()
+        public void TheListCoversTheOriginalThirteen_AndAllThreeNewAutonomousSystems()
         {
             var seen = new HashSet<string>();
             foreach (TestCaseData data in GatedSystems()) seen.Add((string)data.Arguments[0]);
-            Assert.AreEqual(12, seen.Count, "가드 시스템 열두 곳 (+ 파편 따로 = 열세 곳)");
+            Assert.AreEqual(15, seen.Count, "기존12 + 자원/부활/이동3 (+ 파편 별도)");
             Assert.IsTrue(seen.Contains("Planet/Planet.cs") && seen.Contains("Buildings/NukeSilo.cs") && seen.Contains("Buildings/ShieldGenerator.cs"));
+            Assert.IsTrue(seen.Contains("Resources/ResourceField.cs") && seen.Contains("Player/PlayerHealth.cs") && seen.Contains("Enemies/SurfaceMover.cs"));
         }
 
         // ── 검사기 자체: 음성 대조군 (이빨이 있는지) ─────────────────

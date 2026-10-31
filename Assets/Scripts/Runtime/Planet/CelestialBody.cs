@@ -27,6 +27,9 @@ namespace ProjectMeteor
         /// <summary>반지름 (m)</summary>
         public abstract float Radius { get; }
 
+        /// <summary>실제 지표 충돌체의 동일성. 천체 자식인 건물/적의 콜라이더와 구분한다.</summary>
+        public virtual Collider SurfaceCollider => null;
+
         /// <summary>표면 중력 가속도 (m/s²). 중력은 항상 천체 중심 방향.</summary>
         public abstract float Gravity { get; }
 

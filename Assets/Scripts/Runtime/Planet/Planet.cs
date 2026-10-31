@@ -27,6 +27,7 @@ namespace ProjectMeteor
 
         public override string BodyName => "행성";
         public override float Radius => radius;
+        public override Collider SurfaceCollider => collision;
         public override float Gravity => gravity;
         public float Life { get; private set; } = 1000f;
         public float MaxLife { get; private set; } = 1000f;

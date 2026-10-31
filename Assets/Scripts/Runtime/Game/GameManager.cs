@@ -88,6 +88,7 @@ namespace ProjectMeteor
         /// <summary>시간 배속 구동기 (5차 1단계, 실행 순서 -150): 개발 도구. 배율이 1 보다 클 때만 각 시스템의 갱신을 잘게 나눈 스텝으로 대신 돌린다</summary>
         public SimulationLoop Sim { get; private set; }
         public ResourceField Resources { get; private set; }
+        public SurfaceNavigation Navigation { get; private set; }
         /// <summary>탐지 시스템 (2차 5단계): 레이더와 운석별 탐지 여부. <c>Meteor.IsTargetable</c> 이 이 결과를 쓴다.</summary>
         public DetectionSystem Detection { get; private set; }
         /// <summary>탐지된 운석의 예상 낙하 지점을 지표에 그리는 월드 표시 (2차 5단계)</summary>
@@ -254,6 +255,7 @@ namespace ProjectMeteor
             DefenseRanges.Init(this);
             Ships.Init(this);
             Sim = gameObject.AddComponent<SimulationLoop>();
+            Navigation = new SurfaceNavigation(this);
             Sim.Init(this);
 
             Camera cam = MainCamera;

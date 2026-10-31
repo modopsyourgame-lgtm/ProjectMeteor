@@ -181,6 +181,10 @@ namespace ProjectMeteor.EditorTools
                 if (c.health == null) c.health = new BuildingHealthConfig();
                 if (c.headquarters == null) c.headquarters = new HeadquartersConfig();
             }),
+            new Step(28, "5차6단계: 구면 이동·국소 경로 탐색·순진행 정체·안전 복구 설정, 사용자 값 보존", c =>
+            {
+                if (c.nav == null) c.nav = new SurfaceNavConfig();
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

@@ -18,7 +18,7 @@ namespace ProjectMeteor
         Camera cam;
         float pitch;   // 위를 볼수록 +
         float blend;   // 0 = 1인칭, 1 = 3인칭
-        readonly RaycastHit[] hits = new RaycastHit[16];
+        RaycastHit[] hits = new RaycastHit[16];
 
         public CameraMode Mode { get; private set; } = CameraMode.FirstPerson;
         public float Pitch => pitch;
@@ -103,14 +103,25 @@ namespace ProjectMeteor
 
             Vector3 dir = delta / length;
             Physics.SyncTransforms();
-            int n = Physics.SphereCastNonAlloc(head, s.cameraCollisionRadius, dir, hits, length, ~0, QueryTriggerInteraction.Ignore);
+            int n;
+            while (true)
+            {
+                n = Physics.SphereCastNonAlloc(head, s.cameraCollisionRadius, dir, hits, length, ~0, QueryTriggerInteraction.Ignore);
+                if (n < hits.Length) break;
+                // 무시할 적이 결과를 채워 실제 건물/지표를 누락하지 않게 한다. 확장한 배열은 다음 프레임에도 쓴다.
+                hits = new RaycastHit[checked(hits.Length * 2)];
+            }
             float best = length;
             bool blocked = false;
             for (int i = 0; i < n; i++)
             {
                 Collider c = hits[i].collider;
                 if (c.transform.IsChildOf(transform)) continue;
-                if (c.GetComponentInParent<CelestialBody>() == null && c.GetComponentInParent<Building>() == null) continue;
+                if (c.GetComponentInParent<Building>() == null)
+                {
+                    CelestialBody body = c.GetComponentInParent<CelestialBody>();
+                    if (body == null || c != body.SurfaceCollider) continue;
+                }
                 if (hits[i].distance < best)
                 {
                     best = hits[i].distance;

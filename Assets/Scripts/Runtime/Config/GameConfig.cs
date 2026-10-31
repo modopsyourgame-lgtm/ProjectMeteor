@@ -63,6 +63,7 @@ namespace ProjectMeteor
         public ResourceConfig resources = new ResourceConfig();
         public BuildingHealthConfig health = new BuildingHealthConfig();
         public HeadquartersConfig headquarters = new HeadquartersConfig();
+        public SurfaceNavConfig nav = new SurfaceNavConfig();
 
         public MeteorConfig GetMeteor(MeteorSize size) => meteors[(int)size];
 

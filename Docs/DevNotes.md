@@ -392,3 +392,24 @@ NukeEffects는 기존 Fx 진입점에서 호출하며 카메라 진동은 Player
 - PlayerHealth는 ISimStep.World에 등록한다. 사망 시 각 자원의20%를 내림해 한 번만 잃고, PlayTime+5에 살아 있는 본부의 현재 천체로 같은 객체를 부활시킨다. `gm.HeadquartersExitDirection()`은 현재 HQ 방향에서 점유+3m 벗어난 월드 방향이며 시작/부활이 공유한다. 탑승 중 피해와 자동 회복은 없다. 죽으면 실제 이동/관성, 캡슐, 몸·권총·채집도구와 입력을 차단하되 카메라는 유지한다. Avatar.Apply가 사망 표시를 다시 켜지 않도록 dead 상태도 유지한다.
 - HUD Vitals는 bottom-left330x96, x24/y84다. 중앙698px 메뉴와 겹치지 않는 최소 캔버스는1058이다. 새 패널을 포함하면 Panels는12개이고 HoldBar는 계속 별도다. HP suffix와 수리 두 성분 가격/부족 여부를 캐시키에 넣고, **LaunchPad의 조기 반환 앞에서 HP키를 수집한다**. GameOver 캐시는 사유/CanRestart를 함께 본다.
 - 실제 기본 씬에서 HQ+포탑2+추출기2+전선4를 건설 API로 검증한다. 건물80W/200O+전선5W, 시작150W/250O→잔액65W/50O, 생산80/소비24. 시험에서 Fund/준비금은 쓰지 않는다. `GameStats.BuildingDamageTaken/HeadquartersDamageTaken/PlayerDamageTaken/PlayerDeaths/PlayerRespawns`는 이후30분 흐름 보고의 누적 실제 피해/사망 근거다. 직접 Break는 남은HP 손실을 세고 TakeHit→Break는 이중 집계하지 않으며 Dismantle은 피해로 세지 않는다.
+
+
+### 5차 6단계: 구면 이동 기반 (막힘·미커밋 WIP)
+
+- `gm.Navigation`은 passive 동기 서비스이고 `SurfaceMover.Configure(gm,body,localDirection,SurfaceMoveMode)`로 이동체를 붙인다. `SetDestination(localDirection,stoppingDistance)`의 거리는 지표 호 거리다. 비행은 `nav.flightAltitude`를 더한 구면에서 실제 속도를 유지한다. 위치/방향은 천체 로컬, 자전/공전은 부모 변환을 따른다.
+- 이동기 자체는 World ISimStep 등록+일반 Update 가드. 향후 Enemy가 소유할 때 먼저 `ExternallyDriven=true`로 설정해 자동 등록/Update를 끄고 Enemy의 SimStep에서 한 번만 부른다. 동일 목표를 재설정해도 진행/국소 A*를 지우지 않는다. 새 목표·게임오버 처리와 별도다.
+- 건물 장애물은 `Building.StructureVersion`, 자원은 `ResourceField.GetObstacleVersion(body,cell)`로 갱신한다. 고갈/재생/영구 제거만 버전이 변한다. lazy 마감 조회에도 재생이 반영되고, 셀별 State 인덱스로 세계 전체 채집 이력을 매 질의에 훑지 않는다. 자원 비활성이면 이동 장애물도 꺼진다.
+- 연속 대원 선분 충돌과 국소 A*는 Core/SurfaceNav, 재사용 배열/heap은 NavWorkspace다. 도착만 float 방향 해상도를 고려한 ArrivalTolerance를 쓰며 충돌 허용은 별도다. 외부 배치/재생으로 생긴 초기 겹침은 단조 감소·타 장애물 비관통 후보로 실제 속도 탈출, DepenetrationStepCount로 구분한다. 대칭 겹침에는 각 원의 접선 경계 후보도 필요하다.
+- `CelestialBody.SurfaceCollider`는 실제 지표 참조다. 천체 직계 자식 SphereCollider도 적일 수 있으므로 부모/형식으로 지표 보정을 판단하지 않는다. Hitscan과 카메라는 NonAlloc 결과 포화 때만 캐시 배열을 확장·재질의해 최근접 또는 실제 차단체 누락을 막는다.
+- 설정 schema28. 새 수치는 GameConfig.nav, 비행 임시60m는 현재 최고 건물 콜라이더 약35m 상공을 보장하기 위한 값이다. 기능 100경로 시험은 전행성 균일/미로드 숲/실제17종/냉시작이며 성능 prewarm과 구분한다.
+
+- **최종상태:** R2집중23/25,전행성97/100/왕복미진행이남아2회수정제한으로막힘. 이절의API/구현설명을전체게이트통과로해석하지않는다. 최신전체통과커밋은5단계9d6f645. 다음조사제안과실측은Phase5Report/Phase5Log참조.
+
+### 5차 6단계 재개 (2026-10-31)
+
+- 위 막힘은 재개 전 이력이다. 사용자 재개 지시에 따라 WIP를 stash `40838749`로 백업하고 apply한 상태에서 원인을 틱별 계측했다. 새 경로가 이전 `StuckSeconds`를 상속해 다음 틱에 취소되는 현상을64/72/79의 원래 출발부터 재현했다. 새 경로의 `PathStuckSeconds`는 현재 waypoint 접근량을 누적하며 설치/waypoint 변경 때 초기화한다. 물리 정체 `StuckSeconds`와 목표 순진행 `GoalStuckSeconds`는 별도다.
+- 목표 최저 남은 거리를 `nav.progressDistance`(.5m) 이상 개선해야 목표 시계가 초기화된다. 경로를 다시 찾는 것만으로는 초기화하지 않는다. `GoalStuckCount`는10초 정체 사건 누적 수이며 실제 진행 뒤에도 유지한다. 같은 목적지를 다시 주는 것도 시계를 보존한다.
+- 게임 안전 복구는 `nav.recoveryEnabled && mover.RecoveryAllowed`인 지상 이동에만 적용한다. 순진행30초 없음→강제 재탐색, 추가30초 없음→1m 간격/32방향/반경20m 안 가장 가까운 합법 후보의 현재 장애물·8m 이탈 호 검사 후 재배치. 후보 없으면 위치를 바꾸지 않고30초 후 재시도한다. 불연속 이동은 `RecoveryRelocationCount/Distance`에만 기록하며 정상 `TotalDistance`와 구분한다.
+- `RecoveryAllowed`는 기본 true이고 `Configure`가 덮어쓰지 않는다. 도달/회귀/성능 시험에서는 생성 직후와 워밍업 전부터 false로 설정해야 한다. 실제100개 도달 결과를 안전장치가 대신 만들게 하지 않는다. 새 trace는 콜백이 없으면 스냅샷/문자열을 만들지 않는 진단 전용 관찰 API다.
+- Unity C# 오류0만 확인하지 말고 importer의 invalid GUID와 XML 실행 목록도 대조한다. 새 Safety시험 `.meta`의33자리 GUID 때문에 해당 소스가 통째로 무시됐던 이력이 있다.32자리로 보정 후 실제Safety6개 실행·통과를 확인했다.
+- 재개 집중33/33·별도Safety6/6·최종Edit664/664·전체Play971/971(C#0/0·실패/skip0), 전행성100/100/순진행 정체0/관통0/복구0. 성능100개 scoped GC0, 추가프레임5.495ms. 상세근거는Phase5Log/Phase5Report를확인한다. 전체Play에는이어서8단계로커밋할독립촬영WIP1개도포함됐다.
