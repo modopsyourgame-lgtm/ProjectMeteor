@@ -426,3 +426,11 @@ NukeEffects는 기존 Fx 진입점에서 호출하며 카메라 진동은 Player
 - TestWorld의 withEnemies/withInvasions는 끝의 기본OFF 옵션이다. 기존 실제씬 고정 fixture는 GameSceneDecor.StopCombat으로 새 전투만 정리한다. 실제 기본 게임30분 시험에는 StopCombat을 사용하면 안 된다.
 - build는 CombatPrefabs를 통해4적/둥지/침공선 별도 primitive prefab과 재질·카탈로그를 만든다. Game.unity는 spawnEnemies/spawnInvasions=true를 명시 저장한다. 기존 prefab·머티리얼/씬 재직렬화 noise는 의도한 참조/flag를 제외하고 복원한다.
 - 검증 결과와 보정 횟수의 최종 근거는 Docs/Phase5Log.md 및 Phase5Report.md의 실행 태그/전체 XML이다. 부분 통과를 전체 통과로 해석하지 않는다.
+
+## 5차 8단계 — 실제 입력·계측에서 확인한 함정 (Codex)
+
+- 실제 Game 씬의 자전은 반지름6000m에서 프레임마다 플레이어 머리를 약1m 옮긴다. Build/Gather/Interactor/Pistol의 Update에서 LateUpdate 전 카메라로 AimRay를 만들면 현재 화면 방향과 근접 판정이 어긋난다. PlayerCameraRig는 소유한 플레이어/카메라 자세를 저장하고, 현재 자세가 바뀐 첫 AimRay 질의에서 Place(0)로 동기화한다. 보간 시간은 추가 진행하지 않는다. 비활성·탑승·외부 수동 카메라는 기존 자세를 유지하며, 같은 자세의 반복 질의는 물리 조회/흔들림을 누적하지 않는다. AimRayTimingPlayTests가 자전·독립 지표 교차·수동 카메라·탑승·실제 핵 흔들림을 검사한다.
+- GC.Alloc의 ProfilerRecorderSample.Value 단위는 이 Unity 버전에서 TimeNanoseconds다. 이를 바이트로 쓰지 않는다. Count는 current-thread 이벤트 수, Memory/GC Allocated In Frame의 CurrentValue 차이는 해당 구간 all-thread 바이트다. Mono GC.GetAllocatedBytesForCurrentThread는64KiB 양성 할당에도0을 반환해 여기서는 사용할 수 없다. 새 전투 부하 시험은 빈 구간과64KiB 양성대조, 단위·리셋 검사를 갖추고 전체 프레임 할당과 적 구간 할당을 구분한다.
+- Phase5GameFlowPlayTests는 실제 Game 씬의 채집·보행·건설·전선·우선순위·배속 입력과 지갑 장부를 사용한다. 준비금, 직접 설치/채집 지급/순간이동, wave seed0 변경이 없다. 초반 포탑3대만 두는 R1은1703.433초에 행성이 파괴됐다. R2의 추가 채집·미사일/레이더/전력 확장 정책은 이 실패를 지우지 않으며, 기본 밸런스가 모든 임의 난수에서 생존을 보장한다는 시험도 아니다. 최종 결과는 Phase5Log/Report의 태그로 확인한다.
+- Enemy100/Building50 성능 fixture와 전투 촬영 fixture는 장면을 통제한다. 실제30분 흐름과 동일한 무수정 시작 조건이라고 보고하면 안 된다. 부하 시험의 플레이어 카메라 rig는 꺼져 있으므로 새3인칭 AimRay 동기화의 추가 Physics.SyncTransforms/SphereCast 비용을 측정한 결과도 아니다.
+- 최종8단계 게이트는 p5s8_r2 compile/build C#0/0, 전체 Edit686/686·Play1043/1043(실패/skip0)이다. 실제 입력30분 두 관측은 행성HP735/900으로 종료했고 R1의1703.433초 실패도 보존한다. 검증 경로·성능 단위·기본 난수0의 한계는 Phase5Report를 따른다. 8단계는 새 설정 수치를 만들지 않아 schema29를 유지한다.

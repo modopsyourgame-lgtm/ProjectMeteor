@@ -19,6 +19,11 @@ namespace ProjectMeteor
         float pitch;   // 위를 볼수록 +
         float blend;   // 0 = 1인칭, 1 = 3인칭
         RaycastHit[] hits = new RaycastHit[16];
+        bool posePlaced;
+        Vector3 placedPlayerPosition, placedCameraPosition;
+        Quaternion placedPlayerRotation, placedCameraRotation;
+        float placedPitch, placedBlend;
+        CameraMode placedMode;
 
         public CameraMode Mode { get; private set; } = CameraMode.FirstPerson;
         public float Pitch => pitch;
@@ -92,6 +97,24 @@ namespace ProjectMeteor
             cam.fieldOfView = Mathf.Lerp(s.firstPersonFov, s.thirdPersonFov, eased);
             if (avatar != null) avatar.Apply(blend > 0.15f, cam.transform);
             NukeEffects.ApplyCamera(cam);
+            posePlaced = true;
+            placedPlayerPosition = pt.position; placedPlayerRotation = pt.rotation;
+            placedPitch = pitch; placedBlend = blend; placedMode = Mode;
+            placedCameraPosition = cam.transform.position; placedCameraRotation = cam.transform.rotation;
+        }
+
+        // Input consumers run in Update, before the usual LateUpdate camera placement.
+        // A rotating 6000m body can move the player's head by over a metre in that gap.
+        // Refresh the shared camera pose without advancing the view blend when its owner moved.
+        // A disabled rig, cockpit camera or explicit external camera pose keeps its existing ray.
+        void RefreshAimPose()
+        {
+            if (!isActiveAndEnabled || player == null || player.IsRiding || !EnsureInit()) return;
+            Transform pt = player.transform, ct = cam.transform;
+            if (posePlaced && (!ct.position.Equals(placedCameraPosition) || !ct.rotation.Equals(placedCameraRotation))) return;
+            if (!posePlaced || !pt.position.Equals(placedPlayerPosition) || !pt.rotation.Equals(placedPlayerRotation)
+                || pitch != placedPitch || blend != placedBlend || Mode != placedMode)
+                Place(0f);
         }
 
         /// <summary>머리에서 카메라까지의 선분이 천체/건물에 막히면 그 앞에서 멈춘다.</summary>
@@ -137,6 +160,7 @@ namespace ProjectMeteor
         {
             get
             {
+                RefreshAimPose();
                 if (cam == null || player == null)
                 {
                     return new Ray(transform.position + transform.up * 1.6f, transform.forward);
