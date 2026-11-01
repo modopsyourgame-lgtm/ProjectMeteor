@@ -59,6 +59,9 @@ namespace ProjectMeteor
         }
 
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
+        static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+        static readonly int EmissionMapId = Shader.PropertyToID("_EmissionMap");
 
         [SerializeField, Tooltip("지표 재질 (PrefabCatalog.planetMaterial). 런타임에는 복사본을 쓰고 큐브 면 크기에 맞춰 타일링을 정한다")]
         Material material;
@@ -68,6 +71,11 @@ namespace ProjectMeteor
         LodSettings lod;
         ChunkMeshData meshData;
         Material runtimeMaterial;
+        Texture2D gridMask;
+        Color gridSourceEmission;
+        int gridAnisoLevel;
+        bool gridManaged, gridKeysValid;
+        float gridRadius, gridSpacing, gridWidth, gridMultiplier;
         ChunkStreamer streamer = new ChunkStreamer();
         readonly Dictionary<ChunkId, Chunk> chunks = new Dictionary<ChunkId, Chunk>();
         readonly Stack<Chunk> pool = new Stack<Chunk>();
@@ -111,6 +119,13 @@ namespace ProjectMeteor
 
         /// <summary>지표 재질. 이미 청크가 있으면 새 재질로 다시 만든다.</summary>
         public Material SourceMaterial => material;
+        /// <summary>모든 청크가 공유하는 런타임 복사본. 원본 재질은 변경하지 않는다.</summary>
+        public Material RuntimeMaterial => runtimeMaterial;
+        /// <summary>이 Surface가 소유하는 생성 마스크. 사용자 지정 발광 맵이면 null이다.</summary>
+        public Texture2D GridMask => gridMask;
+        public bool ManagesGridVisuals => gridManaged;
+        /// <summary>이 컴포넌트 수명 중 마스크 생성 횟수. 밝기만 바꾸거나 재적용하면 증가하지 않는다.</summary>
+        public int GridMaskBuildCount { get; private set; }
 
         public void Configure(float planetRadius, PlanetSurfaceConfig config, Material sourceMaterial)
         {
@@ -157,6 +172,7 @@ namespace ProjectMeteor
             if (cfg == null || !cfg.enabled) return;
 
             long t0 = Stopwatch.GetTimestamp();
+            if (runtimeMaterial != null) ApplyConfiguredGrid(false);
             var stats = new SurfaceStats();
             Vector3 cam = transform.InverseTransformPoint(cameraWorld);
 
@@ -311,6 +327,70 @@ namespace ProjectMeteor
                 runtimeMaterial = new Material(source) { name = source.name + " (Surface)" };
             }
             ApplyTiling(runtimeMaterial, radius, cfg);
+            Texture sourceMap = source != null && source.HasProperty(EmissionMapId) ? source.GetTexture(EmissionMapId) : null;
+            gridManaged = sourceMap != null && sourceMap.name == "PlanetFaceGrid" && source.HasProperty(EmissionColorId);
+            if (gridManaged)
+            {
+                gridSourceEmission = source.GetColor(EmissionColorId);
+                gridAnisoLevel = sourceMap.anisoLevel;
+                ApplyConfiguredGrid(false);
+            }
+        }
+
+        /// <summary>설정된 마스크/원본 발광색×배율을 명시적으로 다시 바인드한다. 같은 키에서는 텍스처를 다시 만들지 않는다.</summary>
+        public void RefreshGridVisuals()
+        {
+            if (cfg == null) return;
+            EnsureMaterial();
+            ApplyConfiguredGrid(true);
+        }
+
+        void ApplyConfiguredGrid(bool reapply)
+        {
+            if (!gridManaged || runtimeMaterial == null || cfg == null) return;
+            bool maskChanged = !gridKeysValid || !gridRadius.Equals(radius) || !gridSpacing.Equals(cfg.gridSpacingMeters)
+                || !gridWidth.Equals(cfg.gridLineWidthMeters) || gridMask == null;
+            bool strengthChanged = !gridKeysValid || !gridMultiplier.Equals(cfg.gridEmissionMultiplier);
+            if (!maskChanged && !strengthChanged && !reapply) return;
+            if (maskChanged)
+            {
+                Texture2D previous = gridMask;
+                int size = PlanetGridMath.TextureSize;
+                double halfWidth = PlanetGridMath.HalfWidthPixels(radius, cfg.gridSpacingMeters, cfg.gridLineWidthMeters);
+                var pixels = new Color32[size * size];
+                for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float line = .9f * PlanetGridMath.PixelIntensity(x, y, halfWidth);
+                    pixels[y * size + x] = new Color32(ToByte(.25f * line), ToByte(.85f * line), ToByte(line), 255);
+                }
+                gridMask = new Texture2D(size, size, TextureFormat.RGBA32, true, false)
+                {
+                    name = "PlanetFaceGrid (Runtime)", hideFlags = HideFlags.DontSave,
+                    wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear, anisoLevel = gridAnisoLevel
+                };
+                gridMask.SetPixels32(pixels);
+                gridMask.Apply(true, false);
+                GridMaskBuildCount++;
+                if (previous != null) DestroyUnityObject(previous);
+                int repeats = PlanetGridMath.RepeatCount(radius, cfg.gridSpacingMeters);
+                runtimeMaterial.SetTextureScale(BaseMapId, new Vector2(repeats, repeats));
+            }
+            float factor = cfg.gridEmissionMultiplier;
+            if (!(factor > 0f) || float.IsInfinity(factor)) factor = 0f;
+            runtimeMaterial.SetTexture(EmissionMapId, gridMask);
+            runtimeMaterial.SetColor(EmissionColorId, new Color(ScaleFinite(gridSourceEmission.r, factor),
+                ScaleFinite(gridSourceEmission.g, factor), ScaleFinite(gridSourceEmission.b, factor), ScaleFinite(gridSourceEmission.a, factor)));
+            gridRadius = radius; gridSpacing = cfg.gridSpacingMeters; gridWidth = cfg.gridLineWidthMeters;
+            gridMultiplier = cfg.gridEmissionMultiplier; gridKeysValid = true;
+        }
+
+        static byte ToByte(float value) => (byte)Mathf.Clamp(Mathf.RoundToInt(value * 255f), 0, 255);
+        static float ScaleFinite(float value, float factor)
+        {
+            double result = value * (double)factor;
+            if (double.IsNaN(result)) return 0f;
+            return (float)System.Math.Max(-float.MaxValue, System.Math.Min(float.MaxValue, result));
         }
 
         /// <summary>
@@ -322,7 +402,7 @@ namespace ProjectMeteor
         {
             double face = System.Math.PI * 0.5 * planetRadius;
             float detail = Mathf.Max(1f, Mathf.Round((float)(face / c.detailTileMeters)));
-            float grid = Mathf.Max(1f, Mathf.Round((float)(face / c.gridSpacingMeters)));
+            float grid = PlanetGridMath.RepeatCount(planetRadius, c.gridSpacingMeters);
             m.SetTextureScale("_DetailAlbedoMap", new Vector2(detail, detail));
             m.SetTextureScale("_BaseMap", new Vector2(grid, grid));
         }
@@ -394,6 +474,9 @@ namespace ProjectMeteor
         {
             if (runtimeMaterial != null) DestroyUnityObject(runtimeMaterial);
             runtimeMaterial = null;
+            if (gridMask != null) DestroyUnityObject(gridMask);
+            gridMask = null;
+            gridManaged = gridKeysValid = false;
         }
 
         static void DestroyUnityObject(Object o)

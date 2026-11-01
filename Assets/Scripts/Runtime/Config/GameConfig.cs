@@ -112,6 +112,10 @@ namespace ProjectMeteor
         [Min(0.1f)] public float detailTileMeters = 4f;
         [Tooltip("지표 청록 발광 격자선 간격 (m). 큐브 면 한 변이 정수 칸이 되도록 반올림")]
         [Min(10f)] public float gridSpacingMeters = 1000f;
+        [Tooltip("지표 격자의 전체 발광 지지 폭(m), 면 중앙 단면 기준. 0이면 선을 숨긴다. 텍스처 샘플링 폭은 별도")]
+        [Min(0f)] public float gridLineWidthMeters = 4f;
+        [Tooltip("원본 격자 발광 색 배율. 기본0.1은 넓은 청록 띠·블룸을 줄인다. 0이면 발광 없음")]
+        [Min(0f)] public float gridEmissionMultiplier = 0.1f;
     }
 
     [Serializable]

@@ -537,8 +537,8 @@ namespace ProjectMeteor.EditorTools
 
         /// <summary>
         /// 타일 테두리를 따라 지나는 청록 발광선. 타일을 이어 붙이면 격자가 된다. (면 경계에서 어긋나는 것은 허용)
-        /// 선 폭: 타일 한 변 512px = 약 1km(2m/px). 중심 3px 는 최대 밝기, 9px 까지 부드럽게 줄어 전체 약 18m 폭이다.
-        /// 우주(고도 6000m)에서는 한 픽셀이 약 20m 라서 이보다 훨씬 얇으면 밉맵에 묻혀 격자가 안 보인다.
+        /// 보존하는 원본 마스크: 각 경계 양쪽 9px, 전체 18px(기본 실제 주기 1047.2m에서 약 36.82m)다.
+        /// 6차부터 PlanetSurface가 GameConfig의 폭/발광 배율로 런타임 마스크를 공유한다. 이 원본은 덮어쓰지 않는다.
         /// </summary>
         static Texture2D EnsureFaceGridTexture()
         {

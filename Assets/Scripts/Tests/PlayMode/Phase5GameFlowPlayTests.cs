@@ -74,7 +74,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(1, Building.All.Count); Assert.AreEqual(24, Nest.Active.Count);
             Assert.AreEqual(new ResourceCost(150, 250), gm.Wallet.Balance);
             Assert.AreEqual(0, gm.Config.wave.randomSeed, "retain the actual nondeterministic default meteor seed");
-            Assert.AreEqual(30, gm.Config.schemaVersion);
+            Assert.AreEqual(31, gm.Config.schemaVersion);
             gm.CursorLockEnabled = false;
             player = gm.Player; rig = player.GetComponent<PlayerCameraRig>();
             build = player.GetComponent<BuildController>(); gathering = player.GetComponent<GatheringController>();
@@ -89,7 +89,7 @@ namespace ProjectMeteor.Tests
             gm.Wallet.Changed += OnWalletChanged;
             rows.AppendLine("minute,actualSeconds,state,enemiesAlive,nativeSpawned,invaderSpawned,killed,invasionAttempts,invasions,troops,shipsShotDown,hqHP,planetHP,buildingCount,buildingDamage,hqDamage,playerHP,playerDamage,deaths,respawns,wood,ore,woodCredits,oreCredits,woodDebits,oreDebits,collected,waves,meteors,shotDown,impacts,turretShots,missileShots,gridProduction,gridConsumption");
             Record(0);
-            Metric.Log("[P5S8FLOW] setup config schema30, developer flight/free payments permanently locked OFF, actual Game scene, starting150W250O, nativeSeed="
+            Metric.Log("[P5S8FLOW] setup config schema31, developer flight/free payments permanently locked OFF, actual Game scene, starting150W250O, nativeSeed="
                 + gm.Config.nest.seed + " invasionSeed=" + gm.Config.invasion.seed + " waveSeed=0(runtime random); no direct grants/spawns/placements/teleports");
 
             yield return HarvestOne(ResourceKind.Wood);

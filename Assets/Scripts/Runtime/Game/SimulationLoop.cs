@@ -72,8 +72,10 @@ namespace ProjectMeteor
 
         GameManager gm;
         int multiplierIndex;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         bool actorFirstStep = true;
         float actorMouseSeconds;
+#endif
         public float FrameGameSeconds { get; private set; }
 
         /// <summary>이 프레임을 구동기가 돌리는가 (프레임 맨 앞 <see cref="BeginFrame"/> 에서 정해 프레임 끝까지 유지한다). 출시 빌드에서는 항상 false</summary>

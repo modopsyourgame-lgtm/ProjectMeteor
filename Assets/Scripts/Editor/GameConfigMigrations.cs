@@ -195,6 +195,10 @@ namespace ProjectMeteor.EditorTools
             {
                 if (c.devTools == null) c.devTools = new DevToolsConfig();
             }),
+            new Step(31, "6차2단계: 지표 격자 폭·발광 배율. 원본 재질/텍스처·기존 간격과 사용자 값 보존", c =>
+            {
+                if (c.planetSurface == null) c.planetSurface = new PlanetSurfaceConfig();
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;
