@@ -39,6 +39,8 @@ namespace ProjectMeteor.Tests
         public int TimeScaleStepPressed { get; set; }
         public bool DemolishHeld { get; set; }
         public bool RepairPressed { get; set; }
+        public bool FlightTogglePressed { get; set; }
+        public bool InfiniteResourcesTogglePressed { get; set; }
     }
 
     /// <summary>

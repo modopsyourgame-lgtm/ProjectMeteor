@@ -470,6 +470,8 @@ namespace ProjectMeteor
     public class DevToolsConfig
     {
         [Tooltip("개발 도구(시간 배속 등) 사용. 에디터·개발 빌드에서만 의미가 있고 출시 빌드에서는 이 값과 무관하게 꺼진다")] public bool enabled = true;
+        [Min(0f)] public float flightSpeed = 40f;
+        [Min(1f)] public float flightBoostMultiplier = 10f;
         [Tooltip("시간 배속 단계 (] 키가 다음 단계, [ 키가 이전 단계). 첫 값은 1 이어야 한다")] public int[] timeMultipliers = { 1, 2, 4, 8, 16, 32, 64 };
         [Tooltip("하위 스텝 최대 길이 (게임 초). 1/60 = 1배속 60fps 한 프레임과 같은 스텝. 배속 스텝은 이 길이 이하로 잘게 나뉜다")] [Min(0.001f)] public float maxSubstepSeconds = 1f / 60f;
         [Tooltip("렌더 프레임 하나에서 돌리는 하위 스텝 상한. 넘으면 남은 시간은 버리고(밀리지 않는다) 실제 배속이 낮아진다 - HUD 에 실제 배속이 표시된다")] [Min(1)] public int maxStepsPerFrame = 128;
@@ -482,7 +484,7 @@ namespace ProjectMeteor
     [Serializable]
     public class DemolishConfig
     {
-        [Tooltip("X 를 길게 눌러야 하는 시간 (초, 실시간). 이보다 짧게 누르고 떼면 취소된다")] [Min(0.05f)] public float holdSeconds = 1f;
+        [Tooltip("X 를 길게 눌러야 하는 시간 (게임 초). 이보다 짧게 누르고 떼면 취소된다")] [Min(0.05f)] public float holdSeconds = 1f;
         [Tooltip("설치비 회수 비율 (1 = 100%). 손상돼 있어도 같다")] [Range(0f, 1f)] public float refundRatio = 1f;
         [Tooltip("업그레이드에 쓴 비용의 회수 비율 (0.5 = 50%)")] [Range(0f, 1f)] public float upgradeRefundRatio = 0.5f;
     }

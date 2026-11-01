@@ -4,6 +4,7 @@ using NUnit.Framework;
 using ProjectMeteor.EditorTools;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using Object = UnityEngine.Object;
 
 namespace ProjectMeteor.Tests
@@ -14,6 +15,78 @@ namespace ProjectMeteor.Tests
     /// </summary>
     public class DevToolsTests
     {
+        [Test]
+        public void DeviceInput_MapsF5AndF6ToSeparatePressedEdges_WithoutConsumingOtherBindings()
+        {
+            IInputSource previousSource = GameInput.Source;
+            Keyboard previousKeyboard = Keyboard.current;
+            InputSettings previousSettings = InputSystem.settings;
+            InputSettings fixtureSettings = null;
+            Keyboard keyboard = null;
+            try
+            {
+                fixtureSettings = Object.Instantiate(previousSettings);
+                fixtureSettings.updateMode = InputSettings.UpdateMode.ProcessEventsManually;
+                fixtureSettings.SetInternalFeatureFlag("RUN_PLAYER_UPDATES_IN_EDIT_MODE", true);
+                InputSystem.settings = fixtureSettings;
+                keyboard = InputSystem.AddDevice<Keyboard>(); keyboard.MakeCurrent(); GameInput.ResetToDevice();
+                void State(params Key[] keys) { InputSystem.QueueStateEvent(keyboard, new KeyboardState(keys)); InputSystem.Update(); }
+                State();
+                Assert.IsFalse(GameInput.FlightTogglePressed); Assert.IsFalse(GameInput.InfiniteResourcesTogglePressed);
+                State(Key.F5);
+                Assert.IsTrue(keyboard.wasUpdatedThisFrame, "the fixture advances the actual player input frame, rather than Editor-only state");
+                Assert.IsTrue(GameInput.FlightTogglePressed); Assert.IsFalse(GameInput.InfiniteResourcesTogglePressed);
+                Assert.AreEqual(0, GameInput.NumberPressed); Assert.AreEqual(0, GameInput.TimeScaleStepPressed);
+                State(Key.F5);
+                Assert.IsFalse(GameInput.FlightTogglePressed, "held F5 does not become another toggle edge");
+                State(Key.F6);
+                Assert.IsFalse(GameInput.FlightTogglePressed); Assert.IsTrue(GameInput.InfiniteResourcesTogglePressed);
+                State(Key.F5, Key.F6);
+                Assert.IsTrue(GameInput.FlightTogglePressed); Assert.IsFalse(GameInput.InfiniteResourcesTogglePressed, "F6 remains held from the previous update");
+                State(); State(Key.F5, Key.F6);
+                Assert.IsTrue(GameInput.FlightTogglePressed); Assert.IsTrue(GameInput.InfiniteResourcesTogglePressed);
+                State(Key.F10, Key.Digit1, Key.RightBracket);
+                Assert.IsFalse(GameInput.FlightTogglePressed); Assert.IsFalse(GameInput.InfiniteResourcesTogglePressed);
+                Assert.IsTrue(GameInput.SettingsPressed); Assert.AreEqual(1, GameInput.NumberPressed); Assert.AreEqual(1, GameInput.TimeScaleStepPressed);
+            }
+            finally
+            {
+                try
+                {
+                    if (keyboard != null && keyboard.added) InputSystem.RemoveDevice(keyboard);
+                    // Clear while this settings object is still active: restoring an original object with no feature flags
+                    // skips that part of InputManager.ApplySettings and would otherwise leave the override enabled.
+                    if (fixtureSettings != null) fixtureSettings.SetInternalFeatureFlag("RUN_PLAYER_UPDATES_IN_EDIT_MODE", false);
+                }
+                finally
+                {
+                    InputSystem.settings = previousSettings;
+                    if (fixtureSettings != null) Object.DestroyImmediate(fixtureSettings);
+                    if (previousKeyboard != null && previousKeyboard.added) previousKeyboard.MakeCurrent();
+                    GameInput.Source = previousSource;
+                }
+            }
+            Assert.AreSame(previousSettings, InputSystem.settings);
+            Assert.AreSame(previousSource, GameInput.Source);
+            if (previousKeyboard != null && previousKeyboard.added) Assert.AreSame(previousKeyboard, Keyboard.current);
+        }
+
+        [TestCase(false, false, "")]
+        [TestCase(true, false, "비행")]
+        [TestCase(false, true, "무한 자원")]
+        [TestCase(true, true, "비행 · 무한 자원")]
+        public void DevToolHudStatus_HasFourIndependentConstantLabels(bool flight, bool infinite, string expected)
+        {
+            Assert.AreEqual(expected, HudText.DevToolStatus(flight, infinite));
+            Assert.AreSame(HudText.DevToolStatus(flight, infinite), HudText.DevToolStatus(flight, infinite));
+        }
+
+        [Test]
+        public void LegacyNegativeEffectiveTag_DoesNotClaimPilotingRunsAtX1()
+        {
+            Assert.AreEqual("웨이브 3  <b>x16</b>", HudText.WaveTitle(3, 16, -1, string.Empty));
+        }
+
         // ── 배속 키 매핑 ([ ]) ───────────────────────────────────
 
         [TestCase(false, false, 0)]   // 아무 키도 없음

@@ -208,10 +208,14 @@ namespace ProjectMeteor
 
         /// <summary>판정이 Ok인 위치에 실제로 세운다. 자원을 지불하고 건물을 반환(실패 시 null).</summary>
         public Building Place(BuildingKind kind, Placement placement)
+            => Place(kind, placement, out _);
+
+        public Building Place(BuildingKind kind, Placement placement, out ResourceCost paid)
         {
+            paid = default;
             if (!placement.IsValid || placement.Body == null || !BuildingRules.AllowedOn(kind, placement.Body) || !HasClearance(placement.Body, placement.Point, FootprintOf(kind, 1))) return null;
             GameObject prefab = PrefabOf(kind);
-            if (prefab == null || !gm.Wallet.TrySpend(CostOf(kind))) return null;
+            if (prefab == null || !gm.Wallet.TrySpend(CostOf(kind), out paid)) return null;
 
             // 그 천체의 자식으로 두어 자전/공전을 따라 움직인다.
             GameObject go = Object.Instantiate(prefab, placement.Point, placement.Rotation, placement.Body.transform);

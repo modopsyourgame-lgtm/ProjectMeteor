@@ -62,14 +62,14 @@ namespace ProjectMeteor
         {
             result = Check(a, b, out _, out int cost);
             if (result != WireCheck.Ok) return false;
-            if (!gm.Wallet.TrySpend(new ResourceCost(cost, 0)))
+            if (!gm.Wallet.TrySpend(new ResourceCost(cost, 0), out ResourceCost paid))
             {
                 result = WireCheck.Funds;
                 return false;
             }
             if (!gm.Power.Connect(a, b, cost))
             {
-                gm.Wallet.Add(new ResourceCost(cost, 0)); // 판정과 연결 사이에 실패하면 나무를 되돌린다.
+                gm.Wallet.Add(paid); // Only refund what this attempt actually paid.
                 result = WireCheck.Self;
                 return false;
             }
@@ -134,8 +134,7 @@ namespace ProjectMeteor
             if (result != WireCheck.Ok) return false;
 
             BuildingKind kind = BuildingKind.WirePoleMk1;
-            ResourceCost poleCost = gm.Buildings.CostOf(kind);
-            Building built = gm.Buildings.Place(kind, placement);
+            Building built = gm.Buildings.Place(kind, placement, out ResourceCost polePaid);
             if (built == null)
             {
                 result = WireCheck.NoPlacement;
@@ -145,7 +144,7 @@ namespace ProjectMeteor
             {
                 // 미리 잰 기대와 실제 고정점이 어긋나 연결이 실패하면 기둥을 치우고 기둥 비용을 돌려준다 (자원을 잃지 않는다)
                 built.Dismantle();
-                gm.Wallet.Add(poleCost);
+                gm.Wallet.Add(polePaid);
                 result = connect;
                 return false;
             }

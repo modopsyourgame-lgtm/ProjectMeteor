@@ -915,7 +915,7 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void WhilePilotingTheShip_TheMultiplierIsKept_ButTheDriverDoesNotDrive_AndTheKeysAreIgnored()
+        public void WhilePilotingTheShip_TheDriverAndMultiplierKeysRemainActive_AndDisembarkingKeepsTheSelectedSpeed()
         {
             world = TestWorld.Create(withPlayer: true);
             var input = new FakeInput();
@@ -929,19 +929,22 @@ namespace ProjectMeteor.Tests
             HudShipTestUtil.BuildAndBoard(world, out _);
             Assert.IsTrue(world.Gm.Ships.IsPiloting);
             sim.BeginFrame();
-            Assert.IsFalse(sim.DrivesThisFrame, "우주선을 조종하는 동안은 구동하지 않는다 (우주선은 실제 시간으로 돈다)");
+            Assert.IsTrue(sim.DrivesThisFrame, "우주선도 세계와 같은 게임 시간 하위 스텝으로 구동한다");
             Assert.AreEqual(8, sim.Multiplier, "선택한 배율 값은 유지된다");
             Assert.AreEqual(world.MultiplierIndexOf(8), sim.MultiplierIndex);
-            Assert.AreEqual(1f, sim.EffectiveMultiplier);
-            Assert.IsFalse(SimulationLoop.IsDriving, "기존 Update 들이 평소처럼 돈다");
+            double before = world.Gm.PlayTime;
+            sim.RunFrame(Dt);
+            Assert.AreEqual(before + 8 * (double)Dt, world.Gm.PlayTime, 1e-6);
+            Assert.AreEqual(8f, sim.EffectiveMultiplier);
+            Assert.IsTrue(SimulationLoop.IsDriving, "기존 Update는 중복 구동하지 않는다");
 
             Press(input, sim, +1);
-            Assert.AreEqual(world.MultiplierIndexOf(8), sim.MultiplierIndex, "조종 중에는 배속 키를 무시한다");
+            Assert.AreEqual(world.MultiplierIndexOf(16), sim.MultiplierIndex, "조종 중에도 ]가 배속을 한 단계 올린다");
 
             Assert.IsTrue(world.Gm.Ships.Disembark(), "착륙한 우주선에서 하차");
             sim.BeginFrame();
             Assert.IsTrue(sim.DrivesThisFrame, "내리면 선택해 둔 배속으로 돌아온다");
-            Assert.AreEqual(8, sim.Multiplier);
+            Assert.AreEqual(16, sim.Multiplier);
         }
 
         // ── (4) 실제 Update 루프 ([UnityTest]) ───────────────────

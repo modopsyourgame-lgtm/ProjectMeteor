@@ -75,6 +75,8 @@ namespace ProjectMeteor
         int lastWood = int.MinValue, lastOre = int.MinValue;
         float lastProduction = float.NaN, lastConsumption = float.NaN;
         int lastGridCount = -1;
+        int lastDevToolFlags = -1;
+        string devToolStatus = string.Empty;
         float lastLife = float.NaN, lastMaxLife = float.NaN;
         // 우상단 웨이브 패널의 키 (5차 1단계): 글자를 정하는 정수만 - 웨이브 번호 · 게임오버 · 배속(배율 값) · 실제 배속의 10분의 1(0 = 태그에 안 붙임) ·
         // 착탄 줄(종류 · 값 · 10분의 1초 모드). 하나라도 바뀔 때만 문자열을 새로 만든다 (정상 상태 프레임은 할당 0).
@@ -216,6 +218,8 @@ namespace ProjectMeteor
         }
 
         public Canvas Canvas => canvas;
+        public string DevToolStatusContent => devToolStatus;
+        public int PowerWriteCount { get; private set; }
 
         /// <summary>우주선 계기 패널이 지금 화면에 켜져 있는가 (조종 중, 3차 2단계)</summary>
         public bool ShipPanelShown => shipPanel != null && shipPanel.Shown;
@@ -448,6 +452,9 @@ namespace ProjectMeteor
             float cons = net.TotalConsumption;
             int gridCount = net.Grids.Count;
             int wood = gm.Wallet.Wood, ore = gm.Wallet.Ore;
+            DevToolState dev = gm.Dev;
+            int devFlags = dev != null && dev.Available
+                ? (dev.FlightEnabled ? 1 : 0) | (dev.InfiniteResourcesEnabled ? 2 : 0) : 0;
 
             if (wood != lastWood || ore != lastOre)
             {
@@ -456,15 +463,18 @@ namespace ProjectMeteor
                 resourceText.text = "나무 <b>" + wood + "</b>  광석 <b>" + ore + "</b>";
             }
 
-            if (prod != lastProduction || cons != lastConsumption || gridCount != lastGridCount)
+            if (prod != lastProduction || cons != lastConsumption || gridCount != lastGridCount || devFlags != lastDevToolFlags)
             {
                 lastProduction = prod;
                 lastConsumption = cons;
                 lastGridCount = gridCount;
+                lastDevToolFlags = devFlags;
+                devToolStatus = HudText.DevToolStatus((devFlags & 1) != 0, (devFlags & 2) != 0);
                 bool shortage = cons > prod + 1e-4f;
                 powerText.text = "전력  생산 " + F(prod) + " / 소비 " + F(cons)
                     + (shortage ? "  <color=#" + UiKit.Hex(UiKit.Warn) + ">부족</color>" : "")
-                    + "\n전력망 " + gridCount + "개";
+                    + "\n전력망 " + gridCount + "개" + (devToolStatus.Length > 0 ? " · " + devToolStatus : string.Empty);
+                PowerWriteCount++;
             }
 
             Planet planet = gm.Planet;
@@ -513,15 +523,8 @@ namespace ProjectMeteor
             int effectiveTenths = 0;
             if (multiplier != 1)
             {
-                if (gm.Ships != null && gm.Ships.IsPiloting)
-                {
-                    effectiveTenths = -1;   // 조종 중: 구동기가 일부러 멈춘다 ("x16 (조종 중 x1)") - 성능 때문에 실제 배속이 낮아진 것과 구분한다
-                }
-                else
-                {
-                    float effective = sim.EffectiveMultiplier;
-                    if (effective < multiplier * EffectiveShownBelow) effectiveTenths = Mathf.Max(1, HudText.Tenths(effective));   // NaN · 무한대는 비교가 거짓이라 여기 오지 않는다
-                }
+                float effective = sim.EffectiveMultiplier;
+                if (effective < multiplier * EffectiveShownBelow) effectiveTenths = Mathf.Max(1, HudText.Tenths(effective));   // 탑승 중에도 같은 구동 배속을 표시한다. NaN · 무한대는 비교가 거짓이다.
             }
 
             EtaKind eta = EtaKind.None;

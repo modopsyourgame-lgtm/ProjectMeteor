@@ -16,6 +16,13 @@ namespace ProjectMeteor
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
+        /// <summary>개발 도구 상태의 네 문구. 고정 문자열을 반환하므로 같은 상태 조회에는 할당이 없다.</summary>
+        public static string DevToolStatus(bool flight, bool infiniteResources)
+        {
+            if (flight) return infiniteResources ? "비행 · 무한 자원" : "비행";
+            return infiniteResources ? "무한 자원" : string.Empty;
+        }
+
         // ── 현재 있는 천체 ──────────────────────────────────────
 
         /// <summary>천체 이름이 없을 때(서 있는 천체가 없음 · 플레이어 없음 · 우주선에서 가까운 천체를 아직 모름) 쓰는 표시</summary>
@@ -385,11 +392,6 @@ namespace ProjectMeteor
             if (effectiveTenths > 0)
             {
                 sb.Append(" (실제 x").Append((effectiveTenths / 10).ToString(Inv)).Append('.').Append((effectiveTenths % 10).ToString(Inv)).Append(')');
-            }
-            else if (effectiveTenths < 0)
-            {
-                // 우주선을 조종하는 동안에는 구동기가 일부러 멈춘다 (선택한 배속은 그대로). 성능이 못 따라가 실제 배속이 낮아진 "(실제 x...)" 와 구분한다 (검토에서 발견: 두 뜻이 겹쳤다)
-                sb.Append(" (조종 중 x1)");
             }
             sb.Append("</b>");
             if (colored) sb.Append("</color>");

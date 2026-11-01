@@ -35,6 +35,9 @@ namespace ProjectMeteor
         bool initialized;
         bool riding;             // 우주선에 타고 있다 (3차 2단계: 2차 8단계에는 로켓이었다)
         bool dead;
+        bool flightActive;
+        bool flightColliderWasEnabled;
+        PlayerCameraRig cameraRig;
         readonly Collider[] overlaps = new Collider[16];
 
         public bool IsGrounded { get; private set; }
@@ -49,10 +52,12 @@ namespace ProjectMeteor
         public void SetDead(bool value)
         {
             dead = value;
+            if (value && gm != null && gm.Dev != null) gm.Dev.TrySetFlight(false);
+            SyncFlightMode();
             planar = Vector3.zero;
             verticalSpeed = 0;
             supportTimer = 0;
-            if (body != null) body.enabled = !dead && !riding;
+            if (body != null) body.enabled = !dead && !riding && !flightActive;
         }
         public Vector3 Up => transform.up;
         public Vector3 Velocity => (current != null ? current.transform.rotation * planar : planar) + transform.up * verticalSpeed;
@@ -75,6 +80,7 @@ namespace ProjectMeteor
             if (gm == null || gm.Planet == null) return;
 
             s = gm.Config.player;
+            cameraRig = GetComponent<PlayerCameraRig>();
             SetBody(gm.Planet);
 
             if (body != null)
@@ -244,6 +250,8 @@ namespace ProjectMeteor
             EnsureInit();
             if (!initialized) return;
             riding = true;
+            if (gm.Dev != null) gm.Dev.TrySetFlight(false);
+            SyncFlightMode();
             SetBody(null);
             planar = Vector3.zero;
             verticalSpeed = 0f;
@@ -266,15 +274,22 @@ namespace ProjectMeteor
         public void EndRide(CelestialBody target, Vector3 localDirection, float altitude = 0f, Vector3? worldFacing = null)
         {
             riding = false;
-            if (body != null) body.enabled = !dead;
+            if (body != null) body.enabled = !dead && !flightActive;
             EnterBody(target, localDirection, altitude, worldFacing ?? Vector3.forward);
         }
 
         void Update()
         {
+            if (SimulationLoop.IsDriving) return;
+            SimulateInput(Mathf.Min(Time.deltaTime, 0.05f), true);
+        }
+
+        /// <summary>입력 프레임의 첫 스텝만 점프와 마우스 요를 쓰고, 이동은 매 게임 스텝 진행한다.</summary>
+        public void SimulateInput(float h, bool firstStep)
+        {
             EnsureInit();
             if (!initialized) return;
-
+            SyncFlightMode();
             if (riding || dead) return;   // 우주선이 위치 · 자세를 정하거나 사망 중이면 이동하지 않는다.
 
             Vector2 move = Vector2.zero;
@@ -283,10 +298,74 @@ namespace ProjectMeteor
             if (gm.PlayerControlActive)
             {
                 move = GameInput.Move;
-                jump = GameInput.JumpPressed;
-                yaw = GameInput.Look.x * s.mouseSensitivity;
+                jump = firstStep && GameInput.JumpPressed;
+                yaw = firstStep ? GameInput.Look.x * s.mouseSensitivity : 0f;
             }
-            Step(Mathf.Min(Time.deltaTime, 0.05f), move, jump, yaw);
+            if (flightActive)
+            {
+                float ascend = gm.PlayerControlActive ? (GameInput.AscendHeld ? 1f : 0f) - (GameInput.DescendHeld ? 1f : 0f) : 0f;
+                StepFlight(h, move, ascend, gm.PlayerControlActive && GameInput.BoostHeld, yaw);
+            }
+            else Step(h, move, jump, yaw);
+        }
+
+        /// <summary>개발 비행의 실제 충돌체 상태를 맞춘다. 사망/탑승 또는 도구 비활성화 때도 즉시 정상 상태로 복구한다.</summary>
+        public void SyncFlightMode()
+        {
+            EnsureInit();
+            if (!initialized) return;
+            bool desired = !dead && !riding && gm.Dev != null && gm.Dev.FlightEnabled;
+            if (desired == flightActive) return;
+            if (current != null && ExternallyMoved) CaptureLocal();
+            flightActive = desired;
+            planar = Vector3.zero;
+            verticalSpeed = 0f;
+            supportTimer = 0f;
+            if (desired)
+            {
+                if (body != null) { flightColliderWasEnabled = body.enabled; body.enabled = false; }
+                IsGrounded = false;
+            }
+            else
+            {
+                localAlt = Mathf.Max(0f, localAlt);
+                IsGrounded = current != null && localAlt <= GroundEpsilon;
+                if (current != null) ApplyLocal();
+                if (body != null) body.enabled = flightColliderWasEnabled && !dead && !riding;
+            }
+        }
+
+        void StepFlight(float dt, Vector2 move, float ascend, bool boost, float yawDeltaDeg)
+        {
+            if (!(dt > 0f) || float.IsInfinity(dt) || current == null || riding || dead) return;
+            if (ExternallyMoved) CaptureLocal();
+            Vector3 oldUp = LocalUp;
+            Quaternion rot = Quaternion.Normalize(SphereMath.AlignRotation(localRot * Vector3.up, oldUp) * localRot);
+            if (!Mathf.Approximately(yawDeltaDeg, 0f)) rot = Quaternion.AngleAxis(yawDeltaDeg, oldUp) * rot;
+            float pitch = cameraRig != null ? cameraRig.Pitch : 0f;
+            Quaternion view = rot * Quaternion.Euler(-pitch, 0f, 0f);
+            Vector3 wish = view * Vector3.forward * move.y + view * Vector3.right * move.x + oldUp * ascend;
+            if (wish.sqrMagnitude > 1f) wish.Normalize();
+            DevToolsConfig cfg = gm.Config.devTools;
+            float speed = cfg.flightSpeed;
+            if (!(speed > 0f) || float.IsInfinity(speed)) speed = 0f;
+            float boostMultiplier = cfg.flightBoostMultiplier;
+            if (!(boostMultiplier > 0f) || float.IsInfinity(boostMultiplier)) boostMultiplier = 1f;
+            if (boost) speed *= boostMultiplier;
+            Vector3 velocity = wish * speed;
+            double radius = current.Radius + (double)localAlt;
+            double x = upX * radius + velocity.x * (double)dt;
+            double y = upY * radius + velocity.y * (double)dt;
+            double z = upZ * radius + velocity.z * (double)dt;
+            double distance = System.Math.Sqrt(x * x + y * y + z * z);
+            if (distance > 1e-8) { upX = x / distance; upY = y / distance; upZ = z / distance; }
+            localAlt = (float)(distance - current.Radius); // 비행은 지표 안쪽도 통과한다. 끌 때만 지표 위로 복구한다.
+            Vector3 nextUp = LocalUp;
+            localRot = Quaternion.Normalize(SphereMath.AlignRotation(oldUp, nextUp) * rot);
+            verticalSpeed = Vector3.Dot(velocity, nextUp);
+            planar = Vector3.ProjectOnPlane(velocity, nextUp);
+            IsGrounded = false;
+            ApplyLocal();
         }
 
         /// <summary>한 프레임 진행. 테스트에서는 입력을 직접 넣어 호출한다.</summary>
@@ -295,7 +374,10 @@ namespace ProjectMeteor
         public void Step(float dt, Vector2 move, bool jump, float yawDeltaDeg)
         {
             EnsureInit();
-            if (!initialized || dt <= 0f || current == null || riding || dead) return;
+            if (!initialized) return;
+            SyncFlightMode();
+            if (!(dt > 0f) || float.IsInfinity(dt) || current == null || riding || dead) return;
+            if (flightActive) { StepFlight(dt, move, 0f, false, yawDeltaDeg); return; }
             if (ExternallyMoved) CaptureLocal(); // 텔레포트 등 외부에서 옮긴 경우 새 위치를 로컬 상태로 받아들인다.
 
             // 계산은 전부 천체 로컬 좌표(천체 중심이 원점)에서 한다. 월드 좌표는 마지막에 천체 포즈로 다시 만든다.

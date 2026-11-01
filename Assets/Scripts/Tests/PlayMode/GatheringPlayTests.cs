@@ -233,7 +233,7 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void DeveloperSpeedDoesNotScalePlayerGatherTime()
+        public void DirectStepConsumesThePassedGameSeconds_WithoutApplyingTheSelectedMultiplierAgain()
         {
             scene = new GatherTestRig(ResourceKind.Ore);
             scene.World.UseMultiplier(64);

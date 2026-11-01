@@ -112,6 +112,7 @@ namespace ProjectMeteor
         /// <summary>송신기-수신기 연결선 표시 (2차 9단계): 연결된 쌍 사이의 발광 선. 쌍이 바뀔 때 다시 배정하고 매 프레임 끝점을 다시 쓴다</summary>
         public TransmissionLinkView TransmissionLinks { get; private set; }
         public PlayerController Player { get; private set; }
+        public DevToolState Dev { get; private set; }
         public PlayerHealth PlayerHealth => playerHealth != null ? playerHealth : Player != null ? (playerHealth = Player.GetComponent<PlayerHealth>()) : null;
         public Headquarters Headquarters { get; private set; }
         public GameOverReason EndReason { get; private set; }
@@ -208,7 +209,8 @@ namespace ProjectMeteor
             State = GameState.Playing;
             PlayTime = 0.0;
 
-            Wallet = new Wallet(ResourceCost.FromTotal(config.economy.startingResources, config.economy.startingWood));
+            Dev = new DevToolState(this);
+            Wallet = new Wallet(ResourceCost.FromTotal(config.economy.startingResources, config.economy.startingWood), () => Dev.InfiniteResourcesEnabled);
             // 송전탑 연결 반경은 설정 값을 재계산 때마다 읽는다 (2차 6단계). 지불한 전선이 철거 · 건물 파괴로 사라지면 그 자원을 지갑에 돌려주고 알린다 (3차 3단계)
             Power = new PowerNetwork(() => config.pylon.radius, refund =>
             {
@@ -426,6 +428,7 @@ namespace ProjectMeteor
         void Update()
         {
             // 5차 1단계: 시간 배속 키를 읽고 이 프레임을 구동기가 돌릴지 정한다. 구동기가 돌리면 PlayTime 도 그 하위 스텝에서 올린다.
+            if (Dev != null) Dev.ToggleInput();
             if (Sim != null) Sim.BeginFrame();
             if (!SimulationLoop.IsDriving) AdvancePlayTime(Time.deltaTime);
             if (Settings != null && Settings.HandleInput()) return;

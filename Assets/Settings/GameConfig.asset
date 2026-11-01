@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 29
+  schemaVersion: 30
   planet:
     radius: 6000
     gravity: 22
@@ -452,6 +452,8 @@ MonoBehaviour:
     hqCapacity: 3
   devTools:
     enabled: 1
+    flightSpeed: 40
+    flightBoostMultiplier: 10
     timeMultipliers: 01000000020000000400000008000000100000002000000040000000
     maxSubstepSeconds: 0.016666668
     maxStepsPerFrame: 128

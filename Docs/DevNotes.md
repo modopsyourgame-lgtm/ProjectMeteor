@@ -434,3 +434,11 @@ NukeEffects는 기존 Fx 진입점에서 호출하며 카메라 진동은 Player
 - Phase5GameFlowPlayTests는 실제 Game 씬의 채집·보행·건설·전선·우선순위·배속 입력과 지갑 장부를 사용한다. 준비금, 직접 설치/채집 지급/순간이동, wave seed0 변경이 없다. 초반 포탑3대만 두는 R1은1703.433초에 행성이 파괴됐다. R2의 추가 채집·미사일/레이더/전력 확장 정책은 이 실패를 지우지 않으며, 기본 밸런스가 모든 임의 난수에서 생존을 보장한다는 시험도 아니다. 최종 결과는 Phase5Log/Report의 태그로 확인한다.
 - Enemy100/Building50 성능 fixture와 전투 촬영 fixture는 장면을 통제한다. 실제30분 흐름과 동일한 무수정 시작 조건이라고 보고하면 안 된다. 부하 시험의 플레이어 카메라 rig는 꺼져 있으므로 새3인칭 AimRay 동기화의 추가 Physics.SyncTransforms/SphereCast 비용을 측정한 결과도 아니다.
 - 최종8단계 게이트는 p5s8_r2 compile/build C#0/0, 전체 Edit686/686·Play1043/1043(실패/skip0)이다. 실제 입력30분 두 관측은 행성HP735/900으로 종료했고 R1의1703.433초 실패도 보존한다. 검증 경로·성능 단위·기본 난수0의 한계는 Phase5Report를 따른다. 8단계는 새 설정 수치를 만들지 않아 schema29를 유지한다.
+
+## 6차 1단계 — 개발 도구와 플레이어 시간
+
+- 현재계약은Docs/Phase6Notes/step1_contract.md, 상세검증은Phase6Log/Report. 과거5차의'플레이어실시간/조종중x1'규칙은6차에서교체됐다. schema30 devTools.flightSpeed40/flightBoostMultiplier10,사용자값보존.
+- gm.Dev는세계별비직렬화F5/F6상태이며기본OFF. 기존DevTools가용성/출시OFF를재사용한다. 자동흐름/부하/밸런스는LockForAutomation으로잠근다. F5는실제CapsuleCollider와중력을끄고시점축으로비행,죽음/탑승에서OFF. F6는지갑잔고를늘리지않고비용만생략하며사망 손실은TrySpendNormally를사용한다. 실패rollback은TrySpend의paid만를반환한다. 정상완료치트건물의명목철거환불은그대로다.
+- SimulationLoop의천체갱신뒤Ships→Player입력스텝을추가했다. firstStep/mouseSeconds로각도·토글은렌더프레임한번,이동/중력/추력/롤은h마다. 선박3인자Step는XY관성도실시간1회이고기존2인자Step/Tick는옛장프레임분할을보존한다. 일반Update는Driving가드로이중구동을막는다.
+- 채집/철거의공개Step dt는전달게임초이며배율을다시곱하지않는다. 실제Update만GameplayDeltaTime으로실제로소비한FrameGameSeconds를읽는다. 이값은BeginFrame/RunFrame진입때0초기화해pause나invaliddt에서직전값이새지않게한다. Camera/마우스/권총/연출은실시간이다.
+- 전체Edit700/700·Play1095/1095/C#0/0. 비개발Player스크립트컴파일검사는실제optionsNone+별도Runtime바이트로드로개발게이트false를확인하며출시실행기는실행하지않았다. EditMode의실제키입력시험은원본InputSettings를수정하지말고복제+RUN_PLAYER_UPDATES_IN_EDIT_MODE를사용/finally원상복원한다.

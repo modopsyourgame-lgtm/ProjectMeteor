@@ -26,5 +26,12 @@ namespace ProjectMeteor
             if (!CompiledIn) return false;
             return config != null && config.devTools != null && config.devTools.enabled;
         }
+
+        /// <summary>Actual game time consumed this frame, including the simulation cap.</summary>
+        public static float GameplayDeltaTime(float realDt)
+        {
+            GameManager gm = GameManager.Instance;
+            return SimulationLoop.IsDriving && gm != null ? gm.Sim.FrameGameSeconds : realDt;
+        }
     }
 }

@@ -80,7 +80,7 @@ namespace ProjectMeteor
             }
 
             // X: 바라보는 건물을 길게 눌러 철거 (5차 1단계). 우주선을 몰 때의 X 는 감속 보조 토글이라 DemolishAllowed 가 거른다. 건설 메뉴가 열려 있어도 같은 방식으로 동작한다 (U · T 와 같다).
-            StepDemolish(Time.deltaTime, GameInput.DemolishHeld, DemolishAllowed, AimedBuilding);
+            StepDemolish(DevTools.GameplayDeltaTime(Time.deltaTime), GameInput.DemolishHeld, DemolishAllowed, AimedBuilding);
         }
 
         public bool TryRepairAimed()

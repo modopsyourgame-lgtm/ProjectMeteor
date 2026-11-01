@@ -89,7 +89,8 @@ namespace ProjectMeteor
             if (hitPoints > 0) return;
             IsDead = true;
             gm.Stats.PlayerDeaths++;
-            gm.Wallet.TrySpend(HealthMath.DeathLoss(gm.Wallet.Balance, gm.Config.health.deathResourceLossRatio));
+            gm.Wallet.TrySpendNormally(HealthMath.DeathLoss(gm.Wallet.Balance, gm.Config.health.deathResourceLossRatio));
+            gm.Dev.TrySetFlight(false);
             float delay = gm.Config.health.respawnSeconds;
             if (!(delay >= 0) || float.IsInfinity(delay)) delay = 5;
             respawnAt = gm.PlayTime + delay;

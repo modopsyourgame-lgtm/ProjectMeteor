@@ -204,6 +204,9 @@ namespace ProjectMeteor.Tests
             yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(GameSceneDecor.GameScenePath, new LoadSceneParameters(LoadSceneMode.Single));
             gm = GameManager.Instance;
             Assert.IsNotNull(gm); Assert.IsNotNull(gm.Resources); Assert.IsNotNull(gm.Headquarters);
+            gm.Dev.LockForAutomation();
+            Assert.IsFalse(gm.Dev.FlightEnabled); Assert.IsFalse(gm.Dev.InfiniteResourcesEnabled);
+            Assert.IsFalse(gm.Dev.TrySetFlight(true)); Assert.IsFalse(gm.Dev.TrySetInfiniteResources(true));
             GameSceneDecor.StopCombat(gm); gm.Waves.Running = false;
             Assert.AreEqual(0, Meteor.Active.Count);
             Assert.AreEqual(1, Building.All.Count);

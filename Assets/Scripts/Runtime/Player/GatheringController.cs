@@ -4,7 +4,7 @@ namespace ProjectMeteor
 {
     public enum HeldTool { Pistol = 0, Gather = 1 }
 
-    /// <summary>실제 시간으로 진행하는 채집 도구. 지형 데이터의 판정과 지급은 ResourceField를 그대로 쓴다.</summary>
+    /// <summary>게임 시간으로 진행하는 채집 도구. 지형 데이터의 판정과 지급은 ResourceField를 그대로 쓴다.</summary>
     [DefaultExecutionOrder(10)]
     public sealed class GatheringController : MonoBehaviour
     {
@@ -41,7 +41,7 @@ namespace ProjectMeteor
             avatar = rig != null ? rig.Avatar : GetComponentInChildren<PlayerAvatar>(true);
         }
 
-        void Update() => Step(Time.deltaTime); // 개발 배속과 무관한 플레이어 입력 시간이다.
+        void Update() => Step(DevTools.GameplayDeltaTime(Time.deltaTime));
 
         void OnDisable()
         {
@@ -69,7 +69,7 @@ namespace ProjectMeteor
             RefreshVisual();
         }
 
-        /// <summary>실제 입력·시간을 읽는 이음매. 큰 한 틱에서도 한 번만 채집하고 새 목표에는 남은 시간을 넘기지 않는다.</summary>
+        /// <summary>입력과 전달된 게임 초를 소비한다. 큰 한 틱에서도 한 번만 채집하고 새 목표에는 남은 시간을 넘기지 않는다.</summary>
         public void Step(float realDt)
         {
             GameManager gm = GameManager.Instance;

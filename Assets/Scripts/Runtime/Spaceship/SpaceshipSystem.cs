@@ -260,6 +260,14 @@ namespace ProjectMeteor
 
         void Update()
         {
+            if (SimulationLoop.IsDriving) return;
+            float dt = Mathf.Min(Time.deltaTime, MaxFrameSeconds);
+            SimulateInput(dt, true, dt);
+        }
+
+        /// <summary>게임 시간으로 비행하되 마우스/순간 입력은 실제 입력 프레임마다 한 번만 처리한다.</summary>
+        public void SimulateInput(float h, bool firstStep, float mouseSeconds)
+        {
             if (!piloting || gm == null) return;
             if (ship == null)
             {
@@ -268,20 +276,32 @@ namespace ProjectMeteor
             }
 
             bool live = gm.PlayerControlActive;
-            if (live && GameInput.CameraTogglePressed) cockpitView = !cockpitView;
-            // 천체(행성 자전 · 소행성 공전)는 실제 Time.deltaTime 만큼 움직이므로 우주선도 같은 시간을 풀어야 지표 위에 가만히 뜬 우주선이 천체와 어긋나지 않는다 (0.05초로 자르면 20fps 아래에서 지표를 따라가지 못한다).
-            // 한 프레임이 아주 길 때만 자른다: Spaceship.Step 이 1/60초 이하의 하위 스텝으로 나눠 푼다 (최대 20개 = 0.333초).
-            Tick(Mathf.Min(Time.deltaTime, MaxFrameSeconds), live ? ReadInput() : default(ShipInput));
+            if (firstStep && live && GameInput.CameraTogglePressed) cockpitView = !cockpitView;
+            ShipInput input = live ? ReadInput() : default(ShipInput);
+            if (!firstStep)
+            {
+                input.LookDegrees = Vector2.zero;
+                input.ToggleAssist = false;
+                input.ToggleLevel = false;
+            }
+            Tick(h, input, firstStep ? mouseSeconds : 0f);
 
             // 착륙해 있을 때의 E = 하차 (날고 있을 때의 E 는 오른쪽 롤이다)
-            if (piloting && live && ship.IsLanded && GameInput.InteractPressed && consumedFrame != Time.frameCount) Disembark();
+            if (firstStep && piloting && live && ship.IsLanded && GameInput.InteractPressed && consumedFrame != Time.frameCount) Disembark();
         }
 
         /// <summary>조종 한 틱: 우주선을 한 스텝 풀고 조종석에 플레이어를 붙이고 새 착륙 결과를 알린다. Update 가 GameInput 에서 만든 입력으로 부르고, 프레임이 없는 시험은 입력을 직접 만들어 부른다.</summary>
         public void Tick(float dt, in ShipInput input)
+            => Tick(dt, input, dt, true);
+
+        void Tick(float dt, in ShipInput input, float mouseDt)
+            => Tick(dt, input, mouseDt, false);
+
+        void Tick(float dt, in ShipInput input, float mouseDt, bool legacy)
         {
             if (!piloting || ship == null) return;
-            ship.Step(dt, input);
+            if (legacy) ship.Step(dt, input);
+            else ship.Step(dt, input, mouseDt);
             if (ship.MessageSerial != seenMessageSerial)
             {
                 seenMessageSerial = ship.MessageSerial;

@@ -22,7 +22,7 @@ namespace ProjectMeteor
     /// <summary>
     /// 시간 배속의 중앙 구동기 (5차 1단계, 실행 순서 -150: GameManager -200 다음, 행성 -100 앞). 배율이 1 보다 클 때(또는 테스트가 강제할 때)만 각 시스템의 <c>Update</c> 대신
     /// 같은 갱신 순서를 잘게 나눈 하위 스텝(<see cref="Step"/>)을 프레임마다 여러 번 돌린다. 배율 1 에서는 구동하지 않으므로 기존 동작과 완전히 같다. <c>Time.timeScale</c> 은 건드리지 않는다 -
-    /// 플레이어 · 카메라 · 권총 · 우주선 · HUD · 연출은 구동기 밖에서 실제 <c>Time.deltaTime</c> 으로 평소처럼 돈다 (그래서 64배에도 조작감이 그대로다).
+    /// 6차부터 플레이어/우주선 물리도 동일 하위 스텝을 쓴다. 마우스 · 카메라 · 권총 · HUD · 연출은 실제 프레임 시간이다.
     ///
     /// 한 스텝의 순서는 기존 Update 순서 그대로다: 게임 진행 시간 -> 행성 자전 -> 소행성 공전 -> [웨이브 -> 운석 -> 보호막 -> 등록된 World 시스템] -> 송수신 평가 -> 탐지 ->
     /// [포탑 · 레이저 · 발사대 · 사일로 -> 등록된 Defense 시스템 -> 미사일 -> 등록된 Projectile 시스템 -> 파편 낙하].
@@ -72,6 +72,9 @@ namespace ProjectMeteor
 
         GameManager gm;
         int multiplierIndex;
+        bool actorFirstStep = true;
+        float actorMouseSeconds;
+        public float FrameGameSeconds { get; private set; }
 
         /// <summary>이 프레임을 구동기가 돌리는가 (프레임 맨 앞 <see cref="BeginFrame"/> 에서 정해 프레임 끝까지 유지한다). 출시 빌드에서는 항상 false</summary>
         public bool DrivesThisFrame { get; private set; }
@@ -106,7 +109,7 @@ namespace ProjectMeteor
 
         /// <summary>
         /// 선택한 배속 (<c>devTools.timeMultipliers[MultiplierIndex]</c>, 1 미만이면 1). 개발 도구를 쓸 수 없으면 항상 1.
-        /// 우주선을 조종하는 동안은 값을 그대로 두고 구동만 하지 않는다(<see cref="DrivesThisFrame"/>) - 내리면 선택한 배속으로 돌아온다.
+        /// 우주선을 조종하는 동안에도 같은 배율로 세계와 기체를 구동한다.
         /// </summary>
         public int Multiplier => Available ? SimStepPlans.MultiplierAt(gm.Config.devTools.timeMultipliers, multiplierIndex) : 1;
 
@@ -147,13 +150,14 @@ namespace ProjectMeteor
         }
 
         /// <summary>
-        /// GameManager.Update(-200) 맨 처음에 부른다: 배속 키를 읽고(개발 도구를 쓸 수 있고 · 플레이어 조작이 살아 있고 · 건설 메뉴가 닫혀 있고 · 우주선을 조종 중이 아닐 때만 -
-        /// 건설 메뉴가 열려 있으면 같은 [ ] 키는 전선 기둥 도구 선택이고, 조종 중에는 배속 키를 무시한다) 이 프레임을 구동기가 돌릴지 정한다.
+        /// GameManager.Update(-200)에서 배속 키를 읽고(개발 도구 사용 가능 · 조작 활성 · 건설 메뉴 닫힘), 이 프레임 구동 여부를 정한다.
+        /// 건설 메뉴가 열려 있으면 같은 [ ] 키는 전선 기둥 도구 선택이다. 우주선에서도 배속 키를 사용할 수 있다.
         /// 배율이 바뀌면 토스트로 알린다. 구동하지 않는 프레임이면 실제 배속 · 마지막 스텝 정보를 1 · 0 으로 되돌린다.
         /// </summary>
         public void BeginFrame()
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+            FrameGameSeconds = 0f;
             if (gm == null)
             {
                 DrivesThisFrame = false;
@@ -161,8 +165,7 @@ namespace ProjectMeteor
             }
 
             bool available = Available;
-            bool piloting = gm.Ships != null && gm.Ships.IsPiloting;
-            if (available && !piloting)
+            if (available)
             {
                 // 키는 눌린 프레임에만 의미가 있으니 먼저 읽고, 눌렸을 때만 나머지 조건을 본다 (정상 프레임의 비용은 키 두 개를 읽는 것뿐이고 할당은 없다)
                 int stepKey = GameInput.TimeScaleStepPressed;
@@ -173,13 +176,14 @@ namespace ProjectMeteor
             }
 
             // 꺼진 구동기(enabled = false)는 아무것도 돌리지 못하므로 구동으로 치지 않는다 - 기존 Update 들이 평소처럼 돈다
-            bool drives = available && !piloting && isActiveAndEnabled && (Multiplier > 1 || ForceDriver);
+            bool drives = available && isActiveAndEnabled && (Multiplier > 1 || ForceDriver);
             DrivesThisFrame = drives;
             if (!drives)
             {
                 EffectiveMultiplier = 1f;
                 LastStepCount = 0;
                 LastStepSeconds = 0f;
+                FrameGameSeconds = 0f;
                 MuteCosmeticFx = false;
             }
 #else
@@ -196,6 +200,7 @@ namespace ProjectMeteor
         public void RunFrame(float realDt)
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+            FrameGameSeconds = 0f;
             if (gm == null || inFrame || !(realDt > 0f) || !Available) return;
 
             DevToolsConfig cfg = gm.Config.devTools;
@@ -206,6 +211,7 @@ namespace ProjectMeteor
             failureLogs = 0;
             LastStepCount = plan.Steps;
             LastStepSeconds = plan.StepSeconds;
+            FrameGameSeconds = plan.SimulatedSeconds;
             // 상한에 걸리지 않았으면 정확히 선택한 배율 (나눗셈 오차로 '실제 배속이 더 낮다'는 꼬리표가 잘못 붙지 않게)
             EffectiveMultiplier = plan.DroppedSeconds > 0f ? plan.SimulatedSeconds / realDt : multiplier;
 
@@ -214,6 +220,8 @@ namespace ProjectMeteor
             {
                 for (int i = 0; i < plan.Steps; i++)
                 {
+                    actorFirstStep = i == 0;
+                    actorMouseSeconds = i == 0 ? realDt : 0f;
                     MuteCosmeticFx = i < plan.Steps - 1; // 렌더 프레임 하나에는 마지막 스텝 분량의 연출만 만든다
                     Step(plan.StepSeconds);
                 }
@@ -222,6 +230,8 @@ namespace ProjectMeteor
             {
                 MuteCosmeticFx = false;
                 inFrame = false;
+                actorFirstStep = true;
+                actorMouseSeconds = 0f;
             }
 #endif
         }
@@ -409,6 +419,23 @@ namespace ProjectMeteor
                 if (asteroid == null || !asteroid.isActiveAndEnabled) continue;
                 try { asteroid.UpdateOrbit(); }
                 catch (Exception e) { ReportFailure(e); }
+            }
+
+            // Actors share the current celestial frame; input edges and mouse run once per rendered frame.
+            if (gm.State == GameState.Playing)
+            {
+                bool first = !inFrame || actorFirstStep;
+                float mouseSeconds = inFrame ? actorMouseSeconds : h;
+                if (gm.Ships != null && gm.Ships.isActiveAndEnabled)
+                {
+                    try { gm.Ships.SimulateInput(h, first, mouseSeconds); }
+                    catch (Exception e) { ReportFailure(e); }
+                }
+                if (gm.Player != null && gm.Player.isActiveAndEnabled)
+                {
+                    try { gm.Player.SimulateInput(h, first); }
+                    catch (Exception e) { ReportFailure(e); }
+                }
             }
 
             // 스냅샷: 이번 스텝 시작 시점의 운석 · 미사일 · 파편. 이번 스텝에 새로 생기는 것은 목록에 없으니 다음 스텝부터 움직인다.

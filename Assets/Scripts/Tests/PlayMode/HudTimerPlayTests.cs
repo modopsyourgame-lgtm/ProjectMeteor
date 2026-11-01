@@ -115,6 +115,7 @@ namespace ProjectMeteor.Tests
         void SelectMultiplier(int multiplier)
         {
             world.UseMultiplier(multiplier, forceDriver: multiplier > 1);
+            Gm.Sim.BeginFrame();
             Gm.Sim.RunFrame(1f / 60f);
             if (multiplier > 1) Assert.AreEqual((float)multiplier, Gm.Sim.EffectiveMultiplier, 1e-3f, "구성: 구동기가 한 프레임을 막힘없이 돌렸다");
         }
@@ -232,6 +233,7 @@ namespace ProjectMeteor.Tests
             foreach (var row in table)
             {
                 dev.maxStepsPerFrame = row.maxSteps;
+                Gm.Sim.BeginFrame();
                 Gm.Sim.RunFrame(1f / 60f);
                 string expected = wave + "  <color=#" + warn + "><b>" + row.tag + "</b></color>";
                 Assert.AreEqual(expected, Lines()[0], "프레임당 최대 " + row.maxSteps + "스텝 (실제 배속 " + Gm.Sim.EffectiveMultiplier + ")");
@@ -755,7 +757,7 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void WhilePiloting_TheHoldBarAndTheDemolishHintAreHidden_AndTheTagTellsTheLoopIsNotDriving()
+        public void WhilePiloting_TheHoldBarAndTheDemolishHintAreHidden_AndTheTagShowsTheActualAcceleratedLoop()
         {
             Turret turret = world.SpawnTurret(TestWorld.Dir(30f, 70f));
             Aim(turret);
@@ -771,12 +773,22 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(string.Empty, hud.PromptContent, "조종 중에는 안내 줄이 비어 있다 (철거 안내도 없다)");
             Assert.IsTrue(hud.ShipPanelShown, "구성: 우주선 계기 패널이 켜졌다");
 
-            // 조종 중에는 구동기가 돌지 않는다 (선택한 배속은 유지): 태그는 선택한 배속과 함께 "조종 중 x1" 을 알려 준다
-            // ("(실제 x...)" 는 성능 상한에 걸려 실제 배속이 낮아진 경우에만 쓴다 - 두 뜻을 섞지 않는다: 5차 1단계 검토)
+            // 6차 1단계: 조종 중에도 세계·선박 입력을 같은 배속 구동기가 진행한다.
             world.UseMultiplier(16);
+            Gm.Sim.BeginFrame();
+            Gm.Sim.RunFrame(1f / 60f);
             string line = Lines()[0];
-            StringAssert.Contains("x16 (조종 중 x1)", line, "조종 중에는 구동기가 멈춘다는 것을 알려 준다");
-            StringAssert.DoesNotContain("실제", line, "성능 때문에 느려진 것으로 읽히지 않게");
+            Assert.IsTrue(Gm.Sim.DrivesThisFrame);
+            Assert.AreEqual(16, Gm.Sim.EffectiveMultiplier, 1e-3f);
+            StringAssert.Contains("<b>x16</b>", line, "조종 중에도 실제로 진행한 배속을 표시한다");
+            StringAssert.DoesNotContain("조종 중 x1", line);
+            StringAssert.DoesNotContain("실제", line, "구동 상한에 걸리지 않으면 추가 꼬리표가 없다");
+
+            Gm.Config.devTools.maxStepsPerFrame = 8;
+            Gm.Sim.BeginFrame();
+            Gm.Sim.RunFrame(1f / 60f);
+            StringAssert.Contains("x16 (실제 x8.0)", Lines()[0], "조종 중에도 실제 상한 손실은 같은 방식으로 표시한다");
+            Assert.AreEqual(Nothing, Second(), "조종 배속 표시는 착탄 두번째 줄을 바꾸지 않는다");
         }
 
         // ── 실제 Update 순서: 키 -> 구동기 -> HUD ─────────────────
@@ -873,6 +885,7 @@ namespace ProjectMeteor.Tests
             AssertSteady("x16 태그", report);
             world.UseMultiplier(64);
             Gm.Config.devTools.maxStepsPerFrame = 8;
+            Gm.Sim.BeginFrame();
             Gm.Sim.RunFrame(1f / 60f);
             StringAssert.Contains("x64 (실제 x8.0)", Lines()[0]);
             AssertSteady("x64 실제 배속 꼬리표", report);

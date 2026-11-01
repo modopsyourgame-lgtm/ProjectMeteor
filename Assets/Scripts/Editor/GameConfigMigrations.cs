@@ -191,6 +191,10 @@ namespace ProjectMeteor.EditorTools
                 if (c.nest == null) c.nest = new NestConfig();
                 if (c.invasion == null) c.invasion = new InvasionConfig();
             }),
+            new Step(30, "6차1단계: 개발 비행/무한자원·플레이어 배속. 새 필드 직렬화, 사용자 값 보존", c =>
+            {
+                if (c.devTools == null) c.devTools = new DevToolsConfig();
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

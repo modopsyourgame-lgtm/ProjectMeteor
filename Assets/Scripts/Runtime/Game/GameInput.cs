@@ -37,6 +37,8 @@ namespace ProjectMeteor
         int TimeScaleStepPressed { get; }   // ] 를 누른 프레임 +1, [ 를 누른 프레임 -1, 아니면(둘 다 눌렀어도) 0 - 개발 도구 시간 배속. 건설 메뉴가 열려 있으면 [ ] 는 도구 선택이다(소비하는 쪽이 거른다)
         bool DemolishHeld { get; }          // X (누르고 있는 동안): 바라보는 건물 철거 (우주선을 몰고 있지 않을 때)
         bool RepairPressed { get; }         // R (누른 프레임): 바라보는 손상된 건물 수리 (5단계, 게임 중에만 - 게임오버의 R 은 RestartPressed 가 읽는다)
+        bool FlightTogglePressed { get; }   // F5 (누른 프레임): 개발용 자유 비행
+        bool InfiniteResourcesTogglePressed { get; } // F6 (누른 프레임): 개발용 비용 결제 생략
     }
 
     public static class GameInput
@@ -111,6 +113,8 @@ namespace ProjectMeteor
         public static int TimeScaleStepPressed => Source.TimeScaleStepPressed;
         public static bool DemolishHeld => Source.DemolishHeld;
         public static bool RepairPressed => Source.RepairPressed;
+        public static bool FlightTogglePressed => Source.FlightTogglePressed;
+        public static bool InfiniteResourcesTogglePressed => Source.InfiniteResourcesTogglePressed;
     }
 
     /// <summary>Input System 패키지로 키보드/마우스를 직접 읽는다. (장치가 없으면 전부 0/false)</summary>
@@ -167,5 +171,7 @@ namespace ProjectMeteor
         public int TimeScaleStepPressed => GameInput.TimeScaleStepFromKeys(WasPressedFunc);
         public bool DemolishHeld => Keyboard.current != null && Keyboard.current.xKey.isPressed;
         public bool RepairPressed => Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame;
+        public bool FlightTogglePressed => Keyboard.current != null && Keyboard.current.f5Key.wasPressedThisFrame;
+        public bool InfiniteResourcesTogglePressed => Keyboard.current != null && Keyboard.current.f6Key.wasPressedThisFrame;
     }
 }

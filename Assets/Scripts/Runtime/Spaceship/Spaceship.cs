@@ -292,20 +292,28 @@ namespace ProjectMeteor
 
         /// <summary>한 스텝 진행. 날고 있으면 추력 · 중력 · 회전 · 접지를 풀고, 착륙해 있으면 이륙 입력(위로 추력)만 본다.</summary>
         public void Step(float dt, in ShipInput input)
+            => StepInternal(dt, input, dt, true);
+
+        /// <summary>비행은 게임 dt, 마우스 XY의 관성과 회전은 실제 입력 프레임 mouseDt로 각각 진행한다. mouseDt=0은 마우스 시간을 진행하지 않는다.</summary>
+        public void Step(float dt, in ShipInput input, float mouseDt)
+            => StepInternal(dt, input, mouseDt, false);
+
+        void StepInternal(float dt, in ShipInput input, float mouseDt, bool distributeMouse)
         {
             EnsureInit();
-            if (dt <= 0f) return;
+            if (!(dt > 0f) || float.IsInfinity(dt)) return;
+            if (!(mouseDt > 0f) || float.IsInfinity(mouseDt)) mouseDt = 0f;
             if (input.ToggleAssist) AssistOn = !AssistOn;
             if (input.ToggleLevel) LevelOn = !LevelOn;
 
             int n = Mathf.Clamp(Mathf.CeilToInt(dt / MaxSubstep), 1, MaxSubsteps);
             float h = dt / n;
             ShipInput sub = input;
-            sub.LookDegrees = input.LookDegrees / n;
+            if (distributeMouse) sub.LookDegrees = input.LookDegrees / n;
             for (int i = 0; i < n; i++)
             {
                 if (State == ShipState.Landed) StepLanded(h, sub);
-                else StepFlying(h, sub);
+                else StepFlying(h, sub, distributeMouse ? h : i == 0 ? mouseDt : 0f);
             }
 
             // 착륙 다리: 지면 위 고도에 따라 펼치고 접는다
@@ -353,7 +361,7 @@ namespace ProjectMeteor
             settling = false;
         }
 
-        void StepFlying(float dt, in ShipInput input)
+        void StepFlying(float dt, in ShipInput input, float mouseDt)
         {
             FindDominant(position, out CelestialBody body, out double altitudeD, out Vector3 up);
             float altitude = (float)altitudeD;
@@ -367,13 +375,23 @@ namespace ProjectMeteor
             ShipInput inp = locked ? default(ShipInput) : input;
 
             // 회전: 마우스(피치 · 요)와 Q / E(롤)로 원하는 각속도를 정하고 반응 속도만큼 따라간다 (관성)
-            Vector2 lookRate = inp.LookDegrees / Mathf.Max(dt, 1e-4f);
-            lookRate.x = Mathf.Clamp(lookRate.x, -cfg.maxTurnRate, cfg.maxTurnRate);
-            lookRate.y = Mathf.Clamp(lookRate.y, -cfg.maxTurnRate, cfg.maxTurnRate);
-            // Unity 는 왼손 좌표계: 로컬 X 의 +회전은 기수를 내리고, 로컬 Z 의 +회전은 왼쪽으로 기울인다 -> 위로 들기 = -X, 오른쪽 롤 = -Z
-            Vector3 targetRate = new Vector3(-lookRate.y, lookRate.x, -inp.Roll * cfg.rollRate);
-            angularVelocity = Vector3.Lerp(angularVelocity, targetRate, 1f - Mathf.Exp(-cfg.turnResponse * dt));
-            rotation = Quaternion.Normalize(rotation * Quaternion.Euler(angularVelocity * dt));
+            Vector3 rotationDegrees = Vector3.zero;
+            if (mouseDt > 0f)
+            {
+                Vector2 lookRate = inp.LookDegrees / Mathf.Max(mouseDt, 1e-4f);
+                lookRate.x = Mathf.Clamp(lookRate.x, -cfg.maxTurnRate, cfg.maxTurnRate);
+                lookRate.y = Mathf.Clamp(lookRate.y, -cfg.maxTurnRate, cfg.maxTurnRate);
+                // Unity 로컬 X의 +회전은 기수를 내린다. 마우스 축만 실제 시간으로 보간/적분한다.
+                float mouseResponse = 1f - Mathf.Exp(-cfg.turnResponse * mouseDt);
+                angularVelocity.x = Mathf.Lerp(angularVelocity.x, -lookRate.y, mouseResponse);
+                angularVelocity.y = Mathf.Lerp(angularVelocity.y, lookRate.x, mouseResponse);
+                rotationDegrees.x = angularVelocity.x * mouseDt;
+                rotationDegrees.y = angularVelocity.y * mouseDt;
+            }
+            // Q/E 롤은 누르는 동안 계속되는 조종이므로 추력과 같이 게임 시간을 쓴다.
+            angularVelocity.z = Mathf.Lerp(angularVelocity.z, -inp.Roll * cfg.rollRate, 1f - Mathf.Exp(-cfg.turnResponse * dt));
+            rotationDegrees.z = angularVelocity.z * dt;
+            rotation = Quaternion.Normalize(rotation * Quaternion.Euler(rotationDegrees));
 
             // 수평 자동 보정: 천체 근처에서 롤 입력이 없으면 롤을 지표에 수평으로 되돌린다
             if (LevelOn && near && Mathf.Abs(inp.Roll) < 0.01f)
