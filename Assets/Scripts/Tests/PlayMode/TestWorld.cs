@@ -41,6 +41,8 @@ namespace ProjectMeteor.Tests
         public bool RepairPressed { get; set; }
         public bool FlightTogglePressed { get; set; }
         public bool InfiniteResourcesTogglePressed { get; set; }
+        public bool InventoryPressed { get; set; }
+        public bool ShiftHeld { get; set; }
     }
 
     /// <summary>
@@ -377,9 +379,17 @@ namespace ProjectMeteor.Tests
         /// 포탑 12 · 레이더 10 · 발사대 14 · 레이저 18 · 보호막 15 · 핵 30 은 이 생산 하나로 효율 100% 가 된다. 시설이 같은 천체(행성) 위에 있어야 한다.
         /// </summary>
         public void Fund(int wood, int ore) => Fund(Gm.Wallet, wood, ore);
-        public static void Fund(Wallet wallet, int wood, int ore) => wallet.Add(new ResourceCost(wood, ore));
+        public static void Fund(Wallet wallet, int wood, int ore)
+        {
+            var amount = new ResourceCost(wood, ore);
+            ResourceCost expected = wallet.Balance + amount;
+            // Explicit fixture preparation only: normal Game/collection never expands its inventory.
+            wallet.Inventory.EnsureStorageCapacityForFixture(amount);
+            wallet.Add(amount);
+            Assert.AreEqual(expected, wallet.Balance, "fixture funds must be stored in full, in ordinary stacks");
+        }
         public void Drain() => Drain(Gm.Wallet);
-        public static void Drain(Wallet wallet) => wallet.TrySpend(wallet.Balance);
+        public static void Drain(Wallet wallet) => Assert.IsTrue(wallet.TrySpendNormally(wallet.Balance));
         public void SetFunds(int wood, int ore) => SetFunds(Gm.Wallet, wood, ore);
         public static void SetFunds(Wallet wallet, int wood, int ore) { Drain(wallet); Fund(wallet, wood, ore); }
         public ResourceCost LeaveShort(ResourceCost cost, ResourceKind lacking = ResourceKind.Ore, int shortage = 1)
@@ -442,6 +452,13 @@ namespace ProjectMeteor.Tests
                 if (planetGo != null) Object.DestroyImmediate(planetGo);
             }
             if (Config != null) Object.DestroyImmediate(Config);
+
+            // Full-inventory refunds may have created pickups while fixture buildings were being removed.
+            // Destroy those objects too; clearing the registry alone would leak them into the next world.
+            foreach (Debris d in Debris.All.ToArray())
+            {
+                if (d != null) Object.DestroyImmediate(d.gameObject);
+            }
 
             Building.All.Clear();
             Meteor.Active.Clear();

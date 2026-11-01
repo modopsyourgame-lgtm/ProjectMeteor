@@ -442,3 +442,11 @@ NukeEffects는 기존 Fx 진입점에서 호출하며 카메라 진동은 Player
 - SimulationLoop의천체갱신뒤Ships→Player입력스텝을추가했다. firstStep/mouseSeconds로각도·토글은렌더프레임한번,이동/중력/추력/롤은h마다. 선박3인자Step는XY관성도실시간1회이고기존2인자Step/Tick는옛장프레임분할을보존한다. 일반Update는Driving가드로이중구동을막는다.
 - 채집/철거의공개Step dt는전달게임초이며배율을다시곱하지않는다. 실제Update만GameplayDeltaTime으로실제로소비한FrameGameSeconds를읽는다. 이값은BeginFrame/RunFrame진입때0초기화해pause나invaliddt에서직전값이새지않게한다. Camera/마우스/권총/연출은실시간이다.
 - 전체Edit700/700·Play1095/1095/C#0/0. 비개발Player스크립트컴파일검사는실제optionsNone+별도Runtime바이트로드로개발게이트false를확인하며출시실행기는실행하지않았다. EditMode의실제키입력시험은원본InputSettings를수정하지말고복제+RUN_PLAYER_UPDATES_IN_EDIT_MODE를사용/finally원상복원한다.
+
+## 6차 3단계 — 인벤토리·핫바
+
+- schema32는GameConfig.inventory의정의/30storage/9hotbar/자원stack500을보존한다. 실제저장은InventoryState이며Wallet은그합계·원자결제facade다. gm.Inventory는항상현재Wallet.Inventory를읽는다. 도구는선택슬롯의useKind를사용하고빈칸/자원이면None이다. B메뉴의숫자/휠우선권을유지한다.
+- I는비정지모달, F10은가방을닫고기존정지설정을연다. 공용EventSystem을재사용한다. UI전환프레임소비와FireHeld해제대기는별도이며다음지도병합때둘다유지해야한다. HUD가먼저파괴되는경우InventoryView를안전하게분리/재부착한다.
+- ResourceDelivery.GiveOrDrop은실제수용량만인벤토리에넣고나머지는원래천체/지점의Debris에보존한다. Loot/Refund/Starting을구분해환불·초기금재수집을채집소득으로세지않는다. F6는비용만생략하며용량·사망손실은정상규칙이다. 큰기존준비금fixture는명시EnsureStorageCapacityForFixture로정상500스택공간만확대한다. 기본세계/밸런스에서는확대금지다.
+- HudTimer의비활성Interactor준비에count/amount만reflection설정하면typed NearbyDebrisResources가누락된다. 실제landed Debris생성→CountNearbyDebris조회로세값을함께갱신해야한다. 재개R1은원래+30/우선순위기준을그대로유지해수정했다.
+- p6s3_resume_r1 전체Edit747/747·Play1140/1140·compile/build/Edit/Play C#0/0, 실제출시스크립트컴파일포함이다. 새inventory경제/UI와기존HUD실패가모두실행됐다. 사진/범위별할당·검증한계는Phase6Report를따른다. 별도지도WIP와stash는보존하며후속map은33이다.

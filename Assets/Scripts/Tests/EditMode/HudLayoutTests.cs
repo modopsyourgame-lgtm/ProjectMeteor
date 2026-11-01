@@ -20,6 +20,26 @@ namespace ProjectMeteor.Tests
         };
 
         [Test]
+        public void TheHotbarAndOpenInventory_KeepAllRetainedPanelsSeparate_AtEverySupportedResolution()
+        {
+            var cfg = new HudConfig { shieldListMaxLines = 5 };
+            foreach (Vector2Int resolution in Resolutions)
+            {
+                Vector2 canvas = HudLayout.CanvasSize(resolution.x, resolution.y);
+                var shown = new List<NamedRect>();
+                foreach (NamedRect panel in HudLayout.Panels(canvas, cfg))
+                {
+                    if (panel.Name == "Target" || panel.Name == "Crosshair" || panel.Name == "BuildMenu" || panel.Name == "Prompt" || panel.Name == "ShipPanel") continue;
+                    shown.Add(panel.Name == "Toast" ? new NamedRect("Toast", HudLayout.InventoryToast.ToRect(canvas)) : panel);
+                }
+                shown.Add(new NamedRect("Inventory", HudLayout.Inventory.ToRect(canvas)));
+                foreach (NamedRect panel in shown) Assert.IsTrue(HudLayout.Inside(panel.Rect, canvas), resolution + " " + panel.Name);
+                for (int i = 0; i < shown.Count; i++) for (int j = i + 1; j < shown.Count; j++)
+                    Assert.IsFalse(HudLayout.Overlaps(shown[i].Rect, shown[j].Rect), resolution + " " + shown[i].Name + "/" + shown[j].Name);
+            }
+        }
+
+        [Test]
         public void TheCanvasSize_FollowsTheCanvasScalerRule()
         {
             // 16:9 는 해상도와 무관하게 참조 해상도 1920x1080 과 같은 캔버스다
@@ -145,8 +165,9 @@ namespace ProjectMeteor.Tests
                 // 조종 중에는 십자선 · 조준 정보 · 건설 메뉴가 숨지만 (3차 2단계), 전부 한꺼번에 켠 채로도 겹치지 않게 잡았다 - 그래서 무엇이 숨든 안전하다.
                 List<NamedRect> panels = HudLayout.Panels(canvas, hud);
                 AssertInsideAndDisjoint(panels, canvas, res + " 최대 상태");
-                Assert.AreEqual(12, panels.Count, "상단 3 + 상태 + 좌하단 + 안내 + 알림 + 십자선 + 조준 + 건설 메뉴 + 체력 + 우주선 계기");
+                Assert.AreEqual(13, panels.Count, "상단 3 + 상태 + 좌하단 + 안내 + 알림 + 십자선 + 조준 + 건설 메뉴 + 체력 + 우주선 계기 + 핫바");
                 Assert.IsTrue(panels.Exists(p => p.Name == "ShipPanel"), "우주선 계기 패널이 목록에 있다");
+                Assert.IsTrue(panels.Exists(p => p.Name == "Hotbar"), "실제 아홉 칸 핫바가 목록에 있다");
 
                 report.Append(res.x).Append('x').Append(res.y).Append(" 캔버스 ").Append(canvas.x.ToString("F1")).Append('x').Append(canvas.y.ToString("F1")).Append(" 패널 ")
                     .Append(panels.Count).Append("개 겹침 0; ");

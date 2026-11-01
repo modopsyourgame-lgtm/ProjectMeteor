@@ -210,7 +210,7 @@ namespace ProjectMeteor.Tests
             {
                 Vector3 padDir = PerfGeometry.Offset(c.Gm.Planet, c.SpawnUp, 40f, c.SpawnForward);
                 LaunchPad pad = GameSceneDecor.Spawn<LaunchPad>(c.Gm, c.Gm.Catalog.launchPadPrefab, padDir);
-                if (!c.Gm.Wallet.CanAfford(c.Gm.Ships.BuildCost)) c.Gm.Wallet.Add(c.Gm.Ships.BuildCost);
+                if (!c.Gm.Wallet.CanAfford(c.Gm.Ships.BuildCost)) TestWorld.Fund(c.Gm.Wallet, c.Gm.Ships.BuildCost.Wood, c.Gm.Ships.BuildCost.Ore);
                 Assert.IsTrue(c.Gm.Ships.UseShipyard(pad, c.Player));
                 c.Ship = c.Gm.Ships.Ship;
                 Assert.IsNotNull(c.Ship);

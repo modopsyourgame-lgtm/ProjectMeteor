@@ -281,7 +281,7 @@ namespace ProjectMeteor.Tests
             Assert.Greater(hud.DetectionMarkerCount, 0, "탐지 마커도 같은 호출 안에서 갱신된다");
 
             // ③ 우주선 옆에서 탑승 안내가 떠 있는 정상 상태 (3차 2단계). 프레임을 지나지 않고 같은 프레임에서 잰다 (플레이어가 건조소 충돌체에 밀려나지 않게)
-            Gm.Wallet.Add(Gm.Ships.BuildCost);
+            TestWorld.Fund(Gm.Wallet, Gm.Ships.BuildCost.Wood, Gm.Ships.BuildCost.Ore);
             LaunchPad pad = world.SpawnLaunchPad(TestWorld.Dir(250f, 20f));
             Spaceship ship = HudShipTestUtil.BuildShip(world, pad);
             HudShipTestUtil.WalkToBoardSocket(world, ship);
@@ -351,7 +351,7 @@ namespace ProjectMeteor.Tests
             hud.RefreshNow();
             Assert.AreEqual(++expected, hud.MenuWriteCount, "지갑 0: 살 수 있는 도구가 바뀌었다");
             StringAssert.Contains(warnTag, hud.MenuContent);
-            Gm.Wallet.Add(Gm.Buildings.CostOf(BuildingKind.Pylon));   // 송전탑과 나무 위주 기둥은 살 수 있고, 광석 60이 필요한 포탑은 살 수 없다.
+            TestWorld.Fund(Gm.Wallet, Gm.Buildings.CostOf(BuildingKind.Pylon).Wood, Gm.Buildings.CostOf(BuildingKind.Pylon).Ore);   // 송전탑과 나무 위주 기둥은 살 수 있고, 광석 60이 필요한 포탑은 살 수 없다.
             hud.RefreshNow();
             Assert.AreEqual(++expected, hud.MenuWriteCount);
             StringAssert.DoesNotContain(warnTag, LineWith(hud.MenuContent, "[8]"), "송전탑은 살 수 있다");

@@ -76,6 +76,11 @@ namespace ProjectMeteor
         public static readonly UiBox Crosshair = new UiBox(0.5f, 0.5f, 0.5f, 0.5f, 0f, 0f, 32f, 32f);
         public static readonly UiBox Prompt = new UiBox(0.5f, 0f, 0.5f, 0f, 0f, 150f, 900f, 40f);
         public static readonly UiBox Toast = new UiBox(0.5f, 0f, 0.5f, 0f, 0f, 200f, 900f, 44f);
+        public const int HotbarViewSlots = 9, StorageViewSlots = 30, StorageColumns = 6;
+        public const float InventorySlotSize = 64f, InventorySlotGap = 8f;
+        public static readonly UiBox Hotbar = new UiBox(.5f, 0f, .5f, 0f, 0f, 24f, 664f, 88f);
+        public static readonly UiBox Inventory = new UiBox(.5f, .5f, .5f, .5f, 0f, -140f, 520f, 440f);
+        public static readonly UiBox InventoryToast = new UiBox(.5f, 0f, .5f, 0f, 0f, 120f, 900f, 44f);
 
         /// <summary>
         /// 조준 건물 정보 패널 (십자선 오른쪽). 3차 3단계: 모든 건물에 '전선 연결 n/m' 줄이 하나 더 생겨 한 줄(글자 21에서 약 28px)씩 커졌다 -
@@ -228,6 +233,7 @@ namespace ProjectMeteor
             list.Add(new NamedRect("BuildMenu", BuildMenu.ToRect(canvas)));
             list.Add(new NamedRect("Vitals", Vitals.ToRect(canvas)));
             list.Add(new NamedRect("ShipPanel", ShipPanel(hud, ShipPanelRows).ToRect(canvas)));
+            list.Add(new NamedRect("Hotbar", Hotbar.ToRect(canvas)));
             return list;
         }
 

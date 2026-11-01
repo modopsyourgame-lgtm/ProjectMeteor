@@ -95,7 +95,7 @@ namespace ProjectMeteor.Tests
             Placement poor = svc.EvaluateAt(world.SurfacePoint(dir), Vector3.forward, null, BuildingKind.LaunchPad);
             Assert.AreEqual(PlaceResult.NotEnoughResources, poor.Result);
             Assert.IsNull(svc.Place(BuildingKind.LaunchPad, poor));
-            world.Gm.Wallet.Add(missing);
+            TestWorld.Fund(world.Gm.Wallet, missing.Wood, missing.Ore);
             Building placed = svc.Place(BuildingKind.LaunchPad, svc.EvaluateAt(world.SurfacePoint(dir), Vector3.forward, null, BuildingKind.LaunchPad));
             Assert.IsNotNull(placed);
             Assert.AreEqual(0, world.Gm.Wallet.Amount, "정확히 비용만큼 지불");

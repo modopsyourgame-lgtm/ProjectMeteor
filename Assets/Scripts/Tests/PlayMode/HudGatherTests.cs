@@ -25,6 +25,30 @@ namespace ProjectMeteor.Tests
         }
 
         [UnityTest]
+        public IEnumerator EmptyOrResourceSlots_HaveNoTool_AndTheAdapterDoesNotCreateAMissingPistol()
+        {
+            yield return Setup();
+            scene.Gm.Inventory.SelectHotbar(2); hud.RefreshNow();
+            Assert.AreEqual(HeldTool.None, scene.Gather.Tool);
+            Assert.AreEqual(GatheringController.EmptyHint, hud.PromptContent);
+            Assert.IsTrue(scene.Gm.Inventory.TryMoveOrMergeOrSwap(new SlotRef(InventoryArea.Hotbar, 0), new SlotRef(InventoryArea.Storage, 29)));
+            int version = scene.Gm.Inventory.Version;
+            scene.Gather.SelectTool(HeldTool.Pistol);
+            Assert.AreEqual(2, scene.Gm.Inventory.SelectedIndex);
+            Assert.AreEqual(HeldTool.None, scene.Gather.Tool);
+            Assert.AreEqual(version, scene.Gm.Inventory.Version, "a missing hotbar tool adapter never creates or moves an item");
+            Assert.IsTrue(scene.Gm.Inventory.TryAdd(ItemId.Ore, 1));
+            int oreSlot = -1;
+            for (int i = 0; i < scene.Gm.Inventory.StorageCount; i++)
+                if (scene.Gm.Inventory.GetSlot(new SlotRef(InventoryArea.Storage, i)).Id == ItemId.Ore) { oreSlot = i; break; }
+            Assert.GreaterOrEqual(oreSlot, 0);
+            Assert.IsTrue(scene.Gm.Inventory.TryMoveOrMergeOrSwap(new SlotRef(InventoryArea.Storage, oreSlot), new SlotRef(InventoryArea.Hotbar, 2)));
+            hud.RefreshNow();
+            Assert.AreEqual(HeldTool.None, scene.Gather.Tool);
+            Assert.AreEqual(GatheringController.EmptyHint, hud.PromptContent);
+        }
+
+        [UnityTest]
         public IEnumerator ARealGatherHold_ReusesTheNamedBar_AndTheSteadyControllerAndHudAllocateNothing()
         {
             yield return Setup();

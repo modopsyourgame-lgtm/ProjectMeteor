@@ -90,6 +90,8 @@ namespace ProjectMeteor
             IsDead = true;
             gm.Stats.PlayerDeaths++;
             gm.Wallet.TrySpendNormally(HealthMath.DeathLoss(gm.Wallet.Balance, gm.Config.health.deathResourceLossRatio));
+            gm.Inventory.SelectHotbar(0);
+            if (gm.InventoryUi != null) gm.InventoryUi.Close();
             gm.Dev.TrySetFlight(false);
             float delay = gm.Config.health.respawnSeconds;
             if (!(delay >= 0) || float.IsInfinity(delay)) delay = 5;

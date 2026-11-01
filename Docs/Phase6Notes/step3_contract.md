@@ -1,6 +1,12 @@
 # 6차 3단계 계약 — 인벤토리와 핫바
 
-상태: **2단계 최종 게이트 중 작성한 구현 전 계약 초안**. 3단계 제품/시험 구현은 아직 시작하지 않았다. 2단계 검증·커밋과 공유 파일 변경을 끝낸 뒤 아래 소유자가 구현한다. 사용자 채팅 원문이 우선이며 읽기 전용 계획의 별도 ItemCatalog SO 제안은 이 계약으로 대체한다.
+## 2026-11-02 재개 계약
+
+- 사용자 재개 지시에 따라 기존3WIP를 원본에서 마무리한 후32로 먼저 커밋한다. 지도는 별도 읽기 전용 작업 트리/백업에서 다음 단계에 병합하며33을 사용한다. 원본과 지도 코드/자산은 각각19f26a2/e2ee210과 같고, 이전 최종 Report/Log만 백업 이후 갱신된 상태로 시작했다. 모든 stash와 지도 폴더/브랜치를 보존한다.
+- 확정된 HUD 시험 준비 오류는 실제 착지 파편10+20을 만들고, 비활성 Interactor의 실제 CountNearbyDebris 조회를 호출해 세 필드를 함께 갱신한다. 기대문구 광석+30/안내우선순위는 유지하고 count2/int30/pair(0,30)도 함께 단정한다. 사라짐은 파편 활성 상태를 바꾸고 같은 조회로 검사한다. 제품에 시험 전용 setter를 추가하지 않는다.
+- 재개 후 수정은 새 두 회차 한도를 적용한다. 두 번 연속 실패하면 의존 없는 다음 단계로 건너뛰지 않고 전체 작업을 중단·보고한다. compile/build→출시 구성 포함 전체Edit→전체Play→독립검토→문서/커밋 순서를 유지한다. 아래의 '미실행/구현중'은 작성 당시 이력이다.
+
+상태: **구현 중 계약**. 선행46b03c6(SUL2단계)와 clean/Unity 없음 확인 후 root 공유 파일부터 작성하고 구현을 시작했다. 아직3단계 Unity 게이트는 실행하지 않았다. 사용자 채팅 원문이 우선이며 읽기 전용 계획의 별도 ItemCatalog SO 제안은 이 계약으로 대체한다.
 
 ## 데이터와 공개 경계
 
@@ -53,11 +59,11 @@
 - UI: GameInput, InventoryController/View/Slot, Gathering/Pistol 선택/시각, HudLayout/HudView 및 실제 UI 촬영. 공유 파일을 root가 먼저 만들고 API를 합의한 후 시작한다.
 - tests: 새 독립 통합시험과 기존 fixture 전환. 소유 파일은 실제 시작 메시지로 세분화하며 구현자와 다른 사람이 최종 소스를 검토한다. 기존 시험 지도는 step3_test_map.md다.
 - 필수 경계: 499/500/501, 마지막 빈칸 pair 원자성, 한 성분 부족, 양방향 이동/교환/Shift, Hotbar 자원 결제, 전량/부분/0수집 원본 보존, 같은 천체의 환불 바닥·실지불 rollback, 전체 합계 사망 손실, 기본 도구/None/B 우선/탑승, 실제 I/포인터/커서/시간 계속/자동 결제 중 drag 취소, 설정과 EventSystem 재진입, 6해상도/21:9·양성 대조 후 warm 할당.
-- compile0/0 → build0/0 → 전체Edit/Play → 독립 검토/로그/보고서 → SUL `[6차-3단계]` 커밋. 기존 검사 삭제·완화·skip 금지, 보정2회 제한과 실패 로그 보존. 현재는 이 모든 3단계 구현/게이트가 미실행이다.
+- compile0/0 → build0/0 → 전체Edit/Play → 독립 검토/로그/보고서 → SUL `[6차-3단계]` 커밋. 기존 검사 삭제·완화·skip 금지, 보정2회 제한과 실패 로그 보존. 현재 구현 중이며 3단계 Unity 게이트는 미실행이다.
 
 ## 초안 교차 검토 후 확정할 공개 이름
 
-아래는 3단계 시작 시 root 공유 파일에 먼저 선언할 계약이다. 아직 제품 구현은 아니다.
+아래는 3단계 시작 시 root 공유 파일부터 적용한 공개 계약이다. 검증 완료를 뜻하지 않는다.
 
 - root는 `ItemTypes.cs`에 ItemId/ItemUseKind/InventoryArea와 readonly ItemStack(Id,Count)/SlotRef(Area,Index)를 만든다. GameConfig 쪽 ItemDefinition 필드는 id/name/icon/maxStack/useKind다. runtime 소유자는 타입을 중복 선언하지 않는다.
 - `InventoryState(InventoryConfig, bool initializeTools=true)`가 기본 도구를 seed한다. 기존 독립 Wallet 호환 생성자는 initializeTools=false인 backing을 사용한다. 순수 상태 API는 GetSlot/GetDefinition/Count/Balance/Version/event Action Changed/SelectedIndex/SelectedUse, CanAdd/TryAdd(ResourceCost),TryAdd(ItemId,int),AddPartial(ResourceCost)→accepted,CanTake/TryTake(ResourceCost),TryMoveOrMergeOrSwap(SlotRef,SlotRef)→bool,TryQuickMove(SlotRef)→bool,SelectHotbar(int)→bool,CycleHotbar(int)다.

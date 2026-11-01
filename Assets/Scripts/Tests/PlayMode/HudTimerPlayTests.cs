@@ -33,8 +33,7 @@ namespace ProjectMeteor.Tests
         const string Nothing = "운석 착탄까지 -";
 
         static readonly PropertyInfo AimProperty = typeof(PlayerInteractor).GetProperty("AimedBuilding");
-        static readonly PropertyInfo DebrisCountProperty = typeof(PlayerInteractor).GetProperty("NearbyDebrisCount");
-        static readonly PropertyInfo DebrisAmountProperty = typeof(PlayerInteractor).GetProperty("NearbyDebrisAmount");
+        static readonly MethodInfo CountDebrisMethod = typeof(PlayerInteractor).GetMethod("CountNearbyDebris", BindingFlags.Instance | BindingFlags.NonPublic);
         static readonly PropertyInfo SiloStateProperty = typeof(NukeSilo).GetProperty("State");
         // 웨이브 매니저의 private 상태: 대기 중인 운석 목록(Pending 구조체: Time = 생성할 웨이브 시계 시각, Size)과 웨이브 시계(elapsed, double)
         static readonly FieldInfo WavePendingField = typeof(WaveManager).GetField("pending", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -706,13 +705,26 @@ namespace ProjectMeteor.Tests
             Aim(turret);
             Assert.AreEqual(HudView.DemolishHintText, hud.PromptContent, "구성: 건물을 바라보면 철거 안내");
 
+            // Use the real nearby-item query so count, legacy amount and typed resources agree.
+            Debris first = Debris.SpawnItem(Gm, Gm.Planet, Gm.Player.transform.position, ItemId.Ore, 10, landImmediately: true);
+            Debris second = Debris.SpawnItem(Gm, Gm.Planet, Gm.Player.transform.position, ItemId.Ore, 20, landImmediately: true);
+            Assert.IsNotNull(first);
+            Assert.IsNotNull(second);
+            void QueryDebris(bool present)
+            {
+                first.gameObject.SetActive(present);
+                second.gameObject.SetActive(present);
+                CountDebrisMethod.Invoke(interactor, new object[] { Gm.Config.player.pickupRadius });
+                Assert.AreEqual(present ? 2 : 0, interactor.NearbyDebrisCount);
+                Assert.AreEqual(present ? 30 : 0, interactor.NearbyDebrisAmount);
+                Assert.AreEqual(new ResourceCost(0, present ? 30 : 0), interactor.NearbyDebrisResources);
+            }
+
             // 파편 줍기 안내가 더 높다
-            DebrisCountProperty.SetValue(interactor, 2);
-            DebrisAmountProperty.SetValue(interactor, 30);
+            QueryDebris(true);
             hud.RefreshNow();
             Assert.AreEqual("[E] 파편 줍기  (광석 +30)", hud.PromptContent, "파편 줍기가 철거 안내보다 먼저");
-            DebrisCountProperty.SetValue(interactor, 0);
-            DebrisAmountProperty.SetValue(interactor, 0);
+            QueryDebris(false);
             hud.RefreshNow();
             Assert.AreEqual(HudView.DemolishHintText, hud.PromptContent, "파편이 없으면 다시 철거 안내");
 
@@ -724,8 +736,7 @@ namespace ProjectMeteor.Tests
             Aim(turret);
 
             // 길게 누르는 중의 진행 라벨은 모든 안내보다 높다
-            DebrisCountProperty.SetValue(interactor, 2);
-            DebrisAmountProperty.SetValue(interactor, 30);
+            QueryDebris(true);
             HoldDemolish(turret, 0.4f);
             hud.RefreshNow();
             Assert.AreEqual("철거 40%  " + turret.DisplayName, hud.PromptContent, "진행 라벨이 파편 줍기 안내보다 먼저");
@@ -734,7 +745,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual("[E] 파편 줍기  (광석 +30)", hud.PromptContent, "놓으면 다시 파편 줍기");
 
             // 조작이 멈춰 있으면(커서가 풀렸으면) 조작 재개 안내가 가장 높고 철거 안내는 없다
-            DebrisCountProperty.SetValue(interactor, 0);
+            QueryDebris(false);
             hud.RefreshNow();
             Assert.AreEqual(HudView.DemolishHintText, hud.PromptContent);
             Gm.CursorLockEnabled = true;

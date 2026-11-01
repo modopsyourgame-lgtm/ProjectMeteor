@@ -210,7 +210,7 @@ namespace ProjectMeteor.Tests
                 Placement poor = svc.EvaluateAt(world.SurfacePoint(dir), Vector3.forward, null, kind);
                 Assert.AreEqual(PlaceResult.NotEnoughResources, poor.Result, kind + ": 비용 " + cost + " 보다 1 모자람");
                 Assert.IsNull(svc.Place(kind, poor));
-                world.Gm.Wallet.Add(missing);
+                TestWorld.Fund(world.Gm.Wallet, missing.Wood, missing.Ore);
                 Placement exact = svc.EvaluateAt(world.SurfacePoint(dir), Vector3.forward, null, kind);
                 Assert.AreEqual(PlaceResult.Ok, exact.Result, kind + ": 비용과 같으면 가능");
                 ResourceCost exactBalance = world.Gm.Wallet.Balance;

@@ -62,6 +62,8 @@ namespace ProjectMeteor
         {
             result = Check(a, b, out _, out int cost);
             if (result != WireCheck.Ok) return false;
+            CelestialBody refundBody = a.Body;
+            Vector3 refundPoint = a.transform.position;
             if (!gm.Wallet.TrySpend(new ResourceCost(cost, 0), out ResourceCost paid))
             {
                 result = WireCheck.Funds;
@@ -69,7 +71,7 @@ namespace ProjectMeteor
             }
             if (!gm.Power.Connect(a, b, cost))
             {
-                gm.Wallet.Add(paid); // Only refund what this attempt actually paid.
+                gm.GiveOrDrop(paid, refundBody, refundPoint);
                 result = WireCheck.Self;
                 return false;
             }
@@ -144,7 +146,7 @@ namespace ProjectMeteor
             {
                 // 미리 잰 기대와 실제 고정점이 어긋나 연결이 실패하면 기둥을 치우고 기둥 비용을 돌려준다 (자원을 잃지 않는다)
                 built.Dismantle();
-                gm.Wallet.Add(polePaid);
+                gm.GiveOrDrop(polePaid, placement.Body, placement.Point);
                 result = connect;
                 return false;
             }

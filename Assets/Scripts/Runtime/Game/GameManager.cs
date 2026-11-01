@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
@@ -73,6 +75,7 @@ namespace ProjectMeteor
         static readonly ICursorControl DefaultCursorControl = new UnityCursorControl();
         ICursorControl cursorControl = DefaultCursorControl;
         int cursorLockFrame = -1;
+        int uiInputFrame = -1;
         float toastUntil;
         float gameOverAt;
         PlayerHealth playerHealth;
@@ -84,6 +87,8 @@ namespace ProjectMeteor
         public IReadOnlyList<Asteroid> Asteroids => asteroids;
         public Camera MainCamera => mainCamera != null ? mainCamera : Camera.main;
         public Wallet Wallet { get; private set; }
+        public InventoryState Inventory => Wallet != null ? Wallet.Inventory : null;
+        public InventoryController InventoryUi { get; private set; }
         public PowerNetwork Power { get; private set; }
         public BuildingService Buildings { get; private set; }
         /// <summary>전선 규칙 서비스 (3차 3단계): 길이 · 연결 수 · 비용 판정, 지불 · 환불, 빈 땅 클릭 자동 기둥, 우클릭 철거 선택</summary>
@@ -160,7 +165,7 @@ namespace ProjectMeteor
         public bool InputLive =>
             State == GameState.Playing
             && (!lockCursor || cursorControl.LockState == CursorLockMode.Locked)
-            && Time.frameCount != cursorLockFrame;
+            && Time.frameCount != cursorLockFrame && Time.frameCount != uiInputFrame;
 
         /// <summary>
         /// 모달 패널이 열려 있는가 (2차 8단계에 로켓 목적지 선택 화면을 위해 생겼다). 열려 있는 동안 플레이어 이동 · 시점 · 사격 · 건설 · 상호작용 입력이 막힌다 (<see cref="PlayerControlActive"/>).
@@ -210,13 +215,14 @@ namespace ProjectMeteor
             PlayTime = 0.0;
 
             Dev = new DevToolState(this);
-            Wallet = new Wallet(ResourceCost.FromTotal(config.economy.startingResources, config.economy.startingWood), () => Dev.InfiniteResourcesEnabled);
+            ResourceCost startingItems = ResourceCost.FromTotal(config.economy.startingResources, config.economy.startingWood);
+            Wallet = new Wallet(new InventoryState(config.inventory), () => Dev.InfiniteResourcesEnabled);
             // 송전탑 연결 반경은 설정 값을 재계산 때마다 읽는다 (2차 6단계). 지불한 전선이 철거 · 건물 파괴로 사라지면 그 자원을 지갑에 돌려주고 알린다 (3차 3단계)
-            Power = new PowerNetwork(() => config.pylon.radius, refund =>
+            Power = new PowerNetwork(() => config.pylon.radius, null, () => config, (refund, body, point) =>
             {
-                Wallet.Add(new ResourceCost(refund, 0));
+                GiveOrDrop(new ResourceCost(refund, 0), body, point);
                 Toast("전선 환불 나무 +" + refund);
-            }, () => config);
+            });
             if (Building.All.Count > 0) Power.MarkLinksDirty();  // 게임보다 먼저 활성화된 건물(씬에 둔 건물)이 있으면 첫 질의 때 한 번 계산한다
             Buildings = new BuildingService(this);
             Wiring = new WireService(this);
@@ -235,6 +241,8 @@ namespace ProjectMeteor
             fxGo.AddComponent<NukeEffects>().Init(this);
             Settings = gameObject.AddComponent<SettingsMenu>();
             Settings.Init(this, settingsPrefix);
+            InventoryUi = gameObject.AddComponent<InventoryController>();
+            InventoryUi.Init(this);
 
             if (catalog != null && catalog.starMaterial != null && config.fx.starCount > 0)
             {
@@ -278,6 +286,9 @@ namespace ProjectMeteor
             Vector3 startingDirection = ChooseSpawnDirection();
             if (spawnHeadquarters) SpawnStartingHeadquarters(startingDirection);
             if (spawnPlayer) SpawnPlayer(startingDirection);
+            Vector3 initialDirection = Player != null ? planet.UpAt(Player.transform.position)
+                : Headquarters != null ? HeadquartersExitDirection() : startingDirection.normalized;
+            GiveOrDrop(startingItems, planet, planet.Center + initialDirection * (planet.Radius + config.fx.debrisRestHeight), ResourceDropSource.Starting);
             if (spawnResources)
             {
                 Resources = gameObject.AddComponent<ResourceField>();
@@ -420,6 +431,7 @@ namespace ProjectMeteor
             gameOverAt = Time.unscaledTime;
             State = GameState.GameOver;
             Waves.Running = false;
+            InventoryUi?.Close();
             if (Ships != null) Ships.Cancel(); // 조종 중이었다면 정리한다 (플레이어를 우주선에서 내려 둔다)
             UnlockCursor();
             StateChanged?.Invoke(State);
@@ -431,7 +443,9 @@ namespace ProjectMeteor
             if (Dev != null) Dev.ToggleInput();
             if (Sim != null) Sim.BeginFrame();
             if (!SimulationLoop.IsDriving) AdvancePlayTime(Time.deltaTime);
+            if (GameInput.SettingsPressed) InventoryUi?.Close();
             if (Settings != null && Settings.HandleInput()) return;
+            if (InventoryUi != null && InventoryUi.HandleInput()) return;
 
             if (State == GameState.GameOver)
             {
@@ -444,7 +458,7 @@ namespace ProjectMeteor
             {
                 if (ShouldUnlockCursor(GameInput.UnlockCursorPressed, ModalOpen)) UnlockCursor(); // 모달 패널이 열려 있으면 Esc 는 패널 취소에 쓴다 (커서는 그대로)
             }
-            else if (GameInput.FirePressed && Application.isFocused)
+            else if (!ModalOpen && GameInput.FirePressed && Application.isFocused)
             {
                 LockCursor();
             }
@@ -471,6 +485,27 @@ namespace ProjectMeteor
             cursorControl.LockState = CursorLockMode.None;
             cursorControl.Visible = true;
         }
+
+        /// <summary>UI 전환/클릭 프레임은 커서 잠금 OFF인 경우에도 월드 입력으로 재사용하지 않는다.</summary>
+        public void ConsumeUiInput() => uiInputFrame = Time.frameCount;
+
+        public EventSystem EnsureUiEventSystem()
+        {
+            EventSystem events = EventSystem.current;
+            if (events == null)
+            {
+                var go = new GameObject("UI EventSystem");
+                go.transform.SetParent(transform, false);
+                events = go.AddComponent<EventSystem>();
+            }
+            if (events.GetComponent<BaseInputModule>() == null)
+                events.gameObject.AddComponent<InputSystemUIInputModule>().AssignDefaultActions();
+            return events;
+        }
+
+        public DeliveryResult GiveOrDrop(ResourceCost amount, CelestialBody body, Vector3 point,
+            ResourceDropSource source = ResourceDropSource.Refund)
+            => ResourceDelivery.GiveOrDrop(this, amount, body, point, source);
 
         /// <summary>HUD 하단에 잠깐 보이는 안내 문구.</summary>
         public void Toast(string message)

@@ -24,7 +24,7 @@ namespace ProjectMeteor.Tests
             Assert.IsNotNull(gm.Ships, "GameManager.Ships (우주선 시스템)가 있어야 한다");
             Assert.IsNotNull(world.Catalog.spaceshipPrefab, "카탈로그에 우주선 프리팹이 있어야 한다. 먼저 'ProjectMeteor > Build Prototype (assets + scene)' (build 모드)를 실행하세요.");
             ResourceCost cost = gm.Ships.BuildCost;
-            if (!gm.Wallet.CanAfford(cost)) gm.Wallet.Add(cost);
+            if (!gm.Wallet.CanAfford(cost)) TestWorld.Fund(gm.Wallet, cost.Wood, cost.Ore);
             Assert.IsTrue(gm.Ships.UseShipyard(pad, gm.Player), "건조소에서 E: 우주선 건조 (마지막 메시지 '" + gm.Ships.LastMessage + "')");
             Assert.IsTrue(gm.Ships.Exists, "건조한 우주선이 있다 (마지막 메시지 '" + gm.Ships.LastMessage + "')");
             Spaceship ship = gm.Ships.Ship;
@@ -619,7 +619,7 @@ namespace ProjectMeteor.Tests
             StringAssert.DoesNotContain("비행 시간", targetText);
 
             // ② 자원이 충분하면 경고색이 없다
-            Gm.Wallet.Add(missing);
+            TestWorld.Fund(Gm.Wallet, missing.Wood, missing.Ore);
             hud.RefreshNow();
             Assert.AreEqual(HudView.ShipBuildPromptText(cost, true), hud.PromptContent);
             Assert.AreEqual("[E] 우주선 건조 (비용 " + cost + ")", hud.PromptContent);

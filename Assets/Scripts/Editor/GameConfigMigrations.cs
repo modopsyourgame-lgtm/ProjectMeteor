@@ -199,6 +199,10 @@ namespace ProjectMeteor.EditorTools
             {
                 if (c.planetSurface == null) c.planetSurface = new PlanetSurfaceConfig();
             }),
+            new Step(32, "6차3단계: 아이템 정의·인벤토리·핫바. 기존 수치와 사용자 정의 보존", c =>
+            {
+                if (c.inventory == null) c.inventory = new InventoryConfig();
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

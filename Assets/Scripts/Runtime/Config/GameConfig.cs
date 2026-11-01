@@ -68,10 +68,36 @@ namespace ProjectMeteor
         public EnemyConfig enemy = new EnemyConfig();
         public NestConfig nest = new NestConfig();
         public InvasionConfig invasion = new InvasionConfig();
+        [Tooltip("6차: 실제 아이템 슬롯과 정의. 인벤토리/핫바 합계가 자원의 유일한 원천이다")]
+        public InventoryConfig inventory = new InventoryConfig();
 
         public MeteorConfig GetMeteor(MeteorSize size) => meteors[(int)size];
 
         public static GameConfig CreateDefault() => CreateInstance<GameConfig>();
+    }
+
+    [Serializable]
+    public sealed class ItemDefinition
+    {
+        public ItemId id;
+        public string name;
+        public Sprite icon;
+        [Min(1)] public int maxStack;
+        public ItemUseKind useKind;
+    }
+
+    [Serializable]
+    public sealed class InventoryConfig
+    {
+        [Min(1)] public int storageSlots = 30;
+        [Min(2)] public int hotbarSlots = 9;
+        public ItemDefinition[] items =
+        {
+            new ItemDefinition { id = ItemId.Pistol, name = "권총", maxStack = 1, useKind = ItemUseKind.Pistol },
+            new ItemDefinition { id = ItemId.GatherTool, name = "채집 도구", maxStack = 1, useKind = ItemUseKind.Gather },
+            new ItemDefinition { id = ItemId.Wood, name = "나무", maxStack = 500, useKind = ItemUseKind.None },
+            new ItemDefinition { id = ItemId.Ore, name = "광석", maxStack = 500, useKind = ItemUseKind.None }
+        };
     }
 
     [Serializable]

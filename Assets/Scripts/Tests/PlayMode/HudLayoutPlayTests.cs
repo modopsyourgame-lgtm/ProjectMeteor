@@ -182,7 +182,7 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(expectedCanvas.y, canvas.y, 0.6f, res + " 캔버스 세로 (CanvasScaler)");
 
                 // 켜져 있어야 할 패널이 전부 켜져 있다
-                string[] names = { "TopLeft", "TopCenter", "TopRight", "Status", "BottomLeft", "Crosshair", "Target", "Prompt", "Toast", "BuildMenu", "Vitals" };
+                string[] names = { "TopLeft", "TopCenter", "TopRight", "Status", "BottomLeft", "Crosshair", "Target", "Prompt", "Toast", "BuildMenu", "Vitals", "Hotbar" };
                 var rects = new List<NamedRect>();
                 foreach (string name in names)
                 {
@@ -382,7 +382,7 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(string.Empty, hud.PromptContent, res + " 조종 중에는 안내 줄이 비어 있다");
 
                 var rects = new List<NamedRect>();
-                foreach (string name in new[] { "TopLeft", "TopCenter", "TopRight", "Status", "BottomLeft", "Prompt", "Toast", "Vitals", "ShipPanel" })
+                foreach (string name in new[] { "TopLeft", "TopCenter", "TopRight", "Status", "BottomLeft", "Prompt", "Toast", "Vitals", "ShipPanel", "Hotbar" })
                 {
                     RectTransform p = Panel(name);
                     Assert.IsTrue(p.gameObject.activeInHierarchy, res + " " + name + " 켜짐");
@@ -399,7 +399,7 @@ namespace ProjectMeteor.Tests
 
                 // 계기 패널: 실제 줄 수 · 가로로 계산한 순수 사각형과 같다 (착륙해 있어 하차 줄까지 5줄)
                 HudShipPanel panel = hud.ShipPanel;
-                Rect shipRect = rects[rects.Count - 1].Rect;
+                Rect shipRect = CanvasRect(Panel("ShipPanel"), canvasRt);
                 Assert.AreEqual(HudLayout.ShipPanelRows, panel.VisibleRowCount, res + " 착륙해 있으면 하차 줄까지");
                 Assert.GreaterOrEqual(panel.PanelWidth, HudLayout.ShipPanelWidth, res + " 계기 패널 가로는 최소 이상");
                 Assert.LessOrEqual(panel.PanelWidth, HudLayout.ShipPanelMaxWidth, res + " 계기 패널 가로는 최대 이하");

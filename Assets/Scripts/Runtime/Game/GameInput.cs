@@ -39,6 +39,8 @@ namespace ProjectMeteor
         bool RepairPressed { get; }         // R (누른 프레임): 바라보는 손상된 건물 수리 (5단계, 게임 중에만 - 게임오버의 R 은 RestartPressed 가 읽는다)
         bool FlightTogglePressed { get; }   // F5 (누른 프레임): 개발용 자유 비행
         bool InfiniteResourcesTogglePressed { get; } // F6 (누른 프레임): 개발용 비용 결제 생략
+        bool InventoryPressed { get; } // I: 시간은 계속되는 가방
+        bool ShiftHeld { get; } // 왼쪽/오른쪽 Shift: 반대 보관 영역으로 빠르게 이동
     }
 
     public static class GameInput
@@ -115,6 +117,8 @@ namespace ProjectMeteor
         public static bool RepairPressed => Source.RepairPressed;
         public static bool FlightTogglePressed => Source.FlightTogglePressed;
         public static bool InfiniteResourcesTogglePressed => Source.InfiniteResourcesTogglePressed;
+        public static bool InventoryPressed => Source.InventoryPressed;
+        public static bool ShiftHeld => Source.ShiftHeld;
     }
 
     /// <summary>Input System 패키지로 키보드/마우스를 직접 읽는다. (장치가 없으면 전부 0/false)</summary>
@@ -173,5 +177,7 @@ namespace ProjectMeteor
         public bool RepairPressed => Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame;
         public bool FlightTogglePressed => Keyboard.current != null && Keyboard.current.f5Key.wasPressedThisFrame;
         public bool InfiniteResourcesTogglePressed => Keyboard.current != null && Keyboard.current.f6Key.wasPressedThisFrame;
+        public bool InventoryPressed => Keyboard.current != null && Keyboard.current.iKey.wasPressedThisFrame;
+        public bool ShiftHeld => Keyboard.current != null && (Keyboard.current.leftShiftKey.isPressed || Keyboard.current.rightShiftKey.isPressed);
     }
 }

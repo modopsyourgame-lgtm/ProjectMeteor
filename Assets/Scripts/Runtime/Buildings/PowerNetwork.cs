@@ -70,14 +70,17 @@ namespace ProjectMeteor
 
         // 전선 환불 (3차 3단계): 지불한 전선(Link.Cost > 0)이 철거 · 건물 파괴로 사라질 때 그 합계를 이 통로로 돌려준다 (게임에서는 지갑에 더하고 알린다).
         readonly Action<int> refundSink;
+        readonly Action<int, CelestialBody, Vector3> locatedRefundSink;
 
         /// <param name="pylonRadiusSource">송전탑 연결 반경(m)을 돌려주는 함수. 있으면 settingsSource보다 우선하며, 둘 다 null이면 코드 기본값</param>
         /// <param name="refund">지불한 전선이 사라질 때 환불 자원을 받는 통로 (게임에서는 GameManager 가 지갑에 더한다). null 이면 환불하지 않는다</param>
         /// <param name="settingsSource">전력 생산/소비 설정의 직접 변경을 감지하는 통로. 게임에서는 현재 GameConfig를 돌려준다.</param>
-        public PowerNetwork(Func<float> pylonRadiusSource = null, Action<int> refund = null, Func<GameConfig> settingsSource = null)
+        public PowerNetwork(Func<float> pylonRadiusSource = null, Action<int> refund = null, Func<GameConfig> settingsSource = null,
+            Action<int, CelestialBody, Vector3> refundAt = null)
         {
             pylonRadius = pylonRadiusSource;
             refundSink = refund;
+            locatedRefundSink = refundAt;
             configSource = settingsSource;
         }
 
@@ -349,7 +352,7 @@ namespace ProjectMeteor
             refund = link.Cost;
             MarkDirty();
             Changed?.Invoke();
-            if (refund > 0 && refundSink != null) refundSink(refund);
+            Refund(refund, a != null ? a : b);
             return true;
         }
 
@@ -370,8 +373,16 @@ namespace ProjectMeteor
             }
             MarkLinksDirty();
             if (removed > 0) Changed?.Invoke();
-            if (refund > 0 && refundSink != null) refundSink(refund);
+            Refund(refund, b);
             return removed;
+        }
+
+        void Refund(int amount, Building endpoint)
+        {
+            if (amount <= 0) return;
+            if (locatedRefundSink != null)
+                locatedRefundSink(amount, endpoint != null ? endpoint.Body : null, endpoint != null ? endpoint.transform.position : Vector3.zero);
+            else refundSink?.Invoke(amount);
         }
 
         /// <summary>시설을 새 프리팹으로 교체(업그레이드)할 때 전선을 새 시설로 옮긴다.</summary>

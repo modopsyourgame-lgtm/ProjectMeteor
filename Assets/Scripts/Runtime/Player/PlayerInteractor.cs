@@ -25,6 +25,7 @@ namespace ProjectMeteor
 
         public int NearbyDebrisCount { get; private set; }
         public int NearbyDebrisAmount { get; private set; }
+        public ResourceCost NearbyDebrisResources { get; private set; }
 
         /// <summary>철거 진행률 0~1 (5차 1단계). X 를 길게 누르는 중이 아니면 0. HUD 의 진행 막대가 읽는다.</summary>
         public float DemolishProgress => demolishHold.Active ? demolishHold.Progress : 0f;
@@ -55,6 +56,7 @@ namespace ProjectMeteor
             demolishTarget = null;
             AimedBuilding = null;
             NearbyDebrisCount = NearbyDebrisAmount = 0;
+            NearbyDebrisResources = ResourceCost.Zero;
         }
 
         void Update()
@@ -219,6 +221,7 @@ namespace ProjectMeteor
         {
             NearbyDebrisCount = 0;
             NearbyDebrisAmount = 0;
+            NearbyDebrisResources = ResourceCost.Zero;
             Vector3 p = transform.position;
             for (int i = 0; i < Debris.All.Count; i++)
             {
@@ -227,6 +230,7 @@ namespace ProjectMeteor
                 if ((d.transform.position - p).sqrMagnitude > radius * radius) continue;
                 NearbyDebrisCount++;
                 NearbyDebrisAmount += d.Amount;
+                NearbyDebrisResources += d.Id == ItemId.Wood ? new ResourceCost(d.Amount, 0) : new ResourceCost(0, d.Amount);
             }
         }
 
@@ -241,21 +245,27 @@ namespace ProjectMeteor
             scratch.Clear();
             scratch.AddRange(Debris.All);
 
-            int total = 0;
+            ResourceCost gained = ResourceCost.Zero;
+            int loot = 0; bool full = false;
             for (int i = 0; i < scratch.Count; i++)
             {
                 Debris d = scratch[i];
                 if (d == null || !d.Landed || d.Collected) continue;
                 if ((d.transform.position - p).sqrMagnitude > radius * radius) continue;
-                total += d.Collect(gm.Wallet);
+                ResourceCost received = d.CollectResources(gm.Wallet);
+                gained += received;
+                if (d.Source == ResourceDropSource.Loot) loot += received.Total;
+                if (!d.Collected && d.Amount > 0) full = true;
             }
 
-            if (total > 0)
+            if (!gained.IsZero)
             {
-                gm.Stats.ResourcesCollected += total;
-                gm.Toast("광석 +" + total);
+                gm.Stats.ResourcesCollected += loot;
+                string message = gained.Wood == 0 ? "광석 +" + gained.Ore : gained.Ore == 0 ? "나무 +" + gained.Wood : "획득 +" + gained;
+                gm.Toast(full ? message + " (인벤토리 공간 부족)" : message);
             }
-            return total;
+            else if (full) gm.Toast("인벤토리 공간이 부족합니다");
+            return gained.Total;
         }
     }
 }

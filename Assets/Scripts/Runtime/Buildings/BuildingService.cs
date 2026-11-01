@@ -324,7 +324,7 @@ namespace ProjectMeteor
         /// 건물을 철거한다 (플레이어가 X 를 길게 눌러 끝낸 뒤 <see cref="PlayerInteractor"/> 가 부른다): 철거할 수 없으면(<see cref="CanDemolish"/>) 아무것도 바꾸지 않고 false, message 에 사유.
         /// 철거하면 붙은 전선을 모두 지우고 전선이 지불한 값을 돌려받고(기존 환불 통로 - <see cref="PowerNetwork.RemoveBuilding"/>) 건물 본체 환불(<see cref="RefundOf"/>)을 지갑에 더한 뒤,
         /// <b>합친 알림 한 문장</b> ("철거: 건물 +A, 전선 +B", 전선 환불이 없으면 "철거: 건물 +A")을 <b>마지막에</b> 띄운다 - 전선 환불 통로가 띄우는 "전선 환불 +N" 알림은 이 알림이 덮어쓴다 (알림은 한 칸, 마지막에 쓴 것이 남는다).
-        /// 전선 환불액은 <see cref="Building.Dismantle"/> 앞뒤의 지갑 차이로 알아낸다 (환불 통로가 이미 지갑에 더한 값). 철거는 파괴(<see cref="GameStats.BuildingsDestroyed"/>)가 아니라 따로 센다 (<see cref="GameStats.BuildingsDemolished"/>).
+        /// 전선 환불액은 제거 전 링크의 지불액 합계다. 공간 밖 환불도 포함하므로 지갑 차이로 계산하지 않는다. 철거는 파괴(<see cref="GameStats.BuildingsDestroyed"/>)가 아니라 따로 센다 (<see cref="GameStats.BuildingsDemolished"/>).
         /// </summary>
         public bool TryDemolish(Building b, out string message)
         {
@@ -336,10 +336,13 @@ namespace ProjectMeteor
             }
 
             ResourceCost bodyRefund = RefundOf(b); // 종류 · 업그레이드 비용은 Dismantle 전에 읽어 둔다
-            int woodBefore = gm.Wallet.Wood;
+            CelestialBody body = b.Body;
+            Vector3 point = b.transform.position;
+            int wireRefund = 0;
+            var links = gm.Power.Links;
+            for (int i = 0; i < links.Count; i++) if (links[i].Involves(b)) wireRefund += links[i].Cost;
             b.Dismantle();                         // 전선 제거 + 전선 환불(지갑에 더하고 "전선 환불 +N" 알림)
-            int wireRefund = Mathf.Max(0, gm.Wallet.Wood - woodBefore);
-            gm.Wallet.Add(bodyRefund);
+            gm.GiveOrDrop(bodyRefund, body, point);
             gm.Stats.BuildingsDemolished++;
 
             message = wireRefund > 0 ? "철거: 건물 +" + bodyRefund + ", 전선 +나무 " + wireRefund : "철거: 건물 +" + bodyRefund;

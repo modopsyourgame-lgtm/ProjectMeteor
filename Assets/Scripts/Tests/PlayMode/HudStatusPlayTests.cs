@@ -988,7 +988,7 @@ namespace ProjectMeteor.Tests
             // 살 수 있는 도구 비트 마스크가 17비트까지 간다: 기둥 Mk1 값만 있으면 Mk1 만 살 수 있고 Mk2 · Mk3 · 상위 추출기 비용은 경고색이다
             build.SelectTool(BuildTool.None);
             world.Drain();
-            Gm.Wallet.Add(Gm.Buildings.CostOf(BuildingKind.WirePoleMk1));
+            TestWorld.Fund(Gm.Wallet, Gm.Buildings.CostOf(BuildingKind.WirePoleMk1).Wood, Gm.Buildings.CostOf(BuildingKind.WirePoleMk1).Ore);
             hud.RefreshNow();
             lines = hud.MenuContent.Split('\n');
             StringAssert.DoesNotContain(warnTag, lines[12], "Mk1 은 살 수 있다");
@@ -999,12 +999,13 @@ namespace ProjectMeteor.Tests
             StringAssert.Contains(warnTag + Gm.Buildings.CostOf(BuildingKind.ExtractorTier2) + "</color>", lines[16]);
             StringAssert.Contains(warnTag + Gm.Buildings.CostOf(BuildingKind.ExtractorTier3) + "</color>", lines[17]);
             world.Drain();
-            Gm.Wallet.Add(Gm.Buildings.CostOf(BuildingKind.ExtractorTier2));
+            TestWorld.Fund(Gm.Wallet, Gm.Buildings.CostOf(BuildingKind.ExtractorTier2).Wood, Gm.Buildings.CostOf(BuildingKind.ExtractorTier2).Ore);
             hud.RefreshNow();
             lines = hud.MenuContent.Split('\n');
             StringAssert.DoesNotContain(warnTag, lines[16], "2단 값으로 2단을 살 수 있다");
             StringAssert.Contains(warnTag, lines[17], "3단은 아직 살 수 없다");
-            Gm.Wallet.Add(Gm.Buildings.CostOf(BuildingKind.ExtractorTier3) - Gm.Buildings.CostOf(BuildingKind.ExtractorTier2));
+            ResourceCost tierThreeDifference = Gm.Buildings.CostOf(BuildingKind.ExtractorTier3) - Gm.Buildings.CostOf(BuildingKind.ExtractorTier2);
+            TestWorld.Fund(Gm.Wallet, tierThreeDifference.Wood, tierThreeDifference.Ore);
             hud.RefreshNow();
             lines = hud.MenuContent.Split('\n');
             StringAssert.DoesNotContain(warnTag, lines[17], "3단 값에 이르면 17번째 비용 경고도 사라진다");

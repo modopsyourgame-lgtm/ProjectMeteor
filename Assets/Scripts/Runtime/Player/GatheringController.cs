@@ -2,14 +2,15 @@ using UnityEngine;
 
 namespace ProjectMeteor
 {
-    public enum HeldTool { Pistol = 0, Gather = 1 }
+    public enum HeldTool { Pistol = 0, Gather = 1, None = 2 }
 
     /// <summary>게임 시간으로 진행하는 채집 도구. 지형 데이터의 판정과 지급은 ResourceField를 그대로 쓴다.</summary>
     [DefaultExecutionOrder(10)]
     public sealed class GatheringController : MonoBehaviour
     {
-        public const string PistolHint = "[1] 권총  [2] 채집 도구";
-        public const string GatherHint = "[1] 권총  [2] 채집 도구 · 좌클릭 길게: 채집";
+        public const string PistolHint = "권총 · 좌클릭: 발사  [1~9 / 휠] 핫바  [I] 가방";
+        public const string GatherHint = "채집 도구 · 좌클릭 길게: 채집  [1~9 / 휠] 핫바  [I] 가방";
+        public const string EmptyHint = "[1~9 / 휠] 핫바  [I] 가방";
         const string TreeName = "나무", OreName = "광석";
 
         PlayerController player;
@@ -25,7 +26,15 @@ namespace ProjectMeteor
         bool hasTarget, waitForRelease;
         double elapsed;
 
-        public HeldTool Tool { get; private set; }
+        public HeldTool Tool
+        {
+            get
+            {
+                GameManager gm = GameManager.Instance;
+                ItemUseKind use = gm != null && gm.Inventory != null ? gm.Inventory.SelectedUse : ItemUseKind.None;
+                return use == ItemUseKind.Pistol ? HeldTool.Pistol : use == ItemUseKind.Gather ? HeldTool.Gather : HeldTool.None;
+            }
+        }
         public bool Holding { get; private set; }
         public float Progress { get; private set; }
         public string TargetName { get; private set; } = string.Empty;
@@ -47,16 +56,15 @@ namespace ProjectMeteor
         {
             ResetProgress();
             waitForRelease = true;
-            Tool = HeldTool.Pistol;
             if (toolVisual != null) toolVisual.SetActive(false);
-            SetPistolVisible(true);
+            SetPistolVisible(Tool == HeldTool.Pistol);
         }
 
         public void SelectTool(HeldTool tool)
         {
-            tool = tool == HeldTool.Gather ? HeldTool.Gather : HeldTool.Pistol;
             if (Tool == tool) return;
-            Tool = tool;
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.InventoryUi == null || !gm.InventoryUi.TrySelectTool(tool)) return;
             ResetProgress();
             RefreshVisual();
         }
@@ -65,9 +73,12 @@ namespace ProjectMeteor
         {
             ResetProgress();
             waitForRelease = true;
-            Tool = HeldTool.Pistol;
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.Inventory != null) gm.Inventory.SelectHotbar(0);
             RefreshVisual();
         }
+
+        public void CancelForUi() { ResetProgress(); waitForRelease = true; }
 
         /// <summary>입력과 전달된 게임 초를 소비한다. 큰 한 틱에서도 한 번만 채집하고 새 목표에는 남은 시간을 넘기지 않는다.</summary>
         public void Step(float realDt)
@@ -76,12 +87,6 @@ namespace ProjectMeteor
             bool riding = player != null && player.IsRiding;
             bool menu = build != null && build.MenuOpen;
             bool live = gm != null && gm.PlayerControlActive && !riding;
-            if (live && !menu && !GameInput.BuildMenuPressed)
-            {
-                if (GameInput.NumberPressed == 1) SelectTool(HeldTool.Pistol);
-                else if (GameInput.NumberPressed == 2) SelectTool(HeldTool.Gather);
-            }
-
             bool held = GameInput.FireHeld;
             if (!held)
             {
@@ -90,6 +95,7 @@ namespace ProjectMeteor
                 return;
             }
             bool allowed = live && !menu && !GameInput.BuildMenuPressed && Tool == HeldTool.Gather
+                && (gm.InventoryUi == null || !gm.InventoryUi.BlocksToolAction)
                 && gm.Resources != null && gm.Resources.isActiveAndEnabled && gm.Config.resources.enabled && rig != null
                 && !GameInput.DemolishHeld && (interactor == null || !interactor.DemolishHolding);
             if (!allowed)
@@ -131,8 +137,9 @@ namespace ProjectMeteor
             if (elapsed < seconds) return;
             elapsed = 0;
             Progress = 0;
-            if (!gm.Resources.TryGather(target, out ResourceCost gained))
+            if (!gm.Resources.TryGather(target, out ResourceCost gained, out GatherFailure failure))
             {
+                if (failure == GatherFailure.InventoryFull) gm.Toast("가방이 가득 찼습니다");
                 waitForRelease = true;
                 ResetProgress();
                 return;
@@ -168,9 +175,11 @@ namespace ProjectMeteor
                 toolVisual.name = "HeldGatherTool";
             }
             bool dead = health != null && health.IsDead;
-            SetPistolVisible(!gather && !dead);
+            bool usable = !dead && isActiveAndEnabled && (player == null || !player.IsRiding)
+                && gm != null && gm.State == GameState.Playing && (gm.InventoryUi == null || !gm.InventoryUi.IsOpen);
+            SetPistolVisible(Tool == HeldTool.Pistol && usable);
             if (toolVisual == null) return;
-            bool shown = gather && !dead && (player == null || !player.IsRiding) && gm != null && gm.State == GameState.Playing;
+            bool shown = gather && usable;
             if (toolVisual.activeSelf != shown) toolVisual.SetActive(shown);
             if (!shown) return;
             if (avatar != null && avatar.IsThirdPerson && avatar.RightHand != null)

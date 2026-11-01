@@ -91,7 +91,7 @@ namespace ProjectMeteor
         int lastCameraMode = -1;
         string shipyardPrompt = string.Empty, debrisPrompt = string.Empty;
         ResourceCost shipyardPromptCost = new ResourceCost(-1, -1);
-        int shipyardPromptAffordable = -1, debrisPromptAmount = -1;
+        int shipyardPromptAffordable = -1;
         int lastGameOverWave = -1, lastGameOverShot = -1, lastGameOverImpacts = -1, lastGameOverDestroyed = -1;
         int lastGameOverReason = -1;
         bool lastGameOverCanRestart;
@@ -170,6 +170,9 @@ namespace ProjectMeteor
         public Vector2 InvasionMarkerProjectedViewport(int index) => shipMarkers[index].ProjectedViewport;
         readonly List<Meteor> markerScratch = new List<Meteor>();
         readonly List<RectTransform> markerPanels = new List<RectTransform>();
+        RectTransform inventoryHotbarPanel, inventoryStoragePanel;
+        bool inventoryLayoutOpen;
+        ResourceCost debrisPromptResources = new ResourceCost(-1, -1);
         readonly List<Rect> markerPanelRects = new List<Rect>();
         readonly Vector3[] markerCorners = new Vector3[4];
         readonly HudMarkerLayout markerLayout = new HudMarkerLayout();
@@ -319,7 +322,7 @@ namespace ProjectMeteor
             // 좌하단: 카메라 모드
             RectTransform bl = UiKit.Panel(root, "BottomLeft", HudLayout.BottomLeft, UiKit.PanelColor);
             cameraText = UiKit.Label(bl, "Camera", 22, TextAnchor.MiddleLeft, UiKit.TextMain, 16, 0, 300, 32);
-            UiKit.Label(bl, "SettingsHint", 13, TextAnchor.MiddleLeft, UiKit.Dim, 16, 31, 300, 18).text = "[F10] 설정";
+            UiKit.Label(bl, "SettingsHint", 13, TextAnchor.MiddleLeft, UiKit.Dim, 16, 31, 300, 18).text = "[I] 가방  [F10] 설정";
             vitals = new HudVitalsPanel(gm, root);
 
             // 십자선 (우주선을 조종하는 동안은 숨는다)
@@ -377,6 +380,9 @@ namespace ProjectMeteor
                 UiKit.Rect(gop, "BodyRect", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -50), new Vector2(1200, 220)),
                 "Body", 32, TextAnchor.UpperCenter, UiKit.TextMain, 0, 0, 1200, 220);
             gameOverPanel.SetActive(false);
+            gm.InventoryUi?.AttachToHud(canvas);
+            RegisterInventoryPanels();
+            gameOverPanel.transform.SetAsLastSibling();
         }
 
         // ── 갱신 ────────────────────────────────────────────────
@@ -405,7 +411,8 @@ namespace ProjectMeteor
             Spaceship ship = PilotedShip();
             bool piloting = ship != null;
             bool dead = gm.PlayerHealth != null && gm.PlayerHealth.IsDead;
-            bool hideAim = piloting || dead;
+            bool inventoryOpen = gm.InventoryUi != null && gm.InventoryUi.IsOpen;
+            bool hideAim = piloting || dead || inventoryOpen;
             if (crosshair.activeSelf == hideAim) crosshair.SetActive(!hideAim);
 
             RefreshTopBars();
@@ -415,9 +422,33 @@ namespace ProjectMeteor
             // 한 경로에서 우선순위를 정해 채집 중 막대를 매 프레임 숨겼다 다시 만들지 않는다.
             holdBar.Refresh(interactor, hideAim, gm.PlayerControlActive && (build == null || !build.MenuOpen) ? gathering : null);
             RefreshPrompts(piloting);
+            if (inventoryLayoutOpen != inventoryOpen)
+            {
+                RectTransform toastPanel = (RectTransform)toastText.transform.parent;
+                toastPanel.anchoredPosition = inventoryOpen ? HudLayout.InventoryToast.Position : HudLayout.Toast.Position;
+                inventoryLayoutOpen = inventoryOpen;
+            }
             RefreshMenu(hideAim);
             shipPanel.Refresh(ship);
             RefreshGameOver();
+            RegisterInventoryPanels();
+        }
+
+        void RegisterInventoryPanels()
+        {
+            InventoryController inventory = gm.InventoryUi;
+            if (inventory == null) return;
+            RectTransform hotbar = inventory.HotbarRect, storage = inventory.StorageRect;
+            if (!ReferenceEquals(inventoryHotbarPanel, hotbar))
+            {
+                if (!ReferenceEquals(inventoryHotbarPanel, null)) markerPanels.Remove(inventoryHotbarPanel);
+                inventoryHotbarPanel = hotbar; if (hotbar != null) markerPanels.Add(hotbar);
+            }
+            if (!ReferenceEquals(inventoryStoragePanel, storage))
+            {
+                if (!ReferenceEquals(inventoryStoragePanel, null)) markerPanels.Remove(inventoryStoragePanel);
+                inventoryStoragePanel = storage; if (storage != null) markerPanels.Add(storage);
+            }
         }
 
         /// <summary>지금 조종 중인 우주선 (조종 중이 아니면 null)</summary>
@@ -1102,7 +1133,7 @@ namespace ProjectMeteor
             for (int i = 0; i < markerPanels.Count; i++)
             {
                 RectTransform panel = markerPanels[i];
-                if (!panel.gameObject.activeInHierarchy) continue;
+                if (panel == null || !panel.gameObject.activeInHierarchy) continue;
                 if (panel == promptText.transform.parent && string.IsNullOrEmpty(promptText.text)) continue;
                 if (panel == toastText.transform.parent && string.IsNullOrEmpty(toastText.text)) continue;
                 panel.GetWorldCorners(markerCorners);
@@ -1223,7 +1254,11 @@ namespace ProjectMeteor
             PlayerController player = gm.Player;
             var aimedPad = interactor != null ? interactor.AimedBuilding as LaunchPad : null;
             Building aimed = interactor != null ? interactor.AimedBuilding : null;
-            if (gm.PlayerHealth != null && gm.PlayerHealth.IsDead)
+            if (gm.InventoryUi != null && gm.InventoryUi.IsOpen)
+            {
+                prompt = string.Empty;
+            }
+            else if (gm.PlayerHealth != null && gm.PlayerHealth.IsDead)
             {
                 prompt = string.Empty;
             }
@@ -1280,11 +1315,13 @@ namespace ProjectMeteor
             }
             else if (interactor != null && interactor.NearbyDebrisCount > 0)
             {
-                int amount = interactor.NearbyDebrisAmount;
-                if (amount != debrisPromptAmount)
+                ResourceCost resources = interactor.NearbyDebrisResources;
+                if (resources != debrisPromptResources)
                 {
-                    debrisPromptAmount = amount;
-                    debrisPrompt = "[E] 파편 줍기  (광석 +" + amount + ")";
+                    debrisPromptResources = resources;
+                    debrisPrompt = resources.Wood <= 0 ? "[E] 파편 줍기  (광석 +" + resources.Ore + ")"
+                        : resources.Ore <= 0 ? "[E] 자원 줍기  (나무 +" + resources.Wood + ")"
+                        : "[E] 자원 줍기  (나무 +" + resources.Wood + " · 광석 +" + resources.Ore + ")";
                 }
                 prompt = debrisPrompt;
             }
@@ -1296,7 +1333,8 @@ namespace ProjectMeteor
             }
             else if (gathering != null && gm.Resources != null && gm.Resources.isActiveAndEnabled && gm.Config.resources.enabled && gm.PlayerControlActive && (build == null || !build.MenuOpen))
             {
-                prompt = gathering.Tool == HeldTool.Gather ? GatheringController.GatherHint : GatheringController.PistolHint;
+                prompt = gathering.Tool == HeldTool.Gather ? GatheringController.GatherHint
+                    : gathering.Tool == HeldTool.Pistol ? GatheringController.PistolHint : GatheringController.EmptyHint;
             }
             promptText.text = prompt;
             bool nukeWarning = NukeEffects.Instance != null && NukeEffects.Instance.WarningActive;

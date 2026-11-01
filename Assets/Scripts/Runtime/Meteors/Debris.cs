@@ -21,6 +21,8 @@ namespace ProjectMeteor
         float localRadius;               // 천체 중심에서의 거리
 
         public int Amount { get; private set; }
+        public ItemId Id { get; private set; } = ItemId.Ore;
+        public ResourceDropSource Source { get; private set; } = ResourceDropSource.Loot;
         public bool Landed { get; private set; }
         public bool Collected { get; private set; }
 
@@ -33,16 +35,15 @@ namespace ProjectMeteor
         public static Debris Spawn(Vector3 position, int amount)
         {
             GameManager gm = GameManager.Instance;
-            if (gm == null || gm.Catalog == null || gm.Catalog.debrisPrefab == null || amount <= 0) return null;
-
-            GameObject go = Instantiate(gm.Catalog.debrisPrefab, position, Random.rotation);
-            var d = go.GetComponent<Debris>();
-            d.Init(amount, gm);
-            return d;
+            return SpawnItem(gm, null, position, ItemId.Ore, amount, ResourceDropSource.Loot, false);
         }
 
         /// <summary>새 적의 드롭만 같은 천체의 착지 파편에 합친다. 지급은 기존 Collect 경로를 쓴다.</summary>
         public static Debris SpawnMerged(GameManager gm, CelestialBody body, Vector3 position, int amount)
+            => SpawnMerged(gm, body, position, ItemId.Ore, amount, ResourceDropSource.Loot, false);
+
+        public static Debris SpawnMerged(GameManager gm, CelestialBody body, Vector3 position, ItemId id, int amount,
+            ResourceDropSource source, bool landImmediately = false)
         {
             if (gm == null || body == null || amount <= 0) return null;
             float radius = gm.Config.enemy.dropMergeRadius;
@@ -51,22 +52,31 @@ namespace ProjectMeteor
             {
                 Debris existing = All[i];
                 if (existing == null || !existing.isActiveAndEnabled || existing.Collected || !existing.Landed || existing.Body != body
+                    || existing.Id != id || existing.Source != source
                     || (existing.transform.position - position).sqrMagnitude > radius * radius) continue;
                 if (amount > int.MaxValue - existing.Amount) continue;
                 existing.Amount += amount;
                 return existing;
             }
-            if (gm.Catalog == null || gm.Catalog.debrisPrefab == null) return null;
+            return SpawnItem(gm, body, position, id, amount, source, landImmediately);
+        }
+
+        public static Debris SpawnItem(GameManager gm, CelestialBody body, Vector3 position, ItemId id, int amount,
+            ResourceDropSource source = ResourceDropSource.Loot, bool landImmediately = false)
+        {
+            if (gm == null || gm.Catalog == null || gm.Catalog.debrisPrefab == null || amount <= 0) return null;
+            if (id != ItemId.Wood && id != ItemId.Ore) throw new System.ArgumentOutOfRangeException(nameof(id));
             GameObject go = Instantiate(gm.Catalog.debrisPrefab, position, Random.rotation);
             Debris debris = go.GetComponent<Debris>();
             if (debris == null) { Destroy(go); return null; }
-            debris.Init(amount, gm, body);
+            debris.Init(amount, gm, body, id, source);
+            if (landImmediately && debris.body != null) debris.Land();
             return debris;
         }
 
-        void Init(int amount, GameManager gm, CelestialBody explicitBody = null)
+        void Init(int amount, GameManager gm, CelestialBody explicitBody, ItemId id, ResourceDropSource source)
         {
-            Amount = amount;
+            Amount = amount; Id = id; Source = source;
             body = explicitBody != null ? explicitBody : CelestialBody.Nearest(transform.position);
             if (body == null) body = gm.Planet;
             fx = gm.Config.fx;
@@ -132,15 +142,30 @@ namespace ProjectMeteor
             if (Landed) transform.SetParent(body.transform, true);
         }
 
-        /// <summary>줍기. 자원을 지갑에 넣고 사라진다.</summary>
-        public int Collect(Wallet wallet)
+        void Land()
         {
-            if (Collected) return 0;
-            Collected = true;
-            All.Remove(this);
-            wallet.Add(new ResourceCost(0, Amount));
-            Destroy(gameObject);
-            return Amount;
+            localRadius = body.Radius + fx.debrisRestHeight;
+            fallSpeed = 0; Landed = true; body.Moved -= OnBodyMoved;
+            Place(); transform.SetParent(body.transform, true);
+        }
+
+        /// <summary>가방에 들어가는 만큼 줍고 받은 수량 합계를 반환한다. 전량 수집 때만 사라진다.</summary>
+        public int Collect(Wallet wallet)
+            => CollectResources(wallet).Total;
+
+        /// <summary>들어가는 수량만 지급한다. 공간이 없거나 이미 수집됐으면 원본을 바꾸지 않는다.</summary>
+        public ResourceCost CollectResources(Wallet wallet)
+        {
+            if (wallet == null || Collected || Amount <= 0) return ResourceCost.Zero;
+            ResourceCost requested = Id == ItemId.Wood ? new ResourceCost(Amount, 0) : new ResourceCost(0, Amount);
+            ResourceCost gained = wallet.AddPartial(requested);
+            if (gained.IsZero) return gained;
+            Amount -= gained.Total;
+            if (Amount == 0)
+            {
+                Collected = true; All.Remove(this); Destroy(gameObject);
+            }
+            return gained;
         }
     }
 }

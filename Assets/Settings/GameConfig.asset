@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 31
+  schemaVersion: 32
   planet:
     radius: 6000
     gravity: 22
@@ -616,3 +616,27 @@ MonoBehaviour:
     markerLimit: 4
     markerRadius: 12
     bodyHeight: 4
+  inventory:
+    storageSlots: 30
+    hotbarSlots: 9
+    items:
+    - id: 1
+      name: "\uAD8C\uCD1D"
+      icon: {fileID: 21300000, guid: b7f012f80510d2a41b4e0488be62745a, type: 3}
+      maxStack: 1
+      useKind: 1
+    - id: 2
+      name: "\uCC44\uC9D1 \uB3C4\uAD6C"
+      icon: {fileID: 21300000, guid: b5c35035e68c29344a35fb1b30266512, type: 3}
+      maxStack: 1
+      useKind: 2
+    - id: 3
+      name: "\uB098\uBB34"
+      icon: {fileID: 21300000, guid: f9605cdd7e14ca541a98c0063307545f, type: 3}
+      maxStack: 500
+      useKind: 0
+    - id: 4
+      name: "\uAD11\uC11D"
+      icon: {fileID: 21300000, guid: e95715a8cbf837c408910a3cb3a295e4, type: 3}
+      maxStack: 500
+      useKind: 0

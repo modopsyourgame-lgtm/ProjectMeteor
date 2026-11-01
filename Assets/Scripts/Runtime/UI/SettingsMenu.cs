@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 namespace ProjectMeteor
@@ -10,7 +9,6 @@ namespace ProjectMeteor
     {
         GameManager gm;
         Canvas canvas;
-        GameObject ownedEventSystem;
         Text flashLabel, shakeLabel;
         float previousTimeScale;
         CursorLockMode previousLock;
@@ -39,13 +37,14 @@ namespace ProjectMeteor
         }
         public void Open()
         {
+            gm.InventoryUi?.Close();
             if (IsOpen || gm.ModalOpen) return;
             if (canvas == null) BuildUi();
             previousTimeScale = Time.timeScale; previousLock = gm.CursorControl.LockState; previousVisible = gm.CursorControl.Visible;
             IsOpen = gm.ModalOpen = true; Time.timeScale = 0; gm.UnlockCursor();
+            gm.ConsumeUiInput();
             if (gm.Player != null) gm.Player.GetComponent<BuildController>()?.CloseMenu();
             canvas.gameObject.SetActive(true);
-            if (ownedEventSystem != null) ownedEventSystem.SetActive(true);
             Refresh();
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(FlashSlider.gameObject);
         }
@@ -53,9 +52,9 @@ namespace ProjectMeteor
         {
             if (!IsOpen) return;
             Preferences.Save(); IsOpen = false; Time.timeScale = previousTimeScale;
+            if (gm != null) gm.ConsumeUiInput();
             if (gm != null) gm.ModalOpen = false;
             if (canvas != null) canvas.gameObject.SetActive(false);
-            if (ownedEventSystem != null) ownedEventSystem.SetActive(false);
             if (gm == null) return;
             if (previousLock == CursorLockMode.Locked && gm.State == GameState.Playing) gm.LockCursor();
             else { gm.CursorControl.LockState = previousLock; gm.CursorControl.Visible = previousVisible; }
@@ -102,13 +101,7 @@ namespace ProjectMeteor
             CloseButton = close.gameObject.AddComponent<Button>(); CloseButton.targetGraphic = close.GetComponent<Image>();
             UiKit.Label(close, "Text", 22, TextAnchor.MiddleCenter, Color.white, 0, 0, 220, 48).text = "닫기  [Esc / F10]";
             CloseButton.onClick.AddListener(Close);
-            if (EventSystem.current == null)
-            {
-                ownedEventSystem = new GameObject("Settings EventSystem");
-                ownedEventSystem.transform.SetParent(transform, false);
-                ownedEventSystem.AddComponent<EventSystem>();
-                ownedEventSystem.AddComponent<InputSystemUIInputModule>().AssignDefaultActions();
-            }
+            gm.EnsureUiEventSystem();
         }
         static Slider MakeSlider(Transform parent, string name, float y)
         {

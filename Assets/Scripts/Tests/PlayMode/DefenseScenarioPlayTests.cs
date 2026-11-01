@@ -235,9 +235,9 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(initial - spentWithoutGrant, gm.Wallet.Balance);
             Assert.Less(spentWithoutGrant.Total, constructionCost.Total, "무보조로 전체 배치를 완성할 수 없음");
             for (int i = 0; i < buildings.Length; i++) if (buildings[i] != null) Object.DestroyImmediate(buildings[i].gameObject);
-            gm.Wallet.Add(spentWithoutGrant); // 비교 시작 상태 복원. 준비금 없는 시험 결과를 성공으로 표현하지 않는다.
+            TestWorld.Fund(gm.Wallet, spentWithoutGrant.Wood, spentWithoutGrant.Ore); // 비교 시작 상태 복원. 준비금 없는 시험 결과를 성공으로 표현하지 않는다.
             Metric.Log($"4차 동일배치 건설 가능 여부: 필요{totalCost}, 초기{initial}, 부족{grant}. 무보조 시 거부 확인. 아래 요격률 비교에만 +{grant} 사용.");
-            gm.Wallet.Add(grant);
+            TestWorld.Fund(gm.Wallet, grant.Wood, grant.Ore);
             for (int i = 0; i < kinds.Length; i++)
             {
                 Placement current = gm.Buildings.EvaluateAt(gm.Planet, placements[i].Point, player.forward, player.position, kinds[i]);

@@ -223,7 +223,7 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(version, Power.Version);
                 Assert.AreEqual(production, extractor.Production);
                 Assert.AreEqual(emission, ReadGlow(GlowRenderer(extractor)));
-                Wallet.Add(missing);
+                TestWorld.Fund(Wallet, missing.Wood, missing.Ore);
                 Assert.IsTrue(Service.TryUpgrade(extractor, out message), message);
                 Assert.AreEqual(ResourceCost.Zero, Wallet.Balance, "부족한 성분만 보충하면 정확 비용으로 성공");
             }

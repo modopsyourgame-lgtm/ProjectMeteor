@@ -335,9 +335,15 @@ namespace ProjectMeteor
         public int Remaining(ResourceHandle handle) => Find(handle,out BodyData body,out ResourceNode node)&&!Cleared(body,node) ? Reserve(body,node) : 0;
 
         public bool TryGather(ResourceHandle handle,out ResourceCost gained)
+            => TryGather(handle,out gained,out _);
+
+        public bool TryGather(ResourceHandle handle,out ResourceCost gained,out GatherFailure failure)
         {
-            gained=ResourceCost.Zero;
+            gained=ResourceCost.Zero; failure=GatherFailure.Unavailable;
             if (!Operational||!Find(handle,out BodyData body,out ResourceNode node)||!Available(body,node)) return false;
+            int amount=Math.Min(Reserve(body,node),Mathf.Max(1,node.Kind==ResourceKind.Wood ? cfg.treeYield : cfg.oreYield));
+            ResourceCost payout=node.Kind==ResourceKind.Wood ? new ResourceCost(amount,0) : new ResourceCost(0,amount);
+            if (!gm.Wallet.CanAdd(payout)) { failure=GatherFailure.InventoryFull; return false; }
             if (!body.States.TryGetValue(node.Id,out NodeState state))
             {
                 state=new NodeState { Remaining=Initial(node.Kind),Kind=node.Kind,Node=node }; body.States.Add(node.Id,state);
@@ -345,15 +351,15 @@ namespace ProjectMeteor
                 { states=new List<NodeState>(); body.StatesByCell.Add(node.Id.Cell,states); }
                 states.Add(state);
             }
-            int amount=Math.Min(state.Remaining,Mathf.Max(1,node.Kind==ResourceKind.Wood ? cfg.treeYield : cfg.oreYield));
             state.Remaining-=amount;
             if (state.Remaining==0)
             {
                 state.RegrowAt=gm.PlayTime+NonNegative(node.Kind==ResourceKind.Wood ? cfg.treeRegrowSeconds : cfg.oreRegrowSeconds);
                 BumpObstacleVersion(body,node.Id.Cell);
             }
-            gained=node.Kind==ResourceKind.Wood ? new ResourceCost(amount,0) : new ResourceCost(0,amount);
-            gm.Wallet.Add(gained); gm.Stats.ResourcesCollected+=amount; CountLoaded();
+            gm.Stats.ResourcesCollected+=amount;
+            if (!gm.Wallet.TryAdd(payout)) throw new InvalidOperationException("채집 지급 계획이 바뀌었습니다");
+            gained=payout; failure=GatherFailure.None; CountLoaded();
             return true;
         }
 
