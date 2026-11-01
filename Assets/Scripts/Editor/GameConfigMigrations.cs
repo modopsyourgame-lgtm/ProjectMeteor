@@ -203,6 +203,10 @@ namespace ProjectMeteor.EditorTools
             {
                 if (c.inventory == null) c.inventory = new InventoryConfig();
             }),
+            new Step(33, "6차4단계: 지도·나침반 설정. 인벤토리와 사용자 값 보존", c =>
+            {
+                if (c.map == null) c.map = new MapConfig();
+            }),
         };
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;

@@ -450,3 +450,14 @@ NukeEffects는 기존 Fx 진입점에서 호출하며 카메라 진동은 Player
 - ResourceDelivery.GiveOrDrop은실제수용량만인벤토리에넣고나머지는원래천체/지점의Debris에보존한다. Loot/Refund/Starting을구분해환불·초기금재수집을채집소득으로세지않는다. F6는비용만생략하며용량·사망손실은정상규칙이다. 큰기존준비금fixture는명시EnsureStorageCapacityForFixture로정상500스택공간만확대한다. 기본세계/밸런스에서는확대금지다.
 - HudTimer의비활성Interactor준비에count/amount만reflection설정하면typed NearbyDebrisResources가누락된다. 실제landed Debris생성→CountNearbyDebris조회로세값을함께갱신해야한다. 재개R1은원래+30/우선순위기준을그대로유지해수정했다.
 - p6s3_resume_r1 전체Edit747/747·Play1140/1140·compile/build/Edit/Play C#0/0, 실제출시스크립트컴파일포함이다. 새inventory경제/UI와기존HUD실패가모두실행됐다. 사진/범위별할당·검증한계는Phase6Report를따른다. 별도지도WIP와stash는보존하며후속map은33이다.
+
+## 6차 4단계 통합 작업 메모
+
+- 별도 Map WIP는 인벤토리와 모두미출시32였지만 실제출시32는3단계513ce49다. 지도는33. Step33은map누락시만초기화하며기존inventory/mapcustom·명시0을그대로둔다. 원본GameConfig.asset를옛지도stash것으로덮지말것.
+- GameManager.Update의모달순서F10→M→I, Map/Inventory직접Open도유효성을확인한뒤상대를닫는다. 우주선탑승중M은가능하나I/핫바는비활성. `ToolActionBlocked`는두controller의held-fire해제대기까지OR하되시각모델숨김은실제열림상태만쓴다. 기존공용EventSystem을재사용한다.
+- HudCompass는눈금/아이콘/거리3행. 저장compassHeight20/custom을덮지않고실제최소52를확보한다. 눈금숫자를label packing으로다른방위에밀지않는다. 숫자의실제angle x유지/끝clamp와현재heading셀충돌만처리한다. HQ는hollow틀+userinnerdot, 거리밀집은nearest/count로묶는다.
+- 후방표시는float정규화1ULP의bearing차이만으로+179.999969/-180으로갈릴수있다. `map.compassRearSeamDegrees=.001`의시야밖tie범위만-180으로통일,0OFF/잘못된값default/표시상한1°. 순수CompassMath·거리·heading·ticks를바꾸면안된다. FOV360은보정하지않는다. 이는표시정책이지모든float기하오차해결이아니다.
+- 테스트의Canvas사각형은실제local계층TRS로읽는다. 6000m월드float왕복의오차를고치려고기존.1/.6기준을늘리지말것. 의도0.25px변위/고의icon-text교차를검출하는양성대조가있다. 100표식·6해상도·3모달·HQ양끝clamp·000/065/359·I30/9패널을계속검사한다.
+- `FinalPerformancePlayTests` GC준비는세계생성전에TimeScale0+zero-delta장벽,원래60운석/3정착프레임,finally원래scale복구다. 느린준비중레이저가60→59로만드는실측이있다. 측정warmup/샘플중은실제전투를그대로진행하며운석을보충하거나측정전체60개생존이라고주장하지않는다.
+- 일반1인칭모형은카메라앞.6m,HUD는CameraSpace plane1m라핫바오른쪽끝을일부가리는기존한계가남는다. Map/I모달에서는모형숨김. map표면가까운라벨중첩과720p작은거리폰트도Report의한계참조.
+- 2026-11-02 통합R2 compile/build0/0, 전체Edit774/774(출시스크립트포함), 집중Play76/76. 최종전체Play1170/1170(1048.1779207초)·실패/skip0도통과했다. 5·6단계의경제/난이도는별도검증대상이다.

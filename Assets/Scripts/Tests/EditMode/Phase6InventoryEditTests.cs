@@ -256,6 +256,63 @@ namespace ProjectMeteor.Tests
             finally { Object.DestroyImmediate(config); }
         }
 
+        [TestCase(31, false)]
+        [TestCase(31, true)]
+        [TestCase(32, false)]
+        [TestCase(32, true)]
+        public void Inventory32AndMap33MigrationsPreserveBothCustomGroupsAndExplicitZeros(int fromVersion, bool zeros)
+        {
+            GameConfig config = GameConfig.CreateDefault();
+            try
+            {
+                Assert.AreEqual(32, GameConfigMigrations.Steps[31].Version);
+                Assert.AreEqual(33, GameConfigMigrations.Steps[32].Version);
+                InventoryConfig inventory = config.inventory;
+                MapConfig map = config.map;
+                inventory.storageSlots = zeros ? 0 : 47; inventory.hotbarSlots = zeros ? 0 : 12;
+                Definition(inventory, ItemId.Wood).maxStack = zeros ? 0 : 777;
+                Definition(inventory, ItemId.Ore).name = zeros ? "" : "user ore";
+                Definition(inventory, ItemId.GatherTool).useKind = ItemUseKind.None;
+                map.panelWidth = zeros ? 0 : 977; map.renderTextureSize = zeros ? 0 : 512;
+                map.initialZoom = zeros ? 0 : 2.25f; map.compassHeight = zeros ? 0 : 83;
+                map.compassDistanceRowHeight = zeros ? 0 : 27; map.compassRowGap = zeros ? 0 : 7;
+                config.planetSurface.gridEmissionMultiplier = 0;
+                string inventoryBefore = JsonUtility.ToJson(inventory), mapBefore = JsonUtility.ToJson(map);
+                config.schemaVersion = fromVersion;
+                Assert.AreEqual(33 - fromVersion, GameConfigMigrations.Apply(config));
+                Assert.AreEqual(33, config.schemaVersion);
+                Assert.AreSame(inventory, config.inventory); Assert.AreSame(map, config.map);
+                Assert.AreEqual(inventoryBefore, JsonUtility.ToJson(config.inventory));
+                Assert.AreEqual(mapBefore, JsonUtility.ToJson(config.map));
+                Assert.AreEqual(0, config.planetSurface.gridEmissionMultiplier);
+                string once = JsonUtility.ToJson(config);
+                Assert.AreEqual(0, GameConfigMigrations.Apply(config));
+                Assert.AreEqual(once, JsonUtility.ToJson(config), "reapplying must not normalize or replace either user group");
+            }
+            finally { Object.DestroyImmediate(config); }
+        }
+
+        [Test]
+        public void MigratingFrom31FillsBothMissingGroups_WithoutChangingTheirOtherExistingSettings()
+        {
+            GameConfig config = GameConfig.CreateDefault();
+            try
+            {
+                config.inventory = null; config.map = null; config.schemaVersion = 31;
+                config.planetSurface.gridEmissionMultiplier = 0;
+                config.economy.startingResources = 501; config.economy.startingWood = 0;
+                Assert.AreEqual(2, GameConfigMigrations.Apply(config));
+                Assert.AreEqual(33, config.schemaVersion);
+                Assert.AreEqual(JsonUtility.ToJson(new InventoryConfig()), JsonUtility.ToJson(config.inventory));
+                Assert.AreEqual(JsonUtility.ToJson(new MapConfig()), JsonUtility.ToJson(config.map));
+                Assert.AreEqual(0, config.planetSurface.gridEmissionMultiplier);
+                Assert.AreEqual(501, config.economy.startingResources); Assert.AreEqual(0, config.economy.startingWood);
+                string once = JsonUtility.ToJson(config); Assert.AreEqual(0, GameConfigMigrations.Apply(config));
+                Assert.AreEqual(once, JsonUtility.ToJson(config));
+            }
+            finally { Object.DestroyImmediate(config); }
+        }
+
         [Test]
         public void SavedDefaultDefinitionsUsePersistentDistinctIcons_AndConfigClonesDoNotMutateTheAsset()
         {

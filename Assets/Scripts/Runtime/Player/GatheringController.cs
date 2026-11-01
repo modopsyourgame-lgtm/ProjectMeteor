@@ -95,7 +95,7 @@ namespace ProjectMeteor
                 return;
             }
             bool allowed = live && !menu && !GameInput.BuildMenuPressed && Tool == HeldTool.Gather
-                && (gm.InventoryUi == null || !gm.InventoryUi.BlocksToolAction)
+                && !gm.ToolActionBlocked
                 && gm.Resources != null && gm.Resources.isActiveAndEnabled && gm.Config.resources.enabled && rig != null
                 && !GameInput.DemolishHeld && (interactor == null || !interactor.DemolishHolding);
             if (!allowed)
@@ -176,7 +176,8 @@ namespace ProjectMeteor
             }
             bool dead = health != null && health.IsDead;
             bool usable = !dead && isActiveAndEnabled && (player == null || !player.IsRiding)
-                && gm != null && gm.State == GameState.Playing && (gm.InventoryUi == null || !gm.InventoryUi.IsOpen);
+                && gm != null && gm.State == GameState.Playing && (gm.InventoryUi == null || !gm.InventoryUi.IsOpen)
+                && (gm.MapUi == null || !gm.MapUi.IsOpen);
             SetPistolVisible(Tool == HeldTool.Pistol && usable);
             if (toolVisual == null) return;
             bool shown = gather && usable;

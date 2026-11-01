@@ -24,7 +24,7 @@ namespace ProjectMeteor
         public bool IsDragging => dragging;
         public int ConfiguredStorageSlots => gm != null && gm.Config.inventory != null ? gm.Config.inventory.storageSlots : HudLayout.StorageViewSlots;
         public void Init(GameManager manager) { gm = manager; }
-        bool AliveAndOnFoot => gm != null && gm.State == GameState.Playing && gm.Player != null && !gm.Player.IsRiding
+        bool AliveAndOnFoot => isActiveAndEnabled && gm != null && gm.State == GameState.Playing && gm.Player != null && !gm.Player.IsRiding
             && (gm.PlayerHealth == null || !gm.PlayerHealth.IsDead);
         public bool HandleInput()
         {
@@ -37,8 +37,8 @@ namespace ProjectMeteor
                 if (GameInput.InventoryPressed || GameInput.UnlockCursorPressed || GameInput.SettingsPressed) Close();
                 return true;
             }
-            if (gm.ModalOpen) return false;
             if (GameInput.InventoryPressed) { Open(); return IsOpen; }
+            if (gm.ModalOpen) return false;
             if (!gm.PlayerControlActive) return false;
             BuildController build = gm.Player.GetComponent<BuildController>();
             if (GameInput.BuildMenuPressed || build != null && build.MenuOpen) return false;
@@ -51,7 +51,9 @@ namespace ProjectMeteor
         }
         public void Open()
         {
-            if (IsOpen || !AliveAndOnFoot || gm.ModalOpen || gm.Settings != null && gm.Settings.IsOpen) return;
+            if (IsOpen || !AliveAndOnFoot || gm.Settings != null && gm.Settings.IsOpen) return;
+            gm.MapUi?.Close();
+            if(gm.ModalOpen) return;
             previousLock = gm.CursorControl.LockState; previousVisible = gm.CursorControl.Visible;
             IsOpen = true; gm.ModalOpen = true; gm.UnlockCursor(); gm.ConsumeUiInput();
             releaseRequired |= GameInput.FireHeld;

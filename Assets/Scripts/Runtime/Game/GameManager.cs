@@ -89,6 +89,10 @@ namespace ProjectMeteor
         public Wallet Wallet { get; private set; }
         public InventoryState Inventory => Wallet != null ? Wallet.Inventory : null;
         public InventoryController InventoryUi { get; private set; }
+        public MapMarkers MapMarkers { get; private set; }
+        public MapController MapUi { get; private set; }
+        public bool ToolActionBlocked => InventoryUi != null && InventoryUi.BlocksToolAction
+            || MapUi != null && MapUi.BlocksToolAction;
         public PowerNetwork Power { get; private set; }
         public BuildingService Buildings { get; private set; }
         /// <summary>전선 규칙 서비스 (3차 3단계): 길이 · 연결 수 · 비용 판정, 지불 · 환불, 빈 땅 클릭 자동 기둥, 우클릭 철거 선택</summary>
@@ -169,7 +173,7 @@ namespace ProjectMeteor
 
         /// <summary>
         /// 모달 패널이 열려 있는가 (2차 8단계에 로켓 목적지 선택 화면을 위해 생겼다). 열려 있는 동안 플레이어 이동 · 시점 · 사격 · 건설 · 상호작용 입력이 막힌다 (<see cref="PlayerControlActive"/>).
-        /// 3차 2단계에서 그 화면이 없어져 지금은 이 값을 켜는 곳이 없다 - 이후 모달 화면을 위해 장치만 남겨 두었다.
+        /// 설정은 정지 모달, 인벤토리와 지도는 세계 시간이 계속되는 모달이다.
         /// </summary>
         public bool ModalOpen { get; set; }
         public SettingsMenu Settings { get; private set; }
@@ -243,6 +247,9 @@ namespace ProjectMeteor
             Settings.Init(this, settingsPrefix);
             InventoryUi = gameObject.AddComponent<InventoryController>();
             InventoryUi.Init(this);
+            MapMarkers = new MapMarkers();
+            MapUi = gameObject.AddComponent<MapController>();
+            MapUi.Init(this);
 
             if (catalog != null && catalog.starMaterial != null && config.fx.starCount > 0)
             {
@@ -309,6 +316,7 @@ namespace ProjectMeteor
 
         void OnDestroy()
         {
+            MapMarkers?.Clear();
             if (Headquarters != null) Headquarters.Destroyed -= OnHeadquartersDestroyed;
             if (planet != null)
             {
@@ -432,6 +440,7 @@ namespace ProjectMeteor
             State = GameState.GameOver;
             Waves.Running = false;
             InventoryUi?.Close();
+            if (MapUi != null) MapUi.Close();
             if (Ships != null) Ships.Cancel(); // 조종 중이었다면 정리한다 (플레이어를 우주선에서 내려 둔다)
             UnlockCursor();
             StateChanged?.Invoke(State);
@@ -443,8 +452,13 @@ namespace ProjectMeteor
             if (Dev != null) Dev.ToggleInput();
             if (Sim != null) Sim.BeginFrame();
             if (!SimulationLoop.IsDriving) AdvancePlayTime(Time.deltaTime);
-            if (GameInput.SettingsPressed) InventoryUi?.Close();
+            if (GameInput.SettingsPressed)
+            {
+                InventoryUi?.Close();
+                if (MapUi != null) MapUi.Close();
+            }
             if (Settings != null && Settings.HandleInput()) return;
+            if (MapUi != null && MapUi.HandleInput()) return;
             if (InventoryUi != null && InventoryUi.HandleInput()) return;
 
             if (State == GameState.GameOver)
@@ -506,6 +520,26 @@ namespace ProjectMeteor
         public DeliveryResult GiveOrDrop(ResourceCost amount, CelestialBody body, Vector3 point,
             ResourceDropSource source = ResourceDropSource.Refund)
             => ResourceDelivery.GiveOrDrop(this, amount, body, point, source);
+
+        public bool TryGetMapObserver(out MapObserver observer)
+        {
+            observer = default;
+            if (planet == null || State != GameState.Playing || PlayerHealth != null && PlayerHealth.IsDead) return false;
+            Camera camera = MainCamera;
+            if (Ships != null && Ships.IsPiloting && Ships.Ship != null)
+            {
+                Spaceship ship = Ships.Ship;
+                CelestialBody surface = ship.IsLanded ? ship.LandedBody : null;
+                CelestialBody frame = surface != null ? surface : ship.NearestBody;
+                if (frame == null) frame = planet;
+                observer = new MapObserver(ship.Position, surface, frame, camera != null ? camera.transform.forward : ship.transform.forward);
+                return true;
+            }
+            if (Player == null || Player.CurrentBody == null) return false;
+            observer = new MapObserver(DVec3.From(Player.transform.position), Player.CurrentBody, Player.CurrentBody,
+                camera != null ? camera.transform.forward : Player.transform.forward);
+            return true;
+        }
 
         /// <summary>HUD 하단에 잠깐 보이는 안내 문구.</summary>
         public void Toast(string message)

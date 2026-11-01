@@ -74,11 +74,13 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(1, Building.All.Count); Assert.AreEqual(24, Nest.Active.Count);
             Assert.AreEqual(new ResourceCost(150, 250), gm.Wallet.Balance);
             Assert.AreEqual(0, gm.Config.wave.randomSeed, "retain the actual nondeterministic default meteor seed");
-            Assert.AreEqual(32, gm.Config.schemaVersion);
+            Assert.AreEqual(33, gm.Config.schemaVersion);
             Assert.AreEqual(30, gm.Inventory.StorageCount); Assert.AreEqual(9, gm.Inventory.HotbarCount);
             Assert.AreEqual(new ItemStack(ItemId.Pistol, 1), gm.Inventory.GetSlot(new SlotRef(InventoryArea.Hotbar, 0)));
             Assert.AreEqual(new ItemStack(ItemId.GatherTool, 1), gm.Inventory.GetSlot(new SlotRef(InventoryArea.Hotbar, 1)));
             Assert.AreEqual(0, gm.Inventory.SelectedIndex); Assert.AreEqual(ItemUseKind.Pistol, gm.Inventory.SelectedUse);
+            Assert.IsNotNull(gm.Config.map); Assert.AreEqual(30, gm.Config.map.mapLayer);
+            Assert.AreEqual(1024, gm.Config.map.renderTextureSize);
             gm.CursorLockEnabled = false;
             player = gm.Player; rig = player.GetComponent<PlayerCameraRig>();
             build = player.GetComponent<BuildController>(); gathering = player.GetComponent<GatheringController>();
@@ -93,7 +95,7 @@ namespace ProjectMeteor.Tests
             gm.Wallet.Changed += OnWalletChanged;
             rows.AppendLine("minute,actualSeconds,state,enemiesAlive,nativeSpawned,invaderSpawned,killed,invasionAttempts,invasions,troops,shipsShotDown,hqHP,planetHP,buildingCount,buildingDamage,hqDamage,playerHP,playerDamage,deaths,respawns,wood,ore,woodCredits,oreCredits,woodDebits,oreDebits,collected,waves,meteors,shotDown,impacts,turretShots,missileShots,gridProduction,gridConsumption");
             Record(0);
-            Metric.Log("[P5S8FLOW] setup config schema32, strict30+9 inventory/default tools, developer flight/free payments permanently locked OFF, actual Game scene, starting150W250O, nativeSeed="
+            Metric.Log("[P5S8FLOW] setup config schema33/inventory+map settings, strict30+9 inventory/default tools, developer flight/free payments permanently locked OFF, actual Game scene, starting150W250O, nativeSeed="
                 + gm.Config.nest.seed + " invasionSeed=" + gm.Config.invasion.seed + " waveSeed=0(runtime random); no direct grants/spawns/placements/teleports");
 
             yield return HarvestOne(ResourceKind.Wood);

@@ -31,9 +31,9 @@ namespace ProjectMeteor
 
             cooldown -= Time.deltaTime;
             if (!gm.PlayerControlActive) return;
+            if (gm.ToolActionBlocked) return;
             if (player != null && player.IsRiding) return; // 우주선에 타고 있는 동안에는 사격하지 않는다 (3차 2단계: 2차 8단계에는 로켓이었다)
             if (build != null && build.BlocksFire) return; // 건설 도구를 들고 있을 땐 클릭이 사격이 아니다.
-            if (gm.InventoryUi != null && gm.InventoryUi.BlocksToolAction) return;
             if (gathering != null && gathering.Tool != HeldTool.Pistol) return;
             if (gathering == null && (gm.Inventory == null || gm.Inventory.SelectedUse != ItemUseKind.Pistol)) return;
 

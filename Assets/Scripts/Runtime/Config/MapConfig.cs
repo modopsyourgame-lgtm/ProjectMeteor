@@ -1,0 +1,31 @@
+using System;
+using UnityEngine;
+
+namespace ProjectMeteor
+{
+    [Serializable]
+    public sealed class MapConfig
+    {
+        public const float MaxCompassRearSeamDegrees = 1f;
+        [Min(1)] public float panelWidth = 1100f, panelHeight = 760f, listWidth = 200f;
+        [Min(0)] public float padding = 16f;
+        [Min(1)] public int renderTextureSize = 1024;
+        [Range(8, 31)] public int mapLayer = 30;
+        [Min(0)] public float initialZoom = 1.1f, minZoom = .25f, maxZoom = 4f, zoomStep = .15f;
+        [Min(0)] public float dragDegreesPerPixel = .25f, dragThresholdPixels = 5f, markerPickPixels = 12f;
+        [Min(1)] public float iconSize = 12f;
+        [Min(1)] public float mapLabelHeight = 20f;
+        [Min(3)] public int orbitSegments = 96;
+        [Min(0)] public float orbitLinePixels = 1f;
+        [Min(1)] public float compassWidth = 640f, compassHeight = 20f;
+        [Min(0)] public float compassTop = 2f;
+        [Min(1)] public int compassFontSize = 16, compassMarkerFontSize = 13;
+        [Range(1, 360)] public float compassFovDegrees = 180f;
+        [Range(0, MaxCompassRearSeamDegrees)] public float compassRearSeamDegrees = .001f;
+        [Min(1)] public int compassTickDegrees = 30;
+        [Min(1)] public float compassTickRowHeight = 20f, compassIconRowHeight = 12f, compassDistanceRowHeight = 16f;
+        [Min(0)] public float compassRowGap = 2f, compassHeadingWidth = 56f, compassHqBorderPixels = 2f;
+        [Min(0)] public float compassHealthGap = 8f, planetHealthPadding = 4f, planetHealthRowGap = 2f;
+        [Min(1)] public float planetHealthTextHeight = 30f, planetHealthBarHeight = 20f;
+    }
+}

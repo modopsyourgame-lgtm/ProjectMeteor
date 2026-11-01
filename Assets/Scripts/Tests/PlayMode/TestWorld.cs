@@ -23,6 +23,7 @@ namespace ProjectMeteor.Tests
         public bool RestartPressed { get; set; }
         public bool UnlockCursorPressed { get; set; }
         public bool SettingsPressed { get; set; }
+        public bool MapPressed { get; set; }
         public int NumberPressed { get; set; }
         public float Scroll { get; set; }
 

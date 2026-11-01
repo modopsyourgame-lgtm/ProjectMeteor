@@ -38,6 +38,7 @@ namespace ProjectMeteor
         public void Open()
         {
             gm.InventoryUi?.Close();
+            if (gm.MapUi != null) gm.MapUi.Close();
             if (IsOpen || gm.ModalOpen) return;
             if (canvas == null) BuildUi();
             previousTimeScale = Time.timeScale; previousLock = gm.CursorControl.LockState; previousVisible = gm.CursorControl.Visible;

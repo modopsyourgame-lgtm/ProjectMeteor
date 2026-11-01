@@ -6,7 +6,8 @@
         "UnityEditor.TestRunner",
         "Meteor.Runtime",
         "Meteor.Tests.Common",
-        "Unity.RenderPipelines.Universal.Runtime"
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

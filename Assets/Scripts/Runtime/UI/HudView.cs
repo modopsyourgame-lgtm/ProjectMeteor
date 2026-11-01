@@ -59,6 +59,7 @@ namespace ProjectMeteor
         Text resourceText, powerText, waveText, lifeText, cameraText, targetText, promptText, toastText, menuText;
         Text gameOverTitle, gameOverBody;
         RectTransform lifeFill;
+        RectTransform lifePanel, lifeBarBackground;
         Image lifeFillImage;
         GameObject gameOverPanel, menuPanel, targetPanel, crosshair;
         RectTransform targetPanelRect;
@@ -69,6 +70,7 @@ namespace ProjectMeteor
 
         // 길게 누르기 진행 막대 (5차 1단계): 십자선 아래, 철거(X)가 쓰고 4단계 채집이 재사용한다
         HudHoldBar holdBar;
+        HudCompass compass;
         HudVitalsPanel vitals;
 
         // 위 막대 · 안내 줄의 값 캐시 (같은 값이면 문자열을 다시 만들지 않는다)
@@ -257,6 +259,7 @@ namespace ProjectMeteor
         /// <summary>길게 누르기 진행 막대 (십자선 아래, 5차 1단계). 테스트가 보임 · 채움 · 라벨을 읽는다</summary>
         public HudHoldBar HoldBar => holdBar;
         public HudVitalsPanel Vitals => vitals;
+        public HudCompass Compass => compass;
 
         void Start()
         {
@@ -301,9 +304,12 @@ namespace ProjectMeteor
             powerText = UiKit.Label(tl, "Power", 22, TextAnchor.UpperLeft, UiKit.TextMain, 18, 58, 430, 60);
 
             // 상단 중앙: 행성 생명력
-            RectTransform tc = UiKit.Panel(root, "TopCenter", HudLayout.TopCenter, UiKit.PanelColor);
-            lifeText = UiKit.Label(tc, "LifeText", 24, TextAnchor.UpperCenter, UiKit.TextMain, 0, 8, 640, 34);
-            RectTransform barBg = UiKit.Panel(tc, "LifeBarBg", new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -52), new Vector2(592, 24), new Color(0f, 0f, 0f, 0.55f));
+            MapConfig mapLayout=gm.Config.map;
+            RectTransform tc = UiKit.Panel(root, "TopCenter", HudLayout.PlanetHealth(mapLayout), UiKit.PanelColor);
+            lifePanel=tc;
+            lifeText = UiKit.Label(tc, "LifeText", 24, TextAnchor.UpperCenter, UiKit.TextMain, 0, mapLayout.planetHealthPadding, 640, mapLayout.planetHealthTextHeight);
+            RectTransform barBg = UiKit.Panel(tc, "LifeBarBg", new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -(mapLayout.planetHealthPadding+mapLayout.planetHealthTextHeight+mapLayout.planetHealthRowGap)), new Vector2(592, mapLayout.planetHealthBarHeight), new Color(0f, 0f, 0f, 0.55f));
+            lifeBarBackground=barBg;
             RectTransform fill = UiKit.Panel(barBg, "LifeBarFill", new Vector2(0, 0), new Vector2(0, 0), Vector2.zero, Vector2.zero, UiKit.Good);
             fill.anchorMin = new Vector2(0, 0);
             fill.anchorMax = new Vector2(1, 1);
@@ -361,6 +367,9 @@ namespace ProjectMeteor
 
             // 우주선 계기 패널 (우하단, 조종 중에만 켜진다) - 3차 2단계
             shipPanel = new HudShipPanel(gm, root);
+            compass = new HudCompass(gm, root);
+            gm.MapUi?.AttachToHud(canvas);
+            compass.Rect.SetAsLastSibling();
 
             markerPanels.Add(tl); markerPanels.Add(tc); markerPanels.Add(tr); markerPanels.Add(bl);
             markerPanels.Add(cross); markerPanels.Add(tp); markerPanels.Add(mp);
@@ -369,6 +378,8 @@ namespace ProjectMeteor
             markerPanels.Add(vitals.Rect);
             markerPanels.Add((RectTransform)promptText.transform.parent);
             markerPanels.Add((RectTransform)toastText.transform.parent);
+            markerPanels.Add(compass.Rect);
+            if (gm.MapUi != null && gm.MapUi.MapRect != null) markerPanels.Add(gm.MapUi.MapRect);
 
             // 게임오버
             RectTransform gop = UiKit.Panel(root, "GameOver", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(4000, 4000), new Color(0.01f, 0.02f, 0.04f, 0.82f));
@@ -412,7 +423,8 @@ namespace ProjectMeteor
             bool piloting = ship != null;
             bool dead = gm.PlayerHealth != null && gm.PlayerHealth.IsDead;
             bool inventoryOpen = gm.InventoryUi != null && gm.InventoryUi.IsOpen;
-            bool hideAim = piloting || dead || inventoryOpen;
+            bool mapOpen = gm.MapUi != null && gm.MapUi.IsOpen;
+            bool hideAim = piloting || dead || inventoryOpen || mapOpen;
             if (crosshair.activeSelf == hideAim) crosshair.SetActive(!hideAim);
 
             RefreshTopBars();
@@ -430,6 +442,10 @@ namespace ProjectMeteor
             }
             RefreshMenu(hideAim);
             shipPanel.Refresh(ship);
+            status.Rect.gameObject.SetActive(!mapOpen);
+            shipPanel.Rect.gameObject.SetActive(!mapOpen && shipPanel.Shown);
+            promptText.transform.parent.gameObject.SetActive(!mapOpen);
+            toastText.transform.parent.gameObject.SetActive(!mapOpen);
             RefreshGameOver();
             RegisterInventoryPanels();
         }
@@ -465,15 +481,36 @@ namespace ProjectMeteor
         /// </summary>
         void LateUpdate()
         {
+            compass?.Refresh();
+            RefreshHealthLayout();
             RefreshMarkersNow();
+        }
+
+        void RefreshHealthLayout()
+        {
+            if(gm==null||lifePanel==null||lifeBarBackground==null||lifeText==null) return;
+            MapConfig c=gm.Config.map;
+            float compassHeight=compass!=null&&compass.Rect!=null?compass.Rect.rect.height:HudLayout.CompassHeight(c);
+            UiBox box=HudLayout.PlanetHealth(c);
+            lifePanel.anchoredPosition=new Vector2(0,-(c.compassTop+compassHeight+c.compassHealthGap));
+            lifePanel.sizeDelta=box.Size;
+            lifeText.rectTransform.anchoredPosition=new Vector2(0,-c.planetHealthPadding);
+            lifeText.rectTransform.sizeDelta=new Vector2(box.Size.x,c.planetHealthTextHeight);
+            lifeBarBackground.anchoredPosition=new Vector2(24,-(c.planetHealthPadding+c.planetHealthTextHeight+c.planetHealthRowGap));
+            lifeBarBackground.sizeDelta=new Vector2(592,c.planetHealthBarHeight);
         }
 
         /// <summary>탐지 마커 갱신 한 번 (LateUpdate 가 프레임마다 부른다. 테스트가 같은 프레임에 직접 불러 마커 상태나 할당을 잴 수도 있다).</summary>
         public void RefreshMarkersNow()
         {
             if (gm == null || canvas == null) return;
+            bool mapOpen = gm.MapUi != null && gm.MapUi.IsOpen;
+            if (markerRoot != null) markerRoot.gameObject.SetActive(!mapOpen);
+            if (mapOpen) return;
             RefreshDetectionMarkers();
         }
+
+        void OnDestroy() => compass?.Dispose();
 
         void RefreshTopBars()
         {

@@ -20,6 +20,33 @@ namespace ProjectMeteor.Tests
         };
 
         [Test]
+        public void ThreeCompassRows_ExpandTheActualHeight_WithoutRewritingSavedHeight_AndRetainTheHealthValueAndBarSpace()
+        {
+            var map=new MapConfig(); var canvas=new Vector2(1920,1080);
+            Assert.AreEqual(20,map.compassHeight,"saved pre-existing height remains compatible");
+            Assert.AreEqual(20,map.mapLabelHeight,"map pins do not inherit the entire compass height");
+            Assert.AreEqual(20,map.compassTickRowHeight); Assert.AreEqual(12,map.compassIconRowHeight);
+            Assert.AreEqual(16,map.compassDistanceRowHeight); Assert.AreEqual(2,map.compassRowGap);
+            foreach(float stored in new[] {0f,20f})
+            {
+                map.compassHeight=stored; Rect compass=HudLayout.Compass(map).ToRect(canvas);
+                Assert.AreEqual(stored,map.compassHeight); Assert.AreEqual(52,compass.height,1e-4f);
+                Assert.AreEqual(2,compass.yMin,1e-4f); Assert.AreEqual(54,compass.yMax,1e-4f);
+                Rect health=HudLayout.PlanetHealth(map).ToRect(canvas);
+                Assert.AreEqual(62,health.yMin,1e-4f); Assert.AreEqual(60,health.height,1e-4f);
+                Assert.AreEqual(122,health.yMax,1e-4f);
+                Assert.AreEqual(30,map.planetHealthTextHeight); Assert.AreEqual(20,map.planetHealthBarHeight);
+                Assert.Less(health.yMax,HudLayout.Status(new HudConfig(),HudLayout.StatusFixedRows).ToRect(canvas).yMin);
+            }
+            map.compassHeight=120;
+            Assert.AreEqual(120,HudLayout.Compass(map).ToRect(canvas).height,1e-4f);
+            Assert.AreEqual(120,map.compassHeight,"large custom settings are preserved rather than silently clamped");
+            Assert.IsTrue(HudLayout.Overlaps(HudLayout.PlanetHealth(map).ToRect(canvas),
+                HudLayout.Status(new HudConfig(),HudLayout.StatusMaxRows(new HudConfig())).ToRect(canvas)),
+                "the existing finite screen cannot promise disjoint panels for an arbitrarily tall custom compass");
+        }
+
+        [Test]
         public void TheHotbarAndOpenInventory_KeepAllRetainedPanelsSeparate_AtEverySupportedResolution()
         {
             var cfg = new HudConfig { shieldListMaxLines = 5 };
@@ -165,9 +192,10 @@ namespace ProjectMeteor.Tests
                 // 조종 중에는 십자선 · 조준 정보 · 건설 메뉴가 숨지만 (3차 2단계), 전부 한꺼번에 켠 채로도 겹치지 않게 잡았다 - 그래서 무엇이 숨든 안전하다.
                 List<NamedRect> panels = HudLayout.Panels(canvas, hud);
                 AssertInsideAndDisjoint(panels, canvas, res + " 최대 상태");
-                Assert.AreEqual(13, panels.Count, "상단 3 + 상태 + 좌하단 + 안내 + 알림 + 십자선 + 조준 + 건설 메뉴 + 체력 + 우주선 계기 + 핫바");
+                Assert.AreEqual(14, panels.Count, "기존 패널 + 핫바 + 나침반");
                 Assert.IsTrue(panels.Exists(p => p.Name == "ShipPanel"), "우주선 계기 패널이 목록에 있다");
                 Assert.IsTrue(panels.Exists(p => p.Name == "Hotbar"), "실제 아홉 칸 핫바가 목록에 있다");
+                Assert.IsTrue(panels.Exists(p => p.Name == "Compass"), "나침반도 같은 겹침 검사를 받는다");
 
                 report.Append(res.x).Append('x').Append(res.y).Append(" 캔버스 ").Append(canvas.x.ToString("F1")).Append('x').Append(canvas.y.ToString("F1")).Append(" 패널 ")
                     .Append(panels.Count).Append("개 겹침 0; ");

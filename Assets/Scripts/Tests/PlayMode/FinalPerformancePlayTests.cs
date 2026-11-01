@@ -1331,10 +1331,47 @@ namespace ProjectMeteor.Tests
             Ctx c = ctx;
             yield return Setup(c, View.A);
             LogEnvironment(c);
-            ResetState(c);
-            BuildLoadWorld(c);
-            ResetState(c);
-            for (int i = 0; i < 3; i++) yield return null;
+            float gcSetupPreviousTimeScale = Time.timeScale;
+            double gcSetupCanonicalization = 0;
+            try
+            {
+                Time.timeScale = 0;
+                yield return null; // Ordinary zero-delta barrier before constructing the controlled load.
+                Assert.AreEqual(0f, Time.deltaTime);
+                ResetState(c);
+                BuildLoadWorld(c);
+                ResetState(c);
+                int expected = PerfMeteors.DetectedGroup + PerfMeteors.HiddenGroup;
+                Meteor[] actors = c.Meteors.Items.ToArray();
+                var health = new float[expected];
+                var originalPositions = new Vector3[expected];
+                var canonicalPositions = new Vector3[expected];
+                Assert.AreEqual(expected, actors.Length);
+                for (int i = 0; i < expected; i++) { health[i] = actors[i].Health; originalPositions[i] = actors[i].transform.position; }
+                double pausedClock = c.Gm.PlayTime;
+                for (int frame = 0; frame < 3; frame++)
+                {
+                    yield return null; // The same three original settle frames, with no game-time damage.
+                    Assert.AreEqual(0f, Time.deltaTime); Assert.AreEqual(pausedClock, c.Gm.PlayTime);
+                    Assert.AreEqual(expected, c.Meteors.Items.Count); Assert.AreEqual(expected, Meteor.Active.Count);
+                    for (int i = 0; i < expected; i++)
+                    {
+                        Meteor actor = actors[i];
+                        Assert.AreSame(actor, c.Meteors.Items[i]); Assert.IsTrue(actor != null && actor.IsAlive && actor.isActiveAndEnabled);
+                        Assert.AreEqual(health[i], actor.Health); Assert.Contains(actor, Meteor.Active);
+                        // Advance(0) captures a newly reseeded float position once. Its float reprojection
+                        // can canonicalize that first pose by an ULP; subsequent zero-time poses are exact.
+                        if (frame == 0)
+                        {
+                            canonicalPositions[i] = actor.transform.position;
+                            gcSetupCanonicalization = Math.Max(gcSetupCanonicalization, Vector3.Distance(originalPositions[i], canonicalPositions[i]));
+                        }
+                        else Assert.AreEqual(canonicalPositions[i], actor.transform.position);
+                    }
+                }
+            }
+            finally { Time.timeScale = gcSetupPreviousTimeScale; }
+            Metric.Log($"[P6GC_PREP] original60 actors/HP preserved, three dt0 frames, first-zero max float reprojection={gcSetupCanonicalization:R}m; restoredTimeScale={Time.timeScale:R}");
             ValidateLoadWorld(c);
             SetAsteroids(c, true);
 
@@ -1374,7 +1411,14 @@ namespace ProjectMeteor.Tests
             const int frames = 240;
             var result = new double[2];
             int version0 = gm.Power.Version, pylon0 = gm.Power.PylonRecomputeCount, transmission0 = gm.Power.TransmissionRecomputeCount, solves0 = gm.Power.SolveCount;
+            double gcMeasurementClock = gm.PlayTime, gcMeasurementLaser = 0;
+            for (int i = 0; i < c.Cluster.Lasers.Count; i++) gcMeasurementLaser += c.Cluster.Lasers[i].TotalDamageDealt;
             yield return MeasureGcFrames(c, Warmup, frames, result);
+            double gcMeasurementDamage = -gcMeasurementLaser;
+            for (int i = 0; i < c.Cluster.Lasers.Count; i++) gcMeasurementDamage += c.Cluster.Lasers[i].TotalDamageDealt;
+            Assert.Greater(gm.PlayTime, gcMeasurementClock, "the original baseline window runs under restored game time");
+            Assert.Greater(gcMeasurementDamage, 0, "actual weapon damage resumes; the setup pause does not disable combat");
+            Metric.Log($"[P6GC_MEASURE] gameSeconds={gm.PlayTime - gcMeasurementClock:R} laserDamage={gcMeasurementDamage:R} aliveAfterBaseline={c.Meteors.AliveCount}; original warmup={Warmup}/sample={frames}, natural combat remains active");
             double baseBytes = result[0], baseAllocs = result[1];
             Metric.Log($"전력망 상태 변화 [부하 세계, 같은 {Warmup + frames}프레임 동안]: 실제PowerNetwork.SolveCount 증가 {gm.Power.SolveCount - solves0}회, Version 증가 {gm.Power.Version - version0}, 송전탑 근접 간선 재계산 {gm.Power.PylonRecomputeCount - pylon0}회, 송수신기 재계산 {gm.Power.TransmissionRecomputeCount - transmission0}회 (3차5단계: 구조/생산/소비/설정 변화 때만 풀이. Version은 변경 알림 횟수이고 실제 풀이 횟수는 SolveCount)");
             var lines = new List<string>();

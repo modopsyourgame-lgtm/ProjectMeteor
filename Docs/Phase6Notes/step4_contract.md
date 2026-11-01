@@ -1,5 +1,19 @@
 # 6차 4단계 계약 — 독립 지도·나침반
 
+## 2026-11-02 통합 재개 계약 (아래 과거 계약보다 우선)
+
+- 3단계513ce49(Edit747/747·Play1140/1140·출시 스크립트 포함C#0/0) 위에 stash e2ee210의 변경을3-way로 병합한다. ProjectMeteorP6Map 폴더/브랜치와 모든 stash는읽기전용으로 보존한다. 문서의 기존 이력은 덮어쓰지 않는다.
+- schema32 Inventory를 유지하고33 Map을 추가한다. 두 그룹의 사용자 정의/명시0을 보존하고31→33,32→33,재적용을 독립 시험한다. GameConfig.asset는옛 map32버전으로 덮지 않고build에서병합결과를직렬화한다.
+- 입력 우선순위는 F10 > M > I다. 각 모달은동시에열리지않고가용성이확인된전환만다른모달을닫는다. 직접Open도같은규칙을적용하며드래그를취소한다. 우주선탑승중I는열리지않고열린지도를불필요하게닫지않는다. B닫힘1~9/휠은실제핫바를유지한다. ToolActionBlocked는Inventory/Map의열림및held-fire해제대기를OR한다. 보행/우주선물리는계속진행한다.
+- 나침반은숫자/아이콘/거리3행으로분리한다. 숫자20·아이콘12·거리16·간격2를MapConfig에두고요구최소높이52를계산한다. 저장custom compassHeight는변경하지않으며실제높이만최소요구높이이상으로한다. 기본HP는top62/height60으로옮겨font24·HP값·바를보존하고기존Status top124와겹치지않게한다. 큰custom설정의화면제약은숨기지않는다.
+- 시야밖HQ/표식도원래방위에따라좌우끝에고정한다. icon과모든숫자/거리Text의실제사각형교차0을검사한다. 밀집사용자표식은기존묶음+nearest거리/count를사용하고전체ID/거리는지도목록에보존한다. HQ는항상구별가능하고그거리도표시한다. 눈금숫자를아이콘때문에숨기는방식이나그리기순서만바꾸는방식은사용하지않는다.
+- 통합R2: float 정규화로 같은 후방 위치가 ±180 양쪽으로 갈리는 경계는 target 표시만 `compassRearSeamDegrees=.001°` 안에서 -180°로 통일한다. 시야 밖에만 적용하고 0은 OFF, 잘못된 음수/비유한 값은 기본으로 표시, 과대값은 MapConfig의 기술 상한1°로 표시만 제한한다. 저장 사용자값·순수 방위/거리/눈금·지도 picking은 바꾸지 않는다. 이는 작은 후방 tie 범위 정책이며 모든 근접 좌표 정밀도를 고치는 주장은 아니다.
+- 기존6해상도검사를유지하며필수1280x720/1920x1080/2560x1440/2560x1080/3440x1440모두실제PNG를저장한다. 좌/우clamp·밀집표식·지도닫힘/열림·가방열림을포함해내부Rect전수교차와14패널/인벤토리비겹침을검사한다. 양성대조로고의겹침검출도확인한다.
+- 소유: root는가져오기·문서·Unity·커밋/독립검토, runtime담당은GameConfig/Migrations/GM/GameInput/SettingsMenu/TestWorld, UI담당은MapConfig/HudCompass/HudLayout/HudView/MapController/View/Pointer/InventoryController/Pistol/Gather와UI·기존레이아웃시험, tests담당은MapMath/Compass/Input시험·마이그레이션/기존schema시험이다. 다른소유파일은조율후수정한다.
+- 새수치/GameConfig·기존서비스재사용·기대값/오차기준완화금지를유지한다. 이번재개수정2회연속실패시커밋/다음단계없이중단한다. compile/build/출시컴파일·전체Edit/Play/직접PNG·독립검토후SUL[6차-4단계]로커밋한다.
+
+통합 최종 결과: 2026-11-02 R2 compile/build0/0, 실제 출시 컴파일 포함 전체Edit774/774·전체Play1170/1170, 집중76/76 통과. 아래는 이전 독립 실행 이력이며 현재 통합 결과와 구분한다.
+
 작성 시점은 구현 전이며 최종 R2 compile/build0/0·전체Edit748/748·전체Play1142/1142는 통과했다. 다만 최종 촬영/독립 검토에서 HQ/사용자 아이콘이 나침반 방위·거리 숫자를 덮는 결함이 남아 시각 검토 막힘·미커밋이다. 보정2회 상한에 따라 추가 수정하지 않는다. 결과의 권위 기록은 Phase6Log.md/Phase6Report.md다. 3단계도 R2 전체Play1139/1140으로 막힘이다. 원본 C:/Unity/ProjectMeteor의 WIP와 stash19f26a2d44ec3b70c3749222964bea817cd64c4f를 보존했다. 이 단계는 clean46b03c6에서 분리한 C:/Unity/ProjectMeteorP6Map, codex/phase6-map-independent의 별도 WIP이며 main에 병합하지 않았다. I/핫바 통합과 5/6단계 경제·난이도 인증은 미완료다.
 
 ## 공유 파일과 숫자

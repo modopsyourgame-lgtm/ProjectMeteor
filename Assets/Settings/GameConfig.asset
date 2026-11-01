@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 32
+  schemaVersion: 33
   planet:
     radius: 6000
     gravity: 22
@@ -640,3 +640,40 @@ MonoBehaviour:
       icon: {fileID: 21300000, guid: e95715a8cbf837c408910a3cb3a295e4, type: 3}
       maxStack: 500
       useKind: 0
+  map:
+    panelWidth: 1100
+    panelHeight: 760
+    listWidth: 200
+    padding: 16
+    renderTextureSize: 1024
+    mapLayer: 30
+    initialZoom: 1.1
+    minZoom: 0.25
+    maxZoom: 4
+    zoomStep: 0.15
+    dragDegreesPerPixel: 0.25
+    dragThresholdPixels: 5
+    markerPickPixels: 12
+    iconSize: 12
+    mapLabelHeight: 20
+    orbitSegments: 96
+    orbitLinePixels: 1
+    compassWidth: 640
+    compassHeight: 20
+    compassTop: 2
+    compassFontSize: 16
+    compassMarkerFontSize: 13
+    compassFovDegrees: 180
+    compassRearSeamDegrees: 0.001
+    compassTickDegrees: 30
+    compassTickRowHeight: 20
+    compassIconRowHeight: 12
+    compassDistanceRowHeight: 16
+    compassRowGap: 2
+    compassHeadingWidth: 56
+    compassHqBorderPixels: 2
+    compassHealthGap: 8
+    planetHealthPadding: 4
+    planetHealthRowGap: 2
+    planetHealthTextHeight: 30
+    planetHealthBarHeight: 20

@@ -70,6 +70,7 @@ namespace ProjectMeteor
         public InvasionConfig invasion = new InvasionConfig();
         [Tooltip("6차: 실제 아이템 슬롯과 정의. 인벤토리/핫바 합계가 자원의 유일한 원천이다")]
         public InventoryConfig inventory = new InventoryConfig();
+        public MapConfig map = new MapConfig();
 
         public MeteorConfig GetMeteor(MeteorSize size) => meteors[(int)size];
 

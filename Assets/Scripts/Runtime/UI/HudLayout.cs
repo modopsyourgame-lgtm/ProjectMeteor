@@ -69,7 +69,7 @@ namespace ProjectMeteor
 
         // 이전 단계에서 정한 패널 (HudView 의 상수였던 것을 옮겼다. 값은 그대로)
         public static readonly UiBox TopLeft = new UiBox(0f, 1f, 0f, 1f, 24f, -24f, 460f, 124f);
-        public static readonly UiBox TopCenter = new UiBox(0.5f, 1f, 0.5f, 1f, 0f, -24f, 640f, 92f);
+        public static UiBox TopCenter => PlanetHealth(DefaultMap);
         public static readonly UiBox TopRight = new UiBox(1f, 1f, 1f, 1f, -24f, -24f, 430f, 92f);
         public static readonly UiBox BottomLeft = new UiBox(0f, 0f, 0f, 0f, 24f, 24f, 330f, 52f);
         public static readonly UiBox Vitals = new UiBox(0f, 0f, 0f, 0f, 24f, 84f, 330f, 96f);
@@ -81,6 +81,13 @@ namespace ProjectMeteor
         public static readonly UiBox Hotbar = new UiBox(.5f, 0f, .5f, 0f, 0f, 24f, 664f, 88f);
         public static readonly UiBox Inventory = new UiBox(.5f, .5f, .5f, .5f, 0f, -140f, 520f, 440f);
         public static readonly UiBox InventoryToast = new UiBox(.5f, 0f, .5f, 0f, 0f, 120f, 900f, 44f);
+        static readonly MapConfig DefaultMap = new MapConfig();
+        public static float CompassHeight(MapConfig c) => Mathf.Max(c.compassHeight,
+            c.compassTickRowHeight + Mathf.Max(c.compassIconRowHeight,c.iconSize) + c.compassDistanceRowHeight + 2*c.compassRowGap);
+        public static UiBox Compass(MapConfig c) => new UiBox(.5f,1f,.5f,1f,0,-c.compassTop,c.compassWidth,CompassHeight(c));
+        public static UiBox PlanetHealth(MapConfig c) => new UiBox(.5f,1f,.5f,1f,0,
+            -(c.compassTop+CompassHeight(c)+c.compassHealthGap),640,
+            2*c.planetHealthPadding+c.planetHealthTextHeight+c.planetHealthBarHeight+c.planetHealthRowGap);
 
         /// <summary>
         /// 조준 건물 정보 패널 (십자선 오른쪽). 3차 3단계: 모든 건물에 '전선 연결 n/m' 줄이 하나 더 생겨 한 줄(글자 21에서 약 28px)씩 커졌다 -
@@ -218,11 +225,12 @@ namespace ProjectMeteor
         /// 상단 세 패널 + 상태 패널(최대 줄) + 좌하단 + 십자선 + 조준 정보(큰 것) + 안내 + 알림 + 건설 메뉴 + 우주선 계기 패널(최대 줄 · 최대 가로).
         /// 조종 중에는 십자선 · 조준 정보 · 건설 메뉴가 숨지만 전부 한꺼번에 켠 가장 나쁜 경우로 겹침을 검사한다 (3차 2단계: 로켓 목적지 선택 모달이 없어져 보통 화면 하나뿐이다).
         /// </summary>
-        public static List<NamedRect> Panels(Vector2 canvas, HudConfig hud)
+        public static List<NamedRect> Panels(Vector2 canvas, HudConfig hud) => Panels(canvas, hud, DefaultMap);
+        public static List<NamedRect> Panels(Vector2 canvas, HudConfig hud, MapConfig map)
         {
             var list = new List<NamedRect>();
             list.Add(new NamedRect("TopLeft", TopLeft.ToRect(canvas)));
-            list.Add(new NamedRect("TopCenter", TopCenter.ToRect(canvas)));
+            list.Add(new NamedRect("TopCenter", PlanetHealth(map).ToRect(canvas)));
             list.Add(new NamedRect("TopRight", TopRight.ToRect(canvas)));
             list.Add(new NamedRect("BottomLeft", BottomLeft.ToRect(canvas)));
             list.Add(new NamedRect("Prompt", Prompt.ToRect(canvas)));
@@ -234,6 +242,7 @@ namespace ProjectMeteor
             list.Add(new NamedRect("Vitals", Vitals.ToRect(canvas)));
             list.Add(new NamedRect("ShipPanel", ShipPanel(hud, ShipPanelRows).ToRect(canvas)));
             list.Add(new NamedRect("Hotbar", Hotbar.ToRect(canvas)));
+            list.Add(new NamedRect("Compass", Compass(map).ToRect(canvas)));
             return list;
         }
 
