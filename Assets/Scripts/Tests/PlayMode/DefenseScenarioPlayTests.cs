@@ -3,7 +3,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Reflection;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
@@ -34,7 +33,9 @@ namespace ProjectMeteor.Tests
         RenderTexture target;
         DefenseScenarioObserver observer;
         GameConfig scenarioConfig;
-        float originalInterval;
+        string originalWaveJson;
+        double[] originalMinimumSeconds;
+        float[] originalLateMultipliers;
 
         static string OutputDirectory
         {
@@ -66,7 +67,14 @@ namespace ProjectMeteor.Tests
                 GameInput.Source = oldInput;
                 saved = false;
             }
-            if (scenarioConfig != null) { scenarioConfig.wave.waveInterval = originalInterval; scenarioConfig = null; }
+            if (scenarioConfig != null)
+            {
+                if(!string.IsNullOrEmpty(originalWaveJson)) JsonUtility.FromJsonOverwrite(originalWaveJson,scenarioConfig.wave);
+                if(originalMinimumSeconds!=null&&originalLateMultipliers!=null)
+                    for(int i=0;i<scenarioConfig.meteors.Length;i++)
+                    { scenarioConfig.meteors[i].minimumGameSeconds=originalMinimumSeconds[i]; scenarioConfig.meteors[i].lateWeightMultiplier=originalLateMultipliers[i]; }
+                scenarioConfig=null;
+            }
             yield return GameSceneDecor.UnloadGameScene();
         }
 
@@ -92,21 +100,29 @@ namespace ProjectMeteor.Tests
             GameSceneDecor.PrepareScene(gm);
             Assert.IsNotNull(gm);
             Assert.IsNotNull(gm.Player);
-            scenarioConfig = gm.Config; originalInterval = scenarioConfig.wave.waveInterval;
-            Assert.AreEqual(300, originalInterval, "새 기본 웨이브5분");
-            scenarioConfig.wave.waveInterval = 40; // 기존5wave회귀는같은간격을명시한다.기본5분흐름은별도시험/8단계로검증.
+            scenarioConfig = gm.Config; originalWaveJson=JsonUtility.ToJson(scenarioConfig.wave);
+            Assert.AreEqual(600,scenarioConfig.wave.eventIntervalMin); Assert.AreEqual(1200,scenarioConfig.wave.eventIntervalMax);
+            originalMinimumSeconds=new double[scenarioConfig.meteors.Length]; originalLateMultipliers=new float[scenarioConfig.meteors.Length];
+            for(int i=0;i<scenarioConfig.meteors.Length;i++)
+            { originalMinimumSeconds[i]=scenarioConfig.meteors[i].minimumGameSeconds; originalLateMultipliers[i]=scenarioConfig.meteors[i].lateWeightMultiplier; }
+            // Same five-event stress fixture, expressed through the actual new scheduler and restored in teardown.
+            scenarioConfig.wave.firstEventDelayMin=scenarioConfig.wave.firstEventDelayMax=25;
+            scenarioConfig.wave.eventIntervalMin=scenarioConfig.wave.eventIntervalMax=40;
+            scenarioConfig.wave.eventMeteorMin=scenarioConfig.wave.eventMeteorMax=3;
+            scenarioConfig.wave.eventMeteorGrowth=1; scenarioConfig.wave.eventMeteorCap=24;
+            scenarioConfig.meteors[0].minimumGameSeconds=0; scenarioConfig.meteors[1].minimumGameSeconds=65; scenarioConfig.meteors[2].minimumGameSeconds=145;
+            foreach(MeteorConfig meteor in scenarioConfig.meteors) meteor.lateWeightMultiplier=1;
             Assert.AreEqual(5, gm.Asteroids.Count, "기본 Game 씬의 소행성 5개를 그대로 유지한다");
             Assert.AreEqual(0, Building.All.Count, "건물이 없는 기본 시작 상태");
             Assert.AreEqual(0, gm.Stats.MeteorsSpawned, "첫 웨이브 전에 준비한다");
             Assert.AreEqual(300f, gm.Config.turret.range, "3차 4단계 기본 사거리");
-            Assert.AreEqual(400, gm.Config.economy.startingResources);
+            Assert.AreEqual(684, gm.Config.economy.startingResources);
             Assert.AreEqual(2f, gm.Config.dropZone.exponent);
             gm.CursorLockEnabled = false;
 
             // 에셋 randomSeed=0은 그대로 둔다. 최초 웨이브 전에 RNG 하나만 사전 고정한다.
-            FieldInfo randomField = typeof(WaveManager).GetField("rng", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.IsNotNull(randomField);
-            randomField.SetValue(gm.Waves, new System.Random(Seed));
+            gm.Waves.Init(gm,new System.Random(Seed));
+            Assert.AreEqual(25,gm.Waves.TimeToNextWave,.0001f,"the fixed first-event fixture is applied before any event");
             int configSeed = gm.Config.wave.randomSeed;
 
             observer = gm.gameObject.AddComponent<DefenseScenarioObserver>();
@@ -210,10 +226,10 @@ namespace ProjectMeteor.Tests
             ResourceCost initial = gm.Wallet.Balance;
             ResourceCost totalCost = constructionCost + new ResourceCost(wireCost, 0);
             ResourceCost grant = (totalCost - initial).NonNegative();
-            Assert.AreEqual(new ResourceCost(179, 350), totalCost);
-            Assert.AreEqual(new ResourceCost(29, 100), grant);
-            Assert.AreEqual(529, totalCost.Total, "3차와 같은 배치 비용");
-            Assert.AreEqual(129, grant.Total, "시작400으로는 기존529 배치를 준비금 없이 지을 수 없다");
+            Assert.AreEqual(new ResourceCost(1944, 3797), totalCost);
+            Assert.AreEqual(new ResourceCost(1694, 3363), grant);
+            Assert.AreEqual(5741, totalCost.Total, "같은 배치에 실측 배수217/20을 각 비용마다 한 번 적용");
+            Assert.AreEqual(5057, grant.Total, "시작684에서 정상 건설 준비금의 정확한 부족분만 지급");
             // 일반 건설 API로 자금 부족 거부를 실제 확인한 뒤 비교용 준비금만 지급한다.
             ResourceCost spentWithoutGrant = ResourceCost.Zero;
             for (int i = 0; i < kinds.Length; i++)
@@ -400,7 +416,7 @@ namespace ProjectMeteor.Tests
             Report = new DefenseScenarioReport
             {
                 Seed = seed, TurretRange = gm.Config.turret.range, TurnSpeed = gm.Config.turret.turnSpeedDeg,
-                FirstWaveDelay = gm.Config.wave.firstWaveDelay, WaveInterval = gm.Config.wave.waveInterval,
+                FirstWaveDelay = gm.Config.wave.firstEventDelayMin, WaveInterval = gm.Config.wave.eventIntervalMin,
                 SpawnAltitude = gm.Config.wave.spawnAltitude, BaseDetectionAltitude = gm.Config.detection.baseAltitude,
                 Waves = new DefenseWaveRecord[5],
             };

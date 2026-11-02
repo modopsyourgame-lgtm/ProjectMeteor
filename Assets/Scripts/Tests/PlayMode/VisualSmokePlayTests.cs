@@ -350,13 +350,18 @@ namespace ProjectMeteor.Tests
                 gm.Power.Connect(extractor, laser);
                 gm.Power.Connect(extractor, shield);
 
-                // 허공에 떠 있는 대형 운석: 레이저(약 42m)와 미사일 발사대(약 45m) 사거리 안, 돔 바깥 쪽(왼쪽)
-                Meteor target = gm.Waves.SpawnMeteorAt(MeteorSize.Large, At(Offset(planet, center, -4f, right), 45f));
+                // 실제 기본 돔 반경을 유지한다. 정지 표적은 운석 구체까지 돔 밖 10m 여유를 두되 기존 방어 사거리 안에 놓는다.
+                float targetAltitude = shield.Radius + large.visualRadius + 10f;
+                Meteor target = gm.Waves.SpawnMeteorAt(MeteorSize.Large, At(Offset(planet, center, -4f, right), targetAltitude));
+                Assert.Greater(Vector3.Distance(target.transform.position, shield.Center), shield.Radius + large.visualRadius, "구성: 정지 전투 표적은 처음부터 돔 밖");
+                Assert.Less(Vector3.Distance(target.transform.position, laser.AimPivotPosition), gm.Config.laser.range, "구성: 레이저의 기존 사거리 안");
+                Assert.Less(Vector3.Distance(target.transform.position, launcher.AimPivotPosition), gm.Config.missileLauncher.range, "구성: 미사일 발사대의 기존 사거리 안");
+                float domeViewScale = shield.Radius / 30f; // 종전 30m 돔 촬영의 거리/반경 비율만 유지한다.
 
                 // ── 18) 돔 바깥 멀리서 본 전경 ──────────────────────
                 rig.enabled = false;
                 cam.fieldOfView = 60f;
-                Vector3 overviewPos = At(Offset(planet, center, -75f, forward), 24f);
+                Vector3 overviewPos = At(Offset(planet, center, -75f * domeViewScale, forward), 24f);
                 cam.transform.position = overviewPos;
                 cam.transform.rotation = Quaternion.LookRotation(At(center, 6f) - overviewPos, up);
                 Assert.Greater(Vector3.Distance(overviewPos, shield.Center), shield.Radius + 20f, "구성: 전경 카메라는 돔 바깥");
@@ -385,10 +390,11 @@ namespace ProjectMeteor.Tests
                 yield return Shot(cam, "19_defense_closeup_three_buildings");
 
                 // ── 20) 운석이 돔에 닿아 흡수되는 순간 (돔 바깥 오른쪽에서) ──
-                Vector3 sidePos = At(Offset(planet, Offset(planet, shieldDir, 55f, right), -10f, forward), 12f);
+                Vector3 sidePos = At(Offset(planet, Offset(planet, shieldDir, 55f * domeViewScale, right), -10f, forward), 12f);
                 cam.transform.position = sidePos;
                 cam.transform.rotation = Quaternion.LookRotation(At(shieldDir, 10f) - sidePos, up);
                 cam.fieldOfView = 55f;
+                Assert.Greater(Vector3.Distance(sidePos, shield.Center), shield.Radius + 20f, "구성: 흡수 장면 카메라도 돔 밖");
                 Meteor absorbed = gm.Waves.SpawnMeteorAt(MeteorSize.Small, At(Offset(planet, shieldDir, 14f, right), 19f));
                 absorbed.enabled = false; // 직접 Advance 로 한 번만 진행해서 돔에 닿게 한다 (자기 Update 가 떨어뜨리지 않게)
                 absorbed.Advance(0.001f);
@@ -1352,7 +1358,7 @@ namespace ProjectMeteor.Tests
             Assert.IsNotNull(hud, "HUD");
             yield return null;
             hud.AttachToCamera(cam);
-            TestWorld.Fund(gm.Wallet, 500, 500);
+            TestWorld.Fund(gm.Wallet, 1085, 1628); // one current-price ship for the unchanged visual scenario
             var input = new FakeInput();
             GameInput.Source = input;
             try

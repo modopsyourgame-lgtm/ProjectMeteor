@@ -137,6 +137,7 @@ namespace ProjectMeteor.Tests
             Vector3 targetDir = Quaternion.AngleAxis(12f / a.Radius * Mathf.Rad2Deg, Vector3.Cross(up, forward).normalized) * up;
             Vector3 target = a.Center + targetDir * a.Radius;
             var aim = new Ray(eye, (target - eye).normalized);
+            world.SetFunds(217, 651); // exact current turret payment; this fixture tests offworld placement
             int startingResources = world.Gm.Wallet.Amount;
             ResourceCost startingBalance = world.Gm.Wallet.Balance;
 
@@ -152,7 +153,7 @@ namespace ProjectMeteor.Tests
             Assert.AreSame(a.transform, turret.transform.parent, "소행성의 자식으로 세워진다");
             Assert.AreSame(a, turret.Body);
             Assert.AreEqual(startingResources - world.Gm.Buildings.CostOf(BuildingKind.Turret).Total, world.Gm.Wallet.Amount, "비용은 행성 위와 같다");
-            Assert.AreEqual(startingBalance - new ResourceCost(20, 60), world.Gm.Wallet.Balance);
+            Assert.AreEqual(startingBalance - new ResourceCost(217, 651), world.Gm.Wallet.Balance);
 
             // 간격 / 건설 가능 거리 규칙이 소행성 위에서도 같다
             Placement again = world.Gm.Buildings.Evaluate(aim, p.transform.position, forward, BuildingKind.Turret);

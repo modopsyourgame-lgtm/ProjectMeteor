@@ -283,6 +283,7 @@ namespace ProjectMeteor.Tests
         public void OneDescendingShipSatisfiesNukeMinimumScore_WhileAimAndSiloKeepTheRealCountOne()
         {
             Create(); InvasionShip ship = Ship();
+            world.SetFunds(0, 2170); // One current-price warhead; the test is about target scoring.
             var selector = new NukeTargeting();
             Vector3 origin = world.SurfacePoint(Vector3.up) + Vector3.up * 20;
             Assert.IsTrue(selector.TrySelect(origin, world.Config.nuke, world.Config.nuke.warningSeconds, out NukeAim aim));
@@ -350,6 +351,7 @@ namespace ProjectMeteor.Tests
         public void HeadquartersDestructionImmediatelyStopsAllDefenseDamagePaymentMeteorMotionAndBothMissileModes()
         {
             Create(c => c.meteors[0].fallSpeed = 45);
+            world.SetFunds(0, 2170); // One warhead keeps the real warning affordability gate active.
             Turret turret = world.SpawnTurret(Vector3.up);
             Laser laser = world.SpawnLaser(world.Offset(Vector3.up, 30, Vector3.right));
             MissileLauncher launcher = world.SpawnMissileLauncher(world.Offset(Vector3.up, 30, Vector3.left));

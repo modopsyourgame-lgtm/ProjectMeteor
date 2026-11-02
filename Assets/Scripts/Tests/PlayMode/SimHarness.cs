@@ -1476,16 +1476,17 @@ namespace ProjectMeteor.Tests
                 Tweak = c =>
                 {
                     c.planet.rotationSpeedDeg = o.SpinDeg;
-                    c.wave.firstWaveDelay = o.FirstWaveDelay;
-                    c.wave.waveInterval = o.WaveInterval;
+                    c.wave.firstEventDelayMin = c.wave.firstEventDelayMax = o.FirstWaveDelay;
+                    c.wave.eventIntervalMin = c.wave.eventIntervalMax = o.WaveInterval;
                     c.wave.spawnSpreadSeconds = o.Spread;
-                    c.wave.baseMeteorCount = o.Count;
-                    c.wave.meteorCountGrowth = 0;
-                    c.wave.maxMeteorCount = o.Count;
+                    c.wave.eventMeteorMin = c.wave.eventMeteorMax = o.Count;
+                    c.wave.eventMeteorGrowth = 0;
+                    c.wave.eventMeteorCap = o.Count;
                     c.wave.spawnAltitude = o.Altitude;
                     c.dropZone.startRadius = o.ZoneRadius;
                     c.meteors[1].spawnWeight = 0f;   // 소형만, 돔 체력도 넉넉히: 돔이 중간에 꺼지거나 파괴되지 않고 끝까지 흡수한다
                     c.meteors[2].spawnWeight = 0f;
+                    c.shield.radius = 30f; // Preserve the original mixed dome-hit/miss geometry across every multiplier.
                     c.shield.maxHp = 1000f;
                     c.turret.range = 120f;
                     if (o.TurretDamage > 0f) c.turret.damage = o.TurretDamage;
@@ -1496,6 +1497,7 @@ namespace ProjectMeteor.Tests
                         c.meteors[2].fallSpeed = 0f;
                         c.meteors[2].health = 1e6f;
                         c.economy.startingResources = 1000;   // 핵탄두 200
+                        c.nuke.warheadCost = 200; // 배율별 동일한 입력/결제 파이프라인을 비교하는 고정 탄두 fixture
                     }
                     if (o.Asteroid || o.ScriptedAsteroidHit) c.asteroid.asteroids = new[] { new AsteroidSlotConfig { orbit = 0, phaseDeg = 0f } };
                 },
@@ -1558,6 +1560,7 @@ namespace ProjectMeteor.Tests
             {
                 Name = "S5 보호막 10분 재가동",
                 Seconds = 614.0,
+                Tweak = c => c.shield.radius = 30f, // Preserve the original 3.5~6s contact-time fixture.
                 Build = c =>
                 {
                     TestWorld w = c.World;
@@ -1586,6 +1589,7 @@ namespace ProjectMeteor.Tests
                 {
                     for (int i = 0; i < c.meteors.Length; i++) c.meteors[i].fallSpeed = 0f;
                     c.economy.startingResources = 1000;
+                    c.nuke.warheadCost = 200; // 고정1000→800 결제 회귀; 새 기본2170 가격은 별도 검사
                 },
                 Build = c =>
                 {

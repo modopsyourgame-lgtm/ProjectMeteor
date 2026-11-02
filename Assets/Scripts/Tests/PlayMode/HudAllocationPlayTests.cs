@@ -130,6 +130,20 @@ namespace ProjectMeteor.Tests
             return min;
         }
 
+        internal static byte[][] PrimeKnownArrayClass(out int collections, out long growth)
+        {
+            // One bounded preparation, separate from the unchanged 200-array positive sample.
+            // Keep every 1KB object live so these same-size allocation slots cannot be recycled during measurement.
+            const int count = 4096, length = 1024;
+            var live = new byte[count][];
+            int startCollections = GC.CollectionCount(0);
+            long before = GC.GetTotalMemory(false);
+            for (int i = 0; i < count; i++) live[i] = new byte[length];
+            growth = GC.GetTotalMemory(false) - before;
+            collections = GC.CollectionCount(0) - startCollections;
+            return live;
+        }
+
         void RefreshBoth()
         {
             hud.RefreshNow();
@@ -361,7 +375,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(expected, hud.MenuWriteCount, "지갑 액수만 바뀌고 살 수 있는 도구가 그대로이면 안 만든다");
 
             // ④ 비용 설정이 바뀌면 다시 만든다 (모두 살 수 있는 상태에서 비용 값만 바꿔 본다)
-            world.Fund(1000, 1000);
+            world.SetFunds(2604, 5425); // Component-wise maximum of the current building menu prices.
             hud.RefreshNow();
             Assert.AreEqual(++expected, hud.MenuWriteCount, "전부 살 수 있게 됨");
             StringAssert.DoesNotContain(warnTag, hud.MenuContent);
@@ -453,7 +467,7 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(build.WirePreviewActive, "구성: 빈 땅까지 전선 미리보기가 있다");
             Assert.IsTrue(build.WirePreviewToGround);
             Assert.AreEqual(WireCheck.Ok, build.WirePreviewCheck, "구성: 이을 수 있다");
-            StringAssert.Contains("기둥 포함 비용 " + (Gm.Buildings.CostOf(BuildingKind.WirePoleMk1) + new ResourceCost(1, 0)), hud.MenuContent, "구성: 정보 줄이 떠 있다");
+            StringAssert.Contains("기둥 포함 비용 " + (Gm.Buildings.CostOf(BuildingKind.WirePoleMk1) + new ResourceCost(11, 0)), hud.MenuContent, "구성: 정보 줄이 떠 있다");
 
             // ① 정상 상태: 정보 줄이 떠 있고 아무것도 안 바뀐 프레임은 0 바이트, 글자를 새로 만든 횟수도 0
             int writes = hud.MenuWriteCount;
@@ -482,7 +496,7 @@ namespace ProjectMeteor.Tests
             Warm();
             Assert.AreEqual(WireCheck.Funds, build.WirePreviewCheck, "구성: 자원이 모자란다");
             Assert.Greater(hud.MenuWriteCount, writes, "판정이 바뀌어 메뉴 글자를 다시 만들었다");
-            StringAssert.Contains("자원 부족 (필요 " + (Gm.Buildings.CostOf(BuildingKind.WirePoleMk1) + new ResourceCost(1, 0)) + ")", hud.MenuContent);
+            StringAssert.Contains("자원 부족 (필요 " + (Gm.Buildings.CostOf(BuildingKind.WirePoleMk1) + new ResourceCost(11, 0)) + ")", hud.MenuContent);
             writes = hud.MenuWriteCount;
             long funds = MeasureMinBytes(Iterations, RefreshBoth);
             Assert.AreEqual(0L, funds, "자원 부족 이유가 떠 있어도 정상 상태는 할당 0바이트");

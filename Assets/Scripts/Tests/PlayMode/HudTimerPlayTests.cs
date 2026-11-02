@@ -51,7 +51,12 @@ namespace ProjectMeteor.Tests
             world = TestWorld.Create(c =>
             {
                 c.GetMeteor(MeteorSize.Small).fallSpeed = FallSpeed;
-                c.wave.firstWaveDelay = FirstWaveDelay;
+                c.wave.firstEventDelayMin = c.wave.firstEventDelayMax = FirstWaveDelay;
+                c.wave.eventMeteorMin=c.wave.eventMeteorMax=3; c.wave.eventMeteorGrowth=0; c.wave.eventMeteorCap=3;
+                c.meteors[0].minimumGameSeconds=0;
+                c.meteors[1].minimumGameSeconds=FirstWaveDelay+300;
+                c.meteors[2].minimumGameSeconds=FirstWaveDelay+900;
+                foreach(MeteorConfig meteor in c.meteors) meteor.lateWeightMultiplier=1;
                 c.demolish.holdSeconds = 1f;
             }, withWaves: false, withPlayer: true, asteroids: false);
             world.Planet.RotationSpeedDeg = 0f;
@@ -83,7 +88,7 @@ namespace ProjectMeteor.Tests
         {
             hud.RefreshNow();
             string[] lines = hud.WaveContent.Split('\n');
-            Assert.AreEqual(2, lines.Length, "웨이브 패널은 항상 두 줄: '" + hud.WaveContent + "'");
+            Assert.AreEqual(2, lines.Length, "운석 이벤트 패널은 항상 두 줄: '" + hud.WaveContent + "'");
             return lines;
         }
 
@@ -139,14 +144,15 @@ namespace ProjectMeteor.Tests
 
         void ReleaseDemolish(Building target) => interactor.StepDemolish(0.016f, false, true, target);
 
-        /// <summary>wave 번째 웨이브에 나올 수 있는 크기(등장 웨이브가 지났고 가중치가 0 보다 큰 것) 중 가장 빨리 떨어지는 크기의 낙하 시간 (생성 고도에서 지표까지)</summary>
-        float FastestFallOfWave(int wave)
+        /// <summary>지정 게임 시각에 나올 수 있는 크기 중 가장 빠른 낙하 시간. 이 fixture의 끝 가중치 배수는 모두1이다.</summary>
+        float FastestFallAt(double seconds)
         {
             GameConfig cfg = Gm.Config;
             float fastest = float.PositiveInfinity;
             foreach (MeteorConfig m in cfg.meteors)
             {
-                if (m.firstWave > wave || !(m.spawnWeight > 0f)) continue;
+                Assert.AreEqual(1,m.lateWeightMultiplier,"fixture weights stay constant while testing ETA");
+                if (m.minimumGameSeconds > seconds || !(m.spawnWeight > 0f)) continue;
                 fastest = Mathf.Min(fastest, DropZoneMath.FallSeconds(cfg.wave.spawnAltitude, m.visualRadius, m.fallSpeed));
             }
             return fastest;
@@ -195,7 +201,7 @@ namespace ProjectMeteor.Tests
         public void TheFirstLine_IsTheWaveNumberAtX1_AndGainsABoldTagAtOtherSpeeds()
         {
             string warn = UiKit.Hex(UiKit.Warn);
-            string wave = "웨이브 " + Gm.Waves.WaveNumber;
+            string wave = "운석 이벤트 " + Gm.Waves.WaveNumber;
             Assert.AreEqual(1, Gm.Sim.Multiplier, "구성: 처음 배속은 x1");
             Assert.AreEqual(wave, Lines()[0], "x1: 태그가 없다");
             StringAssert.DoesNotContain("<", Lines()[0], "x1: 서식 코드도 없다");
@@ -217,7 +223,7 @@ namespace ProjectMeteor.Tests
         {
             // x64 는 60fps 프레임 하나에 64스텝이 필요하다. 프레임당 스텝 상한(maxStepsPerFrame)에 걸려 덜 돌리면 구동기의 실제 배속이 낮아진다 (남은 시간은 버린다).
             string warn = UiKit.Hex(UiKit.Warn);
-            string wave = "웨이브 " + Gm.Waves.WaveNumber;
+            string wave = "운석 이벤트 " + Gm.Waves.WaveNumber;
             DevToolsConfig dev = Gm.Config.devTools;
             world.UseMultiplier(64);
             var table = new (int maxSteps, string tag)[]
@@ -308,7 +314,7 @@ namespace ProjectMeteor.Tests
             Assert.Greater(Gm.Waves.PendingCount, 0, "구성: 생성 대기 중인 운석이 있다");
             float pending = Gm.Waves.EarliestPendingImpactSeconds;
             Assert.IsFalse(float.IsInfinity(pending), "구성: 대기 중인 운석의 착탄 시간");
-            Assert.GreaterOrEqual(pending, FastestFallOfWave(1) - 0.01f, "대기 시간(0 이상) + 낙하 시간");
+            Assert.GreaterOrEqual(pending, FastestFallAt(FirstWaveDelay) - 0.01f, "대기 시간(0 이상) + 낙하 시간");
             Assert.IsFalse(float.IsInfinity(Gm.Waves.NextWaveImpactEstimateSeconds), "구성: 예상도 유한하다");
 
             string line = Second();
@@ -338,19 +344,19 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(0, Meteor.Active.Count, "구성: 아직 하나도 생성되지 않았다");
 
             List<(double untilSpawn, MeteorSize size)> pendingList = PendingMeteors();
-            Assert.AreEqual(Gm.Config.wave.CountForWave(1), pendingList.Count, "구성: 웨이브 1 의 운석이 모두 대기 중이다");
+            Assert.AreEqual(3, pendingList.Count, "구성: 웨이브 1 의 운석이 모두 대기 중이다");
             double minOffset = double.PositiveInfinity;
             double expected = double.PositiveInfinity;
             foreach (var p in pendingList)
             {
-                Assert.AreEqual(MeteorSize.Small, p.size, "구성: 웨이브 1 에는 소형만 나온다 (중형은 2 웨이브, 대형은 4 웨이브부터)");
+                Assert.AreEqual(MeteorSize.Small, p.size, "명시한 시간 gate에서 이 이벤트는 소형만 나온다");
                 Assert.Greater(p.untilSpawn, 0.0, "구성: 생성까지 남은 시간은 양수다 (시드가 정한 값)");
                 Assert.Less(p.untilSpawn, Gm.Config.wave.spawnSpreadSeconds + 1e-6, "구성: 생성 간격은 흩어짐 시간 이내다");
                 minOffset = Math.Min(minOffset, p.untilSpawn);
                 expected = Math.Min(expected, p.untilSpawn + FallSecondsOf(p.size));
             }
             float fall = (float)FallSecondsOf(MeteorSize.Small);
-            Assert.AreEqual(FastestFallOfWave(1), fall, 1e-3f, "구성: 시험이 따로 계산한 낙하 시간 = 구현이 쓰는 낙하 시간");
+            Assert.AreEqual(FastestFallAt(FirstWaveDelay), fall, 1e-3f, "구성: 시험이 따로 계산한 낙하 시간 = 구현이 쓰는 낙하 시간");
 
             float pending = Gm.Waves.EarliestPendingImpactSeconds;
             Assert.AreEqual(expected, pending, 1e-3, "대기 운석의 착탄 시간 = 모든 대기 운석의 (생성까지 + 낙하) 중 최솟값 (시험이 따로 계산)");
@@ -364,7 +370,7 @@ namespace ProjectMeteor.Tests
             Gm.Waves.Tick(dt);
             Assert.AreEqual(0, Meteor.Active.Count, "구성: 아직 생성되지 않았다");
             float shrunk = Gm.Waves.EarliestPendingImpactSeconds;
-            Assert.AreEqual(pending - dt, shrunk, 1e-3f, "웨이브 시계가 " + dt.ToString("F3", CultureInfo.InvariantCulture) + "초 흐르면 대기 운석의 착탄 시간도 정확히 그만큼 줄어든다");
+            Assert.AreEqual(pending - dt, shrunk, 1e-3f, "운석 이벤트 시계가 " + dt.ToString("F3", CultureInfo.InvariantCulture) + "초 흐르면 대기 운석의 착탄 시간도 정확히 그만큼 줄어든다");
             Assert.AreEqual(Exact(Whole(shrunk)), Second());
 
             // 가장 이른 운석이 생성되는 순간을 가로지른다: 대기 값이 떨어지는 운석의 값으로 넘어가도 카운트다운은 끊기지 않는다 (올라가지 않고, 시계가 흐른 만큼보다 더 줄지도 않는다)
@@ -390,11 +396,11 @@ namespace ProjectMeteor.Tests
             // 낙하 시간은 크기마다 다르다 (소 · 중 · 대). 생성 고도를 120m 로 낮춰 낙하 시간 차(몇 초)가 생성 흩어짐(12초)과 비슷하게 하면 '가장 먼저 닿는 운석'이 '가장 먼저 생성되는 운석'이라는 보장이 없다 -
             // 그래서 공식은 대기 운석 하나하나의 (생성까지 + 자기 크기의 낙하) 중 최솟값이어야 한다 (소형 낙하를 모두에게 쓰거나 가장 이른 생성 간격만 쓰는 공식과 구별된다).
             Gm.Config.wave.spawnAltitude = 120f;
-            Gm.Config.wave.baseMeteorCount = 9;
-            Gm.Config.wave.maxMeteorCount = 9;
+            Gm.Config.wave.eventMeteorMin = Gm.Config.wave.eventMeteorMax = 9;
+            Gm.Config.wave.eventMeteorCap = 9;
             foreach (MeteorConfig m in Gm.Config.meteors)
             {
-                m.firstWave = 1;
+                m.minimumGameSeconds = 0; m.lateWeightMultiplier = 1;
                 m.spawnWeight = 1f;
             }
             Gm.Waves.Running = true;
@@ -425,7 +431,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(0, Gm.Waves.WaveNumber, "구성: 첫 웨이브 전");
             Assert.AreEqual(0, Meteor.Active.Count);
             Assert.AreEqual(0, Gm.Waves.PendingCount);
-            float fastest = FastestFallOfWave(1);
+            float fastest = FastestFallAt(FirstWaveDelay);
             float estimate = Gm.Waves.NextWaveImpactEstimateSeconds;
             Assert.AreEqual(FirstWaveDelay + fastest, estimate, 0.01f, "구성: 예상 = 첫 웨이브까지 + 첫 웨이브에 나올 수 있는 가장 빠른 낙하 시간");
 
@@ -444,7 +450,7 @@ namespace ProjectMeteor.Tests
             line = Second();
             StringAssert.DoesNotContain("약", line, "웨이브가 시작되면 더는 예상이 아니다");
             Assert.AreEqual(Exact(Whole(pending)), line);
-            Assert.AreEqual("웨이브 1", Lines()[0]);
+            Assert.AreEqual("운석 이벤트 1", Lines()[0]);
 
             // 웨이브가 멈춰도 이미 대기 중인 운석은 그대로 센다 (멈추는 것은 다음 웨이브의 예상뿐이다)
             Gm.Waves.Running = false;
@@ -457,7 +463,7 @@ namespace ProjectMeteor.Tests
         {
             Assert.IsFalse(Gm.Waves.Running, "구성: 웨이브가 멈춰 있다");
             Assert.AreEqual(Nothing, Second());
-            Assert.AreEqual("웨이브 " + Gm.Waves.WaveNumber, Lines()[0]);
+            Assert.AreEqual("운석 이벤트 " + Gm.Waves.WaveNumber, Lines()[0]);
         }
 
         [Test]
@@ -470,7 +476,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(GameState.GameOver, Gm.State, "구성: 행성이 죽어 게임오버");
             string[] lines = Lines();
             Assert.AreEqual("종료", lines[1]);
-            Assert.AreEqual("웨이브 " + Gm.Waves.WaveNumber, lines[0]);
+            Assert.AreEqual("운석 이벤트 " + Gm.Waves.WaveNumber, lines[0]);
 
             SelectMultiplier(8);
             StringAssert.Contains("<b>x8</b>", Lines()[0], "게임오버에도 배속 태그는 1줄에 남는다");
@@ -578,11 +584,11 @@ namespace ProjectMeteor.Tests
 
             // 웨이브 패널 크기는 그대로다 (패널 430x92, 글자 상자 404x80) - 두 줄이 이 안에 들어간다
             var topRight = (RectTransform)hud.Canvas.transform.Find("TopRight");
-            Assert.IsNotNull(topRight, "웨이브 패널");
-            Assert.AreEqual(new Vector2(430f, 92f), topRight.sizeDelta, "웨이브 패널 크기");
+            Assert.IsNotNull(topRight, "운석 이벤트 패널");
+            Assert.AreEqual(new Vector2(430f, 92f), topRight.sizeDelta, "운석 이벤트 패널 크기");
             var waveLabel = (RectTransform)topRight.Find("Wave");
-            Assert.IsNotNull(waveLabel, "웨이브 글자 상자");
-            Assert.AreEqual(new Vector2(404f, 80f), waveLabel.sizeDelta, "웨이브 글자 상자 크기");
+            Assert.IsNotNull(waveLabel, "운석 이벤트 글자 상자");
+            Assert.AreEqual(new Vector2(404f, 80f), waveLabel.sizeDelta, "운석 이벤트 글자 상자 크기");
         }
 
         [Test]
@@ -808,7 +814,7 @@ namespace ProjectMeteor.Tests
         public IEnumerator TheTag_FollowsTheBracketKeys_InTheFrameThePressIsRead()
         {
             var input = (FakeInput)GameInput.Source;
-            string wave = "웨이브 " + Gm.Waves.WaveNumber;
+            string wave = "운석 이벤트 " + Gm.Waves.WaveNumber;
             Assert.AreEqual(wave, hud.WaveContent.Split('\n')[0], "구성: x1 에는 태그가 없다");
 
             input.TimeScaleStepPressed = 1;   // ]
@@ -857,7 +863,7 @@ namespace ProjectMeteor.Tests
                 Assert.LessOrEqual(height, labelRect.rect.height, "글자 세로 (두 줄) '" + text.Replace('\n', '/') + "'");
                 report.Append(width.ToString("F1", CultureInfo.InvariantCulture)).Append('x').Append(height.ToString("F1", CultureInfo.InvariantCulture)).Append(" / ");
             }
-            Metric.Log("HUD 웨이브 패널 글자 크기 (상자 404x80, 글자 26): " + report);
+            Metric.Log("HUD 운석 이벤트 패널 글자 크기 (상자 404x80, 글자 " + label.fontSize + "): " + report);
         }
 
         // ── 정상 상태 할당 ──────────────────────────────────────

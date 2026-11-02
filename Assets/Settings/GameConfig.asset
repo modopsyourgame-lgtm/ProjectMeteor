@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 33
+  schemaVersion: 34
   planet:
     radius: 6000
     gravity: 22
@@ -66,6 +66,15 @@ MonoBehaviour:
     beltHalfAngleDeg: 25
     spawnAltitude: 8000
     randomSeed: 0
+    firstEventDelayMin: 600
+    firstEventDelayMax: 1200
+    eventIntervalMin: 600
+    eventIntervalMax: 1200
+    eventMeteorMin: 1
+    eventMeteorMax: 3
+    eventMeteorGrowth: 0
+    eventMeteorCap: 3
+    sizeWeightRampSeconds: 5400
   dropZone:
     startRadius: 300
     maxReachSeconds: 5400
@@ -80,6 +89,8 @@ MonoBehaviour:
     debrisAmount: 15
     spawnWeight: 6
     firstWave: 1
+    minimumGameSeconds: 0
+    lateWeightMultiplier: 0.5
   - label: Medium
     health: 120
     damageRadius: 16
@@ -89,6 +100,8 @@ MonoBehaviour:
     debrisAmount: 55
     spawnWeight: 3
     firstWave: 2
+    minimumGameSeconds: 0
+    lateWeightMultiplier: 1
   - label: Large
     health: 400
     damageRadius: 30
@@ -98,6 +111,8 @@ MonoBehaviour:
     debrisAmount: 200
     spawnWeight: 1
     firstWave: 4
+    minimumGameSeconds: 0
+    lateWeightMultiplier: 3
   energy:
     maxLevel: 5
     outputByLevel:
@@ -145,7 +160,7 @@ MonoBehaviour:
     hitMargin: 0.5
     defaultTargetMode: 0
   nuke:
-    buildCost: 600
+    buildCost: 6510
     energyConsumption: 30
     hatchOpenDegrees: 110
     stowDepth: 3.77
@@ -153,7 +168,7 @@ MonoBehaviour:
     range: 3000
     blastRadius: 400
     minimumTargets: 3
-    warheadCost: 200
+    warheadCost: 2170
     missileSpeed: 300
     largeDamage: 300
     survivorHealthFloor: 1
@@ -174,7 +189,7 @@ MonoBehaviour:
     exhaustColor: {r: 1, g: 0.35, b: 0.06, a: 1}
     trailSeconds: 1.2
     trailWidth: 2
-    buildWood: 100
+    buildWood: 1085
     shipDamage: 300
   nukeFx:
     effectDistance: 3000
@@ -232,7 +247,7 @@ MonoBehaviour:
     color: {r: 0.1, g: 1.6, b: 1.8, a: 1}
   shield:
     energyConsumption: 15
-    radius: 30
+    radius: 80
     maxHp: 400
     regenDelaySeconds: 3
     regenPerSecond: 20
@@ -287,7 +302,7 @@ MonoBehaviour:
     meshLatitudeSegments: 128
     extractorOutputMultiplier: 0.5
   spaceship:
-    buildCost: 250
+    buildCost: 2713
     boardRange: 5
     nearAltitude: 500
     nearMaxSpeed: 150
@@ -324,7 +339,7 @@ MonoBehaviour:
     cameraFollowRate: 7
     exhaustMaxRate: 140
     worldLimit: 40000
-    buildWood: 100
+    buildWood: 1085
   transmission:
     maxDistance: 15000
     antennaHeight: 6
@@ -351,39 +366,111 @@ MonoBehaviour:
       wirePole: 0.5
       nukeSilo: 7.1
       headquarters: 5.7
-    extractorCost: 60
-    turretCost: 80
-    missileLauncherCost: 120
-    laserCost: 100
-    shieldGeneratorCost: 150
-    radarCost: 90
-    pylonCost: 70
-    launchPadCost: 100
-    transmitterCost: 200
-    receiverCost: 200
-    wirePoleMk1Cost: 20
-    wirePoleMk2Cost: 40
-    wirePoleMk3Cost: 70
-    extractorTier2Cost: 240
-    extractorTier3Cost: 720
-    extractorWood: 20
-    extractorTier2Wood: 80
-    extractorTier3Wood: 240
-    turretWood: 20
-    missileLauncherWood: 20
-    laserWood: 10
-    shieldGeneratorWood: 30
-    radarWood: 30
-    pylonWood: 50
-    launchPadWood: 60
-    transmitterWood: 40
-    receiverWood: 40
-    wirePoleMk1Wood: 15
-    wirePoleMk2Wood: 30
-    wirePoleMk3Wood: 50
+    extractorCost: 651
+    turretCost: 868
+    missileLauncherCost: 1302
+    laserCost: 1085
+    shieldGeneratorCost: 1628
+    radarCost: 977
+    pylonCost: 760
+    launchPadCost: 1085
+    transmitterCost: 2170
+    receiverCost: 2170
+    wirePoleMk1Cost: 217
+    wirePoleMk2Cost: 434
+    wirePoleMk3Cost: 760
+    extractorTier2Cost: 2604
+    extractorTier3Cost: 7812
+    extractorWood: 217
+    extractorTier2Wood: 868
+    extractorTier3Wood: 2604
+    turretWood: 217
+    missileLauncherWood: 217
+    laserWood: 109
+    shieldGeneratorWood: 326
+    radarWood: 326
+    pylonWood: 543
+    launchPadWood: 651
+    transmitterWood: 434
+    receiverWood: 434
+    wirePoleMk1Wood: 163
+    wirePoleMk2Wood: 326
+    wirePoleMk3Wood: 543
   economy:
-    startingResources: 400
-    startingWood: 150
+    startingResources: 684
+    startingWood: 250
+  derivedPrices:
+    initialized: 1
+    scaleTwentieths: 217
+    bases:
+    - kind: 0
+      enabled: 1
+      total: 60
+      wood: 20
+    - kind: 1
+      enabled: 1
+      total: 80
+      wood: 20
+    - kind: 2
+      enabled: 1
+      total: 120
+      wood: 20
+    - kind: 3
+      enabled: 1
+      total: 100
+      wood: 10
+    - kind: 4
+      enabled: 1
+      total: 150
+      wood: 30
+    - kind: 5
+      enabled: 1
+      total: 90
+      wood: 30
+    - kind: 6
+      enabled: 1
+      total: 70
+      wood: 50
+    - kind: 7
+      enabled: 1
+      total: 100
+      wood: 60
+    - kind: 8
+      enabled: 1
+      total: 200
+      wood: 40
+    - kind: 9
+      enabled: 1
+      total: 200
+      wood: 40
+    - kind: 10
+      enabled: 1
+      total: 20
+      wood: 15
+    - kind: 11
+      enabled: 1
+      total: 40
+      wood: 30
+    - kind: 12
+      enabled: 1
+      total: 70
+      wood: 50
+    - kind: 13
+      enabled: 1
+      total: 600
+      wood: 100
+    - kind: 14
+      enabled: 1
+      total: 240
+      wood: 80
+    - kind: 15
+      enabled: 1
+      total: 720
+      wood: 240
+    - kind: 16
+      enabled: 1
+      total: 200
+      wood: 100
   fx:
     tracerSeconds: 0.06
     tracerWidth: 0.07
@@ -414,6 +501,7 @@ MonoBehaviour:
     starCount: 900
     starRadius: 30000
   hud:
+    waveFontSize: 24
     shieldListMaxLines: 4
     statusPanelWidth: 580
     statusPanelMaxWidth: 800
@@ -441,6 +529,7 @@ MonoBehaviour:
     maxLength: 100
     pylonMaxLength: 300
     metersPerCost: 25
+    costScaleTwentieths: 217
     buildingCapacity: 1
     pylonCapacity: 4
     poleCapacityMk1: 4
@@ -518,8 +607,8 @@ MonoBehaviour:
     restartGraceSeconds: 1
   headquarters:
     production: 20
-    repairReferenceCost: 200
-    repairReferenceWood: 100
+    repairReferenceCost: 2170
+    repairReferenceWood: 1085
   nav:
     groundSpeed: 4
     flightSpeed: 8

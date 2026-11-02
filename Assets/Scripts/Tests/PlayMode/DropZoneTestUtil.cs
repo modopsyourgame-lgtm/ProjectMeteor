@@ -15,10 +15,11 @@ namespace ProjectMeteor.Tests
         public static void ManyMeteors(GameConfig c)
         {
             c.wave.spawnSpreadSeconds = 0f;
-            c.wave.baseMeteorCount = 25;
-            c.wave.meteorCountGrowth = 0;
-            c.wave.maxMeteorCount = 25;
-            for (int i = 0; i < c.meteors.Length; i++) c.meteors[i].firstWave = 1;
+            c.wave.eventMeteorMin = c.wave.eventMeteorMax = 25;
+            c.wave.eventMeteorGrowth = 0;
+            c.wave.eventMeteorCap = 25;
+            for (int i = 0; i < c.meteors.Length; i++)
+            { c.meteors[i].minimumGameSeconds = 0; c.meteors[i].lateWeightMultiplier = 1; }
         }
 
         /// <summary>

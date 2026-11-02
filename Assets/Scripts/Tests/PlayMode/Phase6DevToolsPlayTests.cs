@@ -101,7 +101,7 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(Gm.Dev.TrySetInfiniteResources(true));
             int events = 0; Wallet.Changed += _ => events++;
             Assert.IsTrue(Gm.Buildings.TryUpgrade(extractor, out _)); Assert.AreEqual(2, extractor.Level);
-            Assert.AreEqual(new ResourceCost(12, 24), extractor.UpgradeSpent, "the completed upgrade keeps its nominal refund basis");
+            Assert.AreEqual(new ResourceCost(131, 260), extractor.UpgradeSpent, "the completed upgrade keeps its nominal refund basis");
             extractor.TakeHit(20); Assert.IsTrue(extractor.IsDamaged);
             Assert.IsTrue(Gm.Buildings.TryRepair(extractor, out _)); Assert.AreEqual(extractor.MaxHitPoints, extractor.HitPoints);
             Assert.AreEqual(ResourceCost.Zero, Wallet.Balance); Assert.AreEqual(0, events);
@@ -127,7 +127,7 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(Gm.Dev.TrySetInfiniteResources(true));
             int events = 0; Wallet.Changed += _ => events++;
             Assert.IsTrue(Gm.Wiring.TryConnect(first, second, out WireCheck result), result.ToString());
-            Assert.AreEqual(3, Gm.Power.LinkBetween(first, second).Cost, "completed links keep their existing nominal refund rule");
+            Assert.AreEqual(33, Gm.Power.LinkBetween(first, second).Cost, "completed links keep their existing nominal refund rule");
             Assert.AreEqual(ResourceCost.Zero, Wallet.Balance); Assert.AreEqual(0, events);
             Assert.AreEqual(WireCheck.Duplicate, Gm.Wiring.Check(first, second, out _, out _));
             Building third = world.SpawnTurret(world.Offset(Home, 30, Vector3.right));
@@ -138,7 +138,7 @@ namespace ProjectMeteor.Tests
             Vector3 poleDirection = world.Offset((poleSource.transform.position - world.Planet.Center).normalized, 40, Vector3.forward);
             Placement spot = At(poleDirection, BuildingKind.WirePoleMk1);
             Assert.AreEqual(WireCheck.Ok, Gm.Wiring.CheckNewPole(poleSource, spot, out _, out _, out ResourceCost total));
-            Assert.Greater(total.Wood, 15); Assert.AreEqual(5, total.Ore);
+            Assert.Greater(total.Wood, 163); Assert.AreEqual(54, total.Ore);
             Assert.IsTrue(Gm.Wiring.TryConnectNewPole(poleSource, spot, out _, out Building pole)); Assert.IsNotNull(pole);
             Assert.AreEqual(ResourceCost.Zero, Wallet.Balance); Assert.AreEqual(0, events);
             Gm.Dev.TrySetInfiniteResources(false);
@@ -205,7 +205,7 @@ namespace ProjectMeteor.Tests
             Building a = world.SpawnTurret(Home), b = world.SpawnTurret(world.Offset(Home, 60, Vector3.forward));
             Gm.Dev.TrySetInfiniteResources(free);
             int calls = 0; bool injected = false;
-            var faultWallet = new Wallet(new ResourceCost(17, 23), () =>
+            var faultWallet = new Wallet(new ResourceCost(185, 23), () =>
             {
                 if (++calls == 2) injected = Gm.Power.Connect(a, b);
                 return Gm.Dev.InfiniteResourcesEnabled;
@@ -214,7 +214,7 @@ namespace ProjectMeteor.Tests
             int events = 0; faultWallet.Changed += _ => events++;
             Assert.IsFalse(Gm.Wiring.TryConnect(a, b, out WireCheck result));
             Assert.AreEqual(WireCheck.Self, result); Assert.IsTrue(injected); Assert.AreEqual(2, calls);
-            Assert.AreEqual(new ResourceCost(17, 23), faultWallet.Balance);
+            Assert.AreEqual(new ResourceCost(185, 23), faultWallet.Balance);
             Assert.AreEqual(free ? 0 : 2, events, "an unpaid failed connection cannot mint a nominal wire refund");
         }
 
@@ -226,7 +226,7 @@ namespace ProjectMeteor.Tests
             Placement spot = At(world.Offset(Home, 40, Vector3.forward), BuildingKind.WirePoleMk1);
             Gm.Dev.TrySetInfiniteResources(free);
             int calls = 0;
-            var faultWallet = new Wallet(new ResourceCost(101, 209), () =>
+            var faultWallet = new Wallet(new ResourceCost(217, 209), () =>
             {
                 if (++calls == 2) world.Config.wire.maxLength = 1;
                 return Gm.Dev.InfiniteResourcesEnabled;
@@ -237,7 +237,7 @@ namespace ProjectMeteor.Tests
             Assert.IsFalse(Gm.Wiring.TryConnectNewPole(first, spot, out WireCheck result, out Building pole));
             Assert.AreEqual(WireCheck.TooLong, result); Assert.IsNull(pole); Assert.AreEqual(2, calls);
             Assert.AreEqual(count, Building.All.Count); Assert.AreEqual(0, Gm.Power.Links.Count);
-            Assert.AreEqual(new ResourceCost(101, 209), faultWallet.Balance);
+            Assert.AreEqual(new ResourceCost(217, 209), faultWallet.Balance);
             Assert.AreEqual(free ? 0 : 2, events);
         }
 
@@ -306,9 +306,9 @@ namespace ProjectMeteor.Tests
                 yield return null;
                 Assert.IsTrue(turret.IsDestroyed); Assert.AreEqual(1, Gm.Stats.BuildingsDemolished);
                 Assert.AreEqual(0, Gm.Stats.BuildingsDestroyed);
-                Assert.AreEqual(balance + new ResourceCost(20, 60), Wallet.Balance);
+                Assert.AreEqual(balance + new ResourceCost(217, 651), Wallet.Balance);
                 Assert.AreEqual(1, Gm.PlayTime - started, 1e-6);
-                Metric.Log("Gameplay demolition x" + multiplier + ": " + frames + " actual frames, gameSeconds=" + (Gm.PlayTime - started) + ", refund20W60O once");
+                Metric.Log("Gameplay demolition x" + multiplier + ": " + frames + " actual frames, gameSeconds=" + (Gm.PlayTime - started) + ", refund217W651O once");
                 input.DemolishHeld = false; world.Dispose(); world = null;
             }
         }

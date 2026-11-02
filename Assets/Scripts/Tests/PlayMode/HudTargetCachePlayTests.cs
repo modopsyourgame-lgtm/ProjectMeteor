@@ -100,6 +100,8 @@ namespace ProjectMeteor.Tests
         [Test]
         public void ExtractorKeysCoverVisibleOutputRoundingTierLevelCostAndInPlaceUpgrade()
         {
+            // Keep the original cache-key rounding sequence independent of the new balance prices.
+            Gm.Config.build.extractorCost = 60; Gm.Config.build.extractorWood = 20;
             Extractor ex = world.SpawnExtractor(Vector3.up);
             Aim(ex);
             Change(() => Gm.Config.energy.outputByTier[0] = 30.01f, false);

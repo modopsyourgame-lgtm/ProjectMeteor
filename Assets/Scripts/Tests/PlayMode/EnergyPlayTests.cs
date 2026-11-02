@@ -87,7 +87,7 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void Upgrade_ChargesTheTierBuildCostRatio_AndKeepsTheSameObjectAndPrefab()
+        public void Upgrade_ScalesTheLegacyRatioPayment_AndKeepsTheSameObjectAndPrefab()
         {
             EnergyConfig energy = world.Config.energy;
             world.Fund(50000, 50000);
@@ -96,11 +96,14 @@ namespace ProjectMeteor.Tests
             string originalName = current.name;
             float footprint = current.FootprintRadius;
 
+            // Legacy 12/24 and 20/40 payments, independently scaled by 217/20.
+            ResourceCost[] expectedPayments = { new ResourceCost(131, 260), new ResourceCost(217, 434) };
+            Assert.AreEqual(expectedPayments.Length + 1, energy.tierMaxLevel);
             var line = new StringBuilder();
             for (int level = 1; level < energy.tierMaxLevel; level++)
             {
                 int before = world.Gm.Wallet.Amount;
-                ResourceCost expectedCost = ResourceCost.FromTotal(world.Config.build.extractorCost, world.Config.build.extractorWood).ScaleRounded(energy.upgradeCostRatios[level - 1]);
+                ResourceCost expectedCost = expectedPayments[level - 1];
                 int cost = expectedCost.Total;
                 ResourceCost beforeBalance = world.Gm.Wallet.Balance;
                 Assert.AreEqual(expectedCost, current.NextUpgradeCost);
@@ -124,7 +127,7 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(current.IsMaxLevel);
             Assert.IsFalse(world.Gm.Buildings.TryUpgrade(current, out _), "최대 레벨은 더 못 올린다");
             Assert.AreEqual(walletAtMax, world.Gm.Wallet.Amount, "실패하면 자원이 줄지 않는다");
-            Metric.Log($"추출기 1단 제자리 업그레이드 비용 (설치비의 60% / 100%){line}");
+            Metric.Log($"추출기 1단 제자리 업그레이드 비용 (기존 정수 비용의 217/20배 올림){line}");
         }
 
         [Test]

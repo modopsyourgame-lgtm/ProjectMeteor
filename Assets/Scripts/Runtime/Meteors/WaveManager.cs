@@ -4,7 +4,7 @@ using UnityEngine;
 namespace ProjectMeteor
 {
     /// <summary>
-    /// 웨이브 타이머. 웨이브마다 "운석대" 중심을 현재 낙하 허용 구역(DropZone) 안에서 하나 정하고, 운석마다 그 주변 원뿔(beltHalfAngleDeg) 안에서
+    /// 운석 이벤트 타이머. 이벤트마다 "운석대" 중심을 현재 낙하 허용 구역(DropZone) 안에서 하나 정하고, 운석마다 그 주변 원뿔(beltHalfAngleDeg) 안에서
     /// 충돌 목표를 뽑는다 (구역 밖이면 다시 뽑음). beltHalfAngleDeg = 180 이면 원뿔이 구 전체가 되어 구역 전체에서 균일하게 뽑는다.
     /// 운석대와 충돌 목표는 모두 '행성 로컬' 방향(행성 표면에 고정된 점)이다. 운석은 월드에서 행성 중심으로 곧게 떨어지고 그동안 행성이 자전하므로,
     /// 실제로 만드는 순간(spawnSpreadSeconds 만큼 늦어질 수 있다) 낙하 시간 동안의 자전만큼 미리 돌린 월드 방향에서 생성한다 (DropZoneMath.SpawnDirection).
@@ -23,9 +23,10 @@ namespace ProjectMeteor
         System.Random rng;
         // 5차 1단계: float 누적은 30분(1800초)쯤 되면 한 칸이 1.2e-4 초가 되고 1/60 초를 더할 때마다 한쪽으로 치우쳐 PlayTime(double)과 어긋난다. double 로 누적한다.
         double elapsed;
+        double nextDeadline;
         readonly List<Pending> pending = new List<Pending>();
 
-        /// <summary>지금까지 시작한 웨이브 수</summary>
+        /// <summary>지금까지 시작한 운석 이벤트 수. 기존 공개 이름은 보존한다.</summary>
         public int WaveNumber { get; private set; }
 
         public float TimeToNextWave { get; private set; }
@@ -42,7 +43,8 @@ namespace ProjectMeteor
             gm = manager;
             cfg = manager.Config;
             rng = random;
-            TimeToNextWave = cfg.wave.firstWaveDelay;
+            nextDeadline = elapsed + cfg.wave.PickDelay(rng, true);
+            TimeToNextWave = (float)System.Math.Max(0.0, nextDeadline - elapsed);
         }
 
         void Update()
@@ -82,59 +84,76 @@ namespace ProjectMeteor
             get
             {
                 if (!Running || cfg == null) return float.PositiveInfinity;
-                int nextWave = WaveNumber + 1;
+                double untilEvent = System.Math.Max(0.0, nextDeadline - elapsed);
+                double eventGameTime = gm.PlayTime + untilEvent;
                 float fastest = float.PositiveInfinity;
+                bool anyEligible = false;
                 for (int i = 0; i < cfg.meteors.Length; i++)
                 {
-                    if (cfg.meteors[i].firstWave > nextWave || !(cfg.meteors[i].spawnWeight > 0f) || !(cfg.meteors[i].fallSpeed > 0f)) continue;
-                    float fall = DropZoneMath.FallSeconds(cfg.wave.spawnAltitude, cfg.meteors[i].visualRadius, cfg.meteors[i].fallSpeed);
+                    MeteorConfig meteor = cfg.meteors[i];
+                    if (!(PositiveEventWeight(meteor, eventGameTime) > 0.0)) continue;
+                    anyEligible = true;
+                    if (!(meteor.fallSpeed > 0f)) continue;
+                    float fall = DropZoneMath.FallSeconds(cfg.wave.spawnAltitude, meteor.visualRadius, meteor.fallSpeed);
                     if (fall < fastest) fastest = fall;
                 }
-                if (float.IsPositiveInfinity(fastest))
+                if (!anyEligible)
                 {
-                    // PickSize 와 같은 규칙: 고를 수 있는 크기가 하나도 없으면 소형
+                    // PickSize also chooses Small only when every size has zero effective weight.
                     MeteorConfig small = cfg.GetMeteor(MeteorSize.Small);
                     fastest = DropZoneMath.FallSeconds(cfg.wave.spawnAltitude, small.visualRadius, small.fallSpeed);
                 }
-                return Mathf.Max(0f, TimeToNextWave) + fastest;
+                return (float)untilEvent + fastest;
             }
         }
 
         public void Tick(float dt)
         {
-            if (!Running || cfg == null) return;
-            elapsed += dt;
+            if (!Running || cfg == null || dt < 0f || float.IsNaN(dt) || float.IsInfinity(dt)) return;
+            double elapsedEnd = elapsed + (double)dt;
+            elapsed = elapsedEnd;
             FlushDue();
 
-            TimeToNextWave -= dt;
-            if (TimeToNextWave <= 0f)
+            while (nextDeadline <= elapsedEnd)
             {
-                StartWave();
-                TimeToNextWave += cfg.wave.waveInterval;
+                double eventElapsedDeadline = nextDeadline;
+                double eventGameTime = gm.PlayTime - (elapsedEnd - eventElapsedDeadline);
+                StartWaveAt(eventGameTime, eventElapsedDeadline);
+                // A positive saved interval can still round back to the same double deadline.
+                double interval = cfg.wave.PickDelay(rng, false);
+                double next = eventElapsedDeadline + interval;
+                if (!(next > eventElapsedDeadline) || !(elapsedEnd + interval > elapsedEnd))
+                    next = eventElapsedDeadline + WaveConfig.DefaultEventMinimumSeconds;
+                nextDeadline = next > eventElapsedDeadline ? next : double.PositiveInfinity;
             }
+            TimeToNextWave = (float)System.Math.Max(0.0, nextDeadline - elapsed);
         }
 
-        /// <summary>웨이브 하나를 시작한다. 운석 수·크기·충돌 목표(행성 로컬)·생성 시각을 정해 대기열에 넣는다.</summary>
+        /// <summary>현재 게임 시각에 이벤트 하나를 수동 시작한다. 자동 타이머의 기한은 바꾸지 않는다.</summary>
         public void StartWave()
+        {
+            StartWaveAt(gm.PlayTime, elapsed);
+        }
+
+        /// <summary>자동/수동 이벤트가 같은 개수·크기·구역·생성 대기 경로를 사용한다.</summary>
+        void StartWaveAt(double eventGameTime, double eventElapsedDeadline)
         {
             WaveNumber++;
             gm.Stats.WavesStarted++;
 
-            // 구역은 웨이브 시작 시각 기준이다. 구역은 시간이 갈수록 커지기만 하므로(고정된 중심 둘레) 낙하가 끝날 때도 목표는 구역 안이다.
             DropZone zone = gm.DropZone;
-            double now = gm.PlayTime;
-            BeltCenter = zone.SampleBeltCenter(now, rng);
-
-            int count = cfg.wave.CountForWave(WaveNumber);
+            BeltCenter = zone.SampleBeltCenter(eventGameTime, rng);
+            int count = cfg.wave.CountForEvent(rng, WaveNumber);
             for (int i = 0; i < count; i++)
             {
                 pending.Add(new Pending
                 {
-                    Time = elapsed + (double)((float)rng.NextDouble() * Mathf.Max(0f, cfg.wave.spawnSpreadSeconds)), // 흩어짐 값은 예전과 같은 float 식 (난수 소비 순서도 같다)
-                    Size = PickSize(WaveNumber),
-                    LocalTarget = zone.SampleTarget(BeltCenter, cfg.wave.beltHalfAngleDeg, now, rng),
+                    Time = eventElapsedDeadline + (double)((float)rng.NextDouble() * Mathf.Max(0f, cfg.wave.spawnSpreadSeconds)),
+                    Size = PickSize(eventGameTime),
+                    LocalTarget = zone.SampleTarget(BeltCenter, cfg.wave.beltHalfAngleDeg, eventGameTime, rng),
                 });
             }
+            // Late events spawn at the present celestial pose through the existing compensation path.
             FlushDue();
         }
 
@@ -148,24 +167,30 @@ namespace ProjectMeteor
             }
         }
 
-        /// <summary>가중치 추첨으로 크기를 고른다. 아직 등장 웨이브가 안 된 크기는 제외.</summary>
-        public MeteorSize PickSize(int wave)
+        double PositiveEventWeight(MeteorConfig meteor, double gameSeconds)
         {
-            float total = 0f;
-            for (int i = 0; i < cfg.meteors.Length; i++)
-            {
-                if (cfg.meteors[i].firstWave <= wave) total += Mathf.Max(0f, cfg.meteors[i].spawnWeight);
-            }
-            if (total <= 0f) return MeteorSize.Small;
+            double weight = meteor.EventWeight(gameSeconds, cfg.wave.sizeWeightRampSeconds);
+            return weight > 0.0 && !double.IsInfinity(weight) && !double.IsNaN(weight) ? weight : 0.0;
+        }
 
-            float roll = (float)rng.NextDouble() * total;
+        /// <summary>이벤트가 시작하는 논리 게임 시각의 유효 가중치로 크기를 추첨한다.</summary>
+        public MeteorSize PickSize(double gameSeconds)
+        {
+            double total = 0.0;
+            for (int i = 0; i < cfg.meteors.Length; i++) total += PositiveEventWeight(cfg.meteors[i], gameSeconds);
+            if (!(total > 0.0)) return MeteorSize.Small;
+
+            double roll = rng.NextDouble() * total;
+            MeteorSize lastEligible = MeteorSize.Small;
             for (int i = 0; i < cfg.meteors.Length; i++)
             {
-                if (cfg.meteors[i].firstWave > wave) continue;
-                roll -= Mathf.Max(0f, cfg.meteors[i].spawnWeight);
-                if (roll <= 0f) return (MeteorSize)i;
+                double weight = PositiveEventWeight(cfg.meteors[i], gameSeconds);
+                if (!(weight > 0.0)) continue;
+                lastEligible = (MeteorSize)i;
+                if (roll < weight) return lastEligible;
+                roll -= weight;
             }
-            return MeteorSize.Small;
+            return lastEligible;
         }
 
         /// <summary>

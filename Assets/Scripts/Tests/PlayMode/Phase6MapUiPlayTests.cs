@@ -526,7 +526,7 @@ namespace ProjectMeteor.Tests
             }
             var silo=(NukeSilo)world.SpawnBuilding(BuildingKind.NukeSilo,Vector3.up);
             var generator=world.SpawnExtractor(world.Offset(Vector3.up,25,Vector3.right),2,1);
-            TestWorld.Fund(gm.Wallet,20,200); Assert.IsTrue(gm.Wiring.TryConnect(generator,silo,out _));
+            TestWorld.Fund(gm.Wallet,20,gm.Config.nuke.warheadCost); Assert.IsTrue(gm.Wiring.TryConnect(generator,silo,out _));
             for(int i=0;i<3;i++) world.SpawnMeteor(MeteorSize.Small,silo.LaunchSocket.position+Vector3.up*300+Vector3.right*((i-1)*20));
             silo.Tick(0); Assert.AreEqual(NukeState.Warning,silo.State); NukeEffects.Instance.Tick(0);
             Assert.IsTrue(NukeEffects.Instance.WarningActive); string normal=view.HeaderContent;

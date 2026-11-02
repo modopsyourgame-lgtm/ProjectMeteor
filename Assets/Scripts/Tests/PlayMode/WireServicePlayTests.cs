@@ -35,7 +35,7 @@ namespace ProjectMeteor.Tests
         void SetWallet(int amount)
         {
             // 작은 금액은 전선 경계 시험용 나무만, 큰 준비금은 총점을 보존해 두 성분을 마련한다.
-            world.SetFunds(amount <= 3 ? amount : amount / 2, amount <= 3 ? 0 : amount - amount / 2);
+            world.SetFunds(amount <= 33 ? amount : amount / 2, amount <= 33 ? 0 : amount - amount / 2);
         }
 
         /// <summary>from 방향에서 지표를 따라 meters 만큼 앞(월드 +Z 쪽)으로 간 곳에 건물을 세운다 (점유 검사 없이 바로)</summary>
@@ -70,12 +70,12 @@ namespace ProjectMeteor.Tests
 
             WireCheck ok = Wiring.Check(a, b, out double measured, out int cost);
             Assert.AreEqual(WireCheck.Ok, ok, "99.9m 는 이을 수 있다");
-            Assert.AreEqual(4, cost, "99.9m = 자원 4");
+            Assert.AreEqual(44, cost, "99.9m = ceil(4 * 10.85) = 나무 44");
             int wallet = Gm.Wallet.Amount;
             Assert.IsTrue(Wiring.TryConnect(a, b, out WireCheck connected), connected.ToString());
-            Assert.AreEqual(wallet - 4, Gm.Wallet.Amount, "비용 4 를 차감했다");
+            Assert.AreEqual(wallet - 44, Gm.Wallet.Amount, "비용 44 를 차감했다");
             Assert.IsTrue(Gm.Power.IsLinked(a, b));
-            Assert.AreEqual(4, Gm.Power.LinkBetween(a, b).Cost, "지불액은 전선에 저장된다");
+            Assert.AreEqual(44, Gm.Power.LinkBetween(a, b).Cost, "지불액은 전선에 저장된다");
 
             Building c = world.SpawnBuilding(BuildingKind.Turret, world.Offset(origin, 300f, Vector3.right));
             Building d = world.SpawnBuilding(BuildingKind.Turret, world.Offset(origin, 380f, Vector3.right));
@@ -93,11 +93,11 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void TheCost_IsOneResourcePerStartedTwentyFiveMeters_RoundedUp()
+        public void TheCost_ScalesEachRoundedTwentyFiveMeterLengthCost_AndRoundsUp()
         {
             Vector3 origin = TestWorld.Dir(30f, 20f);
             float[] lengths = { 20f, 30f, 60f, 99.9f };
-            int[] expected = { 1, 2, 3, 4 };
+            int[] expected = { 11, 22, 33, 44 };
             var parts = new List<string>();
             for (int i = 0; i < lengths.Length; i++)
             {
@@ -110,7 +110,7 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(expected[i], wallet - Gm.Wallet.Amount, lengths[i] + "m (실측 " + length.ToString("F2") + "m) 의 비용");
                 parts.Add(lengths[i].ToString("F1") + "m -> " + expected[i]);
             }
-            Metric.Log("전선 비용 (25m 마다 1, 올림): " + string.Join(" / ", parts));
+            Metric.Log("전선 비용 (25m 단위 올림 후 10.85배 올림): " + string.Join(" / ", parts));
         }
 
         // ── 연결 수 한도 ────────────────────────────────────────
@@ -201,7 +201,7 @@ namespace ProjectMeteor.Tests
             Building p2 = SpawnAt(BuildingKind.Pylon, origin, 250f);
             Assert.AreEqual(299.9f, SetAnchorDistance(p1, p2, 299.9f), 0.03f);
             Assert.AreEqual(WireCheck.Ok, Wiring.Check(p1, p2, out double ok, out int cost), "송전탑끼리 299.9m 는 된다");
-            Assert.AreEqual(12, cost, "299.9m = 12");
+            Assert.AreEqual(131, cost, "299.9m: ceil(12 x 217/20) = 나무 131");
             Assert.AreEqual(300f, Wiring.MaxLengthOf(p1, p2));
 
             SetAnchorDistance(p1, p2, 300.1f);
@@ -257,17 +257,17 @@ namespace ProjectMeteor.Tests
             Vector3 origin = TestWorld.Dir(30f, 20f);
             Building a = world.SpawnBuilding(BuildingKind.Turret, origin);
             Building b = SpawnAt(BuildingKind.Turret, origin, 40f);
-            SetAnchorDistance(a, b, 60f);   // 비용 3
-            SetWallet(2);
+            SetAnchorDistance(a, b, 60f);   // ceil(3 * 10.85) = 33
+            SetWallet(32);
             Assert.AreEqual(WireCheck.Funds, Wiring.Check(a, b, out _, out int cost));
-            Assert.AreEqual(3, cost);
+            Assert.AreEqual(33, cost);
             Assert.IsFalse(Wiring.TryConnect(a, b, out WireCheck result));
             Assert.AreEqual(WireCheck.Funds, result);
-            Assert.AreEqual(2, Gm.Wallet.Amount, "모자라면 차감 0");
+            Assert.AreEqual(32, Gm.Wallet.Amount, "모자라면 차감 0");
             Assert.IsFalse(Gm.Power.IsLinked(a, b));
             StringAssert.Contains("자원이 부족", Wiring.Describe(WireCheck.Funds, a, b, 60.0, cost));
 
-            SetWallet(3);
+            SetWallet(33);
             Assert.IsTrue(Wiring.TryConnect(a, b, out result), "정확히 비용만큼이면 이어진다: " + result);
             Assert.AreEqual(0, Gm.Wallet.Amount);
         }
@@ -283,11 +283,11 @@ namespace ProjectMeteor.Tests
             SetAnchorDistance(a, b, 60f);
             int before = Gm.Wallet.Amount;
             Assert.IsTrue(Wiring.TryConnect(a, b, out _));
-            Assert.AreEqual(before - 3, Gm.Wallet.Amount);
+            Assert.AreEqual(before - 33, Gm.Wallet.Amount);
 
             Cfg.metersPerCost = 10f;   // 설정이 바뀌어도 지불한 값을 그대로 돌려준다
             Assert.IsTrue(Wiring.TryRemove(a, b, out int refund));
-            Assert.AreEqual(3, refund);
+            Assert.AreEqual(33, refund);
             Assert.AreEqual(before, Gm.Wallet.Amount, "전액 환불");
             Assert.IsFalse(Gm.Power.IsLinked(a, b));
             StringAssert.Contains("환불", Gm.ToastText);
@@ -311,14 +311,14 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(Wiring.TryConnect(pole, t1, out _));
             Assert.IsTrue(Wiring.TryConnect(pole, t2, out _));
             Assert.IsTrue(Wiring.TryConnect(pole, t3, out _));
-            Assert.AreEqual(start - 9, Gm.Wallet.Amount, "전선 비용 2 + 3 + 4");
+            Assert.AreEqual(start - 99, Gm.Wallet.Amount, "전선 비용 22 + 33 + 44");
 
-            // 터렛 하나가 파괴되면 그 전선(3)만 돌려받는다
+            // 터렛 하나가 파괴되면 그 전선(33)만 돌려받는다
             t2.Break();
-            Assert.AreEqual(start - 6, Gm.Wallet.Amount, "t2 의 전선 3 환불");
+            Assert.AreEqual(start - 66, Gm.Wallet.Amount, "t2 의 전선 33 환불");
             Assert.AreEqual(2, Gm.Power.WireCountOf(pole));
 
-            // 기둥이 파괴되면 남은 전선 둘의 지불액(2 + 4)이 한 번에 돌아온다
+            // 기둥이 파괴되면 남은 전선 둘의 지불액(22 + 44)이 한 번에 돌아온다
             pole.Break();
             Assert.AreEqual(start, Gm.Wallet.Amount, "기둥 파괴: 붙은 전선 전부 환불 (전선 비용 합계가 정확히 원래대로)");
             Assert.AreEqual(0, Gm.Power.Links.Count);
@@ -327,13 +327,13 @@ namespace ProjectMeteor.Tests
             // 철거(Dismantle)도 같다
             Building pole2 = SpawnAt(BuildingKind.WirePoleMk1, origin, 200f);
             Building t4 = SpawnAt(BuildingKind.Turret, origin, 230f);
-            SetAnchorDistance(pole2, t4, 49.9f);   // 2 (환불 시험은 float 경계를 피한다. 정확히 50m 비용은 WireMathTests에서 검증)
+            SetAnchorDistance(pole2, t4, 49.9f);   // 22 (환불 시험은 float 경계를 피한다. 정확히 50m 비용은 WireMathTests에서 검증)
             Assert.IsTrue(Wiring.TryConnect(pole2, t4, out _));
-            Assert.AreEqual(start - 2, Gm.Wallet.Amount);
+            Assert.AreEqual(start - 22, Gm.Wallet.Amount);
             pole2.Dismantle();
             Assert.AreEqual(start, Gm.Wallet.Amount, "철거한 기둥의 전선도 환불");
             Assert.AreEqual(0, Gm.Power.Links.Count);
-            Metric.Log("건물 파괴 · 철거 환불: 터렛 파괴 시 그 전선만 (3), 기둥 파괴 · 철거 시 붙은 전선 전부 (2 + 4 / 2) 를 정확히 한 번 환불, 기둥 자체 비용은 환불 없음");
+            Metric.Log("건물 파괴 · 철거 환불: 터렛 파괴 시 그 전선만 (33), 기둥 파괴 · 철거 시 붙은 전선 전부 (22 + 44 / 22) 를 정확히 한 번 환불, 기둥 자체 비용은 환불 없음");
         }
 
         // ── 빈 땅 클릭: 기둥 자동 설치 ───────────────────────────
@@ -357,7 +357,7 @@ namespace ProjectMeteor.Tests
             int poleCost = Gm.Buildings.CostOf(BuildingKind.WirePoleMk1).Total;
             Assert.AreEqual(poleCost + wireCost, total.Total, "합계 = 기둥 + 전선");
             Assert.AreEqual(Gm.Buildings.CostOf(BuildingKind.WirePoleMk1) + new ResourceCost(wireCost,0), total, "합계의 두 성분 = 기둥 두 성분 + 전선 나무");
-            Assert.AreEqual(Mathf.CeilToInt((float)length / 25f), wireCost);
+            Assert.AreEqual((int)(((long)System.Math.Ceiling(length / 25.0) * 217 + 19) / 20), wireCost);
 
             int wallet = Gm.Wallet.Amount;
             ResourceCost balanceBeforeBuild = Gm.Wallet.Balance;

@@ -65,7 +65,7 @@ namespace ProjectMeteor.Tests
             Headquarters hq = world.SpawnHeadquarters(Home);
             var turrets = new Turret[4];
             for (int i = 0; i < turrets.Length; i++) turrets[i] = world.SpawnTurret(world.Ring(Home, 30, i * 90));
-            world.SetFunds(20, 99);
+            world.SetFunds(217, 99); // The original 20-wood wire fixture budget scaled by 217/20.
             int paid = 0;
             for (int i = 0; i < 3; i++)
             {
@@ -75,7 +75,7 @@ namespace ProjectMeteor.Tests
                 paid += price;
             }
             Assert.AreEqual(3, world.Gm.Power.WireCountOf(hq));
-            Assert.AreEqual(new ResourceCost(20 - paid, 99), world.Gm.Wallet.Balance, "전선은 나무만 지불한다");
+            Assert.AreEqual(new ResourceCost(217 - paid, 99), world.Gm.Wallet.Balance, "전선은 나무만 지불한다");
             ResourceCost before = world.Gm.Wallet.Balance;
             Assert.IsFalse(world.Gm.Wiring.TryConnect(hq, turrets[3], out WireCheck refused));
             Assert.AreEqual(WireCheck.CapacityA, refused);
@@ -129,7 +129,7 @@ namespace ProjectMeteor.Tests
         {
             Make();
             Headquarters hq = world.SpawnHeadquarters(Home);
-            world.SetFunds(25, 25);
+            world.SetFunds(272, 271);
             foreach (float damage in new[] { 0f, 500f })
             {
                 hq.TakeHit(damage);
@@ -144,7 +144,7 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(0, world.Gm.Stats.BuildingsDemolished);
             }
             Assert.AreEqual(ResourceCost.Zero, world.Gm.Buildings.RefundOf(hq));
-            Assert.AreEqual(new ResourceCost(25, 25), world.Gm.Buildings.RepairCostOf(hq));
+            Assert.AreEqual(new ResourceCost(272, 271), world.Gm.Buildings.RepairCostOf(hq), "legacy half-health payment 25/25 scaled to total 543, wood 272");
             Assert.IsTrue(world.Gm.Buildings.TryRepair(hq, out string repaired), repaired);
             Assert.AreEqual(1000f, hq.HitPoints);
             Assert.AreEqual(ResourceCost.Zero, world.Gm.Wallet.Balance);

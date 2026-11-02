@@ -320,7 +320,7 @@ namespace ProjectMeteor
 
             // 우상단: 웨이브
             RectTransform tr = UiKit.Panel(root, "TopRight", HudLayout.TopRight, UiKit.PanelColor);
-            waveText = UiKit.Label(tr, "Wave", 26, TextAnchor.UpperRight, UiKit.TextMain, 10, 8, 404, 80);
+            waveText = UiKit.Label(tr, "Wave", Mathf.Clamp(gm.Config.hud.waveFontSize, 10, 40), TextAnchor.UpperRight, UiKit.TextMain, 10, 8, 404, 80);
 
             // 우상단 그 아래: 상태 패널 (현재 천체 · 낙하 구역 · 탐지 운석 · 보호막) - 2차 10단계
             status = new HudStatusPanel(gm, root);
@@ -1585,7 +1585,7 @@ namespace ProjectMeteor
             lastGameOverCanRestart = canRestart;
             gameOverTitle.text = "GAME OVER";
             gameOverBody.text = (gm.EndReason == GameOverReason.HeadquartersDestroyed ? "본부가 파괴되었습니다\n\n" : "행성이 파괴되었습니다\n\n")
-                + "웨이브 " + wave + " 까지 버텼습니다\n"
+                + "운석 이벤트 " + wave + " 까지 버텼습니다\n"
                 + "격추 " + s.MeteorsShotDown + "  ·  지표 충돌 " + s.MeteorImpacts + "  ·  파괴된 시설 " + s.BuildingsDestroyed
                 + (canRestart ? "\n\n<color=#" + UiKit.Hex(UiKit.Accent) + ">[R] 다시 시작</color>" : "\n\n잠시 후 다시 시작할 수 있습니다");
         }

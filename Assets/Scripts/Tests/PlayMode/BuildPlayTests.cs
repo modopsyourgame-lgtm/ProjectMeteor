@@ -111,20 +111,23 @@ namespace ProjectMeteor.Tests
             int start = wallet.Amount;
             ResourceCost startBalance = wallet.Balance;
             Assert.AreEqual(world.Config.economy.startingResources, start);
+            // The new starter only buys T1 and wires. This transaction fixture explicitly adds one turret.
+            world.Fund(217, 651);
+            start = wallet.Amount; startBalance = wallet.Balance;
 
             Placement p1 = svc.EvaluateAt(world.SurfacePoint(TestWorld.Dir(0f, 0f)), Vector3.forward, null, BuildingKind.Extractor);
             Assert.IsNotNull(svc.Place(BuildingKind.Extractor, p1));
             Assert.AreEqual(start - cfg.extractorCost, wallet.Amount);
-            Assert.AreEqual(startBalance - new ResourceCost(20, 40), wallet.Balance);
+            Assert.AreEqual(startBalance - new ResourceCost(217, 434), wallet.Balance);
 
             Placement p2 = svc.EvaluateAt(world.SurfacePoint(TestWorld.Dir(60f, 0f)), Vector3.forward, null, BuildingKind.Turret);
             Assert.AreEqual(PlaceResult.Ok, p2.Result);
             Assert.IsNotNull(svc.Place(BuildingKind.Turret, p2));
             int left = start - cfg.extractorCost - cfg.turretCost;
             Assert.AreEqual(left, wallet.Amount);
-            Assert.AreEqual(startBalance - new ResourceCost(40, 100), wallet.Balance);
+            Assert.AreEqual(startBalance - new ResourceCost(434, 1085), wallet.Balance);
 
-            // 시작 자원 400에서도 부족 경로를 검사하도록 잔고를 비용보다 정확히 1 적게 만든다.
+            // 시작 키트와 별개로 부족 경로는 비용보다 정확히 1 적은 잔고로 검사한다.
             world.LeaveShort(svc.CostOf(BuildingKind.Extractor));
             left = cfg.extractorCost - 1;
 
@@ -140,6 +143,7 @@ namespace ProjectMeteor.Tests
         public void Preview_IsGreenWhenValid_AndRedWhenInvalid()
         {
             BuildingService svc = world.Gm.Buildings;
+            world.SetFunds(217, 651); // exact turret budget for the preview validity fixture
             GameObject prefab = svc.PrefabOf(BuildingKind.Turret);
             var preview = new BuildPreview();
             Vector3 dir = TestWorld.Dir(10f, 10f);
@@ -258,7 +262,7 @@ namespace ProjectMeteor.Tests
             WireCheck expected = world.Gm.Wiring.Check(a, b, out double length, out int cost);
             Assert.AreEqual(WireCheck.Ok, expected, "구성: 60m 안팎 거리는 이을 수 있다");
             Assert.That(length, Is.InRange(50.0, 75.0), "구성: 두 전선 고정점 사이 약 60m");
-            Assert.AreEqual(3, cost, "50m 초과 75m 이하 = 자원 3");
+            Assert.AreEqual(33, cost, "50m 초과 75m 이하: ceil(3 x 217/20) = 나무 33");
 
             build.SelectTool(BuildTool.Wire);
             build.HandleWireClick(a);

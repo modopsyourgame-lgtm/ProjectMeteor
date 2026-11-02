@@ -373,12 +373,12 @@ namespace ProjectMeteor
         }
 
         /// <summary>
-        /// 웨이브 패널 1줄: "웨이브 N" 뒤에, 시간 배속이 1 이 아니면 굵은 배속 태그를 붙인다 ("웨이브 3  x16").
+        /// 이벤트 패널 1줄: "운석 이벤트 N" 뒤에, 시간 배속이 1 이 아니면 굵은 배속 태그를 붙인다 ("운석 이벤트 3  x16").
         /// 구동이 잘려 실제 배속이 더 낮으면(effectiveTenths &gt; 0, 실제 배속의 10분의 1 정수) 태그가 "x16 (실제 x9.8)" 이 된다 - 괄호까지 한 덩어리 굵은 글씨라 글자가 끊기지 않는다.
         /// tagColorHex 는 태그 색의 RRGGBB (UiKit.Hex 결과, 비우면 색 없이 굵게만).
         /// </summary>
         public static string WaveTitle(int waveNumber, int multiplier, int effectiveTenths, string tagColorHex)
-            => WaveTitleFrom("웨이브 " + waveNumber.ToString(Inv), multiplier, effectiveTenths, tagColorHex);
+            => WaveTitleFrom("운석 이벤트 " + waveNumber.ToString(Inv), multiplier, effectiveTenths, tagColorHex);
 
         static string WaveTitleFrom(string title, int multiplier, int effectiveTenths, string tagColorHex)
         {

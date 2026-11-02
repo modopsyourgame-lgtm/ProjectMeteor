@@ -131,12 +131,13 @@ namespace ProjectMeteor.Tests
             world = TestWorld.Create(asteroids: true);
             Asteroid a = world.AsteroidNamed("H1");
             world.SetSky(0.0);
-            world.Fund(5000, 5000);
+            world.Drain(); // Follow/spacing fixture: exact per-kind funds, never summed into a larger bag.
             PlayerController p = world.SpawnPlayer(Vector3.up);
             var kinds = (BuildingKind[])Enum.GetValues(typeof(BuildingKind));
             var built = new List<Building>();
             for (int i = 0; i < kinds.Length; i++)
             {
+                ResourceCost price = world.Gm.Buildings.CostOf(kinds[i]); world.SetFunds(price.Wood,price.Ore);
                 p.EnterBody(a, Along(a, i * 32f));   // 2단/3단 점유 반경 합 24.8m보다 넓게 배치한다.
                 Vector3 up = p.transform.up, forward = p.transform.forward;
                 Vector3 eye = p.transform.position + up * world.Config.player.eyeHeight;
@@ -145,8 +146,11 @@ namespace ProjectMeteor.Tests
                 Placement placement = world.Gm.Buildings.Evaluate(new Ray(eye, (target - eye).normalized), p.transform.position, forward, kinds[i]);
                 Building b = world.Gm.Buildings.Place(kinds[i], placement);
                 Assert.IsNotNull(b, kinds[i].ToString());
+                Assert.AreEqual(ResourceCost.Zero,world.Gm.Wallet.Balance,kinds[i] + ": exact prepared payment");
                 built.Add(b);
             }
+            Assert.AreEqual(30,world.Gm.Inventory.StorageCount); Assert.AreEqual(9,world.Gm.Inventory.HotbarCount);
+            Assert.AreEqual(kinds.Length,built.Count);
             Vector3[] local0 = built.Select(b => a.transform.InverseTransformPoint(b.transform.position)).ToArray();
             Vector3[] world0 = built.Select(b => b.transform.position).ToArray();
             double worstLocal = 0.0, worstUpAlign = 0.0;

@@ -217,6 +217,7 @@ namespace ProjectMeteor.Tests
             var report = new System.Text.StringBuilder();
             for (int i = 0; i < Kinds.Length; i++)
             {
+                world.SetFunds(0, 0); // Each independent full-wallet-refund case starts with room; overflow has separate inventory regressions.
                 BuildingKind kind = Kinds[i];
                 Building b = world.SpawnBuilding(kind, TestWorld.Dir(i * 25f, 10f));
                 b.Destroyed += _ => destroyedEvents++;
@@ -305,6 +306,7 @@ namespace ProjectMeteor.Tests
         {
             Make();
             DemolishConfig demolish = world.Config.demolish;
+            world.Config.build.turretWood = 20; // Explicit 20/60 ratio fixture, independent of default price inflation.
             world.Config.build.turretCost = 80;   // 튜닝과 무관하게 계산이 눈에 보이도록 고정
             Turret turret = world.SpawnTurret(Origin);
             turret.UpgradeSpent = new ResourceCost(0, 250);
@@ -340,6 +342,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(c.build.extractorCost, Service.RefundOf(first).Total, "업그레이드 전에는 설치비뿐");
 
             ResourceCost firstPair = first.NextUpgradeCost;
+            Assert.AreEqual(new ResourceCost(131, 260), firstPair, "legacy 12/24 payment scaled to total 391, wood 131");
             int firstCost = firstPair.Total;
             int before = Wallet;
             Assert.IsTrue(Service.TryUpgrade(first, out string message1), message1);
@@ -350,6 +353,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(firstPair, second.UpgradeSpent);
 
             ResourceCost secondPair = second.NextUpgradeCost;
+            Assert.AreEqual(new ResourceCost(217, 434), secondPair, "legacy 20/40 payment scaled to total 651, wood 217");
             int secondCost = secondPair.Total;
             Assert.IsTrue(Service.TryUpgrade(second, out string message2), message2);
             var third = (Extractor)Building.All.Single(b => b is Extractor);
@@ -357,11 +361,15 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(3, third.Level);
             Assert.AreEqual(firstCost + secondCost, third.UpgradeSpent.Total, "누적 지출");
             Assert.AreEqual(firstPair + secondPair, third.UpgradeSpent);
+            Assert.AreEqual(new ResourceCost(348, 694), third.UpgradeSpent, "actual paid amounts accumulate before refund rounding");
 
-            int expected = c.build.extractorCost + (int)System.Math.Round((firstCost + secondCost) * (double)c.demolish.upgradeRefundRatio, System.MidpointRounding.ToEven);
+            int expected = c.build.extractorCost
+                + (int)System.Math.Round((firstPair.Wood + secondPair.Wood) * (double)c.demolish.upgradeRefundRatio, System.MidpointRounding.ToEven)
+                + (int)System.Math.Round((firstPair.Ore + secondPair.Ore) * (double)c.demolish.upgradeRefundRatio, System.MidpointRounding.ToEven);
             ResourceCost expectedPair = ConfiguredPair(c, BuildingKind.Extractor) + (firstPair + secondPair).ScaleRounded(c.demolish.upgradeRefundRatio);
             Assert.AreEqual(expected, Service.RefundOf(third).Total, "환불 = 설치비 + 업그레이드 지출의 50%");
             Assert.AreEqual(expectedPair, Service.RefundOf(third));
+            Assert.AreEqual(new ResourceCost(391, 781), Service.RefundOf(third), "217/434 install + half of actual 348/694 spend; both half-components are integral");
 
             before = Wallet;
             ResourceCost beforeRefund = Gm.Wallet.Balance;
@@ -563,7 +571,7 @@ namespace ProjectMeteor.Tests
             Extractor source = world.SpawnExtractor(world.Offset(Vector3.up, 25f, Vector3.right), 2, 1);
             int wirePaid = Wire(source, silo);
             silo.EnsureRound();
-            world.Fund(500, 500);
+            world.SetFunds(0, 2170); // Exact current warhead payment; wires were paid above.
             for (int i = 0; i < 3; i++)
             {
                 world.SpawnMeteor(MeteorSize.Small, silo.LaunchSocket.position + Vector3.up * 300f + Vector3.right * ((i - 1) * 20f));
@@ -831,13 +839,14 @@ namespace ProjectMeteor.Tests
         {
             // 우주선 시험(ShipyardPlayTests)과 같은 방식으로 건조 · 탑승한다
             Make();
-            world.Fund(500, 500);
+            world.SetFunds(1085, 1628); // Exact current ship construction price.
             LaunchPad pad = world.SpawnLaunchPad(Origin);
             player = world.SpawnPlayer(TestWorld.Dir(30.4f, 20f));
             interactor = player.GetComponent<PlayerInteractor>();
             Turret turret = world.SpawnTurret(world.Offset(Origin, 60f, Vector3.right));
             Assert.IsTrue(Gm.Ships.UseShipyard(pad, player), "건조");
             Spaceship ship = Gm.Ships.Ship;
+            Assert.IsNotNull(ship, "the real shipyard interaction constructed the ship");
             player.transform.position = ship.BoardSocket.position + ship.transform.right * 2f;
             Assert.IsTrue(Gm.Ships.Board(player), "탑승");
             Assert.IsTrue(player.IsRiding);
@@ -967,7 +976,7 @@ namespace ProjectMeteor.Tests
             Extractor source = world.SpawnExtractor(world.Offset(Vector3.up, 25f, Vector3.right), 2, 1);
             Wire(source, silo);
             silo.EnsureRound();
-            world.Fund(500, 500);
+            world.SetFunds(0, 2170); // Exact current warhead payment; wires were paid above.
 
             Press(silo);
             Assert.IsTrue(interactor.DemolishHolding, "대기 중인 사일로는 철거를 시작할 수 있다");

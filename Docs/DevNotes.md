@@ -1,4 +1,4 @@
-# ProjectMeteor 개발 노트
+﻿# ProjectMeteor 개발 노트
 
 사람과 에이전트가 같이 읽는 문서입니다. 코드를 건드리기 전에 먼저 읽으세요.
 2차 작업의 단계별 기록은 `Docs/Phase2Log.md`에 남깁니다.
@@ -104,12 +104,13 @@
 | -100 | `Planet` | 자전이 가장 먼저(건물 · 돔 · 레이더 · 낙하 지점 표시는 자식이라 따라 돈다). 운석은 이미 돈 행성에서 충돌 접촉 시각을 보간한다 |
 | -50 | `Asteroid` (2차 7단계) | 행성(-100) 다음, 운석(0) 앞: 게임 시계(GameManager -200)가 올린 PlayTime 의 해석 위치로 이동하고, 그 직후 운석이 '이번 프레임의 소행성 이동 구간(`PreviousCenterD` -> `CenterD`)'과 충돌 판정을 한다. 거꾸로면 한 프레임 전 위치로 판정해 접촉 지점이 소행성 이동량(0.7m @60fps)만큼 어긋난다 |
 | -40 | `SpaceshipSystem` (3차 2단계; 2차 8단계에는 `RocketSystem`) | 행성(-100) · 소행성(-50) 다음, 플레이어 · `PlayerInteractor` · 운석(0) 앞: 두 천체가 이번 프레임 위치로 간 뒤에 우주선이 지표 기준 속도(`VelocityAt`)와 접지 판정을 풀어야 이번 프레임의 천체 위치를 보고, 하차 · 탑승한 프레임의 E 소비(`consumedFrame`)가 E 를 읽는 `PlayerInteractor` 보다 먼저 정해진다(`SpaceshipConfigTests.TheUpdateOrder_...` 가 숫자를, `ShipyardPlayTests.PressingE_...` · `ALongFrame_...` 가 실제 루프를 지킨다) |
-| 0 (기본) | `Meteor`, `WaveManager`, `Extractor`, `ShieldGenerator`, ... | 운석이 이번 프레임 위치로 옮겨 간다(`Advance`). 웨이브 운석도 여기서 생성된다 |
+| 0 (기본) | `Meteor`, `WaveManager`, `Extractor`, ... | 운석이 이번 프레임 위치로 옮겨 간다(`Advance`). 웨이브 운석도 여기서 생성된다 |
+| 1 | `ShieldGenerator` (6차5단계) | 실제 운석 피해 뒤에 재가동/회복을 처리해 중앙 구동기 Meteor→Shield와 일반 Update의 피격 프레임을 일치시킨다. 실제 두 루프의 SinceHit·HP 회귀와 엄격 실행 순서 검사가 지킨다 |
 | 3 | `TransmissionSystem` (2차 9단계) | 행성(-100) · 소행성(-50) · 운석(0) 다음, 탐지(5) · 방어시설(10) 앞: 두 천체가 이번 프레임 위치로 간 뒤에 안테나 위치를 읽고, 연결 상태가 바뀌어 전력망이 달라지면 같은 프레임의 탐지/방어시설이 새 충족률을 본다. 앞서 불리면 한 프레임 전 위치로 판정해 전환이 한 프레임 늦는다(`TransmissionGridPlayTests.RealUpdateLoop_...` 가 지킨다) |
 | 5 | `DetectionSystem` | **운석 이동 뒤, 방어시설 앞**: 이번 프레임 운석 위치로 탐지 여부를 프레임당 한 번 계산해 캐시한다. 시설이 한 프레임 낡은 탐지 값을 보지 않는다 |
 | 10 | `Turret`, `Laser`, `MissileLauncher` | 탐지 갱신 뒤에 표적을 고른다(5단계에서 포탑 · 레이저도 10 으로 고정; 미사일 발사대는 4단계부터 10: 운석이 움직인 뒤의 위치를 읽어야 미사일 상대 선분이 맞는다) |
 | 20 | `Missile` | 발사대 뒤 |
-| 30 | `HudView`(+ 일반 클래스 `HudStatusPanel` · `HudShipPanel`), `ImpactMarkerView`, `PylonLinkView` | 모두 끝난 뒤 읽기만 한다(탐지 목록 · 운석 위치 · 이번 프레임의 건설/파괴로 예약된 송전탑 간선 재계산). 2차 10단계(3차 2단계에서 로켓 대신 우주선): HUD 는 `SpaceshipSystem`(-40)의 탑승 · 하차 · 계기 값 · `PlayerController`(0)의 `EnterBody` · `ShieldGenerator`(0)의 재가동 카운트다운 · 탐지(5)의 탐지 수가 끝난 같은 프레임에 읽으므로 현재 천체 · 보호막 남은 시간 · 탐지 운석 수가 한 프레임도 늦지 않는다(`HudStatusPlayTests`). 갱신 본체는 `HudView.RefreshNow()`(테스트가 같은 프레임에 직접 부를 수 있다). `HudView` 의 탐지 마커만 아래 LateUpdate 에서 그린다(`RefreshMarkersNow()`) |
+| 30 | `HudView`(+ 일반 클래스 `HudStatusPanel` · `HudShipPanel`), `ImpactMarkerView`, `PylonLinkView` | 모두 끝난 뒤 읽기만 한다(탐지 목록 · 운석 위치 · 이번 프레임의 건설/파괴로 예약된 송전탑 간선 재계산). 2차 10단계(3차 2단계에서 로켓 대신 우주선): HUD 는 `SpaceshipSystem`(-40)의 탑승 · 하차 · 계기 값 · `PlayerController`(0)의 `EnterBody` · `ShieldGenerator`(1)의 재가동 카운트다운 · 탐지(5)의 탐지 수가 끝난 같은 프레임에 읽으므로 현재 천체 · 보호막 남은 시간 · 탐지 운석 수가 한 프레임도 늦지 않는다(`HudStatusPlayTests`). 갱신 본체는 `HudView.RefreshNow()`(테스트가 같은 프레임에 직접 부를 수 있다). `HudView` 의 탐지 마커만 아래 LateUpdate 에서 그린다(`RefreshMarkersNow()`) |
 | 100 | `PlanetSurface` | 지표 청크 갱신은 맨 뒤 (카메라 위치로 LOD 를 정한다) |
 
 `DefaultExecutionOrder` 는 `LateUpdate` 에도 같은 숫자로 적용된다. **LateUpdate 순서**(카메라 자세에 의존하는 화면 투영은 여기서 한다):
@@ -461,3 +462,12 @@ NukeEffects는 기존 Fx 진입점에서 호출하며 카메라 진동은 Player
 - `FinalPerformancePlayTests` GC준비는세계생성전에TimeScale0+zero-delta장벽,원래60운석/3정착프레임,finally원래scale복구다. 느린준비중레이저가60→59로만드는실측이있다. 측정warmup/샘플중은실제전투를그대로진행하며운석을보충하거나측정전체60개생존이라고주장하지않는다.
 - 일반1인칭모형은카메라앞.6m,HUD는CameraSpace plane1m라핫바오른쪽끝을일부가리는기존한계가남는다. Map/I모달에서는모형숨김. map표면가까운라벨중첩과720p작은거리폰트도Report의한계참조.
 - 2026-11-02 통합R2 compile/build0/0, 전체Edit774/774(출시스크립트포함), 집중Play76/76. 최종전체Play1170/1170(1048.1779207초)·실패/skip0도통과했다. 5·6단계의경제/난이도는별도검증대상이다.
+
+
+## 6차 5단계 완료 메모
+
+- schema34: 실제10분채집440W1300O→44W130O/분,포탑217W651O/q217/F10.85,초기250W434O. 기본가격·업그레이드·전선·수리의원본배율은DerivedPriceConfig에따로보존한다. 같은새기본값과우연히일치하는custom도덮지않는native검사를유지한다.
+- 운석은600~1200게임초/1~3개이벤트,시간기반크기가중치다. GameConfig.meteors의임포트initializer는late=-1; 기존fresh OnEnable(schema0·EditorPersistentfalse)에서만.5/1/3을채운다. Unity native YAML의누락필드가배열initializer값을재사용하므로일반CreateInstance/JSON시험만으로마이그레이션을검증하지말것. Apply34는누락표식만채우고명시값은보존한다.
+- ShieldGenerator DefaultExecutionOrder1은Meteor0 다음/Transmission20 전에피격을처리한다. 중앙SimulationLoop World단계의실제순서와레거시Update동등성시험을유지한다. DevTools 순서표도정확1+엄격한순서로검사한다.
+- 기본30분유료봇은T1→포탑2→레이더→미사일,본부포함6건물5선이다. 이전8/7은새가격에서전선0원이어도분당44/130기준30분을넘는다. 최대전선예산포함26.455분,실제1279.750초완공/귀환;주머니지급없고원장/실제입력검사를유지한다. harness timeout900초는게임성능기준아님. 이번전체Flow332.824벽시계초.
+- complete R3 compile/build/출시C#0/0,전체Edit870/870·Play1194/1194,과거28실패모두실행Passed.6단계토착진단/3정책과7단계총HUD가림은별도다. 이번기본흐름도HQ피해6/침공하차3이있어항상공격0이라고가정하지말것. 실제가해자는아직개체별귀속하지않았다.

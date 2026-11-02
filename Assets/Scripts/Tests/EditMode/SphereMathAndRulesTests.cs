@@ -120,14 +120,15 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void MeteorCountPerWave_GrowsAndIsCapped()
+        public void MeteorCountPerEvent_GrowsAndIsCapped()
         {
-            var wave = new WaveConfig { baseMeteorCount = 3, meteorCountGrowth = 2, maxMeteorCount = 10 };
-            Assert.AreEqual(3, wave.CountForWave(1));
-            Assert.AreEqual(5, wave.CountForWave(2));
-            Assert.AreEqual(9, wave.CountForWave(4));
-            Assert.AreEqual(10, wave.CountForWave(5));
-            Assert.AreEqual(10, wave.CountForWave(99));
+            var wave = new WaveConfig { eventMeteorMin = 3, eventMeteorMax = 3, eventMeteorGrowth = 2, eventMeteorCap = 10 };
+            var rng = new System.Random(20261102);
+            Assert.AreEqual(3, wave.CountForEvent(rng, 1));
+            Assert.AreEqual(5, wave.CountForEvent(rng, 2));
+            Assert.AreEqual(9, wave.CountForEvent(rng, 4));
+            Assert.AreEqual(10, wave.CountForEvent(rng, 5));
+            Assert.AreEqual(10, wave.CountForEvent(rng, 99));
         }
 
         [Test]

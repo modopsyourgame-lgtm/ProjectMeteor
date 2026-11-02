@@ -252,7 +252,7 @@ namespace ProjectMeteor
             return true;
         }
 
-        /// <summary>잃은 건물 체력 비율에 따른 설치비 성분별 올림. 업그레이드 지출은 수리비에 포함하지 않는다.</summary>
+        /// <summary>기존 기준의 성분별 수리비를 구한 뒤 이행 배율로 총점·나무를 올림한다. 사용자 가격과 업그레이드 지출 처리 규칙은 유지한다.</summary>
         public ResourceCost RepairCostOf(Building b)
         {
             if (b == null || !b.IsAlive || !b.IsDamaged) return ResourceCost.Zero;
@@ -262,7 +262,11 @@ namespace ProjectMeteor
                 HeadquartersConfig settings = gm.Config.headquarters;
                 basis = ResourceCost.FromTotal(settings.repairReferenceCost, settings.repairReferenceWood);
             }
-            return HealthMath.RepairCostForHealth(basis, b.HitPoints, b.MaxHitPoints, gm.Config.health.repairRatio);
+            int scale = 20;
+            if (gm.Config.derivedPrices != null)
+                gm.Config.derivedPrices.Resolve(b.Kind, basis, out basis, out scale);
+            ResourceCost oldPayment = HealthMath.RepairCostForHealth(basis, b.HitPoints, b.MaxHitPoints, gm.Config.health.repairRatio);
+            return PriceScaleMath.Scale(oldPayment, scale);
         }
 
         public bool TryRepair(Building b, out string message)

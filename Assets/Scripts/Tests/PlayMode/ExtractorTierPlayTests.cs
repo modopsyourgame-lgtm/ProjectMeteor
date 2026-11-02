@@ -35,7 +35,16 @@ namespace ProjectMeteor.Tests
 
         static BuildingKind KindOf(int tier) => tier == 1 ? BuildingKind.Extractor : tier == 2 ? BuildingKind.ExtractorTier2 : BuildingKind.ExtractorTier3;
 
-        static ResourceCost InstallCost(int tier) => tier == 1 ? new ResourceCost(20, 40) : tier == 2 ? new ResourceCost(80, 160) : new ResourceCost(240, 480);
+        static ResourceCost InstallCost(int tier) => tier == 1 ? new ResourceCost(217, 434) : tier == 2 ? new ResourceCost(868, 1736) : new ResourceCost(2604, 5208);
+
+        // Independent goldens: round the legacy upgrade payment, then ceil its total x 217/20.
+        // Refunds retain component-wise ToEven rounding of the actual upgrade spend.
+        static ResourceCost UpgradeCost(int tier, int level) => level == 3 ? InstallCost(tier)
+            : tier == 1 ? new ResourceCost(131, 260) : tier == 2 ? new ResourceCost(521, 1042) : new ResourceCost(1563, 3125);
+        static ResourceCost RefundCost(int tier, int level) => level == 1 ? InstallCost(tier)
+            : tier == 1 ? (level == 2 ? new ResourceCost(283, 564) : new ResourceCost(391, 781))
+            : tier == 2 ? (level == 2 ? new ResourceCost(1128, 2257) : new ResourceCost(1562, 3125))
+            : level == 2 ? new ResourceCost(3386, 6770) : new ResourceCost(4688, 9374);
 
         Extractor Place(int tier, Vector3 direction)
         {
@@ -81,15 +90,15 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(123f, extractor.Grid.Production, "같은 프레임의 표 원소 변경도 전력 캐시를 무효화한다");
             Assert.Greater(Power.SolveCount, solved);
             world.Config.energy.upgradeCostRatios[0] = .25f;
-            Assert.AreEqual(60, extractor.NextUpgradeCost.Total);
-            Assert.AreEqual(new ResourceCost(20, 40), extractor.NextUpgradeCost);
+            Assert.AreEqual(651, extractor.NextUpgradeCost.Total);
+            Assert.AreEqual(new ResourceCost(217, 434), extractor.NextUpgradeCost);
             world.Config.energy.maxLevel = 1;
             world.Config.energy.upgradeBaseCost = 9999f;
             world.Config.energy.upgradeCostMultiplier = 9999f;
             world.Config.energy.outputByLevel[0] = 9999f;
             Assert.IsFalse(extractor.IsMaxLevel);
-            Assert.AreEqual(60, extractor.NextUpgradeCost.Total);
-            Assert.AreEqual(new ResourceCost(20, 40), extractor.NextUpgradeCost);
+            Assert.AreEqual(651, extractor.NextUpgradeCost.Total);
+            Assert.AreEqual(new ResourceCost(217, 434), extractor.NextUpgradeCost);
             Assert.AreEqual(123f, extractor.Grid.Production);
             world.Config.energy.outputByTier = new[] { 77f };
             Assert.AreEqual(77f, extractor.Grid.Production, "표 배열과 길이를 바꿔도 반영된다");
@@ -150,11 +159,10 @@ namespace ProjectMeteor.Tests
             int count = Building.All.Count;
             int spent = 0;
             ResourceCost spentPair = ResourceCost.Zero;
-            int install = Service.CostOf(KindOf(tier)).Total;
             foreach (int level in new[] { 2, 3 })
             {
-                int expectedCost = level == 2 ? Mathf.RoundToInt(install * .6f) : install;
-                ResourceCost expectedPair = InstallCost(tier).ScaleRounded(level == 2 ? .6f : 1f);
+                ResourceCost expectedPair = UpgradeCost(tier, level);
+                int expectedCost = expectedPair.Total;
                 ResourceCost beforeBalance = Wallet.Balance;
                 Assert.AreEqual(expectedPair, extractor.NextUpgradeCost);
                 Assert.AreEqual(expectedCost, extractor.NextUpgradeCost.Total);
@@ -242,7 +250,6 @@ namespace ProjectMeteor.Tests
         {
             Make();
             Extractor extractor = Place(tier, Home);
-            int install = Service.CostOf(KindOf(tier)).Total;
             int actualSpent = 0;
             ResourceCost actualSpentPair = ResourceCost.Zero;
             for (int level = 1; level < targetLevel; level++)
@@ -255,8 +262,9 @@ namespace ProjectMeteor.Tests
             }
             Assert.AreEqual(actualSpent, extractor.UpgradeSpent.Total);
             Assert.AreEqual(actualSpentPair, extractor.UpgradeSpent);
-            int refund = install + Mathf.RoundToInt(actualSpent * .5f);
-            ResourceCost refundPair = InstallCost(tier) + actualSpentPair.ScaleRounded(.5f);
+            ResourceCost refundPair = RefundCost(tier, targetLevel);
+            int refund = refundPair.Total;
+            Assert.AreEqual(InstallCost(tier) + actualSpentPair.ScaleRounded(.5f), refundPair);
             Assert.AreEqual(refund, Service.RefundOf(extractor).Total);
             Assert.AreEqual(refundPair, Service.RefundOf(extractor));
             int wallet = Wallet.Amount;

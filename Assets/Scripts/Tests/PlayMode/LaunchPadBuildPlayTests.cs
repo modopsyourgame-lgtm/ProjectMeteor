@@ -28,7 +28,7 @@ namespace ProjectMeteor.Tests
             var input = new FakeInput();
             GameInput.Source = input;
             world.CreateCamera();
-            world.Fund(500, 500);
+            world.SetFunds(651, 434); // Exact current shipyard price for the input-placement fixture.
             PlayerController player = world.SpawnPlayer(Vector3.up);
             var build = player.GetComponent<BuildController>();
 
@@ -65,8 +65,8 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(BuildingKind.LaunchPad, placed.Kind);
             Assert.IsInstanceOf<LaunchPad>(placed);
             Assert.AreEqual(wallet - world.Config.build.launchPadCost, world.Gm.Wallet.Amount, "비용 지불");
-            Assert.AreEqual(beforeBalance - new ResourceCost(60, 40), world.Gm.Wallet.Balance);
-            Assert.AreEqual(100, wallet - world.Gm.Wallet.Amount);
+            Assert.AreEqual(beforeBalance - new ResourceCost(651, 434), world.Gm.Wallet.Balance);
+            Assert.AreEqual(1085, wallet - world.Gm.Wallet.Amount);
             Assert.AreSame(world.Planet, placed.Body, "행성의 자식으로 세워진다");
             Assert.AreEqual(0, player.GetComponent<PistolWeapon>().ShotsFired, "설치 클릭으로 총이 나가면 안 된다");
             Assert.AreEqual(1, LaunchPad.Pads.Count);
@@ -76,7 +76,7 @@ namespace ProjectMeteor.Tests
             yield return null;
             input.CancelPressed = false;
             Assert.AreEqual(BuildTool.None, build.Tool);
-            Metric.Log($"건설 메뉴 9: 우주선 건조소 비용 {world.Config.build.launchPadCost} (자원 1150 시작 -> {world.Gm.Wallet.Amount}), 번호 키 9 -> 유령 초록 -> 좌클릭 설치(행성의 자식) -> 우클릭 취소");
+            Metric.Log($"건설 메뉴 9: 우주선 건조소 비용 {world.Config.build.launchPadCost} (자원 1085 시작 -> {world.Gm.Wallet.Amount}), 번호 키 9 -> 유령 초록 -> 좌클릭 설치(행성의 자식) -> 우클릭 취소");
         }
 
         [Test]
@@ -166,9 +166,11 @@ namespace ProjectMeteor.Tests
         [Test]
         public void TheLaunchPadBuildPreview_ShowsEveryPartOfThePrefab()
         {
+            world.SetFunds(651, 434); // Exact current price: preview geometry is not a poverty fixture.
             BuildingService svc = world.Gm.Buildings;
             GameObject prefab = svc.PrefabOf(BuildingKind.LaunchPad);
             Placement ok = svc.EvaluateAt(world.SurfacePoint(TestWorld.Dir(10f, 10f)), Vector3.forward, null, BuildingKind.LaunchPad);
+            Assert.AreEqual(PlaceResult.Ok, ok.Result, "the real placement gate is affordable before testing preview parts");
             var preview = new BuildPreview();
             preview.Show(prefab, ok, world.Catalog);
             world.Track(preview.Root.gameObject);

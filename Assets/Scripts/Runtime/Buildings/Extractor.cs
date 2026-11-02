@@ -57,14 +57,18 @@ namespace ProjectMeteor
             }
         }
 
-        /// <summary>그 종류 설치비의 60% / 100% (설정 비율), 반올림. 최대 레벨이면 0.</summary>
+        /// <summary>기존 기준으로 설정 비율을 반올림한 뒤 이행 배율로 총점·나무를 올림한다. 최대 레벨이면 0.</summary>
         public ResourceCost NextUpgradeCost
         {
             get
             {
                 GameManager gm = GameManager.Instance;
                 if (gm == null || IsMaxLevel) return ResourceCost.Zero;
-                return EnergyMath.TierUpgradeCost(gm.Buildings.CostOf(Kind), EnergySettings.upgradeCostRatios, level);
+                ResourceCost basis = gm.Buildings.CostOf(Kind);
+                int scale = 20;
+                if (gm.Config.derivedPrices != null)
+                    gm.Config.derivedPrices.Resolve(Kind, basis, out basis, out scale);
+                return PriceScaleMath.Scale(EnergyMath.TierUpgradeCost(basis, EnergySettings.upgradeCostRatios, level), scale);
             }
         }
 

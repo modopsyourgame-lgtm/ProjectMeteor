@@ -35,7 +35,7 @@ namespace ProjectMeteor.Tests
         {
             pad = world.SpawnLaunchPad(TestWorld.Dir(lon, lat));
             player = world.SpawnPlayer(TestWorld.Dir(lon + 0.4f, lat));
-            TestWorld.Fund(world.Gm.Wallet, 500, 500);
+            TestWorld.Fund(world.Gm.Wallet, 1085, 1628); // one current-price ship for this flight fixture
             Assert.IsTrue(Ships.UseShipyard(pad, player), "건조소에서 E");
             Assert.IsTrue(Ships.Exists);
             return Ships.Ship;
@@ -95,7 +95,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(Cfg.buildCost, world.Gm.Wallet.Amount, "정확히 건조 비용만큼");
             Assert.IsTrue(Ships.UseShipyard(pad, player));
             Assert.IsTrue(Ships.Exists);
-            Assert.AreEqual(0, world.Gm.Wallet.Amount, "250 차감");
+            Assert.AreEqual(0, world.Gm.Wallet.Amount, "2713 차감");
             Assert.AreEqual(1, Ships.BuildCount);
 
             Spaceship ship = Ships.Ship;

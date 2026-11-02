@@ -225,7 +225,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 554fea2200fc4021abd992eeb125c928, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.InvasionShip
 --- !u!135 &2376393257782980159
 SphereCollider:

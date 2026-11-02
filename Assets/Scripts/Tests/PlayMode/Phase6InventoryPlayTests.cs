@@ -77,25 +77,65 @@ namespace ProjectMeteor.Tests
         public void DefaultWorldStoresRealToolsAndResources_AndActualBuildingPaymentConsumesHotbarWoodAtomically()
         {
             Create();
-            Assert.AreSame(Wallet.Inventory, Inventory); Assert.AreEqual(new ResourceCost(150, 250), Wallet.Balance);
+            Assert.AreSame(Wallet.Inventory, Inventory); Assert.AreEqual(new ResourceCost(250, 434), Wallet.Balance);
             Assert.AreEqual(new ItemStack(ItemId.Pistol, 1), Inventory.GetSlot(H(0)));
             Assert.AreEqual(new ItemStack(ItemId.GatherTool, 1), Inventory.GetSlot(H(1)));
             Assert.AreEqual(0, Inventory.SelectedIndex); Assert.AreEqual(ItemUseKind.Pistol, Inventory.SelectedUse);
             int changes = 0; Wallet.Changed += _ => changes++;
-            Assert.AreEqual(new ItemStack(ItemId.Wood, 150), Inventory.GetSlot(S(0)));
+            Assert.AreEqual(new ItemStack(ItemId.Wood, 250), Inventory.GetSlot(S(0)));
             Assert.IsTrue(Inventory.TryMoveOrMergeOrSwap(S(0), H(8)));
             Assert.AreEqual(0, changes, "moving the same resources is neither income nor expenditure");
             Assert.IsTrue(Inventory.GetSlot(S(0)).IsEmpty);
             int version = Inventory.Version;
             Vector3 direction = TestWorld.Dir(30, 20);
-            Placement placement = Gm.Buildings.EvaluateAt(world.SurfacePoint(direction), Vector3.forward, null, BuildingKind.Turret);
+            Placement placement = Gm.Buildings.EvaluateAt(world.SurfacePoint(direction), Vector3.forward, null, BuildingKind.Extractor);
             Assert.AreEqual(PlaceResult.Ok, placement.Result);
-            Building built = Gm.Buildings.Place(BuildingKind.Turret, placement, out ResourceCost paid);
-            Assert.IsNotNull(built); Assert.AreEqual(new ResourceCost(20, 60), paid);
-            Assert.AreEqual(new ResourceCost(130, 190), Wallet.Balance);
-            Assert.AreEqual(new ItemStack(ItemId.Wood, 130), Inventory.GetSlot(H(8)));
+            Building built = Gm.Buildings.Place(BuildingKind.Extractor, placement, out ResourceCost paid);
+            Assert.IsNotNull(built); Assert.AreEqual(new ResourceCost(217, 434), paid);
+            Assert.AreEqual(new ResourceCost(33, 0), Wallet.Balance);
+            Assert.AreEqual(new ItemStack(ItemId.Wood, 33), Inventory.GetSlot(H(8)));
             Assert.AreEqual(version + 1, Inventory.Version); Assert.AreEqual(1, changes);
             AssertStrict();
+        }
+
+        [Test]
+        public void StrictDefaultInventory_ActualDerivedUpgradeConsumesTheScaledOldPaymentFromHotbarWoodOnce()
+        {
+            Create(); Extractor extractor = world.SpawnExtractor(TestWorld.Dir(30,20));
+            Assert.AreEqual(new ResourceCost(131,260), extractor.NextUpgradeCost);
+            Assert.IsTrue(Inventory.TryMoveOrMergeOrSwap(S(0),H(8)));
+            int version = Inventory.Version, changes = 0; Wallet.Changed += _ => changes++;
+            Assert.IsTrue(Gm.Buildings.TryUpgrade(extractor,out string message),message);
+            Assert.AreEqual(new ResourceCost(119,174),Wallet.Balance);
+            Assert.AreEqual(new ItemStack(ItemId.Wood,119),Inventory.GetSlot(H(8)));
+            Assert.AreEqual(new ResourceCost(131,260),extractor.UpgradeSpent); Assert.AreEqual(2,extractor.Level);
+            Assert.AreEqual(version+1,Inventory.Version); Assert.AreEqual(1,changes); AssertStrict();
+        }
+        [TestCase(ResourceKind.Wood)]
+        [TestCase(ResourceKind.Ore)]
+        public void StrictDerivedUpgrade_WithEitherScaledComponentShortChangesNoSlotLevelOrSpent(ResourceKind lacking)
+        {
+            Create(); Extractor extractor = world.SpawnExtractor(TestWorld.Dir(30,20));
+            FillStrict(lacking == ResourceKind.Wood ? new ResourceCost(130,1259) : new ResourceCost(1130,259));
+            ItemStack[] slots = Snapshot(); ResourceCost balance = Wallet.Balance; int version = Inventory.Version, changes = 0;
+            Wallet.Changed += _ => changes++;
+            Assert.IsFalse(Gm.Buildings.TryUpgrade(extractor,out _));
+            CollectionAssert.AreEqual(slots,Snapshot()); Assert.AreEqual(balance,Wallet.Balance);
+            Assert.AreEqual(version,Inventory.Version); Assert.AreEqual(0,changes); Assert.AreEqual(1,extractor.Level);
+            Assert.AreEqual(ResourceCost.Zero,extractor.UpgradeSpent); AssertStrict();
+        }
+        [Test]
+        public void StrictHeadquartersOneHitPointRepair_RequiresBothElevenUnitComponentsAndPaysExactlyOnce()
+        {
+            Create(headquarters:true); Headquarters headquarters = Gm.Headquarters; headquarters.TakeHit(1);
+            Assert.AreEqual(999,headquarters.HitPoints); Assert.AreEqual(new ResourceCost(11,11),Gm.Buildings.RepairCostOf(headquarters));
+            FillStrict(new ResourceCost(11,10)); int version = Inventory.Version;
+            Assert.IsFalse(Gm.Buildings.TryRepair(headquarters,out _)); Assert.AreEqual(version,Inventory.Version);
+            Assert.AreEqual(new ResourceCost(11,10),Wallet.Balance); Assert.AreEqual(999,headquarters.HitPoints);
+            FillStrict(new ResourceCost(11,11)); version = Inventory.Version; int changes = 0; Wallet.Changed += _ => changes++;
+            Assert.IsTrue(Gm.Buildings.TryRepair(headquarters,out string message),message);
+            Assert.AreEqual(ResourceCost.Zero,Wallet.Balance); Assert.AreEqual(version+1,Inventory.Version); Assert.AreEqual(1,changes);
+            Assert.AreEqual(1000,headquarters.HitPoints); AssertStrict();
         }
 
         [TestCase(false)]
@@ -181,7 +221,9 @@ namespace ProjectMeteor.Tests
         [Test]
         public void FullBagDemolitionAndWireRefundStayOnTheirOriginalAsteroid_AndRecollectionIsNotNewLootIncome()
         {
-            Create(asteroids: true); FillStrict(new ResourceCost(18000, 500));
+            Create(asteroids: true);
+            // Keep the exact 31/60 overflow and 91-unit recollection oracle on an explicit historical basis.
+            Gm.Config.build.turretCost = 80; Gm.Config.build.turretWood = 20; FillStrict(new ResourceCost(18000, 500));
             Asteroid asteroid = Gm.Asteroids[0];
             Assert.AreNotSame(asteroid, Gm.Player.CurrentBody);
             Building building = world.SpawnBuilding(asteroid, BuildingKind.Turret, Vector3.up);

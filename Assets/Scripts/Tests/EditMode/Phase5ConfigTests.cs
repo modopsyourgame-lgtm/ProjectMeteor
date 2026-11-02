@@ -12,16 +12,18 @@ namespace ProjectMeteor.Tests
     public class Phase5ConfigTests
     {
         [Test]
-        public void AssetStoresTheTwoResourceDefaults_AndFiveMinuteWaveInterval()
+        public void AssetStoresCurrentResourcePricesAndEventIntervals_WithLegacyFiveMinuteFieldPreserved()
         {
             var asset = AssetDatabase.LoadAssetAtPath<GameConfig>(AssetPath);
             Assert.AreEqual(300, asset.wave.waveInterval);
-            Assert.AreEqual(400, asset.economy.startingResources);
-            Assert.AreEqual(150, asset.economy.startingWood);
+            Assert.AreEqual(684, asset.economy.startingResources);
+            Assert.AreEqual(600, asset.wave.firstEventDelayMin); Assert.AreEqual(1200, asset.wave.firstEventDelayMax);
+            Assert.AreEqual(600, asset.wave.eventIntervalMin); Assert.AreEqual(1200, asset.wave.eventIntervalMax);
+            Assert.AreEqual(250, asset.economy.startingWood);
             string yaml = System.IO.File.ReadAllText(AssetPath).Replace("\r\n", "\n");
-            StringAssert.Contains("startingWood: 150\n", yaml);
-            StringAssert.Contains("buildWood: 100\n", yaml);
-            StringAssert.Contains("extractorTier3Wood: 240\n", yaml);
+            StringAssert.Contains("startingWood: 250\n", yaml);
+            StringAssert.Contains("buildWood: 1085\n", yaml);
+            StringAssert.Contains("extractorTier3Wood: 2604\n", yaml);
             Assert.AreEqual(JsonUtility.ToJson(new EconomyConfig()), JsonUtility.ToJson(asset.economy));
         }
         [TestCase(false)]
@@ -33,6 +35,7 @@ namespace ProjectMeteor.Tests
             {
                 c.schemaVersion = 24;
                 c.wave.waveInterval = custom ? 177 : 40;
+                c.economy.startingResources = 400; // Explicit pre-inventory legacy balance, independent of current constructor.
                 c.economy.startingWood = 123;
                 c.build.extractorWood = 17;
                 c.build.extractorTier2Wood = 68;

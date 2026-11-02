@@ -384,9 +384,9 @@ namespace ProjectMeteor.Tests
         {
             c.wave.beltHalfAngleDeg = halfAngle;
             c.wave.spawnSpreadSeconds = 0f;   // 웨이브 시작과 동시에 전부 생성
-            c.wave.baseMeteorCount = 30;
-            c.wave.meteorCountGrowth = 0;
-            c.wave.maxMeteorCount = 30;
+            c.wave.eventMeteorMin = c.wave.eventMeteorMax = 30;
+            c.wave.eventMeteorGrowth = 0;
+            c.wave.eventMeteorCap = 30;
             // 2차 2단계: 운석 충돌 목표는 낙하 허용 구역 안에서만 뽑는다. 시작 구역(반경 300m = 2.9°)은 원뿔(10°~60°)보다 훨씬 작아 원뿔이 잘리므로,
             // 원뿔의 의미를 검증하는 이 테스트들은 구역을 구 전체(시작 반경 = 대척점까지 π x 반지름)로 키운다. 구역에 의한 제한은 DropZone*PlayTests 가 검증한다.
             c.dropZone.startRadius = Mathf.PI * c.planet.radius;
@@ -473,11 +473,11 @@ namespace ProjectMeteor.Tests
         {
             world = TestWorld.Create(c =>
             {
-                c.wave.firstWaveDelay = 10f;
-                c.wave.waveInterval = 20f;
+                c.wave.firstEventDelayMin = c.wave.firstEventDelayMax = 10f;
+                c.wave.eventIntervalMin = c.wave.eventIntervalMax = 20f;
                 c.wave.spawnSpreadSeconds = 0f;
-                c.wave.baseMeteorCount = 1;
-                c.wave.meteorCountGrowth = 0;
+                c.wave.eventMeteorMin = c.wave.eventMeteorMax = 1;
+                c.wave.eventMeteorGrowth = 0;
             }, withWaves: true);
             WaveManager waves = world.Gm.Waves;
             Assert.That(waves.TimeToNextWave, Is.EqualTo(10f).Within(1e-4f));
@@ -487,6 +487,7 @@ namespace ProjectMeteor.Tests
             int last = 0;
             for (int i = 1; i <= 700; i++)
             {
+                world.Gm.AdvancePlayTime(dt);
                 waves.Tick(dt);
                 if (waves.WaveNumber != last)
                 {
@@ -502,15 +503,33 @@ namespace ProjectMeteor.Tests
             Metric.Log($"웨이브 타이머: 1웨이브 {times[0]:F1}초, 2웨이브 {times[1]:F1}초, 3웨이브 {times[2]:F1}초 (설정: 첫 웨이브 10초, 간격 20초)");
         }
 
+        [Test, Timeout(5000)]
+        public void AFirstEventAtZero_WithASubframePrecisionInterval_UsesTheDefaultNextDeadlineWithoutCatchupStalling()
+        {
+            world=TestWorld.Create(c=>
+            {
+                c.wave.firstEventDelayMin=c.wave.firstEventDelayMax=0;
+                c.wave.eventIntervalMin=c.wave.eventIntervalMax=float.Epsilon;
+                c.wave.eventMeteorMin=c.wave.eventMeteorMax=1; c.wave.eventMeteorGrowth=0; c.wave.eventMeteorCap=1;
+                c.wave.spawnSpreadSeconds=0;
+            },withWaves:true);
+            const float dt=.016f;
+            world.Gm.AdvancePlayTime(dt); world.Gm.Waves.Tick(dt);
+            Assert.AreEqual(1,world.Gm.Waves.WaveNumber); Assert.AreEqual(1,world.Gm.Stats.MeteorsSpawned);
+            Assert.AreEqual(WaveConfig.DefaultEventMinimumSeconds,world.Gm.PlayTime+world.Gm.Waves.TimeToNextWave,1e-4,
+                "the unresolvable repeat period falls back to a real 600-second deadline");
+            Assert.AreEqual(float.Epsilon,world.Config.wave.eventIntervalMin); Assert.AreEqual(float.Epsilon,world.Config.wave.eventIntervalMax);
+        }
+
         [Test]
         public void SpawnSpread_StaggersTheMeteorsOverTime()
         {
             world = TestWorld.Create(c =>
             {
                 c.wave.spawnSpreadSeconds = 10f;
-                c.wave.baseMeteorCount = 20;
-                c.wave.meteorCountGrowth = 0;
-                c.wave.maxMeteorCount = 20;
+                c.wave.eventMeteorMin = c.wave.eventMeteorMax = 20;
+                c.wave.eventMeteorGrowth = 0;
+                c.wave.eventMeteorCap = 20;
             });
             WaveManager waves = world.Gm.Waves;
             waves.Running = true; // Tick이 진행되도록 (테스트 월드는 기본적으로 웨이브가 꺼져 있다)
@@ -526,24 +545,27 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void MeteorSizes_AppearOnlyFromTheirFirstWave()
+        public void MeteorSizes_AppearOnlyFromTheirMinimumGameTime()
         {
             world = TestWorld.Create();
             WaveManager waves = world.Gm.Waves;
             MeteorConfig[] ms = world.Config.meteors;
+            ms[0].minimumGameSeconds=0; ms[1].minimumGameSeconds=25; ms[2].minimumGameSeconds=75;
+            foreach(MeteorConfig meteor in ms) meteor.lateWeightMultiplier=1;
 
-            var seenByWave = new Dictionary<int, HashSet<MeteorSize>>();
-            foreach (int wave in new[] { 1, ms[1].firstWave, ms[2].firstWave, 99 })
+            var seenByTime = new Dictionary<double, HashSet<MeteorSize>>();
+            foreach (double seconds in new[] { 0.0, ms[1].minimumGameSeconds, ms[2].minimumGameSeconds, 100.0 })
             {
                 var set = new HashSet<MeteorSize>();
-                for (int i = 0; i < 4000; i++) set.Add(waves.PickSize(wave));
-                seenByWave[wave] = set;
+                for (int i = 0; i < 4000; i++) set.Add(waves.PickSize(seconds));
+                seenByTime[seconds] = set;
             }
 
-            CollectionAssert.AreEquivalent(new[] { MeteorSize.Small }, seenByWave[1]);
-            CollectionAssert.IsSubsetOf(seenByWave[ms[1].firstWave], new[] { MeteorSize.Small, MeteorSize.Medium });
-            CollectionAssert.Contains(seenByWave[ms[1].firstWave], MeteorSize.Medium);
-            CollectionAssert.AreEquivalent(new[] { MeteorSize.Small, MeteorSize.Medium, MeteorSize.Large }, seenByWave[99]);
+            CollectionAssert.AreEquivalent(new[] { MeteorSize.Small }, seenByTime[0]);
+            CollectionAssert.IsSubsetOf(seenByTime[ms[1].minimumGameSeconds], new[] { MeteorSize.Small, MeteorSize.Medium });
+            CollectionAssert.Contains(seenByTime[ms[1].minimumGameSeconds], MeteorSize.Medium);
+            CollectionAssert.AreEquivalent(new[] { MeteorSize.Small, MeteorSize.Medium, MeteorSize.Large }, seenByTime[ms[2].minimumGameSeconds]);
+            CollectionAssert.AreEquivalent(new[] { MeteorSize.Small, MeteorSize.Medium, MeteorSize.Large }, seenByTime[100]);
         }
     }
 
@@ -689,7 +711,8 @@ namespace ProjectMeteor.Tests
         static void Mixed(GameConfig c)
         {
             c.wave.spawnSpreadSeconds = 0f;
-            for (int i = 0; i < c.meteors.Length; i++) c.meteors[i].firstWave = 1;
+            for (int i = 0; i < c.meteors.Length; i++)
+            { c.meteors[i].minimumGameSeconds = 0; c.meteors[i].lateWeightMultiplier = 1; }
         }
 
         /// <summary>count 개의 운석을 생성 고도 8000m 의 무작위 방향에 만든다 (소/중/대 번갈아). 구 전체에 흩어진다.</summary>

@@ -27,7 +27,7 @@ namespace ProjectMeteor.Tests
             var input = new FakeInput();
             GameInput.Source = input;
             world.CreateCamera();
-            TestWorld.Fund(world.Gm.Wallet, 1000, 1000);
+            world.SetFunds(868, 3472); // Two current relay prices; the test still pays through clicks.
             PlayerController player = world.SpawnPlayer(Vector3.up);
             var build = player.GetComponent<BuildController>();
 
@@ -72,7 +72,7 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(i == 0 ? typeof(Transmitter) : typeof(Receiver), placed.GetType());
                 Assert.AreEqual(wallet - costs[i], world.Gm.Wallet.Amount, "비용 지불");
                 Assert.AreEqual(balanceBeforeBuild - world.Gm.Buildings.CostOf(kinds[i]), world.Gm.Wallet.Balance, "나무·광석 각각 비용 지불");
-                Assert.AreEqual(200, wallet - world.Gm.Wallet.Amount);
+                Assert.AreEqual(2170, wallet - world.Gm.Wallet.Amount);
                 Assert.AreSame(world.Planet, placed.Body, "행성의 자식으로 세워진다");
                 Assert.AreEqual(0, player.GetComponent<PistolWeapon>().ShotsFired, "설치 클릭으로 총이 나가면 안 된다");
                 placedBuildings.Add(placed);
@@ -100,7 +100,7 @@ namespace ProjectMeteor.Tests
             Assert.AreSame(t, r.Partner);
             Assert.AreEqual(TransmissionState.Blocked, t.State, "서로 60도 떨어진 지표: 행성이 시야를 가린다");
             StringAssert.Contains("행성에 가림", world.Gm.ToastText);
-            Metric.Log($"건설 메뉴 0 / -: 송신기 비용 {costs[0]} / 수신기 비용 {costs[1]} (자원 2150 시작 -> {world.Gm.Wallet.Amount}), 번호 키 0(=10) · 마이너스(=11) -> 유령 초록 -> 좌클릭 설치(행성의 자식) -> 우클릭 취소, 전선 도구로 첫 건물 선택 후 Shift+두 번째 클릭하면 짝지어짐 (상태 '{TransmissionMath.Label(t.State)}', 알림 '{world.Gm.ToastText}')");
+            Metric.Log($"건설 메뉴 0 / -: 송신기 비용 {costs[0]} / 수신기 비용 {costs[1]} (자원 4340 시작 -> {world.Gm.Wallet.Amount}), 번호 키 0(=10) · 마이너스(=11) -> 유령 초록 -> 좌클릭 설치(행성의 자식) -> 우클릭 취소, 전선 도구로 첫 건물 선택 후 Shift+두 번째 클릭하면 짝지어짐 (상태 '{TransmissionMath.Label(t.State)}', 알림 '{world.Gm.ToastText}')");
         }
 
         [Test]
@@ -115,7 +115,7 @@ namespace ProjectMeteor.Tests
                 Placement ok = svc.EvaluateAt(world.SurfacePoint(dir), Vector3.forward, null, kind);
                 Assert.AreEqual(PlaceResult.Ok, ok.Result, kind.ToString());
                 int cost = svc.CostOf(kind).Total;
-                Assert.AreEqual(200, cost);
+                Assert.AreEqual(2170, cost);
 
                 world.LeaveShort(svc.CostOf(kind)); // 광석만 정확히 1 부족하게
                 Placement poor = svc.EvaluateAt(world.SurfacePoint(dir), Vector3.forward, null, kind);
@@ -229,7 +229,7 @@ namespace ProjectMeteor.Tests
         public void TheRelayBuildPreview_ShowsEveryPartOfThePrefab()
         {
             BuildingService svc = world.Gm.Buildings;
-            TestWorld.Fund(world.Gm.Wallet, 500, 500);   // 자원이 모자라면 유령이 무효 색이 된다
+            world.SetFunds(434, 1736);   // 자원이 모자라면 유령이 무효 색이 된다
             var lines = new List<string>();
             foreach (BuildingKind kind in new[] { BuildingKind.Transmitter, BuildingKind.Receiver })
             {

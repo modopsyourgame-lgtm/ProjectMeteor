@@ -146,9 +146,11 @@ namespace ProjectMeteor.Tests
         [Test]
         public void TheRadarBuildPreview_ShowsEveryPartOfThePrefab()
         {
+            world.SetFunds(326, 651); // Exact current price: preview geometry is not a poverty fixture.
             BuildingService svc = world.Gm.Buildings;
             GameObject prefab = svc.PrefabOf(BuildingKind.Radar);
             Placement ok = svc.EvaluateAt(world.SurfacePoint(TestWorld.Dir(10f, 10f)), Vector3.forward, null, BuildingKind.Radar);
+            Assert.AreEqual(PlaceResult.Ok, ok.Result, "the real placement gate is affordable before testing preview parts");
             var preview = new BuildPreview();
             preview.Show(prefab, ok, world.Catalog);
             world.Track(preview.Root.gameObject);

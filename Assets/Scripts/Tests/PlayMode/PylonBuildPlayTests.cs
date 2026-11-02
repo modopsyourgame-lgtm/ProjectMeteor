@@ -161,9 +161,11 @@ namespace ProjectMeteor.Tests
         [Test]
         public void ThePylonBuildPreview_ShowsEveryPartOfThePrefab()
         {
+            world.SetFunds(543, 217); // Exact current price: preview geometry is not a poverty fixture.
             BuildingService svc = world.Gm.Buildings;
             GameObject prefab = svc.PrefabOf(BuildingKind.Pylon);
             Placement ok = svc.EvaluateAt(world.SurfacePoint(TestWorld.Dir(10f, 10f)), Vector3.forward, null, BuildingKind.Pylon);
+            Assert.AreEqual(PlaceResult.Ok, ok.Result, "the real placement gate is affordable before testing preview parts");
             var preview = new BuildPreview();
             preview.Show(prefab, ok, world.Catalog);
             world.Track(preview.Root.gameObject);

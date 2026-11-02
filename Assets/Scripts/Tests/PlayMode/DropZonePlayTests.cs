@@ -685,12 +685,12 @@ namespace ProjectMeteor.Tests
             // 생성 고도를 낮춰(150m) 몇 초 만에 끝나게 하고, 자전을 빠르게(30°/s = 60fps 에서 한 프레임 약 52m) 두어 프레임 하나의 어긋남도 크게 드러나게 한다.
             world = CreateBallisticWorld(8, c =>
             {
-                c.wave.firstWaveDelay = 0.2f;
-                c.wave.waveInterval = 1000f;
+                c.wave.firstEventDelayMin = c.wave.firstEventDelayMax = 0.2f;
+                c.wave.eventIntervalMin = c.wave.eventIntervalMax = 1000f;
                 c.wave.spawnSpreadSeconds = 0f;
-                c.wave.baseMeteorCount = 8;
-                c.wave.meteorCountGrowth = 0;
-                c.wave.maxMeteorCount = 8;
+                c.wave.eventMeteorMin = c.wave.eventMeteorMax = 8;
+                c.wave.eventMeteorGrowth = 0;
+                c.wave.eventMeteorCap = 8;
                 c.wave.spawnAltitude = 150f;
             }, withWaves: true);
             GameManager gm = world.Gm;
@@ -841,8 +841,8 @@ namespace ProjectMeteor.Tests
             {
                 DropZoneTestUtil.ManyMeteors(c);
                 c.wave.spawnSpreadSeconds = 12f;   // 기본 설정: 웨이브 운석이 12초에 걸쳐 흩어져 생성된다
-                c.wave.baseMeteorCount = 30;
-                c.wave.maxMeteorCount = 30;
+                c.wave.eventMeteorMin = c.wave.eventMeteorMax = 30;
+                c.wave.eventMeteorCap = 30;
             });
             GameManager gm = world.Gm;
             Planet planet = world.Planet;

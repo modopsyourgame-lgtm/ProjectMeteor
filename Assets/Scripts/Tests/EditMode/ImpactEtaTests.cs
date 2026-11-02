@@ -303,23 +303,23 @@ namespace ProjectMeteor.Tests
         [Test]
         public void WaveTitle_HasNoTagAtX1_AndABoldTagOtherwise_WithTheEffectiveMultiplierInsideIt()
         {
-            Assert.AreEqual("웨이브 3", HudText.WaveTitle(3, 1, 0, Hex), "x1 에는 태그가 없다");
-            Assert.AreEqual("웨이브 3", HudText.WaveTitle(3, 1, 98, Hex), "x1 이면 실제 배속 값이 있어도 쓰지 않는다");
-            Assert.AreEqual("웨이브 3  <color=#" + Hex + "><b>x16</b></color>", HudText.WaveTitle(3, 16, 0, Hex));
-            Assert.AreEqual("웨이브 3  <color=#" + Hex + "><b>x16 (실제 x9.8)</b></color>", HudText.WaveTitle(3, 16, 98, Hex), "구동이 잘리면 괄호까지 한 덩어리 굵은 태그");
-            Assert.AreEqual("웨이브 12  <b>x64 (실제 x32.0)</b>", HudText.WaveTitle(12, 64, 320, string.Empty), "색 없이 굵게만");
-            Assert.AreEqual("웨이브 0  <b>x2 (실제 x0.5)</b>", HudText.WaveTitle(0, 2, 5, null));
+            Assert.AreEqual("운석 이벤트 3", HudText.WaveTitle(3, 1, 0, Hex), "x1 에는 태그가 없다");
+            Assert.AreEqual("운석 이벤트 3", HudText.WaveTitle(3, 1, 98, Hex), "x1 이면 실제 배속 값이 있어도 쓰지 않는다");
+            Assert.AreEqual("운석 이벤트 3  <color=#" + Hex + "><b>x16</b></color>", HudText.WaveTitle(3, 16, 0, Hex));
+            Assert.AreEqual("운석 이벤트 3  <color=#" + Hex + "><b>x16 (실제 x9.8)</b></color>", HudText.WaveTitle(3, 16, 98, Hex), "구동이 잘리면 괄호까지 한 덩어리 굵은 태그");
+            Assert.AreEqual("운석 이벤트 12  <b>x64 (실제 x32.0)</b>", HudText.WaveTitle(12, 64, 320, string.Empty), "색 없이 굵게만");
+            Assert.AreEqual("운석 이벤트 0  <b>x2 (실제 x0.5)</b>", HudText.WaveTitle(0, 2, 5, null));
             StringAssert.Contains("x16 (실제 x9.8)", HudText.WaveTitle(3, 16, 98, Hex), "태그 글자는 서식 코드에 끊기지 않는다");
         }
 
         [Test]
         public void WavePanel_IsTheTitleThenTheImpactLine_AndTheEndedWordOnGameOver()
         {
-            Assert.AreEqual("웨이브 3\n운석 착탄까지 <b>203</b>초", HudText.WavePanel(3, 1, 0, Hex, false, EtaKind.Exact, 203, false));
-            Assert.AreEqual("웨이브 3  <color=#" + Hex + "><b>x16</b></color>\n운석 착탄까지 약 <b>4.5</b>초", HudText.WavePanel(3, 16, 0, Hex, false, EtaKind.Estimate, 45, true));
-            Assert.AreEqual("웨이브 3\n운석 착탄까지 -", HudText.WavePanel(3, 1, 0, Hex, false, EtaKind.None, 0, false));
-            Assert.AreEqual("웨이브 3\n종료", HudText.WavePanel(3, 1, 0, Hex, true, EtaKind.Exact, 203, false), "게임오버면 착탄 줄 입력은 쓰지 않는다");
-            Assert.AreEqual("웨이브 3  <color=#" + Hex + "><b>x16</b></color>\n종료", HudText.WavePanel(3, 16, 0, Hex, true, EtaKind.None, 0, false), "배속 태그는 게임오버에도 1줄에 남는다");
+            Assert.AreEqual("운석 이벤트 3\n운석 착탄까지 <b>203</b>초", HudText.WavePanel(3, 1, 0, Hex, false, EtaKind.Exact, 203, false));
+            Assert.AreEqual("운석 이벤트 3  <color=#" + Hex + "><b>x16</b></color>\n운석 착탄까지 약 <b>4.5</b>초", HudText.WavePanel(3, 16, 0, Hex, false, EtaKind.Estimate, 45, true));
+            Assert.AreEqual("운석 이벤트 3\n운석 착탄까지 -", HudText.WavePanel(3, 1, 0, Hex, false, EtaKind.None, 0, false));
+            Assert.AreEqual("운석 이벤트 3\n종료", HudText.WavePanel(3, 1, 0, Hex, true, EtaKind.Exact, 203, false), "게임오버면 착탄 줄 입력은 쓰지 않는다");
+            Assert.AreEqual("운석 이벤트 3  <color=#" + Hex + "><b>x16</b></color>\n종료", HudText.WavePanel(3, 16, 0, Hex, true, EtaKind.None, 0, false), "배속 태그는 게임오버에도 1줄에 남는다");
 
             // 어느 조합이든 서식 코드가 짝이 맞고 줄은 정확히 둘이다
             foreach (int multiplier in new[] { 1, 2, 64 })
@@ -433,7 +433,7 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(vitals);
             Assert.IsTrue(hotbar);
             Assert.IsTrue(compass);
-            Assert.AreEqual(new Vector2(430f, 92f), HudLayout.TopRight.Size, "웨이브 패널 크기는 그대로 (두 줄이 들어간다)");
+            Assert.AreEqual(new Vector2(430f, 92f), HudLayout.TopRight.Size, "운석 이벤트 패널 크기는 그대로 (두 줄이 들어간다)");
         }
     }
 }

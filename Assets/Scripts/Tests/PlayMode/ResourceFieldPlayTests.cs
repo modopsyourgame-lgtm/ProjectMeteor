@@ -192,7 +192,7 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(placement.IsValid, placement.Result.ToString());
             Building building = world.Gm.Buildings.Place(BuildingKind.Turret, placement);
             Assert.IsNotNull(building);
-            Assert.AreEqual(new ResourceCost(980, 940), world.Gm.Wallet.Balance, "터렛 설치비20나무/60광석만 지불하고 노드 보상은 없다");
+            Assert.AreEqual(new ResourceCost(783, 349), world.Gm.Wallet.Balance, "새 기본 터렛217나무/651광석만 지불하고 노드 보상은 없다");
             Assert.AreEqual(0, world.Gm.Stats.ResourcesCollected);
             Assert.IsFalse(Field.IsAvailable(Handle(node)));
             Assert.AreEqual(0, Field.Remaining(Handle(node)));
@@ -205,7 +205,7 @@ namespace ProjectMeteor.Tests
             Assert.IsFalse(Contains(nodes, node.Id), "건물을 부수고 링을 다시 로드해도 영구 제거는 유지된다");
             Assert.IsFalse(Field.TryGather(Handle(node), out ResourceCost gained));
             Assert.AreEqual(ResourceCost.Zero, gained);
-            Assert.AreEqual(new ResourceCost(980, 940), world.Gm.Wallet.Balance);
+            Assert.AreEqual(new ResourceCost(783, 349), world.Gm.Wallet.Balance);
             Assert.AreEqual(0, world.Gm.Stats.ResourcesCollected);
         }
 

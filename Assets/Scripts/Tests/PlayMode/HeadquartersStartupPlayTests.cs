@@ -9,11 +9,17 @@ namespace ProjectMeteor.Tests
 {
     public sealed class HeadquartersStartupPlayTests
     {
+        GameConfig legacyConfig;
+        string originalConfigJson;
+
         [UnityTearDown]
         public IEnumerator Cleanup()
         {
             GameInput.ResetToDevice();
             yield return GameSceneDecor.UnloadGameScene();
+            if (legacyConfig != null && originalConfigJson != null)
+                JsonUtility.FromJsonOverwrite(originalConfigJson, legacyConfig);
+            legacyConfig = null; originalConfigJson = null;
         }
 
         static IEnumerator LoadDefaultScene()
@@ -28,8 +34,18 @@ namespace ProjectMeteor.Tests
         }
 
         [UnityTest]
-        public IEnumerator DefaultScene_AffordsTwoTurretsTwoExtractorsAndWires_WithoutAnyGrant()
+        public IEnumerator LegacyEconomicFixture_AffordsTwoTurretsTwoExtractorsAndWires_WithoutAnyGrant()
         {
+#if UNITY_EDITOR
+            // Preserve the original four-building/power topology regression with explicit old prices.
+            // The new default starter's one-extractor budget is covered separately in Phase6BalancePlayTests.
+            legacyConfig = UnityEditor.AssetDatabase.LoadAssetAtPath<GameConfig>("Assets/Settings/GameConfig.asset");
+            originalConfigJson = JsonUtility.ToJson(legacyConfig);
+            legacyConfig.economy.startingResources = 400; legacyConfig.economy.startingWood = 150;
+            legacyConfig.build.extractorCost = 60; legacyConfig.build.extractorWood = 20;
+            legacyConfig.build.turretCost = 80; legacyConfig.build.turretWood = 20;
+            legacyConfig.wire.costScaleTwentieths = 20;
+#endif
             yield return LoadDefaultScene();
             GameManager gm = GameManager.Instance;
             Assert.IsNotNull(gm); Assert.IsNotNull(gm.Player); Assert.IsNotNull(gm.PlayerHealth);
@@ -76,7 +92,7 @@ namespace ProjectMeteor.Tests
             foreach (Building building in placed) Assert.AreEqual(1, building.PowerSatisfaction);
             Assert.AreEqual(5, Building.All.Count); Assert.AreEqual(4, gm.Power.Links.Count);
             Assert.AreEqual(0, gm.Stats.ResourcesCollected, "no harvest or grant was used to afford the base");
-            Metric.Log($"HQ actual default scene/no subsidy: initial150W/250O, 2 extractors+2 turrets80W/200O, four wires{paidWood}W, final{gm.Wallet.Wood}W/{gm.Wallet.Ore}O, power80/24 satisfaction100%, player exit{playerDistance:F3}m, drop centerHQ.");
+            Metric.Log($"HQ actual scene/explicit legacy economic fixture/no subsidy: initial150W/250O, 2 extractors+2 turrets80W/200O, four wires{paidWood}W, final{gm.Wallet.Wood}W/{gm.Wallet.Ore}O, power80/24 satisfaction100%, player exit{playerDistance:F3}m, drop centerHQ.");
         }
 
         [UnityTest]
@@ -111,7 +127,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(GameState.Playing, restarted.State);
             Assert.AreEqual(GameOverReason.None, restarted.EndReason);
             Assert.IsNotNull(restarted.Headquarters); Assert.AreEqual(1000, restarted.Headquarters.HitPoints);
-            Assert.AreEqual(new ResourceCost(150, 250), restarted.Wallet.Balance);
+            Assert.AreEqual(new ResourceCost(250, 434), restarted.Wallet.Balance);
             Assert.AreEqual(0, restarted.Stats.PlayerDeaths);
             Metric.Log("HQ game over: reason stable/notification once; actual R ignored in first1s and reloads after unscaled grace; new HQ/health/wallet restored.");
         }

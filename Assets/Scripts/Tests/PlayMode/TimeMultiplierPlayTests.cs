@@ -982,6 +982,13 @@ namespace ProjectMeteor.Tests
             Metric.Log("시간 배속 실제 루프(captureDeltaTime 1/60초, x64): 60프레임에 게임 시간 " + Grid(advanced) + "초, 실제 배속 " + sim.EffectiveMultiplier.ToString("F2", CultureInfo.InvariantCulture) + ", 프레임당 스텝 " + sim.LastStepCount + ", 행성 자전 " + (planet.SpinDegrees - spin0).ToString("F2", CultureInfo.InvariantCulture) + "도, 운석 낙하 " + fallen.ToString("F1", CultureInfo.InvariantCulture) + "m");
         }
 
+        struct ShieldOrderFrameEvidence
+        {
+            public int Pass, Frame, EngineFrame, ShieldIndex, BeforeAbsorbed, Absorbed, BeforePierced, Pierced;
+            public double GameTime;
+            public float Dt, Health, SecondsSinceLastHit, RestartRemaining, Efficiency;
+        }
+
         [UnityTest, Timeout(180000)]
         public IEnumerator RealLoop_TheDriverForcedAtX1_MakesTheSameWorldAsTheLegacyUpdates()
         {
@@ -997,6 +1004,7 @@ namespace ProjectMeteor.Tests
 
             SimTrace legacy = null;
             SimTrace driven = null;
+            var shieldOrderEvidence = new List<ShieldOrderFrameEvidence>(32);
             for (int pass = 0; pass < 2; pass++)
             {
                 bool driver = pass == 1;
@@ -1004,10 +1012,34 @@ namespace ProjectMeteor.Tests
                 using (SimSession session = SimHarness.Begin(scenario, run))
                 {
                     int frames = session.Frames;
+                    GameManager observedManager = GameManager.Instance;
+                    var observedShields = new ShieldGenerator[ShieldGenerator.Generators.Count];
+                    var lastAbsorbed = new int[observedShields.Length];
+                    var lastPierced = new int[observedShields.Length];
+                    for (int shieldIndex = 0; shieldIndex < observedShields.Length; shieldIndex++)
+                    {
+                        ShieldGenerator shield = ShieldGenerator.Generators[shieldIndex]; observedShields[shieldIndex] = shield;
+                        lastAbsorbed[shieldIndex] = shield.AbsorbedCount; lastPierced[shieldIndex] = shield.PiercedCount;
+                    }
                     for (int i = 0; i < frames; i++)
                     {
                         yield return null;
                         session.SampleFrame();
+                        // Value-type observations only. Do not change order, fixture, inputs, clocks or assertions.
+                        for (int shieldIndex = 0; shieldIndex < observedShields.Length; shieldIndex++)
+                        {
+                            ShieldGenerator shield = observedShields[shieldIndex];
+                            if (shield == null || shield.AbsorbedCount == lastAbsorbed[shieldIndex] && shield.PiercedCount == lastPierced[shieldIndex]) continue;
+                            shieldOrderEvidence.Add(new ShieldOrderFrameEvidence
+                            {
+                                Pass=pass, Frame=i, EngineFrame=Time.frameCount, ShieldIndex=shieldIndex,
+                                BeforeAbsorbed=lastAbsorbed[shieldIndex], Absorbed=shield.AbsorbedCount,
+                                BeforePierced=lastPierced[shieldIndex], Pierced=shield.PiercedCount,
+                                GameTime=observedManager.PlayTime, Dt=Time.deltaTime, Health=shield.Health,
+                                SecondsSinceLastHit=shield.SecondsSinceLastHit, RestartRemaining=shield.RestartRemaining, Efficiency=shield.Efficiency
+                            });
+                            lastAbsorbed[shieldIndex]=shield.AbsorbedCount; lastPierced[shieldIndex]=shield.PiercedCount;
+                        }
                     }
                     SimTrace trace = session.Finish();
                     if (driver) driven = trace;
@@ -1016,6 +1048,33 @@ namespace ProjectMeteor.Tests
                 yield return null;   // 정리한 월드의 Destroy 가 프레임 끝에 반영되게 한 프레임 쉰다
             }
 
+            // Emit after both original runs and before the first comparison so a failing run retains observations.
+            foreach (ShieldOrderFrameEvidence e in shieldOrderEvidence)
+                Metric.Log("[P6SHIELDORDER] pass=" + e.Pass + " driver=" + (e.Pass==1) + " frame=" + e.Frame + " engineFrame=" + e.EngineFrame
+                    + " shield=" + e.ShieldIndex + " gameTime=" + e.GameTime.ToString("G17",CultureInfo.InvariantCulture)
+                    + " dt=" + e.Dt.ToString("G9",CultureInfo.InvariantCulture) + " health=" + e.Health.ToString("G9",CultureInfo.InvariantCulture)
+                    + " sinceHit=" + e.SecondsSinceLastHit.ToString("G9",CultureInfo.InvariantCulture)
+                    + " restart=" + e.RestartRemaining.ToString("G9",CultureInfo.InvariantCulture) + " efficiency=" + e.Efficiency.ToString("G9",CultureInfo.InvariantCulture)
+                    + " absorbed=" + e.BeforeAbsorbed + "->" + e.Absorbed + " pierced=" + e.BeforePierced + "->" + e.Pierced);
+            // Actual hit-frame observations must be nonempty and prove the order in both engine paths.
+            var legacyHits = shieldOrderEvidence.FindAll(e => e.Pass == 0);
+            var drivenHits = shieldOrderEvidence.FindAll(e => e.Pass == 1);
+            Assert.Greater(legacyHits.Count, 0, "the legacy loop observed actual dome contacts");
+            Assert.Greater(drivenHits.Count, 0, "the forced driver observed actual dome contacts");
+            Assert.AreEqual(legacyHits.Count, drivenHits.Count, "every observed contact has a matching engine-path sample");
+            for (int hit = 0; hit < legacyHits.Count; hit++)
+            {
+                ShieldOrderFrameEvidence a = legacyHits[hit], b = drivenHits[hit];
+                Assert.AreEqual(Dt, a.Dt); Assert.AreEqual(Dt, b.Dt);
+                Assert.AreEqual(a.Dt, a.SecondsSinceLastHit, "legacy shield timer advances once after this frame's meteor hit");
+                Assert.AreEqual(b.Dt, b.SecondsSinceLastHit, "driver shield timer advances once after this frame's meteor hit");
+                Assert.AreEqual(a.Frame, b.Frame); Assert.AreEqual(a.GameTime, b.GameTime);
+                Assert.AreEqual(a.ShieldIndex, b.ShieldIndex);
+                Assert.AreEqual(a.BeforeAbsorbed, b.BeforeAbsorbed); Assert.AreEqual(a.Absorbed, b.Absorbed);
+                Assert.AreEqual(a.BeforePierced, b.BeforePierced); Assert.AreEqual(a.Pierced, b.Pierced);
+                Assert.AreEqual(a.Health, b.Health); Assert.AreEqual(a.RestartRemaining, b.RestartRemaining);
+                Assert.AreEqual(a.Efficiency, b.Efficiency);
+            }
             AssertTheYardWorked(legacy, options);
             AssertTheYardWorked(driven, options);
             Assert.AreEqual(legacy.Frames, driven.Frames);

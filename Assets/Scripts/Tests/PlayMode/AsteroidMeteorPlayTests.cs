@@ -476,6 +476,9 @@ namespace ProjectMeteor.Tests
         [TestCase(5f)]
         public void ADomeOnTheAsteroid_FollowsItsMotion_SoGrazingMeteorsAreJudgedLikeTheSamplingEvenInBigFrames(float dt)
         {
+            // Preserve the original +/-60m positive and negative grazing samples at their 30m fixture radius.
+            // Current 80m coverage is checked separately by the default shield collision tests.
+            world.Config.shield.radius = 30f;
             // 돔의 중심은 소행성 위의 한 점이라 소행성과 함께 움직인다 (dt 1초에 31m, 5초에 157m). 돔 중심의 움직임을 무시하면 돔 경계를 스치는 운석이 틀리게 판정된다.
             Asteroid a = world.AsteroidNamed("H1");
             MeteorConfig ms = world.Config.GetMeteor(MeteorSize.Medium);

@@ -84,7 +84,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void LegacyNegativeEffectiveTag_DoesNotClaimPilotingRunsAtX1()
         {
-            Assert.AreEqual("웨이브 3  <b>x16</b>", HudText.WaveTitle(3, 16, -1, string.Empty));
+            Assert.AreEqual("운석 이벤트 3  <b>x16</b>", HudText.WaveTitle(3, 16, -1, string.Empty));
         }
 
         // ── 배속 키 매핑 ([ ]) ───────────────────────────────────
@@ -317,7 +317,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void SimPhase_Values_AreTheExecutionOrdersOfTheSystemsTheyStandFor()
         {
-            Assert.AreEqual(OrderOf(typeof(Meteor)), (int)SimPhase.World, "World = 운석 · 웨이브 · 보호막과 같은 실행 순서 (0)");
+            Assert.AreEqual(OrderOf(typeof(Meteor)), (int)SimPhase.World, "World starts with the meteor/wave order (0); shields follow meteors within this phase");
             Assert.AreEqual(OrderOf(typeof(Turret)), (int)SimPhase.Defense, "Defense = 포탑 · 레이저 · 발사대 · 사일로의 실행 순서 (10)");
             Assert.AreEqual(OrderOf(typeof(Missile)), (int)SimPhase.Projectile, "Projectile = 미사일의 실행 순서 (20)");
             Assert.Less((int)SimPhase.World, (int)SimPhase.Defense);
@@ -332,7 +332,10 @@ namespace ProjectMeteor.Tests
             Assert.Less(OrderOf(typeof(Planet)), OrderOf(typeof(Asteroid)), "행성 자전이 소행성 공전보다 먼저");
             Assert.Less(OrderOf(typeof(Asteroid)), OrderOf(typeof(WaveManager)), "하늘이 먼저 움직인 뒤 웨이브");
             Assert.AreEqual(OrderOf(typeof(WaveManager)), OrderOf(typeof(Meteor)), "웨이브와 운석은 같은 순서 - 새 운석은 만들어진 스텝에 움직이지 않는다 (스냅샷)");
-            Assert.AreEqual(OrderOf(typeof(Meteor)), OrderOf(typeof(ShieldGenerator)), "보호막은 운석과 같은 순서 - 구동기는 운석 다음에 돌린다");
+            // Actual hit-frame regression found a one-tick difference when both Updates had order 0.
+            // The explicit order must match the driver's Meteor -> Shield sequence, not just share a phase.
+            Assert.AreEqual(1, OrderOf(typeof(ShieldGenerator)));
+            Assert.Less(OrderOf(typeof(Meteor)), OrderOf(typeof(ShieldGenerator)), "shield regeneration follows meteor damage in both execution paths");
             Assert.Less(OrderOf(typeof(ShieldGenerator)), OrderOf(typeof(TransmissionSystem)), "송수신 평가는 월드 시스템 뒤");
             Assert.Less(OrderOf(typeof(TransmissionSystem)), OrderOf(typeof(DetectionSystem)), "탐지는 송수신 뒤");
             Assert.Less(OrderOf(typeof(DetectionSystem)), OrderOf(typeof(Turret)), "방어시설은 탐지 뒤");

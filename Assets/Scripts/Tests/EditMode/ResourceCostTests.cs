@@ -58,9 +58,9 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void ExtractorInstallAndUpgradeCosts_PreserveTheOneFourTwelveRatioInBothResources()
+        public void ExactlyDivisibleExtractorCostFixture_PreservesTheOneFourTwelveRatioInBothResources()
         {
-            var config = new BuildConfig();
+            var config = new BuildConfig { extractorCost = 60, extractorWood = 20, extractorTier2Cost = 240, extractorTier2Wood = 80, extractorTier3Cost = 720, extractorTier3Wood = 240 }; // Original exactly-divisible rounding fixture; current odd-price rounding has separate golden coverage.
             ResourceCost tier1 = ResourceCost.FromTotal(config.extractorCost, config.extractorWood);
             ResourceCost tier2 = ResourceCost.FromTotal(config.extractorTier2Cost, config.extractorTier2Wood);
             ResourceCost tier3 = ResourceCost.FromTotal(config.extractorTier3Cost, config.extractorTier3Wood);

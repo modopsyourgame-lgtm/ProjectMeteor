@@ -25,6 +25,8 @@ namespace ProjectMeteor
     /// 체력 규칙(막기 · 관통 · 회복 · 재가동)은 순수 클래스 <see cref="ShieldModel"/>, 선분-구 판정은 <see cref="ShieldMath"/>.
     /// 전력 효율 e: 회복 속도와 재가동 카운트다운 속도에 곱해지고, e = 0 (전력 없음)이면 돔이 꺼진다(아무것도 막지 않는다).
     /// </summary>
+    // Match the simulation pipeline: meteor contact (0), shield timers (1), transmission (3).
+    [DefaultExecutionOrder(1)]
     public sealed class ShieldGenerator : Building
     {
         static readonly List<ShieldGenerator> Domes = new List<ShieldGenerator>();

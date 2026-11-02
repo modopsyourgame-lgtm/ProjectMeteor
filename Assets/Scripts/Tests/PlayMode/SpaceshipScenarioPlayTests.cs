@@ -159,7 +159,7 @@ namespace ProjectMeteor.Tests
             Vector3 padDirection = (asteroid.Center - planet.Center).normalized;
             LaunchPad pad = world.SpawnLaunchPad(padDirection);
             PlayerController player = world.SpawnPlayer(padDirection);
-            TestWorld.Fund(world.Gm.Wallet, 500, 500);
+            TestWorld.Fund(world.Gm.Wallet, 1085, 1628);
             Assert.IsTrue(Ships.UseShipyard(pad, player), "건조");
             Spaceship ship = Ships.Ship;
             player.transform.position = ship.BoardSocket.position + ship.transform.right * 1.5f;

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
@@ -149,7 +149,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(JsonUtility.ToJson(new MotionConfig()), JsonUtility.ToJson(c.motion), "12단계 항목: 기계 움직임 그룹(드릴 120 / 기어 60 / 보조 드릴 180 도/초 · 피스톤 0.5 회/초 · 레이더 접시 15 도/초)을 코드 기본값으로");
             Assert.AreEqual(JsonUtility.ToJson(new AvatarConfig()), JsonUtility.ToJson(c.avatar), "13단계 항목: 아바타 그룹(차렷 팔 벌림 10도 · 1인칭 권총 총구 오른쪽 0.18 / 아래 0.15 / 앞 0.6m)을 코드 기본값으로");
             Assert.AreEqual(JsonUtility.ToJson(new SpaceshipConfig()), JsonUtility.ToJson(c.spaceship), "15단계 항목: 우주선 그룹(건조 비용 250 · 탑승 거리 5m · 천체 근처 500m · 최고 속도 150 / 600 · 부스트 x3 · 착륙 경사 25도 / 속도 10m/s · 감속 보조 · 수평 보정 기본 켬 · 제안값)을 코드 기본값으로");
-            Assert.AreEqual(250, c.spaceship.buildCost, "우주선 건조 비용 250");
+            Assert.AreEqual(2713, c.spaceship.buildCost, "우주선 건조 비용 2713");
             Assert.IsTrue(c.spaceship.assistDefaultOn && c.spaceship.levelDefaultOn, "감속 보조 · 수평 보정 기본 켬");
 
             // 사용자가 적용 뒤에 값을 고쳤다 -> 다시 적용해도 덮어쓰지 않는다
@@ -275,10 +275,10 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(55, v5.build.turretCost, "기존 비용도 그대로");
             Assert.AreEqual(60f, v5.pylon.radius, "송전탑 반경 60m");
             Assert.AreEqual(0.1f, v5.pylon.linkWidth);
-            Assert.AreEqual(70, v5.build.pylonCost, "송전탑 비용 70");
+            Assert.AreEqual(760, v5.build.pylonCost, "송전탑 비용 760");
             Assert.AreEqual(150f, v5.asteroid.radius, "소행성 반지름 150m");
-            Assert.AreEqual(100, v5.build.launchPadCost, "발사대 건설 비용 100");
-            Assert.AreEqual(250, v5.spaceship.buildCost, "우주선 건조 비용 250");
+            Assert.AreEqual(1085, v5.build.launchPadCost, "발사대 건설 비용 1085");
+            Assert.AreEqual(2713, v5.spaceship.buildCost, "우주선 건조 비용 2713");
             Object.DestroyImmediate(v5);
 
             // 6단계까지 적용된 에셋(schemaVersion 6 = 7단계 작업 전의 실제 에셋)에는 7~최신 단계 항목만 적용된다: 소행성 그룹과 발사대 건설 비용, 송수신기, HUD 그룹 등만 코드 기본값으로 들어가고 기존 사용자 값은 그대로다
@@ -310,7 +310,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(Latest, v7.schemaVersion);
             Assert.AreEqual(321f, v7.asteroid.radius, "7단계 값은 다시 건드리지 않는다");
             Assert.AreEqual(33, v7.build.pylonCost);
-            Assert.AreEqual(100, v7.build.launchPadCost, "발사대 건설 비용 100");
+            Assert.AreEqual(1085, v7.build.launchPadCost, "발사대 건설 비용 1085");
             Object.DestroyImmediate(v7);
 
             // 8단계까지 적용된 에셋(schemaVersion 8 = 9단계 작업 전의 실제 에셋)에는 9~최신 단계 항목만 적용된다: 송신기-수신기 그룹 · 소행성 추출기 배율 · 송수신기 건설 비용 · HUD 그룹만 코드 기본값으로 들어가고 기존 사용자 값(소행성 그룹의 다른 필드 포함)은 그대로다
@@ -332,8 +332,8 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(6, v8.build.launchPadCost);
             Assert.AreEqual(15000f, v8.transmission.maxDistance, "송신기-수신기 최대 거리 15000m");
             Assert.AreEqual(6f, v8.transmission.antennaHeight, "안테나 높이 6m");
-            Assert.AreEqual(200, v8.build.transmitterCost, "송신기 건설 비용 200");
-            Assert.AreEqual(200, v8.build.receiverCost, "수신기 건설 비용 200");
+            Assert.AreEqual(2170, v8.build.transmitterCost, "송신기 건설 비용 2170");
+            Assert.AreEqual(2170, v8.build.receiverCost, "수신기 건설 비용 2170");
             Object.DestroyImmediate(v8);
 
             // 9단계까지 적용된 에셋(schemaVersion 9 = 10단계 작업 전의 실제 에셋)에는 10~최신 단계 항목만 적용된다: HUD 그룹 · 건물별 점유 반경 그룹 · 기계 움직임 그룹 · 아바타 그룹 · 우주선 그룹이 코드 기본값으로 들어가고 기존 사용자 값(송신기-수신기 · 소행성 · 발사대 건설 비용 포함)은 그대로다
@@ -434,7 +434,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(Latest - 14, GameConfigMigrations.Apply(v14), "버전 14 -> 최신: 15단계부터 마지막 단계까지의 항목 수");
             Assert.AreEqual(Latest, v14.schemaVersion);
             Assert.AreEqual(JsonUtility.ToJson(new SpaceshipConfig()), JsonUtility.ToJson(v14.spaceship), "우주선 그룹을 코드 기본값으로 (건조 비용 250 · 탑승 거리 5m · 천체 근처 500m · 최고 속도 150 / 600 · 부스트 x3 · 착륙 경사 25도 / 속도 10m/s · 감속 보조 · 수평 보정 켬)");
-            Assert.AreEqual(250, v14.spaceship.buildCost, "우주선 건조 비용 250");
+            Assert.AreEqual(2713, v14.spaceship.buildCost, "우주선 건조 비용 2713");
             Assert.IsTrue(v14.spaceship.assistDefaultOn && v14.spaceship.levelDefaultOn, "감속 보조 · 수평 보정 기본 켬");
             Assert.AreEqual(3.3f, v14.build.footprint.turret, "점유 반경 사용자 값 보존");
             Assert.AreEqual(77, v14.build.launchPadCost, "발사대 건설 비용 사용자 값 보존");
@@ -472,9 +472,9 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(Latest - 15, GameConfigMigrations.Apply(v15w));
             Assert.AreEqual(Latest, v15w.schemaVersion);
             Assert.AreEqual(JsonUtility.ToJson(new WireConfig()), JsonUtility.ToJson(v15w.wire), "16단계: wire 그룹은 코드 기본값");
-            Assert.AreEqual(20, v15w.build.wirePoleMk1Cost, "기둥 Mk1 건설 비용");
-            Assert.AreEqual(40, v15w.build.wirePoleMk2Cost, "기둥 Mk2 건설 비용");
-            Assert.AreEqual(70, v15w.build.wirePoleMk3Cost, "기둥 Mk3 건설 비용");
+            Assert.AreEqual(217, v15w.build.wirePoleMk1Cost, "기둥 Mk1 건설 비용");
+            Assert.AreEqual(434, v15w.build.wirePoleMk2Cost, "기둥 Mk2 건설 비용");
+            Assert.AreEqual(760, v15w.build.wirePoleMk3Cost, "기둥 Mk3 건설 비용");
             Assert.AreEqual(0.5f, v15w.build.footprint.wirePole, "기둥 점유 반경");
             Assert.AreEqual(5.0f, v15w.build.footprint.extractorByLevel[0], "추출기 Lv1: 옛 기본값 5.4 -> 5.0");
             Assert.AreEqual(6.9f, v15w.build.footprint.extractorByLevel[1], "Lv2~5 는 그대로");
@@ -535,10 +535,10 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(7500f, fresh.detection.maxAltitude, "5단계: 최대 탐지 고도 7500m");
             Assert.AreEqual(1500f, fresh.radar.zoneRadius, "5단계: 레이더 담당 구역 반지름 1500m");
             Assert.AreEqual(1000f, fresh.radar.altitudeBonus, "5단계: 레이더당 +1000m");
-            Assert.AreEqual(90, fresh.build.radarCost, "5단계: 레이더 건설 비용");
+            Assert.AreEqual(977, fresh.build.radarCost, "5단계: 레이더 건설 비용");
             Assert.AreEqual(60f, fresh.pylon.radius, "6단계: 송전탑 연결 반경 60m");
             Assert.AreEqual(0.1f, fresh.pylon.linkWidth, "6단계: 송전탑 연결선 굵기");
-            Assert.AreEqual(70, fresh.build.pylonCost, "6단계: 송전탑 건설 비용");
+            Assert.AreEqual(760, fresh.build.pylonCost, "6단계: 송전탑 건설 비용");
             Assert.AreEqual(150f, fresh.asteroid.radius, "7단계: 소행성 반지름 150m (기존 행성 크기)");
             Assert.AreEqual(22f, fresh.asteroid.surfaceGravity, "7단계: 소행성 표면 중력 22 (기존 행성(반지름 150) 설정)");
             Assert.AreEqual(2500f, fresh.asteroid.orbits[0].altitude, "7단계: 낮은 궤도 지표 위 2500m");
@@ -546,13 +546,13 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(6000f, fresh.asteroid.orbits[1].altitude, "7단계: 높은 궤도 지표 위 6000m");
             Assert.AreEqual(2400f, fresh.asteroid.orbits[1].periodSeconds, "7단계: 높은 궤도 주기 40분");
             Assert.AreEqual(5, fresh.asteroid.asteroids.Length, "7단계: 소행성 5개");
-            Assert.AreEqual(100, fresh.build.launchPadCost, "8단계: 우주선 건조소(예전의 로켓 발사대) 건설 비용 100");
+            Assert.AreEqual(1085, fresh.build.launchPadCost, "8단계: 우주선 건조소(예전의 로켓 발사대) 건설 비용 1085");
             Assert.AreEqual(15000f, fresh.transmission.maxDistance, "송신기-수신기 연결 최대 거리 15000m");
             Assert.AreEqual(6f, fresh.transmission.antennaHeight, "9단계: 안테나 높이 6m");
             Assert.AreEqual(0.12f, fresh.transmission.linkWidth, "9단계: 연결선 굵기 0.12m (명세의 '가는 발광 선', 전선과 같은 굵기)");
             Assert.AreEqual(0.5f, fresh.asteroid.extractorOutputMultiplier, "9단계: 소행성 추출기 출력 배율 0.5");
-            Assert.AreEqual(200, fresh.build.transmitterCost, "9단계: 송신기 건설 비용 200");
-            Assert.AreEqual(200, fresh.build.receiverCost, "9단계: 수신기 건설 비용 200");
+            Assert.AreEqual(2170, fresh.build.transmitterCost, "9단계: 송신기 건설 비용 2170");
+            Assert.AreEqual(2170, fresh.build.receiverCost, "9단계: 수신기 건설 비용 2170");
             Assert.AreEqual(4, fresh.hud.shieldListMaxLines, "10단계: 보호막 재가동 목록 최대 4줄");
             Assert.AreEqual(580f, fresh.hud.statusPanelWidth, "10단계: 상태 패널 최소 가로 580");
             Assert.AreEqual(800f, fresh.hud.statusPanelMaxWidth, "10단계: 상태 패널 최대 가로 800");
@@ -582,7 +582,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(0.18f, fresh.avatar.firstPersonPistolRight, "13단계: 1인칭 권총 총구 오른쪽 0.18m");
             Assert.AreEqual(0.15f, fresh.avatar.firstPersonPistolDown, "13단계: 아래 0.15m");
             Assert.AreEqual(0.6f, fresh.avatar.firstPersonPistolForward, "13단계: 앞 0.6m (예전 1인칭 궤적 시작 위치)");
-            Assert.AreEqual(250, fresh.spaceship.buildCost, "15단계: 우주선 건조 비용 250");
+            Assert.AreEqual(2713, fresh.spaceship.buildCost, "15단계: 우주선 건조 비용 2713");
             Assert.Greater(fresh.spaceship.buildCost, fresh.build.launchPadCost, "우주선(250)은 건조소 건설(100)보다 비싸다");
             Assert.AreEqual(5f, fresh.spaceship.boardRange, "15단계: 탑승 거리 5m");
             Assert.AreEqual(500f, fresh.spaceship.nearAltitude, "15단계: 천체 근처 = 지표에서 500m 이내");
@@ -716,7 +716,7 @@ namespace ProjectMeteor.Tests
             // 4단계: 신규 그룹 3개가 파일에 실제로 직렬화돼 있다 (값은 명세에 정한 기본값)
             StringAssert.IsMatch(@"missileLauncher:\s*\n\s+energyConsumption: 14\n\s+range: 1500\n\s+reloadSeconds: 3\n\s+damage: 100\n\s+missileSpeed: 250\n\s+turnSpeedDeg: 360\n\s+missileLifetime: 8\n\s+hitMargin: 0.5\n", yaml);
             StringAssert.IsMatch(@"laser:\s*\n\s+energyConsumption: 18\n\s+range: 600\n\s+damagePerSecond: 40\n\s+beamWidth: 0.3\n\s+sparkIntervalSeconds: 0.1\n", yaml);
-            StringAssert.IsMatch(@"shield:\s*\n\s+energyConsumption: 15\n\s+radius: 30\n\s+maxHp: 400\n\s+regenDelaySeconds: 3\n\s+regenPerSecond: 20\n\s+restartSeconds: 600\n\s+hitFlashSeconds: 0.5\n\s+hitFlashEmissionBoost: 3\n\s+hitFlashAlphaBoost: 0.1\n\s+lowHealthAlphaScale: 0.5\n\s+lowHealthEmissionScale: 0.6\n", yaml);
+            StringAssert.IsMatch(@"shield:\s*\n\s+energyConsumption: 15\n\s+radius: 80\n\s+maxHp: 400\n\s+regenDelaySeconds: 3\n\s+regenPerSecond: 20\n\s+restartSeconds: 600\n\s+hitFlashSeconds: 0.5\n\s+hitFlashEmissionBoost: 3\n\s+hitFlashAlphaBoost: 0.1\n\s+lowHealthAlphaScale: 0.5\n\s+lowHealthEmissionScale: 0.6\n", yaml);
             // 5단계: 신규 그룹 2개와 레이더 비용이 파일에 실제로 직렬화돼 있다 (값은 명세에 정한 기본값)
             StringAssert.IsMatch(@"detection:\s*\n\s+baseAltitude: 500\n\s+maxAltitude: 7500\n\s+hudMarkerMax: 32\n\s+impactMarkerMax: 24\n\s+impactMarkerPillarHeight: 60\n\s+impactMarkerPillarWidth: 0.6\n\s+impactMarkerRingWidth: 0.8\n\s+impactMarkerLift: 0.3\n", yaml);
             StringAssert.IsMatch(@"radar:\s*\n\s+energyConsumption: 10\n\s+zoneRadius: 1500\n\s+altitudeBonus: 1000\n", yaml);
@@ -727,17 +727,17 @@ namespace ProjectMeteor.Tests
             // 9단계: 송신기-수신기 그룹이 파일에 실제로 직렬화돼 있다 (소행성 추출기 배율은 위 소행성 정규식에 포함)
             StringAssert.IsMatch(@"transmission:\s*\n\s+maxDistance: 15000\n\s+antennaHeight: 6\n\s+linkWidth: 0.12\n", yaml);
             // 10단계: HUD 그룹이 파일에 실제로 직렬화돼 있다
-            StringAssert.IsMatch(@"hud:\s*\n\s+shieldListMaxLines: 4\n\s+statusPanelWidth: 580\n\s+statusPanelMaxWidth: 800\n\s+statusRowHeight: 30\n\s+statusFontSize: 21\n\s+statusPadding: 8\n\s+statusSidePadding: 32\n\s+statusGap: 8\n\s+statusWidthSlack: 4\n\s+statusBackgroundAlpha: 0.9\n", yaml);
-            StringAssert.IsMatch(@"build:\s*\n\s+buildRange: 30\n\s+footprint:\s*\n\s+gap: 1\n\s+extractorByLevel:\s*\n(\s+- [0-9.]+\n){5}\s+turret: 2.6\n\s+missileLauncher: 2.1\n\s+laser: 2.3\n\s+shieldGenerator: 2.1\n\s+radar: 5.7\n\s+pylon: 3.2\n\s+launchPad: 10.7\n\s+transmitter: 2.3\n\s+receiver: 2.5\n\s+wirePole: 0.5\n\s+nukeSilo: 7.1\n\s+headquarters: 5.7\n\s+extractorCost: 60\n\s+turretCost: 80\n\s+missileLauncherCost: 120\n\s+laserCost: 100\n\s+shieldGeneratorCost: 150\n\s+radarCost: 90\n\s+pylonCost: 70\n\s+launchPadCost: 100\n\s+transmitterCost: 200\n\s+receiverCost: 200\n\s+wirePoleMk1Cost: 20\n\s+wirePoleMk2Cost: 40\n\s+wirePoleMk3Cost: 70\n\s+extractorTier2Cost: 240\n\s+extractorTier3Cost: 720\n\s+extractorWood: 20\n\s+extractorTier2Wood: 80\n\s+extractorTier3Wood: 240\n\s+turretWood: 20\n\s+missileLauncherWood: 20\n\s+laserWood: 10\n\s+shieldGeneratorWood: 30\n\s+radarWood: 30\n\s+pylonWood: 50\n\s+launchPadWood: 60\n\s+transmitterWood: 40\n\s+receiverWood: 40\n\s+wirePoleMk1Wood: 15\n\s+wirePoleMk2Wood: 30\n\s+wirePoleMk3Wood: 50\n", yaml);
+            StringAssert.IsMatch(@"hud:\s*\n\s+waveFontSize: 24\n\s+shieldListMaxLines: 4\n\s+statusPanelWidth: 580\n\s+statusPanelMaxWidth: 800\n\s+statusRowHeight: 30\n\s+statusFontSize: 21\n\s+statusPadding: 8\n\s+statusSidePadding: 32\n\s+statusGap: 8\n\s+statusWidthSlack: 4\n\s+statusBackgroundAlpha: 0.9\n", yaml);
+            StringAssert.IsMatch(@"build:\s*\n\s+buildRange: 30\n\s+footprint:\s*\n\s+gap: 1\n\s+extractorByLevel:\s*\n(\s+- [0-9.]+\n){5}\s+turret: 2.6\n\s+missileLauncher: 2.1\n\s+laser: 2.3\n\s+shieldGenerator: 2.1\n\s+radar: 5.7\n\s+pylon: 3.2\n\s+launchPad: 10.7\n\s+transmitter: 2.3\n\s+receiver: 2.5\n\s+wirePole: 0.5\n\s+nukeSilo: 7.1\n\s+headquarters: 5.7\n\s+extractorCost: 651\n\s+turretCost: 868\n\s+missileLauncherCost: 1302\n\s+laserCost: 1085\n\s+shieldGeneratorCost: 1628\n\s+radarCost: 977\n\s+pylonCost: 760\n\s+launchPadCost: 1085\n\s+transmitterCost: 2170\n\s+receiverCost: 2170\n\s+wirePoleMk1Cost: 217\n\s+wirePoleMk2Cost: 434\n\s+wirePoleMk3Cost: 760\n\s+extractorTier2Cost: 2604\n\s+extractorTier3Cost: 7812\n\s+extractorWood: 217\n\s+extractorTier2Wood: 868\n\s+extractorTier3Wood: 2604\n\s+turretWood: 217\n\s+missileLauncherWood: 217\n\s+laserWood: 109\n\s+shieldGeneratorWood: 326\n\s+radarWood: 326\n\s+pylonWood: 543\n\s+launchPadWood: 651\n\s+transmitterWood: 434\n\s+receiverWood: 434\n\s+wirePoleMk1Wood: 163\n\s+wirePoleMk2Wood: 326\n\s+wirePoleMk3Wood: 543\n", yaml);
             // 3차 3단계(16단계): 전선 그룹이 파일에 실제로 직렬화돼 있다 (키 순서 = WireConfig 의 필드 순서)
-            StringAssert.IsMatch(@"wire:\s*\n\s+maxLength: 100\n\s+pylonMaxLength: 300\n\s+metersPerCost: 25\n\s+buildingCapacity: 1\n\s+pylonCapacity: 4\n\s+poleCapacityMk1: 4\n\s+poleCapacityMk2: 7\n\s+poleCapacityMk3: 10\n\s+sagRatio: 0.03\n\s+groundClearance: 0.3\n\s+pickRadius: 0.6\n\s+aimRange: 30\n\s+extractorCapacity: 3\n\s+hqCapacity: 3\n", yaml);
+            StringAssert.IsMatch(@"wire:\s*\n\s+maxLength: 100\n\s+pylonMaxLength: 300\n\s+metersPerCost: 25\n\s+costScaleTwentieths: 217\n\s+buildingCapacity: 1\n\s+pylonCapacity: 4\n\s+poleCapacityMk1: 4\n\s+poleCapacityMk2: 7\n\s+poleCapacityMk3: 10\n\s+sagRatio: 0.03\n\s+groundClearance: 0.3\n\s+pickRadius: 0.6\n\s+aimRange: 30\n\s+extractorCapacity: 3\n\s+hqCapacity: 3\n", yaml);
             // 에셋 연결 4단계: 기계 움직임 그룹이 파일에 실제로 직렬화돼 있다
             StringAssert.IsMatch(@"motion:\s*\n\s+drillDegPerSecond: 120\n\s+gearDegPerSecond: 60\n\s+auxDrillDegPerSecond: 180\n\s+pistonCyclesPerSecond: 0.5\n\s+radarDishDegPerSecond: 15\n", yaml);
             // 에셋 연결 5단계: 아바타 그룹이 파일에 실제로 직렬화돼 있다
             StringAssert.IsMatch(@"avatar:\s*\n\s+armSpreadDegrees: 10\n\s+firstPersonPistolRight: 0.18\n\s+firstPersonPistolDown: 0.15\n\s+firstPersonPistolForward: 0.6\n", yaml);
             // 3차 2단계(15단계): 우주선 그룹이 파일에 실제로 직렬화돼 있다. 키 순서 = SpaceshipConfig 의 필드 순서다.
             // 명세로 정해진 값 10개는 값까지 보고 나머지 제안값은 키 이름과 숫자 형태만 본다 (제안값은 조종해 보며 조정하는 값이라 값 자체는 위의 '에셋 값 = 코드 기본값' 비교가 본다).
-            var shipYaml = new System.Text.StringBuilder(@"spaceship:\s*\n\s+buildCost: 250\n\s+boardRange: 5\n\s+nearAltitude: 500\n\s+nearMaxSpeed: 150\n\s+farMaxSpeed: 600\n\s+boostSpeedMultiplier: 3\n\s+landingMaxTiltDeg: 25\n\s+landingMaxSpeed: 10\n\s+assistDefaultOn: 1\n\s+levelDefaultOn: 1\n");
+            var shipYaml = new System.Text.StringBuilder(@"spaceship:\s*\n\s+buildCost: 2713\n\s+boardRange: 5\n\s+nearAltitude: 500\n\s+nearMaxSpeed: 150\n\s+farMaxSpeed: 600\n\s+boostSpeedMultiplier: 3\n\s+landingMaxTiltDeg: 25\n\s+landingMaxSpeed: 10\n\s+assistDefaultOn: 1\n\s+levelDefaultOn: 1\n");
             string[] shipKeys =
             {
                 "forwardAccel", "strafeAccel", "verticalAccel", "boostAccelMultiplier", "assistAccel", "overspeedDecel",

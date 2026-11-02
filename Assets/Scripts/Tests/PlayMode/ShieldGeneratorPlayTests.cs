@@ -80,7 +80,10 @@ namespace ProjectMeteor.Tests
             Planet planet = world.Planet;
             float lifeBefore = planet.Life;
 
-            Meteor meteor = MeteorAbove(shield, MeteorSize.Medium, 80f);
+            Assert.AreEqual(80f, shield.Radius);
+            Assert.AreEqual(160f, shield.Dome.localScale.x, 1e-4f);
+            float startAltitude = contactRadius + 47.5f;
+            Meteor meteor = MeteorAbove(shield, MeteorSize.Medium, startAltitude);
             using (var log = new EndLog())
             {
                 (int frames, float lastHealth) = Fall(meteor, 1f / 60f);
@@ -106,8 +109,8 @@ namespace ProjectMeteor.Tests
                 Assert.IsFalse(log.Ends[0].Impacted);
                 Assert.AreSame(meteor, log.Ends[0].Meteor);
 
-                float fallenToContact = 80f - contactRadius;
-                Metric.Log($"보호막 흡수(중형 운석 체력 {ms.health}, 30m/s 낙하, 고도 80m 에서 1/60초 프레임): {frames}프레임({frames / 60f:F3}초)에 소멸, 접촉 거리 {contactDistance:F4}m (기대 돔 30 + 운석 {ms.visualRadius} = {contactRadius}m), 낙하 {fallenToContact}m = {fallenToContact / ms.fallSpeed:F3}초 / 보호막 400 -> {shield.Health} (감소 {400f - shield.Health} = 운석 체력), 파편 {Debris.All.Count}·격추 통계 {world.Gm.Stats.MeteorsShotDown}·충돌 통계 {world.Gm.Stats.MeteorImpacts}·흡수 통계 {world.Gm.Stats.MeteorsAbsorbed}·행성 생명력 {planet.Life}");
+                float fallenToContact = startAltitude - contactRadius;
+                Metric.Log($"보호막 흡수(중형 운석 체력 {ms.health}, 30m/s 낙하, 고도 {startAltitude}m 에서 1/60초 프레임): {frames}프레임({frames / 60f:F3}초)에 소멸, 접촉 거리 {contactDistance:F4}m (기대 돔 {shield.Radius} + 운석 {ms.visualRadius} = {contactRadius}m), 낙하 {fallenToContact}m = {fallenToContact / ms.fallSpeed:F3}초 / 보호막 400 -> {shield.Health} (감소 {400f - shield.Health} = 운석 체력), 파편 {Debris.All.Count}·격추 통계 {world.Gm.Stats.MeteorsShotDown}·충돌 통계 {world.Gm.Stats.MeteorImpacts}·흡수 통계 {world.Gm.Stats.MeteorsAbsorbed}·행성 생명력 {planet.Life}");
             }
         }
 
@@ -153,7 +156,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void APiercingMeteor_KeepsFallingWithTheDifference_AndTheOfflineDomeNeverHitsItAgain()
         {
-            world = TestWorld.Create(c => c.shield.maxHp = 100f);
+            world = TestWorld.Create(c => { c.shield.radius = 30f; c.shield.maxHp = 100f; });
             ShieldGenerator shield = PoweredShield(ShieldDir);
             MeteorConfig ms = world.Config.GetMeteor(MeteorSize.Medium);
             Planet planet = world.Planet;
@@ -360,7 +363,7 @@ namespace ProjectMeteor.Tests
         {
             world = TestWorld.Create();
             ShieldGenerator shield = PoweredShield(ShieldDir);
-            // 소형 운석 45m/s: 고도 150m 에서 시작. dt 4초면 한 프레임에 180m(돔 지름 60m 의 3배) 움직인다.
+            // 소형 운석 45m/s: 고도 150m 에서 시작. dt 4초면 한 프레임에 180m(돔 지름 160m 보다 큼) 움직인다.
             Meteor meteor = MeteorAbove(shield, MeteorSize.Small, 150f, 20f);
             float speed = meteor.Settings.fallSpeed;
             (int frames, _) = Fall(meteor, dt);
@@ -369,14 +372,14 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(1, world.Gm.Stats.MeteorsAbsorbed, "프레임 길이 " + dt + "초에서도 돔에 막힌다");
             Assert.AreEqual(0, world.Gm.Stats.MeteorImpacts);
             Assert.AreEqual(375f, shield.Health, 1e-4f);
-            Metric.Log($"보호막 큰 dt: 프레임 {dt:F4}초(한 프레임 {speed * dt:F2}m 이동, 돔 지름 60m) -> {frames}프레임에 흡수, 보호막 {shield.Health}, 지표 충돌 {world.Gm.Stats.MeteorImpacts}");
+            Metric.Log($"보호막 큰 dt: 프레임 {dt:F4}초(한 프레임 {speed * dt:F2}m 이동, 돔 지름 {shield.Radius * 2f}m) -> {frames}프레임에 흡수, 보호막 {shield.Health}, 지표 충돌 {world.Gm.Stats.MeteorImpacts}");
         }
 
         [Test]
         public void ABigHitch_WhileThePlanetSpins_TheDomeSweepsThroughAHoveringMeteor()
         {
             // 행성은 자전한다: 지표의 돔은 자전축에서 먼 곳에서 초당 수십 m 로 움직인다. 정지한 운석(떠 있음) 아래로 돔이 한 프레임에 200m 가까이 쓸고 지나가는 히치.
-            world = TestWorld.Create(c => c.meteors[1].fallSpeed = 0f);
+            world = TestWorld.Create(c => { c.shield.radius = 30f; c.meteors[1].fallSpeed = 0f; });
             Planet planet = world.Planet;
             Vector3 localDir = DropZoneTestUtil.ZoneCenterFor(planet, 1);
             ShieldGenerator shield = PoweredShield(localDir);
@@ -502,7 +505,7 @@ namespace ProjectMeteor.Tests
         [TestCase(false, true)]
         public void WithOverlappingDomes_TheFirstDomeTheMeteorTouchesIsHandledFirst(bool weakDomeTouchedFirst, bool oneBigFrame)
         {
-            world = TestWorld.Create();
+            world = TestWorld.Create(c => c.shield.radius = 30f); // Retain the original geometric regression fixture.
             // B(A 의 오른쪽 20m)를 먼저 만든다 -> 목록 순서는 B, A.
             // 운석이 A 위 수평 +6m 쪽에서 떨어지면 A 중심에서는 6m, B 중심에서는 14m 라서 A 의 돔에 먼저 닿고(고도 31.9m) B 의 돔에 나중에 닿는다(고도 29.3m).
             // 그래서 닿는 순서(A, B)는 목록 순서(B, A)와 반대다 - 목록 순서로 처리하면 결과가 달라진다.
@@ -547,7 +550,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void TheDome_HasNoCollider_AndDoesNotBlockHitscan()
         {
-            world = TestWorld.Create(c => { c.meteors[2].health = 1e5f; c.meteors[2].fallSpeed = 0f; });
+            world = TestWorld.Create(c => { c.shield.radius = 30f; c.meteors[2].health = 1e5f; c.meteors[2].fallSpeed = 0f; });
             ShieldGenerator shield = PoweredShield(ShieldDir);
             Assert.IsNotNull(shield.Dome);
             Assert.AreEqual(0, shield.Dome.GetComponentsInChildren<Collider>().Length, "돔에는 콜라이더가 없다");

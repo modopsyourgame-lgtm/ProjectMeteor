@@ -22,6 +22,8 @@ namespace ProjectMeteor.Tests
         GatheringController gathering;
         PlayerInteractor interactor;
         FakeInput input;
+        Phase6HarvestBot strategy;
+        bool waitingDefense;
         IInputSource previousInput;
         int previousVsync, previousFps;
         float previousCapture;
@@ -36,6 +38,7 @@ namespace ProjectMeteor.Tests
         [UnityTearDown]
         public IEnumerator Cleanup()
         {
+            strategy?.Dispose(); strategy = null;
             if (gm != null)
             {
                 gm.Wallet.Changed -= OnWalletChanged;
@@ -51,7 +54,8 @@ namespace ProjectMeteor.Tests
             yield return GameSceneDecor.UnloadGameScene();
         }
 
-        [UnityTest, Timeout(300000)]
+        // Harness waiting limit, not a game-performance requirement. Paid gathering now costs 10.85x.
+        [UnityTest, Timeout(900000)]
         public IEnumerator DefaultStart_InputGatherBuildWireDefend_ThirtyGameMinutes_NoFunds()
         {
 #if UNITY_EDITOR
@@ -72,9 +76,9 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(gm.Waves.Running); Assert.IsTrue(gm.Resources.isActiveAndEnabled);
             Assert.IsTrue(gm.Enemies.Running); Assert.IsTrue(gm.Invasions.Running);
             Assert.AreEqual(1, Building.All.Count); Assert.AreEqual(24, Nest.Active.Count);
-            Assert.AreEqual(new ResourceCost(150, 250), gm.Wallet.Balance);
+            Assert.AreEqual(new ResourceCost(250, 434), gm.Wallet.Balance);
             Assert.AreEqual(0, gm.Config.wave.randomSeed, "retain the actual nondeterministic default meteor seed");
-            Assert.AreEqual(33, gm.Config.schemaVersion);
+            Assert.AreEqual(34, gm.Config.schemaVersion);
             Assert.AreEqual(30, gm.Inventory.StorageCount); Assert.AreEqual(9, gm.Inventory.HotbarCount);
             Assert.AreEqual(new ItemStack(ItemId.Pistol, 1), gm.Inventory.GetSlot(new SlotRef(InventoryArea.Hotbar, 0)));
             Assert.AreEqual(new ItemStack(ItemId.GatherTool, 1), gm.Inventory.GetSlot(new SlotRef(InventoryArea.Hotbar, 1)));
@@ -94,54 +98,45 @@ namespace ProjectMeteor.Tests
             initial = previousBalance = gm.Wallet.Balance;
             gm.Wallet.Changed += OnWalletChanged;
             rows.AppendLine("minute,actualSeconds,state,enemiesAlive,nativeSpawned,invaderSpawned,killed,invasionAttempts,invasions,troops,shipsShotDown,hqHP,planetHP,buildingCount,buildingDamage,hqDamage,playerHP,playerDamage,deaths,respawns,wood,ore,woodCredits,oreCredits,woodDebits,oreDebits,collected,waves,meteors,shotDown,impacts,turretShots,missileShots,gridProduction,gridConsumption");
+            strategy = new Phase6HarvestBot(gm, input, 1800, true, ObserveFrame, "paid_defense_1800s");
             Record(0);
-            Metric.Log("[P5S8FLOW] setup config schema33/inventory+map settings, strict30+9 inventory/default tools, developer flight/free payments permanently locked OFF, actual Game scene, starting150W250O, nativeSeed="
+            Metric.Log("[P5S8FLOW] setup config schema34/inventory+map settings, strict30+9 inventory/default tools, developer flight/free payments permanently locked OFF, actual Game scene, starting250W434O, nativeSeed="
                 + gm.Config.nest.seed + " invasionSeed=" + gm.Config.invasion.seed + " waveSeed=0(runtime random); no direct grants/spawns/placements/teleports");
 
             yield return HarvestOne(ResourceKind.Wood);
             yield return HarvestOne(ResourceKind.Ore);
-            Assert.AreEqual(new ResourceCost(170, 260), gm.Wallet.Balance);
+            Assert.AreEqual(new ResourceCost(270, 444), gm.Wallet.Balance);
             Assert.AreEqual(30, gm.Stats.ResourcesCollected);
             yield return WalkTo(startingPosition, .35f);
             Assert.Greater(minimumWalkMeters, 0);
             Assert.GreaterOrEqual(walkedMeters, minimumWalkMeters - .75,
                 "actual walked path covers the observed outbound distance twice, allowing only the declared .35+.4m home stopping bound");
 
-            input.BuildMenuPressed = true; yield return Tick(); input.BuildMenuPressed = false;
-            Assert.IsTrue(build.MenuOpen);
+            // Paid expansion is sequential: each new defense is connected before the next mining trip.
+            // The starter only buys T1 plus short wires; all later costs come from observed real input harvests.
+            yield return OpenBuild();
             yield return PlaceWithInput(BuildingKind.Extractor, 1, -14, 18);
-            yield return PlaceWithInput(BuildingKind.Turret, 2, 0, 25);
-            yield return PlaceWithInput(BuildingKind.Turret, 2, 14, 18);
-            yield return PlaceWithInput(BuildingKind.Turret, 2, -25, 7);
-            Assert.AreEqual(5, Building.All.Count);
-            Assert.AreEqual(new ResourceCost(90, 40), gm.Wallet.Balance, "3 turrets + T1 extractor = 80W220O, paid through actual input");
-            input.NumberPressed = 3; yield return Tick(); input.NumberPressed = 0;
-            Assert.AreEqual(BuildTool.Wire, build.Tool);
-            yield return ConnectWithInput(gm.Headquarters, placed[0]);
-            yield return ConnectWithInput(gm.Headquarters, placed[1]);
-            yield return ConnectWithInput(gm.Headquarters, placed[2]);
-            yield return ConnectWithInput(placed[0], placed[3]);
-            Assert.AreEqual(4, gm.Power.Links.Count);
-            int savedWireWood = 0;
-            foreach (PowerNetwork.Link link in gm.Power.Links) savedWireWood += link.Cost;
-            Assert.AreEqual(new ResourceCost(90 - savedWireWood, 40), gm.Wallet.Balance, "sum the actual paid anchors, including heights");
+            yield return SelectWire(); yield return ConnectWithInput(gm.Headquarters, placed[0]);
+            yield return CloseBuild();
+            yield return FundAndPlaceWithActualHarvest(BuildingKind.Turret, 2, 0, 25, gm.Headquarters);
+            yield return FundAndPlaceWithActualHarvest(BuildingKind.Turret, 2, 14, 18, gm.Headquarters);
+            Assert.AreEqual(4, Building.All.Count); Assert.AreEqual(3, gm.Power.Links.Count);
+            Assert.AreEqual(new ResourceCost(651, 1736), gm.Buildings.CostOf(BuildingKind.Extractor) + gm.Buildings.CostOf(BuildingKind.Turret) + gm.Buildings.CostOf(BuildingKind.Turret));
+            int savedWireWood = 0; foreach (PowerNetwork.Link link in gm.Power.Links) savedWireWood += link.Cost;
+            Assert.AreEqual(new ResourceCost(initial.Wood + creditWood - 651 - savedWireWood, initial.Ore + creditOre - 1736), gm.Wallet.Balance,
+                "new price ledger includes every real harvest and each actual paid anchor");
             for (int i = 1; i < placed.Count; i++) Assert.AreEqual(1, placed[i].PowerSatisfaction, 1e-6);
-            Assert.AreEqual(50, gm.Headquarters.Grid.Production, .001);
-            Assert.AreEqual(36, gm.Headquarters.Grid.Consumption, .001);
+            Assert.AreEqual(50, gm.Headquarters.Grid.Production, .001); Assert.AreEqual(24, gm.Headquarters.Grid.Consumption, .001);
             Assert.AreEqual(0, player.GetComponent<PistolWeapon>().ShotsFired, "all construction clicks were consumed by the build tool");
-            Metric.Log("[P5S8FLOW] base ready t=" + F(gm.PlayTime) + " wallet=" + gm.Wallet.Balance
-                + " walked=" + F(walkedMeters) + "m frames=" + walkedFrames + " paid=" + debitWood + "W/" + debitOre
-                + "O production50 consumption36; wire lengths/costs logged separately");
-            input.BuildMenuPressed = true; yield return Tick(); input.BuildMenuPressed = false;
-            Assert.IsFalse(build.MenuOpen);
+            Metric.Log("[P5S8FLOW] base ready t=" + F(gm.PlayTime) + " wallet=" + gm.Wallet.Balance + " paid=" + debitWood + "W/" + debitOre + "O; production50 consumption24");
             yield return ExpandWithEarnedResources();
             yield return AimAt(() => gm.Headquarters.HitPosition);
 
-            for (int key = 0; key < 6; key++)
-            {
-                input.TimeScaleStepPressed = 1; yield return Tick();
-                input.TimeScaleStepPressed = 0; yield return Tick();
-            }
+            yield return strategy.UseMultiplier(64, 1f / 128); Assert.IsNull(strategy.Failure);
+            Assert.IsNull(strategy.Failure, strategy.OutputDirectory);
+            strategy.LogAction("paid_build_strategy_completed", "all_five_paid_buildings_and_wires_complete;new_cost_budget_in_step5_contract;remaining_time_uses_original_flow_ledger");
+            strategy.Save(); strategy.Dispose(); strategy = null;
+            waitingDefense = true;
             Assert.AreEqual(64, gm.Sim.Multiplier);
             for (int frame = 0; gm.PlayTime < 1800 - .0001 && frame < 2000; frame++)
             {
@@ -158,8 +153,8 @@ namespace ProjectMeteor.Tests
                 }
                 else { input.Look = Vector2.zero; input.InteractPressed = input.RepairPressed = false; }
                 // Two rendered frames' worth per capture, still 128 unchanged <=1/60 simulation substeps.
-                // This reduces rendering overhead, not the 30-minute duration or the 300s wall-clock test limit.
-                Time.captureDeltaTime = (float)Math.Min(2 * FrameSeconds, Math.Max(.000001, (1800 - gm.PlayTime) / gm.Sim.Multiplier));
+                // This reduces rendering overhead without changing the 30-minute game duration or substep criteria.
+                Time.captureDeltaTime = Phase6HarvestBot.CaptureWithinBoundary(2 * FrameSeconds, 1800 - gm.PlayTime, gm.Sim.Multiplier);
                 yield return Tick();
                 Assert.LessOrEqual(gm.Sim.LastStepSeconds, FrameSeconds + 1e-7f);
                 Assert.AreEqual(64, gm.Sim.EffectiveMultiplier, .0001, "the accelerated capture must not drop simulation time");
@@ -180,139 +175,104 @@ namespace ProjectMeteor.Tests
 #endif
         }
 
+        IEnumerator OpenBuild()
+        {
+            input.BuildMenuPressed = true; yield return Tick(); input.BuildMenuPressed = false;
+            Assert.IsTrue(build.MenuOpen);
+        }
+        IEnumerator CloseBuild()
+        {
+            input.BuildMenuPressed = true; yield return Tick(); input.BuildMenuPressed = false;
+            Assert.IsFalse(build.MenuOpen);
+        }
+        IEnumerator SelectWire()
+        {
+            input.NumberPressed = 3; yield return Tick(); input.NumberPressed = 0;
+            Assert.AreEqual(BuildTool.Wire, build.Tool);
+        }
+        IEnumerator FundAndPlaceWithActualHarvest(BuildingKind kind, int key, float right, float forward, Building connectedFrom)
+        {
+            // Reserve a real maximum-length ordinary wire (44W); unused earned wood stays in the wallet.
+            ResourceCost needed = gm.Buildings.CostOf(kind) + new ResourceCost(44, 0);
+            double started = gm.PlayTime;
+            yield return strategy.CollectFor(needed); Assert.IsNull(strategy.Failure, strategy.OutputDirectory);
+            yield return WalkTo(startingPosition, .35f);
+            yield return OpenBuild(); yield return PlaceWithInput(kind, key, right, forward);
+            yield return SelectWire(); yield return ConnectWithInput(connectedFrom, placed[placed.Count - 1]);
+            yield return CloseBuild();
+            strategy.LogAction("defense_paid", "kind=" + kind + ";phase_seconds=" + F(gm.PlayTime - started) + ";wallet=" + gm.Wallet.Balance);
+        }
         IEnumerator ExpandWithEarnedResources()
         {
-            // R1's fixed three-turret opening lost the planet at 1703.433s. Preserve that evidence,
-            // the opening, seed0 and every survival assertion; extend only the player's paid strategy.
-            // The corridor passes between the existing turrets before entering the unchanged forest.
-            yield return WalkTo(OffsetHome(7, 10), .35f);
-            yield return WalkTo(OffsetHome(7, 40), .35f);
-            ResourceCost beforeGather = gm.Wallet.Balance;
-            for (int harvest = 0; harvest < 16; harvest++) yield return HarvestOne(ResourceKind.Ore);
-            Assert.AreEqual(beforeGather + new ResourceCost(0, 160), gm.Wallet.Balance);
-            yield return WalkTo(OffsetHome(7, 40), .35f);
-            yield return WalkTo(OffsetHome(7, 10), .35f);
-            yield return WalkTo(startingPosition, .35f);
-            Assert.AreEqual(200, gm.Wallet.Ore, "the expansion is affordable from actual mining, with no reserve");
-
-            ResourceCost beforeBuild = gm.Wallet.Balance;
-            input.BuildMenuPressed = true; yield return Tick(); input.BuildMenuPressed = false;
-            yield return PlaceWithInput(BuildingKind.Extractor, 1, 14, -5);
-            yield return PlaceWithInput(BuildingKind.MissileLauncher, 4, 14, 7);
-            yield return PlaceWithInput(BuildingKind.Radar, 7, -14, -5);
-            Assert.AreEqual(8, Building.All.Count);
-            Assert.AreEqual(beforeBuild - new ResourceCost(70, 200), gm.Wallet.Balance);
-            input.NumberPressed = 3; yield return Tick(); input.NumberPressed = 0;
-            yield return ConnectWithInput(placed[0], placed[4]);
-            yield return ConnectWithInput(placed[4], placed[5]);
-            yield return ConnectWithInput(placed[4], placed[6]);
-            Assert.AreEqual(7, gm.Power.Links.Count);
-            int allWireWood = 0;
-            foreach (PowerNetwork.Link link in gm.Power.Links) allWireWood += link.Cost;
-            Assert.AreEqual(new ResourceCost(20 - allWireWood, 0), gm.Wallet.Balance);
-            Assert.AreEqual(60, gm.Headquarters.Grid.Consumption, .001);
-            Assert.AreEqual(20 + 60 * gm.Planet.Life / gm.Planet.MaxLife, gm.Headquarters.Grid.Production, .001);
-            Assert.Greater(placed[5].PowerSatisfaction, 0);
-            Assert.Greater(placed[6].PowerSatisfaction, 0);
-            input.BuildMenuPressed = true; yield return Tick(); input.BuildMenuPressed = false;
+            // 44W/130O per minute and the schema34 prices support two turrets plus detected long-range defense.
+            // HQ + one T1 supply 50 at full planet health, enough for 24 + 10 + 14 consumption.
+            // Both hubs use all three legal ports. Build the radar before the weapon that relies on it.
+            yield return FundAndPlaceWithActualHarvest(BuildingKind.Radar, 7, -14, -5, placed[0]);
+            yield return FundAndPlaceWithActualHarvest(BuildingKind.MissileLauncher, 4, 14, 7, placed[0]);
+            Assert.AreEqual(6, Building.All.Count); Assert.AreEqual(5, gm.Power.Links.Count);
+            int allWireWood = 0; foreach (PowerNetwork.Link link in gm.Power.Links) allWireWood += link.Cost;
+            Assert.AreEqual(new ResourceCost(1194, 3472), gm.Buildings.CostOf(BuildingKind.Extractor)
+                + gm.Buildings.CostOf(BuildingKind.Turret) + gm.Buildings.CostOf(BuildingKind.Turret)
+                + gm.Buildings.CostOf(BuildingKind.Radar) + gm.Buildings.CostOf(BuildingKind.MissileLauncher));
+            Assert.AreEqual(new ResourceCost(initial.Wood + creditWood - 1194 - allWireWood, initial.Ore + creditOre - 3472), gm.Wallet.Balance,
+                "all five paid buildings and five wires are paid from the initial kit plus actual earned resources");
+            Assert.AreEqual(48, gm.Headquarters.Grid.Consumption, .001);
+            Assert.AreEqual(20 + 30 * gm.Planet.Life / gm.Planet.MaxLife, gm.Headquarters.Grid.Production, .001);
+            Assert.Greater(placed[3].PowerSatisfaction, 0); Assert.Greater(placed[4].PowerSatisfaction, 0);
             yield return WalkTo(OffsetHome(2, 9), .35f);
-            var launcher = (MissileLauncher)placed[5];
-            yield return AimAt(() => launcher.HitPosition);
+            var launcher = (MissileLauncher)placed[4]; yield return AimAt(() => launcher.HitPosition);
             Assert.AreSame(launcher, interactor.AimedBuilding);
             for (int press = 0; press < 2; press++)
             {
-                input.TargetModePressed = true; yield return Tick();
-                input.TargetModePressed = false; yield return Tick();
+                input.TargetModePressed = true; yield return Tick(); input.TargetModePressed = false; yield return Tick();
             }
             Assert.AreEqual(TurretTargetMode.EarliestImpact, launcher.TargetMode);
             Assert.AreEqual(0, player.GetComponent<PistolWeapon>().ShotsFired);
             yield return WalkTo(startingPosition, .35f);
             Metric.Log("[P5S8FLOW] earned expansion ready t=" + F(gm.PlayTime) + " wallet=" + gm.Wallet.Balance
-                + "; actual ore harvests+16, addedT1/Missile/Radar, allWireWood=" + allWireWood
-                + "; production=" + F(gm.Headquarters.Grid.Production) + " consumption60, actual T twice MeteorFirst; defaults retained");
+                + "; actual nearest-resource receipts=" + strategy.Receipts + "; allWireWood=" + allWireWood + "; actualTtwice MeteorFirst; schema34 defaults retained");
         }
 
         IEnumerator Tick()
         {
-            yield return null;
-            if (gm == null) yield break;
+            if (!waitingDefense)
+            {
+                yield return strategy.InputTick("build_or_aim_input"); Assert.IsNull(strategy.Failure, strategy.OutputDirectory);
+            }
+            else { yield return null; ObserveFrame(); }
+        }
+        void ObserveFrame()
+        {
+            if (gm == null) return;
             CheckLedger();
-            while (nextMinute <= 30 && gm.PlayTime + .0001 >= nextMinute * 60)
-            { Record(nextMinute); nextMinute += 5; }
+            while (nextMinute <= 30 && gm.PlayTime + .0001 >= nextMinute * 60) { Record(nextMinute); nextMinute += 5; }
             if (gm.State != GameState.Playing)
             {
                 Record(-1); SaveRows();
                 Assert.Fail("Default flow ended at " + F(gm.PlayTime) + "s: " + gm.EndReason + ". Actual partial rows saved; no balance override.");
             }
         }
-
         IEnumerator HarvestOne(ResourceKind kind)
         {
-            var cells = new List<ChunkId>(); var nodes = new List<ResourceNode>();
-            ResourceMath.CellsInCap(home, 300.0 / gm.Planet.Radius, gm.Config.resources.cellDepth, cells);
-            ResourceNode selected = default; double best = double.PositiveInfinity;
-            foreach (ChunkId cell in cells)
-            {
-                gm.Resources.GetNodes(gm.Planet, cell, nodes);
-                foreach (ResourceNode node in nodes)
-                {
-                    if (node.Kind != kind || !gm.Resources.IsAvailable(new ResourceHandle(gm.Planet, node.Id))) continue;
-                    Vector3 heading = Vector3.ProjectOnPlane(node.LocalDirection, home).normalized;
-                    if (Vector3.Dot(heading, homeForward) < .7f) continue; // walk out and back on the HQ exit side
-                    double distance = SurfaceDistance(LocalPlayerDirection(), node.LocalDirection);
-                    if (distance < best) { selected = node; best = distance; }
-                }
-            }
-            Assert.IsFalse(double.IsPositiveInfinity(best), "default seed has an available " + kind + " within the front 300m cap");
-            yield return WalkTo(selected.LocalDirection, 3.5f);
-            minimumWalkMeters = Math.Max(minimumWalkMeters, 2 * SurfaceDistance(startingPosition, LocalPlayerDirection()));
-            yield return AimAt(() => WorldPoint(selected.LocalDirection, selected.Height * .5f));
-            ResourceHandle handle = new ResourceHandle(gm.Planet, selected.Id);
-            for (int frame = 0; frame < 20 && !gm.Resources.TryPick(rig.AimRay, gm.Config.resources.gatherRange, out _); frame++) yield return Tick();
-            Assert.IsTrue(gm.Resources.TryPick(rig.AimRay, gm.Config.resources.gatherRange, out ResourceHit hit));
-            Assert.AreEqual(handle, hit.Handle, "actual loaded resource picking ray selects the walked-to node");
-            ResourceCost before = gm.Wallet.Balance;
-            int collected = gm.Stats.ResourcesCollected;
-            input.NumberPressed = 2; yield return Tick(); input.NumberPressed = 0;
-            Assert.AreEqual(HeldTool.Gather, gathering.Tool);
-            input.FireHeld = true;
-            for (int frame = 0; frame < 180 && gathering.Progress < .25f; frame++) yield return Tick();
-            Assert.IsTrue(gathering.Holding); Assert.AreEqual(before, gm.Wallet.Balance);
-            for (int frame = 0; frame < 180 && gm.Wallet.Balance == before; frame++) yield return Tick();
-            input.FireHeld = false;
+            ResourceCost before = gm.Wallet.Balance; int collected = gm.Stats.ResourcesCollected;
+            yield return strategy.CollectOne(kind, checkPartialProgress: true); Assert.IsNull(strategy.Failure, strategy.OutputDirectory);
             ResourceCost expected = kind == ResourceKind.Wood ? new ResourceCost(20, 0) : new ResourceCost(0, 10);
-            Assert.AreEqual(before + expected, gm.Wallet.Balance);
-            Assert.AreEqual(collected + expected.Total, gm.Stats.ResourcesCollected);
-            Metric.Log("[P5S8FLOW] real harvest " + kind + " node=" + selected.Id + " t=" + F(gm.PlayTime)
-                + " before=" + before + " after=" + gm.Wallet.Balance + " walkRange=" + F(best));
-            yield return Tick();
+            Assert.AreEqual(before + expected, gm.Wallet.Balance); Assert.AreEqual(collected + expected.Total, gm.Stats.ResourcesCollected);
+            Assert.AreEqual(kind == ResourceKind.Wood ? 1 : 2, strategy.PartialHoldChecks, "each opening hold observed progress>=.25, Holding true and unchanged wallet before payment");
+            minimumWalkMeters = Math.Max(minimumWalkMeters, 2 * SurfaceDistance(startingPosition, LocalPlayerDirection()));
+            Metric.Log("[P5S8FLOW] real nearest harvest " + kind + " t=" + F(gm.PlayTime) + " before=" + before + " after=" + gm.Wallet.Balance);
         }
-
         IEnumerator WalkTo(Vector3 destination, float stop)
         {
-            for (int frame = 0; frame < 4500; frame++)
-            {
-                double distance = SurfaceDistance(LocalPlayerDirection(), destination);
-                if (distance <= stop) break;
-                Vector3 point = WorldPoint(destination, gm.Config.player.eyeHeight);
-                Vector3 delta = Vector3.ProjectOnPlane(point - player.transform.position, player.Up).normalized;
-                float yaw = Vector3.SignedAngle(player.transform.forward, delta, player.Up);
-                input.Look = new Vector2(Mathf.Clamp(yaw, -12, 12) / gm.Config.player.mouseSensitivity, 0);
-                input.Move = Mathf.Abs(yaw) < 35 ? new Vector2(0, Mathf.Clamp01((float)(distance - stop) * 3)) : Vector2.zero;
-                Vector3 previous = LocalPlayerDirection();
-                yield return Tick();
-                walkedMeters += SurfaceDistance(previous, LocalPlayerDirection()); walkedFrames++;
-            }
-            input.Move = input.Look = Vector2.zero;
-            for (int settle = 0; settle < 12; settle++) yield return Tick();
+            double before = strategy.WalkedMeters;
+            yield return strategy.WalkToDirection(destination); Assert.IsNull(strategy.Failure, strategy.OutputDirectory);
+            walkedMeters = strategy.WalkedMeters; walkedFrames++;
             Assert.LessOrEqual(SurfaceDistance(LocalPlayerDirection(), destination), stop + .4, "actual WASD walk reached its declared stopping distance");
+            strategy.LogAction("flow_walk", "meters=" + F(strategy.WalkedMeters - before) + ";arrival=" + F(SurfaceDistance(LocalPlayerDirection(), destination)));
         }
-
         IEnumerator AimAt(Func<Vector3> point)
         {
-            for (int frame = 0; frame < 6; frame++) { SetLook(point()); yield return Tick(); }
-            input.Look = Vector2.zero;
-            yield return Tick(); yield return Tick();
+            yield return strategy.AimAt(point); Assert.IsNull(strategy.Failure, strategy.OutputDirectory);
             Assert.Less(Vector3.Angle(rig.AimRay.direction, point() - rig.AimRay.origin), .2f);
         }
         void SetLook(Vector3 point)

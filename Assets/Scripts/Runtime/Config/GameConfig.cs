@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 
 namespace ProjectMeteor
@@ -36,7 +36,7 @@ namespace ProjectMeteor
         public WaveConfig wave = new WaveConfig();
         public DropZoneConfig dropZone = new DropZoneConfig();
         [Tooltip("인덱스 = MeteorSize (0 소, 1 중, 2 대)")]
-        public MeteorConfig[] meteors = MeteorConfig.CreateDefaults();
+        public MeteorConfig[] meteors = MeteorConfig.CreateImportDefaults();
         public EnergyConfig energy = new EnergyConfig();
         public TurretConfig turret = new TurretConfig();
         public MissileLauncherConfig missileLauncher = new MissileLauncherConfig();
@@ -54,6 +54,7 @@ namespace ProjectMeteor
         public TransmissionConfig transmission = new TransmissionConfig();
         public BuildConfig build = new BuildConfig();
         public EconomyConfig economy = new EconomyConfig();
+        public DerivedPriceConfig derivedPrices = new DerivedPriceConfig();
         public FxConfig fx = new FxConfig();
         public HudConfig hud = new HudConfig();
         [Tooltip("기계 부품(추출기 드릴 · 기어 · 피스톤, 레이더 접시)의 움직임 속도 (에셋 연결 4단계)")] public MotionConfig motion = new MotionConfig();
@@ -73,6 +74,24 @@ namespace ProjectMeteor
         public MapConfig map = new MapConfig();
 
         public MeteorConfig GetMeteor(MeteorSize size) => meteors[(int)size];
+
+        // Distinguish a fresh configuration from an older serialized asset before migration 34.
+        // Native legacy assets retain initialized=false; their original price pairs are inspected first.
+        void OnEnable()
+        {
+            if (schemaVersion != 0 || derivedPrices == null) return;
+#if UNITY_EDITOR
+            if (UnityEditor.EditorUtility.IsPersistent(this)) return;
+#endif
+            // Unity reuses array initializer objects for fields missing from an older native asset.
+            // Keep the import sentinel until migration; only genuinely new configurations get defaults here.
+            MeteorConfig[] meteorDefaults = MeteorConfig.CreateDefaults();
+            if (meteors != null)
+                for (int i = 0; i < meteors.Length; i++)
+                    if (meteors[i] != null && meteors[i].lateWeightMultiplier == -1f)
+                        meteors[i].lateWeightMultiplier = i < meteorDefaults.Length ? meteorDefaults[i].lateWeightMultiplier : 1f;
+            derivedPrices.initialized = true;
+        }
 
         public static GameConfig CreateDefault() => CreateInstance<GameConfig>();
     }
@@ -179,11 +198,13 @@ namespace ProjectMeteor
     [Serializable]
     public class WaveConfig
     {
-        [Tooltip("게임 시작 후 첫 웨이브까지 (초)")] public float firstWaveDelay = 25f;
-        [Tooltip("웨이브 간격 (초)")] [Min(1f)] public float waveInterval = 300f;
-        [Tooltip("1웨이브 운석 수")] public int baseMeteorCount = 3;
-        [Tooltip("웨이브마다 늘어나는 운석 수")] public int meteorCountGrowth = 1;
-        public int maxMeteorCount = 24;
+        public const float DefaultEventMinimumSeconds = 600f;
+        public const float DefaultEventMaximumSeconds = 1200f;
+        [HideInInspector] [Tooltip("게임 시작 후 첫 웨이브까지 (초)")] public float firstWaveDelay = 25f;
+        [HideInInspector] [Tooltip("웨이브 간격 (초)")] [Min(1f)] public float waveInterval = 300f;
+        [HideInInspector] [Tooltip("1웨이브 운석 수")] public int baseMeteorCount = 3;
+        [HideInInspector] [Tooltip("웨이브마다 늘어나는 운석 수")] public int meteorCountGrowth = 1;
+        [HideInInspector] public int maxMeteorCount = 24;
         [Tooltip("한 웨이브의 운석이 이 시간(초) 안에 흩어져 생성됨")] public float spawnSpreadSeconds = 12f;
         [Tooltip("운석대 반각 (도). 웨이브마다 정한 중심 방향에서 이 각도 안에서만 생성. 180 = 완전 무작위(운석대 없음)")]
         [Range(0f, 180f)] public float beltHalfAngleDeg = 25f;
@@ -191,11 +212,34 @@ namespace ProjectMeteor
         public float spawnAltitude = 8000f;
         [Tooltip("0이면 매번 다른 시드, 0이 아니면 같은 웨이브 재현")] public int randomSeed = 0;
 
-        public int CountForWave(int wave)
+        [Min(0f)] public float firstEventDelayMin = DefaultEventMinimumSeconds, firstEventDelayMax = DefaultEventMaximumSeconds;
+        [Min(0f)] public float eventIntervalMin = DefaultEventMinimumSeconds, eventIntervalMax = DefaultEventMaximumSeconds;
+        [Min(1)] public int eventMeteorMin = 1, eventMeteorMax = 3;
+        public int eventMeteorGrowth = 0;
+        [Min(1)] public int eventMeteorCap = 3;
+        [Tooltip("초기 가중치에서 후기 배율까지 선형으로 바뀌는 게임 시간(초)")] [Min(0f)] public float sizeWeightRampSeconds = 5400f;
+
+        public double PickDelay(System.Random random, bool first)
         {
-            int n = baseMeteorCount + meteorCountGrowth * Mathf.Max(0, wave - 1);
-            return Mathf.Clamp(n, 1, Mathf.Max(1, maxMeteorCount));
+            double low = first ? firstEventDelayMin : eventIntervalMin;
+            double high = first ? firstEventDelayMax : eventIntervalMax;
+            if (double.IsNaN(low) || double.IsInfinity(low) || double.IsNaN(high) || double.IsInfinity(high)
+                || low < 0 || high < 0 || (!first && (!(low > 0) || !(high > 0))))
+            { low = DefaultEventMinimumSeconds; high = DefaultEventMaximumSeconds; }
+            if (low > high) { double swap = low; low = high; high = swap; }
+            return low + random.NextDouble() * (high - low);
         }
+
+        public int CountForEvent(System.Random random, int eventNumber)
+        {
+            long growth = (long)eventMeteorGrowth * Math.Max(0L, (long)eventNumber - 1);
+            long cap = Math.Max(1, eventMeteorCap);
+            long low = Math.Max(1L, Math.Min(cap, eventMeteorMin + growth));
+            long high = Math.Max(1L, Math.Min(cap, eventMeteorMax + growth));
+            if (low > high) { long swap = low; low = high; high = swap; }
+            return (int)(low + (long)(random.NextDouble() * (high - low + 1)));
+        }
+
     }
 
     /// <summary>
@@ -221,15 +265,37 @@ namespace ProjectMeteor
         [Tooltip("운석 구체 반지름 (m)")] public float visualRadius = 1.2f;
         [Tooltip("격추 시 떨어뜨리는 파편(자원) 수량")] public int debrisAmount = 15;
         [Tooltip("웨이브에서 이 크기가 선택될 상대 가중치")] public float spawnWeight = 6f;
-        [Tooltip("이 웨이브부터 등장")] public int firstWave = 1;
+        [HideInInspector] [Tooltip("이전 설정 이행용 등장 웨이브")] public int firstWave = 1;
+
+        [Tooltip("이 게임 시간(초)부터 등장. 기본은 모든 크기가 처음부터 후보")] [Min(0f)] public double minimumGameSeconds = 0;
+        // -1 marks a missing field in an older serialized meteor; migration 34 initializes it.
+        [Tooltip("시간 곡선 끝의 생성 가중치 배율. 0은 후반 생성 중단")] [Min(0f)] public float lateWeightMultiplier = -1f;
+
+        public double EventWeight(double gameAge, double rampSeconds)
+        {
+            if (!(spawnWeight > 0f) || float.IsInfinity(spawnWeight)) return 0;
+            double age = double.IsNaN(gameAge) ? 0 : Math.Max(0, gameAge);
+            double gate = double.IsNaN(minimumGameSeconds) ? 0 : Math.Max(0, minimumGameSeconds);
+            if (age < gate) return 0;
+            double late = lateWeightMultiplier == -1f || float.IsNaN(lateWeightMultiplier) || float.IsInfinity(lateWeightMultiplier) ? 1 : Math.Max(0, lateWeightMultiplier);
+            double t = rampSeconds > 0 && !double.IsInfinity(rampSeconds) ? Math.Min(1, age / rampSeconds) : 1;
+            return spawnWeight * (1 + (late - 1) * t);
+        }
+
+        internal static MeteorConfig[] CreateImportDefaults()
+        {
+            MeteorConfig[] values = CreateDefaults();
+            foreach (MeteorConfig value in values) value.lateWeightMultiplier = -1f;
+            return values;
+        }
 
         public static MeteorConfig[] CreateDefaults()
         {
             return new[]
             {
-                new MeteorConfig { label = "Small",  health = 25f,  damageRadius = 8f,  fallSpeed = 45f, planetDamage = 25f,  visualRadius = 1.2f, debrisAmount = 15,  spawnWeight = 6f, firstWave = 1 },
-                new MeteorConfig { label = "Medium", health = 120f, damageRadius = 16f, fallSpeed = 30f, planetDamage = 80f,  visualRadius = 2.5f, debrisAmount = 55,  spawnWeight = 3f, firstWave = 2 },
-                new MeteorConfig { label = "Large",  health = 400f, damageRadius = 30f, fallSpeed = 20f, planetDamage = 220f, visualRadius = 5f,   debrisAmount = 200, spawnWeight = 1f, firstWave = 4 },
+                new MeteorConfig { label = "Small",  health = 25f,  damageRadius = 8f,  fallSpeed = 45f, planetDamage = 25f,  visualRadius = 1.2f, debrisAmount = 15,  spawnWeight = 6f, firstWave = 1, lateWeightMultiplier = .5f },
+                new MeteorConfig { label = "Medium", health = 120f, damageRadius = 16f, fallSpeed = 30f, planetDamage = 80f,  visualRadius = 2.5f, debrisAmount = 55,  spawnWeight = 3f, firstWave = 2, lateWeightMultiplier = 1f },
+                new MeteorConfig { label = "Large",  health = 400f, damageRadius = 30f, fallSpeed = 20f, planetDamage = 220f, visualRadius = 5f,   debrisAmount = 200, spawnWeight = 1f, firstWave = 4, lateWeightMultiplier = 3f },
             };
         }
     }
@@ -282,7 +348,7 @@ namespace ProjectMeteor
     [Serializable]
     public class NukeConfig
     {
-        public int buildCost = 600;
+        public int buildCost = 6510;
         public float energyConsumption = 30f;
         public float hatchOpenDegrees = 110f;
         public float stowDepth = 3.77f;
@@ -290,7 +356,7 @@ namespace ProjectMeteor
         public float range = 3000f;
         public float blastRadius = 400f;
         public int minimumTargets = 3;
-        public int warheadCost = 200;
+        public int warheadCost = 2170;
         public float missileSpeed = 300f;
         public float largeDamage = 300f;
         public float survivorHealthFloor = 1f;
@@ -311,7 +377,7 @@ namespace ProjectMeteor
         public Color exhaustColor = new Color(1f, .35f, .06f, 1f);
         public float trailSeconds = 1.2f;
         public float trailWidth = 2f;
-        public int buildWood = 100;
+        public int buildWood = 1085;
         public float shipDamage = 300f;
     }
 
@@ -353,7 +419,7 @@ namespace ProjectMeteor
     public class ShieldConfig
     {
         [Tooltip("전력 소비량 (항상)")] public float energyConsumption = 15f;
-        [Tooltip("돔 반지름 (m). 건물 위치가 중심")] [Min(1f)] public float radius = 30f;
+        [Tooltip("돔 반지름 (m). 건물 위치가 중심")] [Min(1f)] public float radius = 80f;
         [Tooltip("보호막 최대 체력. 중형 운석(체력 120) 3개를 막고 4번째는 뚫리는 정도 (400)")] [Min(1f)] public float maxHp = 400f;
         [Tooltip("마지막 충돌 뒤 이 시간(초) 동안 충돌이 없으면 회복이 시작된다 (효율과 무관한 실시간)")] [Min(0f)] public float regenDelaySeconds = 3f;
         [Tooltip("회복 속도 (보호막 체력/초, 전력 효율 100% 기준. 실제 = 이 값 x 효율)")] [Min(0f)] public float regenPerSecond = 20f;
@@ -479,7 +545,8 @@ namespace ProjectMeteor
     {
         [Tooltip("전선 최대 길이 (m): 두 전선 고정점 사이 직선거리, 경계 포함 (100m 는 되고 100.1m 는 안 된다). 양 끝이 모두 송전탑이면 pylonMaxLength")] [Min(0f)] public float maxLength = 100f;
         [Tooltip("송전탑 - 송전탑 전선의 최대 길이 (m)")] [Min(0f)] public float pylonMaxLength = 300f;
-        [Tooltip("전선 비용: 이 길이(m)마다 자원 1, 올림 (25m 이하 1 / 26m 2 / 50m 2 / 100m 4)")] [Min(1f)] public float metersPerCost = 25f;
+        [Tooltip("전선 원단위 길이(m). ceil(길이/이 값)에 costScaleTwentieths/20을 곱해 올림한 나무를 차감")] [Min(0.01f)] public float metersPerCost = 25f;
+        [Min(0)] public int costScaleTwentieths = 217; // 20 = original price; ceil(original units * scale / 20).
         [Tooltip("일반 건물(송수신기 포함)에 이을 수 있는 전선 수")] [Min(0)] public int buildingCapacity = 1;
         [Tooltip("송전탑에 이을 수 있는 전선 수 (근접 자동 연결은 세지 않는다)")] [Min(0)] public int pylonCapacity = 4;
         [Tooltip("전선 기둥 Mk1 에 이을 수 있는 전선 수")] [Min(0)] public int poleCapacityMk1 = 4;
@@ -538,7 +605,7 @@ namespace ProjectMeteor
     public class SpaceshipConfig
     {
         // ── 명세로 정해진 값 ─────────────────────────────────
-        [Tooltip("우주선 건조 비용 (자원). 건조소에서 E 로 건조할 때 즉시 차감한다 (건조소 자체의 건설 비용은 build.launchPadCost). 우주선은 1대만 있다")] [Min(0)] public int buildCost = 250;
+        [Tooltip("우주선 건조 비용 (자원). 건조소에서 E 로 건조할 때 즉시 차감한다 (건조소 자체의 건설 비용은 build.launchPadCost). 우주선은 1대만 있다")] [Min(0)] public int buildCost = 2713;
         [Tooltip("탑승 거리 (m): 플레이어가 우주선의 Socket_Board 에서 이 거리 안에 있으면 E 로 탑승한다")] [Min(0f)] public float boardRange = 5f;
         [Tooltip("'천체 근처' 범위 (m, 천체 지표로부터의 고도). 이 안에서는 가장 가까운 천체의 중력이 적용되고, 속도 상한이 아래 nearMaxSpeed 이며, 수평 자동 보정이 동작하고, 그 천체의 지표를 기준으로 속도를 잰다")] [Min(0f)] public float nearAltitude = 500f;
         [Tooltip("천체 근처(지표 500m 이내)의 최고 속도 (m/s, 가장 가까운 천체의 지표 기준 상대 속도)")] [Min(1f)] public float nearMaxSpeed = 150f;
@@ -587,7 +654,7 @@ namespace ProjectMeteor
         // ── 제안값: 배기 · 세계 경계 (명세에 없음) ────────────────
         [Tooltip("배기 효과의 초당 입자 수 최댓값 (추력 100% 일 때, 배기구 하나당). 추력에 비례해 줄어든다")] [Min(0f)] public float exhaustMaxRate = 140f;
         [Tooltip("세계 중심에서 이 거리(m)를 넘으면 우주선이 더 나가지 못한다 (부드러운 경계: 넘어서려는 속도 성분을 없앤다). 좌표 정밀도(float 한 칸)를 지키기 위한 임시 경계다 - 보고서의 '먼 거리 이동' 방안 참고")] [Min(1000f)] public float worldLimit = 40000f;
-        public int buildWood = 100;
+        public int buildWood = 1085;
     }
 
     [Serializable]
@@ -595,25 +662,25 @@ namespace ProjectMeteor
     {
         [Tooltip("플레이어로부터 건설/선택 가능한 최대 거리 (m)")] public float buildRange = 30f;
         [Tooltip("건물별 점유 반경과 여백 (에셋 연결 3단계). 예전의 전역 최소 간격 8m 를 대신한다")] public FootprintConfig footprint = new FootprintConfig();
-        public int extractorCost = 60;
-        public int turretCost = 80;
-        [Tooltip("미사일 발사대 건설 비용 (2차 4단계)")] public int missileLauncherCost = 120;
-        [Tooltip("레이저 건설 비용 (2차 4단계)")] public int laserCost = 100;
-        [Tooltip("보호막 발생기 건설 비용 (2차 4단계)")] public int shieldGeneratorCost = 150;
-        [Tooltip("레이더 건설 비용 (2차 5단계)")] public int radarCost = 90;
-        [Tooltip("송전탑 건설 비용 (2차 6단계). 전선은 비용이 없으므로(0) 전선보다 비싸다. 추출기(60)보다 비싸고 포탑(80)보다 싸게 70")] public int pylonCost = 70;
-        [Tooltip("우주선 건조소(예전의 로켓 발사대) 건설 비용 (2차 8단계). 레이저(100)와 같은 수준. 우주선을 건조하는 비용은 spaceship.buildCost")] public int launchPadCost = 100;
-        [Tooltip("송신기 건설 비용 (2차 9단계). 송전탑(70)보다 비싸게 200")] public int transmitterCost = 200;
-        [Tooltip("수신기 건설 비용 (2차 9단계). 송전탑(70)보다 비싸게 200")] public int receiverCost = 200;
-        [Tooltip("전선 기둥 Mk1 건설 비용 (3차 3단계, 제안값 - 사람이 정한다). 연결 4개. Mk1 < Mk2 < Mk3. 전선 비용은 길이 25m 당 1")] public int wirePoleMk1Cost = 20;
-        [Tooltip("전선 기둥 Mk2 건설 비용 (3차 3단계, 제안값). 연결 7개")] public int wirePoleMk2Cost = 40;
-        [Tooltip("전선 기둥 Mk3 건설 비용 (3차 3단계, 제안값). 연결 10개")] public int wirePoleMk3Cost = 70;
-        public int extractorTier2Cost = 240;
-        public int extractorTier3Cost = 720;
-        public int extractorWood = 20, extractorTier2Wood = 80, extractorTier3Wood = 240;
-        public int turretWood = 20, missileLauncherWood = 20, laserWood = 10, shieldGeneratorWood = 30;
-        public int radarWood = 30, pylonWood = 50, launchPadWood = 60, transmitterWood = 40, receiverWood = 40;
-        public int wirePoleMk1Wood = 15, wirePoleMk2Wood = 30, wirePoleMk3Wood = 50;
+        public int extractorCost = 651;
+        public int turretCost = 868;
+        [Tooltip("미사일 발사대 건설 비용 (2차 4단계)")] public int missileLauncherCost = 1302;
+        [Tooltip("레이저 건설 비용 (2차 4단계)")] public int laserCost = 1085;
+        [Tooltip("보호막 발생기 건설 비용 (2차 4단계)")] public int shieldGeneratorCost = 1628;
+        [Tooltip("레이더 건설 비용 (2차 5단계)")] public int radarCost = 977;
+        [Tooltip("송전탑 건설 비용 총점. 나무 성분은 pylonWood, 광석은 차액")] public int pylonCost = 760;
+        [Tooltip("우주선 건조소 건설 비용 총점. 별도 우주선 건조 비용은 spaceship.buildCost")] public int launchPadCost = 1085;
+        [Tooltip("송신기 건설 비용 총점")] public int transmitterCost = 2170;
+        [Tooltip("수신기 건설 비용 총점")] public int receiverCost = 2170;
+        [Tooltip("전선 기둥 Mk1 건설 비용 (3차 3단계, 제안값 - 사람이 정한다). 연결 4개. Mk1 < Mk2 < Mk3. 전선 비용은 wire의 길이 단위·배율 설정 사용")] public int wirePoleMk1Cost = 217;
+        [Tooltip("전선 기둥 Mk2 건설 비용 (3차 3단계, 제안값). 연결 7개")] public int wirePoleMk2Cost = 434;
+        [Tooltip("전선 기둥 Mk3 건설 비용 (3차 3단계, 제안값). 연결 10개")] public int wirePoleMk3Cost = 760;
+        public int extractorTier2Cost = 2604;
+        public int extractorTier3Cost = 7812;
+        public int extractorWood = 217, extractorTier2Wood = 868, extractorTier3Wood = 2604;
+        public int turretWood = 217, missileLauncherWood = 217, laserWood = 109, shieldGeneratorWood = 326;
+        public int radarWood = 326, pylonWood = 543, launchPadWood = 651, transmitterWood = 434, receiverWood = 434;
+        public int wirePoleMk1Wood = 163, wirePoleMk2Wood = 326, wirePoleMk3Wood = 543;
     }
 
     /// <summary>
@@ -703,8 +770,8 @@ namespace ProjectMeteor
     [Serializable]
     public class EconomyConfig
     {
-        public int startingResources = 400;
-        public int startingWood = 150;
+        public int startingResources = 684;
+        public int startingWood = 250;
     }
 
     [Serializable]
@@ -754,6 +821,8 @@ namespace ProjectMeteor
         /// 1920x1080 캔버스에서 목록 5줄(패널 최대 10줄)까지가 조준 패널(y 460~)과 겹치지 않는 가장 큰 값이다 (y 124~440). 6줄부터는 겹친다 (HudLayoutTests 가 0~5 전부에서 4개 해상도의 겹침 0 을 단정한다).
         /// </summary>
         public const int ShieldListLimit = 5;
+
+        [Tooltip("운석 이벤트 패널 글자 크기")] [Range(10, 40)] public int waveFontSize = 24;
 
         [Tooltip("보호막 재가동 목록의 최대 줄 수 (0~5). 재가동 중인 보호막이 이보다 많으면 남은 시간이 짧은 순서로 이만큼만 보이고 나머지는 '외 k기' 한 줄로 줄인다. 5 가 넘는 값은 5 로 본다 - 6줄부터 상태 패널이 조준 건물 정보 패널과 겹친다")] [Range(0, ShieldListLimit)] public int shieldListMaxLines = 4;
         [Tooltip("상태 패널 최소 가로 (px). 패널은 가장 긴 줄의 글자를 잰 너비에 맞춰 이 값과 아래 최대 가로 사이에서 늘고 줄어든다 (보호막이 없으면 낙하 구역 줄(약 520px)이 가장 길다)")] [Min(200f)] public float statusPanelWidth = 580f;

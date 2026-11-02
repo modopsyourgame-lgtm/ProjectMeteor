@@ -41,32 +41,38 @@ namespace ProjectMeteor.Tests
             // 9단계 갱신: 8단계에는 발사대 외 모든 건물이 NotAllowedOnBody 로 거부됐다. 이제 건물 종류 전부(3차 3단계의 전선 기둥 Mk1~Mk3 를 더해 13개) Ok 이고 소행성의 자식으로 지어지며 비용은 행성 위와 같다.
             Asteroid a = world.AsteroidNamed("H1");
             world.SetSky(500.0);
-            world.Fund(2500, 2500);
+            world.Drain(); // Geometry fixture: prepare exactly one kind at a time, within default slots.
             PlayerController p = world.SpawnPlayer(Vector3.up);
             p.EnterBody(a, StartDirection);
             Ray aim = AimAhead(p, a, 12f, out Vector3 target);
             BuildingService svc = world.Gm.Buildings;
-            int wallet = world.Gm.Wallet.Amount;
+            int wallet = 0; // Sum of exact per-kind preparations for the actual payment ledger.
 
             var results = new List<string>();
             foreach (BuildingKind kind in System.Enum.GetValues(typeof(BuildingKind)))
             {
+                ResourceCost evaluationCost = svc.CostOf(kind);
+                world.SetFunds(evaluationCost.Wood, evaluationCost.Ore);
+                ResourceCost beforeEvaluation = world.Gm.Wallet.Balance;
                 Placement placement = svc.Evaluate(aim, p.transform.position, p.transform.forward, kind);
                 Assert.AreSame(a, placement.Body, kind + ": 조준한 천체는 소행성");
                 Assert.AreEqual(PlaceResult.Ok, placement.Result, kind + ": 소행성 위에도 지을 수 있다 (9단계)");
                 Assert.IsTrue(placement.IsValid);
                 Assert.IsTrue(BuildingRules.AllowedOn(kind, a), kind.ToString());
                 Assert.AreEqual(string.Empty, BuildingRules.DenyReason(kind, a), kind.ToString());
+                Assert.AreEqual(beforeEvaluation,world.Gm.Wallet.Balance,kind + ": 판정은 지출이 없다");
                 results.Add(kind + "=" + placement.Result);
             }
             Assert.AreEqual(0, Building.All.Count, "판정만 했으므로 건물은 아직 없다");
-            Assert.AreEqual(wallet, world.Gm.Wallet.Amount, "판정은 지출이 없다");
+            world.Drain();
 
             // 종류마다 다른 자리(앞쪽으로 24m 간격: 에셋 연결 3단계에서 12m -> 24m, 가장 큰 발사대 점유 반경 10.7 둘 + 여백 1.0 = 22.4m 이상)에 실제로 짓는다: 소행성의 자식, 비용 = 행성 위와 같은 설정 값
             int spent = 0;
             int i = 0;
             foreach (BuildingKind kind in System.Enum.GetValues(typeof(BuildingKind)))
             {
+                ResourceCost preparation = svc.CostOf(kind);
+                world.SetFunds(preparation.Wood,preparation.Ore); wallet += preparation.Total;
                 PlayerController walker = p;
                 walker.EnterBody(a, Quaternion.AngleAxis(i * 34f / a.Radius * Mathf.Rad2Deg, Vector3.right) * StartDirection);
                 Ray ray = AimAhead(walker, a, 6f, out Vector3 spot);
@@ -82,11 +88,13 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(svc.CostOf(kind).Total, before - world.Gm.Wallet.Amount, kind + ": 비용은 행성 위와 같은 설정 값");
                 Assert.AreEqual(beforeBalance - svc.CostOf(kind), world.Gm.Wallet.Balance);
                 Assert.That(Vector3.Distance(built.transform.position, placement.Point), Is.LessThan(0.01f));
+                Assert.AreEqual(ResourceCost.Zero,world.Gm.Wallet.Balance,kind + ": exact prepared pair paid once");
                 spent += before - world.Gm.Wallet.Amount;
                 i++;
             }
             Assert.AreEqual(System.Enum.GetValues(typeof(BuildingKind)).Length, Building.All.Count);
             Assert.AreEqual(wallet - spent, world.Gm.Wallet.Amount);
+            Assert.AreEqual(30,world.Gm.Inventory.StorageCount); Assert.AreEqual(9,world.Gm.Inventory.HotbarCount);
             Metric.Log("소행성 위 건설 규칙(H1, 9단계): " + string.Join(", ", results) + $", 건물 종류 {Building.All.Count}개 전부 소행성의 자식으로 지어졌고 지출 합계 {spent} (비용은 행성 위와 같은 설정 값), 8단계에는 발사대만 허용이었다");
         }
 
@@ -123,19 +131,24 @@ namespace ProjectMeteor.Tests
         [Test]
         public void OnThePlanet_EveryBuildingIsStillAllowed_AndTheRuleOnlyLooksAtTheBodyKind()
         {
-            world.Fund(2500, 2500);
+            world.Drain();
             BuildingService svc = world.Gm.Buildings;
             int i = 0;
             var lines = new List<string>();
             foreach (BuildingKind kind in System.Enum.GetValues(typeof(BuildingKind)))
             {
+                ResourceCost price = svc.CostOf(kind); world.SetFunds(price.Wood,price.Ore);
+                ResourceCost before = world.Gm.Wallet.Balance;
                 Vector3 dir = TestWorld.Dir(20f + 30f * i++, 15f);
                 Placement placement = svc.EvaluateAt(world.SurfacePoint(dir), Vector3.forward, null, kind);
                 Assert.AreEqual(PlaceResult.Ok, placement.Result, kind + ": 행성 위는 전부 허용 (기존 동작 불변)");
                 Assert.AreSame(world.Planet, placement.Body);
                 Assert.IsTrue(BuildingRules.AllowedOn(kind, world.Planet));
+                Assert.AreEqual(before,world.Gm.Wallet.Balance,kind + ": evaluating a kind does not pay it");
                 lines.Add(kind + "=Ok");
             }
+
+            Assert.AreEqual(30,world.Gm.Inventory.StorageCount); Assert.AreEqual(9,world.Gm.Inventory.HotbarCount);
 
             // 행성도 소행성도 아닌 일반 천체(테스트용 바위)와 천체 없음(null)도 전부 허용 (9단계: 규칙은 모든 천체에 모든 건물)
             var rockGo = new GameObject("rock");
@@ -199,7 +212,7 @@ namespace ProjectMeteor.Tests
             var input = new FakeInput();
             GameInput.Source = input;
             world.CreateCamera();
-            world.Fund(2500, 2500);
+            world.Drain();
             world.Planet.RotationSpeedDeg = 0f;
             Asteroid a = world.AsteroidNamed("L1");
             world.SetSky(300.0);
@@ -222,9 +235,10 @@ namespace ProjectMeteor.Tests
                 BuildingKind.WirePoleMk1, BuildingKind.WirePoleMk2, BuildingKind.WirePoleMk3, BuildingKind.ExtractorTier2, BuildingKind.ExtractorTier3,
             };
             var log = new List<string>();
-            int wallet = world.Gm.Wallet.Amount;
+            int wallet = 0;
             for (int i = 0; i < keys.Length; i++)
             {
+                ResourceCost price = world.Gm.Buildings.CostOf(kinds[i]); world.SetFunds(price.Wood,price.Ore); wallet += price.Total;
                 player.EnterBody(a, Quaternion.AngleAxis(i * 34f / a.Radius * Mathf.Rad2Deg, Vector3.right) * StartDirection); // 종류마다 다른 자리 (24m 간격 > 가장 큰 쌍의 필요 거리 22.4m, 에셋 연결 3단계에서 14m -> 24m)
                 yield return null;
                 input.NumberPressed = keys[i];
@@ -250,9 +264,11 @@ namespace ProjectMeteor.Tests
                 Assert.AreSame(a, built.Body, "소행성의 자식");
                 Assert.AreEqual(world.Gm.Buildings.CostOf(kinds[i]).Total, before - world.Gm.Wallet.Amount, "비용");
                 Assert.AreEqual(beforeBalance - world.Gm.Buildings.CostOf(kinds[i]), world.Gm.Wallet.Balance);
+                Assert.AreEqual(ResourceCost.Zero,world.Gm.Wallet.Balance,"each actual menu click pays the exact prepared kind once");
                 log.Add(keys[i] + "=" + kinds[i]);
             }
             Assert.AreEqual(keys.Length, Building.All.Count);
+            Assert.AreEqual(30,world.Gm.Inventory.StorageCount); Assert.AreEqual(9,world.Gm.Inventory.HotbarCount);
             Assert.IsFalse(world.Gm.ToastVisible && world.Gm.ToastText == BuildingRules.NotAllowedMessage, "거부 알림은 없다");
             Metric.Log($"소행성 위 건설 메뉴(L1, 9단계): 키 {string.Join(" ", keys)} 건물 {keys.Length}종 모두 유령 초록 + 좌클릭 설치 ({string.Join(", ", log)}), 총 지출 {wallet - world.Gm.Wallet.Amount}");
         }

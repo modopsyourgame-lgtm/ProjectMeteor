@@ -379,13 +379,13 @@ namespace ProjectMeteor.Tests
             Assert.Greater(pylon.radius, widestPair, "가장 큰 건물 둘이 점유를 맞대고 있어도(" + widestPair + "m) 송전탑 연결 반경이 더 넓다");
             Assert.Less(pylon.linkWidth, fx.wireWidth, "연결선은 전선(0.12)보다 가늘다");
 
-            Assert.AreEqual(70, build.pylonCost);
+            Assert.AreEqual(760, build.pylonCost);
             Assert.Greater(build.pylonCost, build.extractorCost, "추출기(60)보다 비싸다");
             Assert.Less(build.pylonCost, build.turretCost, "포탑(80)보다 싸다");
             // 3차 3단계: 전선에 비용이 생겼다 (25m 당 1, 올림). 그래도 가장 긴 전선(송전탑끼리 300m = 12)보다 송전탑이 훨씬 비싸다 (PlayMode 에서 실제 지출로 확인)
-            int longestWire = WireMath.Cost(wire.pylonMaxLength, wire.metersPerCost);
-            Assert.AreEqual(12, longestWire, "송전탑끼리 300m 전선 = 자원 12");
-            Assert.AreEqual(4, WireMath.Cost(wire.maxLength, wire.metersPerCost), "일반 전선 100m = 자원 4");
+            int longestWire = WireMath.Cost(wire.pylonMaxLength, wire.metersPerCost, wire.costScaleTwentieths);
+            Assert.AreEqual(131, longestWire, "송전탑끼리 300m 전선 = 나무 131");
+            Assert.AreEqual(44, WireMath.Cost(wire.maxLength, wire.metersPerCost, wire.costScaleTwentieths), "일반 전선 100m = 나무 44");
             Assert.Greater(build.pylonCost, longestWire, "가장 긴 전선보다 송전탑이 더 비싸다");
 
             Assert.AreEqual(6, (int)BuildingKind.Pylon, "BuildingKind: ... Radar 5, Pylon 6");

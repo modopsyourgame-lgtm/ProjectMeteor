@@ -529,7 +529,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(WireCheck.Ok, build.WirePreviewCheck, "포탑 - 수신기: 이을 수 있다");
             string wireInfo = ExpectedWireInfo(build, maxLength);
             StringAssert.EndsWith(wireInfo, hud.MenuContent, "메뉴 맨 아래가 전선 미리보기 정보 줄");
-            StringAssert.Contains("최대 100m\n비용 나무 1 · 광석 0", wireInfo);   // 약 16m = 25m 이하 = 나무 1
+            StringAssert.Contains("최대 100m\n비용 나무 11 · 광석 0", wireInfo);   // 약 16m = 25m 이하 = 나무 11
             AssertTheMenuTextFits("포탑 첫 클릭");
 
             // 클릭을 취소하고 송신기를 첫 클릭: 수신기를 조준해도 Shift 를 누르지 않으면 일반 전선 미리보기다.
@@ -656,7 +656,7 @@ namespace ProjectMeteor.Tests
             string ok = ExpectedWireInfo(build, maxLength);
             StringAssert.EndsWith(ok, hud.MenuContent);
             StringAssert.DoesNotContain(warnTag, ok, "이을 수 있으면 경고색이 아니다");
-            StringAssert.Contains("최대 100m\n비용 나무 1 · 광석 0", ok, "약 16m = 25m 이하 = 나무 1");
+            StringAssert.Contains("최대 100m\n비용 나무 11 · 광석 0", ok, "약 16m = 25m 이하 = 나무 11");
             AssertTheMenuTextFits("정보 줄: 이을 수 있음");
             int writesOk = hud.MenuWriteCount;
             hud.RefreshNow();
@@ -698,7 +698,7 @@ namespace ProjectMeteor.Tests
             hud.RefreshNow();
             Assert.AreEqual(WireCheck.Funds, build.WirePreviewCheck, "지갑이 비었다");
             StringAssert.EndsWith(ExpectedWireInfo(build, maxLength), hud.MenuContent);
-            StringAssert.Contains(warnTag + "자원 부족 (필요 나무 1 · 광석 0)", hud.MenuContent);
+            StringAssert.Contains(warnTag + "자원 부족 (필요 나무 11 · 광석 0)", hud.MenuContent);
 
             // ⑤ 이미 전선으로 이어진 쌍을 다시 가리킨다
             world.Fund(100, 0);
@@ -745,10 +745,10 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(build.WirePreviewActive, "빈 땅을 가리키는 동안 전선 미리보기 정보가 있다");
             Assert.IsTrue(build.WirePreviewToGround);
             Assert.AreEqual(WireCheck.Ok, build.WirePreviewCheck, "기둥 자리가 유효하고 자원이 충분하다");
-            Assert.AreEqual(poleCost + new ResourceCost(1, 0), build.WirePreviewCost, "기둥 Mk1 값 + 전선(25m 이하 = 1)");
+            Assert.AreEqual(poleCost + new ResourceCost(11, 0), build.WirePreviewCost, "기둥 Mk1 값 + 전선(25m 이하 = 11)");
             string ok = ExpectedWireInfo(build, maxLength);
             StringAssert.EndsWith(ok, hud.MenuContent);
-            StringAssert.Contains("기둥 포함 비용 " + (poleCost + new ResourceCost(1, 0)), ok);
+            StringAssert.Contains("기둥 포함 비용 " + (poleCost + new ResourceCost(11, 0)), ok);
             StringAssert.Contains("최대 100m", ok, "자동으로 세우는 기둥 Mk1 은 송전탑이 아니라 최대 100m");
             AssertTheMenuTextFits("정보 줄: 빈 땅까지");
 
@@ -760,7 +760,7 @@ namespace ProjectMeteor.Tests
             hud.RefreshNow();
             Assert.AreEqual(WireCheck.Funds, build.WirePreviewCheck);
             StringAssert.EndsWith(ExpectedWireInfo(build, maxLength), hud.MenuContent);
-            StringAssert.Contains(warnTag + "자원 부족 (필요 " + (poleCost + new ResourceCost(1, 0)) + ")", hud.MenuContent);
+            StringAssert.Contains(warnTag + "자원 부족 (필요 " + (poleCost + new ResourceCost(11, 0)) + ")", hud.MenuContent);
             world.Fund(500, 500);
 
             // ③ 너무 길다: 시작 건물이 130m 뒤
@@ -794,7 +794,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(WireCheck.NoPlacement, build.WirePreviewCheck, "다른 건물과 너무 가까워 기둥을 세울 수 없다");
             StringAssert.Contains(warnTag + "자리 없음", hud.MenuContent);
             Assert.IsNotNull(blocker);
-            Metric.Log($"전선 미리보기 정보 줄(빈 땅): 이을 수 있음 '{ok}' / 자원 부족 · 너무 김 · 시작 건물 연결 가득 · 자리 없음 (경고색), 기둥 Mk1 {poleCost} + 전선 1 = {poleCost + new ResourceCost(1, 0)}");
+            Metric.Log($"전선 미리보기 정보 줄(빈 땅): 이을 수 있음 '{ok}' / 자원 부족 · 너무 김 · 시작 건물 연결 가득 · 자리 없음 (경고색), 기둥 Mk1 {poleCost} + 전선 11 = {poleCost + new ResourceCost(11, 0)}");
         }
 
         [UnityTest]
@@ -933,6 +933,7 @@ namespace ProjectMeteor.Tests
         public IEnumerator TheBuildMenu_ListsSeventeenTools_WithThreeExtractorTiersAndTheNewSemicolonQuoteKeys()
         {
             yield return Setup(asteroids: false);
+            world.SetFunds(868, 1736); // same affordability fixture: all poles and T2, but not T3
             GameInput.Source = new FakeInput();
             world.CreateCamera();
             var build = Gm.Player.GetComponent<BuildController>();
@@ -961,7 +962,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual("  [[]  전선 기둥 Mk2  <size=18>" + Gm.Buildings.CostOf(BuildingKind.WirePoleMk2) + "</size>", lines[13]);
             Assert.AreEqual("  []]  전선 기둥 Mk3  <size=18>" + Gm.Buildings.CostOf(BuildingKind.WirePoleMk3) + "</size>", lines[14]);
             Assert.AreEqual(cost.wirePoleMk1Cost, Gm.Buildings.CostOf(BuildingKind.WirePoleMk1).Total);
-            Assert.AreEqual(new ResourceCost(15, 5), Gm.Buildings.CostOf(BuildingKind.WirePoleMk1));
+            Assert.AreEqual(new ResourceCost(163, 54), Gm.Buildings.CostOf(BuildingKind.WirePoleMk1));
             Assert.Less(cost.wirePoleMk1Cost, cost.wirePoleMk2Cost, "Mk1 < Mk2");
             Assert.Less(cost.wirePoleMk2Cost, cost.wirePoleMk3Cost, "Mk2 < Mk3");
             StringAssert.EndsWith(Gm.Buildings.CostOf(BuildingKind.Extractor) + "</size>", lines[1]);

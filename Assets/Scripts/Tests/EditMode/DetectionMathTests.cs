@@ -52,7 +52,7 @@ namespace ProjectMeteor.Tests
             var turret = new TurretConfig();
             Assert.That(build.radarCost / (float)build.turretCost, Is.InRange(0.5f, 2f), "비용은 포탑(80)과 비슷한 수준");
             Assert.That(Rad.energyConsumption / turret.energyConsumption, Is.InRange(0.5f, 2f), "소비전력은 포탑(12)과 비슷한 수준");
-            Assert.AreEqual(90, build.radarCost);
+            Assert.AreEqual(977, build.radarCost);
             Assert.AreEqual(10f, Rad.energyConsumption);
             Metric.Log($"탐지 설정 기본값: 기본 탐지 고도 {Det.baseAltitude}m / 최대 {Det.maxAltitude}m / 레이더 구역 반지름 {Rad.zoneRadius}m / 레이더당 +{Rad.altitudeBonus}m / 레이더 비용 {build.radarCost} (포탑 {build.turretCost}) / 소비전력 {Rad.energyConsumption} (포탑 {turret.energyConsumption}) / HUD 마커 최대 {Det.hudMarkerMax}개 / 낙하 지점 표시 최대 {Det.impactMarkerMax}개");
         }

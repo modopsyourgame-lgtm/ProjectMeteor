@@ -47,6 +47,18 @@ namespace ProjectMeteor
             return units >= int.MaxValue ? int.MaxValue : (int)units;
         }
 
+        /// <summary>Scale the original rounded length cost exactly; 20 twentieths is the original price.</summary>
+        public static int Cost(double length, double metersPerCost, int scaleTwentieths)
+        {
+            if (scaleTwentieths <= 0 || !(length > 0.0) || !(metersPerCost > 0.0)) return 0;
+            double units = Math.Ceiling(length / metersPerCost);
+            if (double.IsNaN(units)) return 0;
+            // Saturate only the final scaled price, including custom scales below one.
+            if (units >= int.MaxValue * 20d / scaleTwentieths) return int.MaxValue;
+            long scaled = ((long)units * scaleTwentieths + 19) / 20;
+            return (int)scaled;
+        }
+
         /// <summary>최대 길이: 양 끝이 모두 송전탑이면 pylonMaxLength, 아니면 maxLength (송전탑 - 건물 · 기둥은 100m)</summary>
         public static double MaxLength(bool bothPylons, double maxLength, double pylonMaxLength) => bothPylons ? pylonMaxLength : maxLength;
 

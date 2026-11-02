@@ -132,7 +132,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(1, silo.PowerSatisfaction);
             world.Config.nuke.energyConsumption = 180;
             Assert.AreEqual(.5f, silo.PowerSatisfaction, .0001f);
-            Assert.AreEqual(600, world.Gm.Buildings.CostOf(BuildingKind.NukeSilo).Total);
+            Assert.AreEqual(6510, world.Gm.Buildings.CostOf(BuildingKind.NukeSilo).Total);
         }
     }
 }

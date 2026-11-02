@@ -546,8 +546,8 @@ namespace ProjectMeteor.Tests
             TestWorld w = TestWorld.Create(c =>
             {
                 Tweak(c);
-                c.wave.firstWaveDelay = 1f;     // 실제 웨이브 타이머가 곧 첫 웨이브를 시작한다
-                c.wave.waveInterval = 1e6f;     // 웨이브는 한 번만
+                c.wave.firstEventDelayMin = c.wave.firstEventDelayMax = 1f;     // 실제 웨이브 타이머가 곧 첫 웨이브를 시작한다
+                c.wave.eventIntervalMin = c.wave.eventIntervalMax = 1e6f;     // 웨이브는 한 번만
             }, withWaves: true, asteroids: asteroids);
             var index = new Dictionary<Meteor, int>();
             Trace t = null;

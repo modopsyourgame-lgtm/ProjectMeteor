@@ -94,8 +94,8 @@ namespace ProjectMeteor.Tests
             Assert.LessOrEqual(t.linkWidth, 0.15f, "가는 선의 상한 0.15m (송전탑 연결선 0.1m ~ 0.15m 범위)");
             Assert.GreaterOrEqual(t.linkWidth, pylon.linkWidth, "송전탑 연결선(0.1m)보다 가늘지 않다");
             Assert.AreEqual(0.5f, asteroid.extractorOutputMultiplier, "소행성 위 추출기 출력 = 행성 추출기 x 0.5");
-            Assert.AreEqual(200, build.transmitterCost, "송신기 200");
-            Assert.AreEqual(200, build.receiverCost, "수신기 200");
+            Assert.AreEqual(2170, build.transmitterCost, "송신기 2170");
+            Assert.AreEqual(2170, build.receiverCost, "수신기 2170");
             Assert.Greater(build.transmitterCost, build.pylonCost, "송전탑(70)보다 비싸다");
             Assert.Greater(build.receiverCost, build.pylonCost);
             Assert.Greater(build.transmitterCost, build.shieldGeneratorCost, "기존 시설 중 가장 비싼 보호막 발생기(150)보다도 비싸다");

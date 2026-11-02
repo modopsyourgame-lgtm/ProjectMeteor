@@ -16,8 +16,8 @@ namespace ProjectMeteor.Tests
         [Test]
         public void NoDetectedShipAndGameOverPreserveTheExistingIndependentGoldenText()
         {
-            Assert.AreEqual("웨이브 7\n운석 착탄까지 -", HudText.WavePanel(7, 1, 0, "", false, EtaKind.None, 0, false, 25, 0));
-            Assert.AreEqual("웨이브 7\n종료", HudText.WavePanel(7, 1, 0, "", true, EtaKind.Exact, 5, true, 25, 3));
+            Assert.AreEqual("운석 이벤트 7\n운석 착탄까지 -", HudText.WavePanel(7, 1, 0, "", false, EtaKind.None, 0, false, 25, 0));
+            Assert.AreEqual("운석 이벤트 7\n종료", HudText.WavePanel(7, 1, 0, "", true, EtaKind.Exact, 5, true, 25, 3));
         }
     }
 }

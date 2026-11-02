@@ -40,7 +40,7 @@ namespace ProjectMeteor.Tests
         void SetWallet(int amount)
         {
             // 작은 금액은 전선 경계 시험용 나무만, 큰 준비금은 총점을 보존해 두 성분을 마련한다.
-            world.SetFunds(amount <= 3 ? amount : amount / 2, amount <= 3 ? 0 : amount - amount / 2);
+            world.SetFunds(amount <= 33 ? amount : amount / 2, amount <= 33 ? 0 : amount - amount / 2);
         }
 
         /// <summary>플레이어를 세우고 전선 도구를 든 건설 컨트롤러 (프레임 없이 HandleWireClick 등을 직접 부르는 시험용)</summary>
@@ -108,12 +108,12 @@ namespace ProjectMeteor.Tests
 
         // ── 비용 · 길이 ─────────────────────────────────────────
 
-        [TestCase(24.9f, 1)]
-        [TestCase(25.1f, 2)]
-        [TestCase(26f, 2)]
-        [TestCase(50.1f, 3)]
-        [TestCase(99.9f, 4)]
-        public void TheWireCost_IsOneResourcePerStartedTwentyFiveMeters_RoundedUp(float meters, int expectedCost)
+        [TestCase(24.9f, 11)]
+        [TestCase(25.1f, 22)]
+        [TestCase(26f, 22)]
+        [TestCase(50.1f, 33)]
+        [TestCase(99.9f, 44)]
+        public void TheWireCost_ScalesEachRoundedTwentyFiveMeterLengthCost_AndRoundsUp(float meters, int expectedCost)
         {
             BuildController build = WireTool();
             Building a = world.SpawnBuilding(BuildingKind.Turret, Origin);
@@ -234,17 +234,17 @@ namespace ProjectMeteor.Tests
             BuildController build = WireTool();
             Building a = world.SpawnBuilding(BuildingKind.Turret, Origin);
             Building b = SpawnAt(BuildingKind.Turret, Origin, 40f);
-            SetAnchorDistance(a, b, 60f);   // 비용 3
-            SetWallet(2);
+            SetAnchorDistance(a, b, 60f);   // ceil(3 * 10.85) = 33
+            SetWallet(32);
 
             Click(build, a, b);
             Assert.IsFalse(Power.IsLinked(a, b));
-            Assert.AreEqual(2, Gm.Wallet.Amount, "모자라면 차감 0");
+            Assert.AreEqual(32, Gm.Wallet.Amount, "모자라면 차감 0");
             StringAssert.Contains("자원이 부족합니다", Gm.ToastText);
-            StringAssert.Contains("필요 나무 3", Gm.ToastText, "필요한 양을 알려 준다");
+            StringAssert.Contains("필요 나무 33", Gm.ToastText, "필요한 양을 알려 준다");
             Assert.AreSame(a, build.WireFirst, "거부되면 선택이 남는다");
 
-            SetWallet(3);
+            SetWallet(33);
             build.HandleWireClick(b);   // 선택이 남아 있으니 두 번째 건물만 다시 클릭한다
             Assert.IsTrue(Power.IsLinked(a, b), "정확히 비용만큼이면 이어진다: " + Gm.ToastText);
             Assert.AreEqual(0, Gm.Wallet.Amount);
@@ -283,8 +283,8 @@ namespace ProjectMeteor.Tests
             int wallet = Gm.Wallet.Amount;
             Click(build, p1, p2);
             Assert.IsTrue(Power.IsLinked(p1, p2), "송전탑끼리 240m 는 이어진다: " + Gm.ToastText);
-            Assert.AreEqual(10, Power.LinkBetween(p1, p2).Cost, "240m 안팎 = 자원 10");
-            Assert.AreEqual(wallet - 10, Gm.Wallet.Amount);
+            Assert.AreEqual(109, Power.LinkBetween(p1, p2).Cost, "240m 안팎 = ceil(10 * 10.85) = 나무 109");
+            Assert.AreEqual(wallet - 109, Gm.Wallet.Amount);
 
             Building turret = SpawnAt(BuildingKind.Turret, Origin, -120f);
             wallet = Gm.Wallet.Amount;
@@ -611,7 +611,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(WireCheck.Ok, build.WirePreviewCheck);
             Assert.IsFalse(build.WirePreviewToGround, "건물 조준");
             Assert.That(build.WirePreviewLength, Is.InRange(55.0, 65.0), "두 전선 고정점 사이 약 60m");
-            Assert.AreEqual(new ResourceCost(3, 0), build.WirePreviewCost, "60m = 자원 3");
+            Assert.AreEqual(new ResourceCost(33, 0), build.WirePreviewCost, "60m = 나무 33");
             Assert.IsNotNull(Gm.Wires.PreviewLine);
             Assert.IsTrue(Gm.Wires.PreviewLine.gameObject.activeSelf);
             Assert.AreSame(Gm.Catalog.wireMaterial, Gm.Wires.PreviewLine.sharedMaterial, "이을 수 있으면 청록 미리보기");
@@ -621,7 +621,7 @@ namespace ProjectMeteor.Tests
             input.FirePressed = false;
             Assert.IsNull(build.WireFirst, "연결하면 선택이 풀린다");
             Assert.IsTrue(Power.IsLinked(a, b));
-            Assert.AreEqual(wallet - 3, Gm.Wallet.Amount, "전선 비용 3");
+            Assert.AreEqual(wallet - 33, Gm.Wallet.Amount, "전선 비용 33");
             StringAssert.StartsWith("전선을 연결했습니다", Gm.ToastText);
             Assert.AreEqual(1, Gm.Wires.LineCount);
 
@@ -756,6 +756,7 @@ namespace ProjectMeteor.Tests
         [UnityTest]
         public IEnumerator TheKeysEqualsAndBrackets_SelectThePoleTools_AndALeftClickBuildsThem()
         {
+            world.SetFunds(1032, 379); // exact current Mk1+Mk2+Mk3 budget; all three paid clicks remain required
             var input = new FakeInput();
             GameInput.Source = input;
             world.CreateCamera();
@@ -846,7 +847,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(WireCheck.Ok, build.WirePreviewCheck);
             Assert.IsFalse(build.WirePreviewToGround);
             Assert.That(build.WirePreviewLength, Is.InRange(25.0, 35.0), "두 추출기 사이 약 30m");
-            Assert.AreEqual(new ResourceCost(2, 0), build.WirePreviewCost, "30m = 자원 2");
+            Assert.AreEqual(new ResourceCost(22, 0), build.WirePreviewCost, "30m = 나무 22");
             Assert.IsTrue(line.gameObject.activeSelf);
             Assert.AreSame(Gm.Catalog.wireMaterial, line.sharedMaterial, "청록");
             Assert.IsTrue(Gm.Wires.PreviewIsValid);
@@ -887,7 +888,7 @@ namespace ProjectMeteor.Tests
             yield return null;
             yield return null;
             Assert.AreEqual(WireCheck.Funds, build.WirePreviewCheck);
-            Assert.AreEqual(new ResourceCost(2, 0), build.WirePreviewCost, "필요한 비용은 그대로 보인다");
+            Assert.AreEqual(new ResourceCost(22, 0), build.WirePreviewCost, "필요한 비용은 그대로 보인다");
             Assert.AreSame(Gm.Catalog.wireInvalidMaterial, line.sharedMaterial);
             SetWallet(1000);
             yield return null;
@@ -901,7 +902,7 @@ namespace ProjectMeteor.Tests
             Assert.IsNull(build.WireFirst);
             Assert.IsFalse(build.WirePreviewActive, "선택이 없으면 판정도 없다");
             Assert.IsFalse(line.gameObject.activeSelf, "미리보기 선도 꺼진다");
-            Metric.Log("전선 미리보기 판정: 이을 수 있음(청록, 30m 비용 2) -> 대상이 가득 참(CapacityB 빨강, 클릭 거부 지출 0) -> 철거 후 청록 -> 자원 0(Funds 빨강) -> 자원 복구 청록 -> 선택 취소로 판정 해제");
+            Metric.Log("전선 미리보기 판정: 이을 수 있음(청록, 30m 비용 22) -> 대상이 가득 참(CapacityB 빨강, 클릭 거부 지출 0) -> 철거 후 청록 -> 자원 0(Funds 빨강) -> 자원 복구 청록 -> 선택 취소로 판정 해제");
         }
     }
 }

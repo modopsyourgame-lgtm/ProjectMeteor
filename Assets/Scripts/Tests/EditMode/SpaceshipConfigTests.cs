@@ -50,7 +50,7 @@ namespace ProjectMeteor.Tests
         public void TheSpecValues_AreTheDefaults()
         {
             var c = new SpaceshipConfig();
-            Assert.AreEqual(250, c.buildCost, "건조 비용 250");
+            Assert.AreEqual(2713, c.buildCost, "6차 실측 배수10.85를 옛총점250에 적용해 올림");
             Assert.AreEqual(5f, c.boardRange, "탑승 거리 5m");
             Assert.AreEqual(500f, c.nearAltitude, "천체 근처 = 지표에서 500m 이내");
             Assert.AreEqual(150f, c.nearMaxSpeed, "천체 근처 최고 속도 150m/s");
@@ -63,11 +63,11 @@ namespace ProjectMeteor.Tests
 
             // 건조소(예전의 로켓 발사대) 건설 비용은 그대로 100: 레이저(100)와 같은 수준이고 기존 시설 비용 범위(추출기 60 ~ 보호막 발생기 150) 안이다
             var build = new BuildConfig();
-            Assert.AreEqual(100, build.launchPadCost, "건조소 건설 비용은 그대로 100");
-            Assert.AreEqual(build.laserCost, build.launchPadCost, "레이저(100)와 같은 수준");
+            Assert.AreEqual(1085, build.launchPadCost, "6차 건조소 비용: 100의10.85배");
+            Assert.AreEqual(build.laserCost, build.launchPadCost, "같은 옛총점을 가진 레이저와 같은 비용");
             Assert.GreaterOrEqual(build.launchPadCost, build.extractorCost);
             Assert.LessOrEqual(build.launchPadCost, build.shieldGeneratorCost);
-            Assert.Greater(c.buildCost, build.launchPadCost, "우주선(250)은 건조소(100)보다 비싸다");
+            Assert.Greater(c.buildCost, build.launchPadCost, "우주선은 건조소보다 비싸다");
             Metric.Log($"우주선 설정 기본값(명세): 건조 {c.buildCost} (건조소 건설 {build.launchPadCost}), 탑승 거리 {c.boardRange}m, 천체 근처 {c.nearAltitude}m 이내, 최고 속도 {c.nearMaxSpeed} / {c.farMaxSpeed}m/s (부스트 x{c.boostSpeedMultiplier}), 착륙 경사 {c.landingMaxTiltDeg}도 / 속도 {c.landingMaxSpeed}m/s 이하, 감속 보조 {c.assistDefaultOn} · 수평 보정 {c.levelDefaultOn} 기본");
         }
 

@@ -52,7 +52,7 @@ namespace ProjectMeteor.Tests
             var input = new FakeInput();
             GameInput.Source = input;
             world.CreateCamera();
-            world.Fund(500, 500);
+            world.SetFunds(652, 3363); // exact combined missile + laser + shield budget for three paid input clicks
             PlayerController player = world.SpawnPlayer(Vector3.up);
             var build = player.GetComponent<BuildController>();
 
@@ -105,7 +105,7 @@ namespace ProjectMeteor.Tests
                 input.CancelPressed = false;
                 Assert.AreEqual(BuildTool.None, build.Tool);
             }
-            Metric.Log("건설 메뉴 4·5·6: " + string.Join(" / ", lines) + " (자원 1150 시작, 번호 키로 도구 선택 -> 유령 초록 -> 좌클릭 설치 -> 우클릭 취소)");
+            Metric.Log("건설 메뉴 4·5·6: " + string.Join(" / ", lines) + " (나무 652 / 광석 3363 시작, 번호 키로 도구 선택 -> 유령 초록 -> 좌클릭 설치 -> 우클릭 취소)");
         }
 
         [UnityTest]
@@ -162,12 +162,12 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(cfg.wirePoleMk1Cost, svc.CostOf(BuildingKind.WirePoleMk1).Total, "3차 3단계: 전선 기둥 Mk1");
             Assert.AreEqual(cfg.wirePoleMk2Cost, svc.CostOf(BuildingKind.WirePoleMk2).Total, "전선 기둥 Mk2");
             Assert.AreEqual(cfg.wirePoleMk3Cost, svc.CostOf(BuildingKind.WirePoleMk3).Total, "전선 기둥 Mk3");
-            Assert.AreEqual(new[] { 60, 80, 120, 100, 150, 90, 70, 100, 200, 200, 20, 40, 70 },
+            Assert.AreEqual(new[] { 651, 868, 1302, 1085, 1628, 977, 760, 1085, 2170, 2170, 217, 434, 760 },
                 new[] { cfg.extractorCost, cfg.turretCost, cfg.missileLauncherCost, cfg.laserCost, cfg.shieldGeneratorCost, cfg.radarCost, cfg.pylonCost, cfg.launchPadCost, cfg.transmitterCost, cfg.receiverCost, cfg.wirePoleMk1Cost, cfg.wirePoleMk2Cost, cfg.wirePoleMk3Cost });
             Assert.Less(cfg.wirePoleMk1Cost, cfg.wirePoleMk2Cost, "건설 비용 Mk1 < Mk2");
             Assert.Less(cfg.wirePoleMk2Cost, cfg.wirePoleMk3Cost, "Mk2 < Mk3");
 
-            var expectedPairs = new[] { new ResourceCost(20,40), new ResourceCost(20,60), new ResourceCost(20,100), new ResourceCost(10,90), new ResourceCost(30,120), new ResourceCost(30,60), new ResourceCost(50,20), new ResourceCost(60,40), new ResourceCost(40,160), new ResourceCost(40,160), new ResourceCost(15,5), new ResourceCost(30,10), new ResourceCost(50,20), new ResourceCost(100,500), new ResourceCost(80,160), new ResourceCost(240,480), ResourceCost.Zero };
+            var expectedPairs = new[] { new ResourceCost(217,434), new ResourceCost(217,651), new ResourceCost(217,1085), new ResourceCost(109,976), new ResourceCost(326,1302), new ResourceCost(326,651), new ResourceCost(543,217), new ResourceCost(651,434), new ResourceCost(434,1736), new ResourceCost(434,1736), new ResourceCost(163,54), new ResourceCost(326,108), new ResourceCost(543,217), new ResourceCost(1085,5425), new ResourceCost(868,1736), new ResourceCost(2604,5208), ResourceCost.Zero };
             var prefabs = new List<GameObject>();
             foreach (BuildingKind kind in System.Enum.GetValues(typeof(BuildingKind)))
             {
@@ -184,7 +184,7 @@ namespace ProjectMeteor.Tests
             Assert.IsNotNull(world.Catalog.missilePrefab.GetComponent<Missile>(), "미사일 프리팹");
             Assert.AreNotSame(prefabs[1], world.Catalog.missilePrefab);
 
-            // 신규 방어시설의 설치 비용은 기존 포탑(80)과 비슷한 수준 (0.5배 ~ 2배)
+            // 신규 방어시설의 설치 비용은 현재 포탑(868)과 비슷한 수준 (0.5배 ~ 2배)
             foreach (BuildingKind kind in NewKinds)
             {
                 float ratio = svc.CostOf(kind).Total / (float)cfg.turretCost;

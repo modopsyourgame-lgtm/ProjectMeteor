@@ -68,7 +68,7 @@ namespace ProjectMeteor.Tests
             var silo = GameSceneDecor.Spawn<NukeSilo>(gm, gm.Catalog.nukeSiloPrefab, up);
             var generator = GameSceneDecor.Spawn<Extractor>(gm, gm.Catalog.GetExtractorPrefab(5), GameSceneDecor.Offset(gm.Planet, up, 25, gm.Player.transform.right));
             Assert.IsTrue(gm.Wiring.TryConnect(generator, silo, out _));
-            TestWorld.Fund(gm.Wallet, 0, 200);
+            TestWorld.Fund(gm.Wallet, 0, 2170);
             for (int i = 0; i < 3; i++)
             {
                 Vector3 position = silo.LaunchSocket.position + up * 450 + silo.transform.right * (180 + (i - 1) * 20);

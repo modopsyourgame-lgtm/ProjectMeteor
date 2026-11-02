@@ -207,13 +207,163 @@ namespace ProjectMeteor.EditorTools
             {
                 if (c.map == null) c.map = new MapConfig();
             }),
+            new Step(34, "6차5단계: 실측 채집 기반 가격·운석 이벤트·80m 보호막. 옛 기본 쌍만 교체하고 custom 보존", c =>
+            {
+                var build = new BuildConfig();
+                CostPair(ref c.build.extractorCost, ref c.build.extractorWood, 60, 20, build.extractorCost, build.extractorWood);
+                CostPair(ref c.build.extractorTier2Cost, ref c.build.extractorTier2Wood, 240, 80, build.extractorTier2Cost, build.extractorTier2Wood);
+                CostPair(ref c.build.extractorTier3Cost, ref c.build.extractorTier3Wood, 720, 240, build.extractorTier3Cost, build.extractorTier3Wood);
+                CostPair(ref c.build.turretCost, ref c.build.turretWood, 80, 20, build.turretCost, build.turretWood);
+                CostPair(ref c.build.missileLauncherCost, ref c.build.missileLauncherWood, 120, 20, build.missileLauncherCost, build.missileLauncherWood);
+                CostPair(ref c.build.laserCost, ref c.build.laserWood, 100, 10, build.laserCost, build.laserWood);
+                CostPair(ref c.build.shieldGeneratorCost, ref c.build.shieldGeneratorWood, 150, 30, build.shieldGeneratorCost, build.shieldGeneratorWood);
+                CostPair(ref c.build.radarCost, ref c.build.radarWood, 90, 30, build.radarCost, build.radarWood);
+                CostPair(ref c.build.pylonCost, ref c.build.pylonWood, 70, 50, build.pylonCost, build.pylonWood);
+                CostPair(ref c.build.launchPadCost, ref c.build.launchPadWood, 100, 60, build.launchPadCost, build.launchPadWood);
+                CostPair(ref c.build.transmitterCost, ref c.build.transmitterWood, 200, 40, build.transmitterCost, build.transmitterWood);
+                CostPair(ref c.build.receiverCost, ref c.build.receiverWood, 200, 40, build.receiverCost, build.receiverWood);
+                CostPair(ref c.build.wirePoleMk1Cost, ref c.build.wirePoleMk1Wood, 20, 15, build.wirePoleMk1Cost, build.wirePoleMk1Wood);
+                CostPair(ref c.build.wirePoleMk2Cost, ref c.build.wirePoleMk2Wood, 40, 30, build.wirePoleMk2Cost, build.wirePoleMk2Wood);
+                CostPair(ref c.build.wirePoleMk3Cost, ref c.build.wirePoleMk3Wood, 70, 50, build.wirePoleMk3Cost, build.wirePoleMk3Wood);
+                var nuke = new NukeConfig();
+                CostPair(ref c.nuke.buildCost, ref c.nuke.buildWood, 600, 100, nuke.buildCost, nuke.buildWood);
+                if (c.nuke.warheadCost == 200) c.nuke.warheadCost = nuke.warheadCost;
+                var ship = new SpaceshipConfig();
+                CostPair(ref c.spaceship.buildCost, ref c.spaceship.buildWood, 250, 100, ship.buildCost, ship.buildWood);
+                var hq = new HeadquartersConfig();
+                CostPair(ref c.headquarters.repairReferenceCost, ref c.headquarters.repairReferenceWood, 200, 100, hq.repairReferenceCost, hq.repairReferenceWood);
+                var economy = new EconomyConfig();
+                CostPair(ref c.economy.startingResources, ref c.economy.startingWood, 400, 150, economy.startingResources, economy.startingWood);
+                if (c.shield.radius == 30f) c.shield.radius = new ShieldConfig().radius;
+                if (c.wire.metersPerCost != 25f && c.wire.costScaleTwentieths == new WireConfig().costScaleTwentieths)
+                    c.wire.costScaleTwentieths = 20;
+                MigrateEvents(c);
+            }),
         };
+
+        static void CostPair(ref int total, ref int wood, int oldTotal, int oldWood, int newTotal, int newWood)
+        {
+            if (total != oldTotal || wood != oldWood) return;
+            total = newTotal; wood = newWood;
+        }
+
+        static void EventRange(ref float minimum, ref float maximum, float oldValue, float oldDefault)
+        {
+            if (oldValue == oldDefault || minimum != 600f || maximum != 1200f) return;
+            minimum = maximum = oldValue;
+        }
+
+        static void MigrateEvents(GameConfig c)
+        {
+            WaveConfig wave = c.wave;
+            EventRange(ref wave.firstEventDelayMin, ref wave.firstEventDelayMax, wave.firstWaveDelay, 25f);
+            EventRange(ref wave.eventIntervalMin, ref wave.eventIntervalMax, wave.waveInterval, 300f);
+            bool oldCountCustom = wave.baseMeteorCount != 3 || wave.meteorCountGrowth != 1 || wave.maxMeteorCount != 24;
+            if (oldCountCustom && wave.eventMeteorMin == 1 && wave.eventMeteorMax == 3 && wave.eventMeteorGrowth == 0 && wave.eventMeteorCap == 3)
+            {
+                wave.eventMeteorMin = wave.eventMeteorMax = wave.baseMeteorCount;
+                wave.eventMeteorGrowth = wave.meteorCountGrowth; wave.eventMeteorCap = wave.maxMeteorCount;
+            }
+            if (c.meteors == null) return;
+            MeteorConfig[] defaults = MeteorConfig.CreateDefaults();
+            bool customWeights = c.meteors.Length != defaults.Length;
+            for (int i = 0; i < c.meteors.Length; i++)
+                if (c.meteors[i] != null && (i >= defaults.Length || c.meteors[i].spawnWeight != defaults[i].spawnWeight)) customWeights = true;
+            for (int i = 0; i < c.meteors.Length; i++)
+            {
+                MeteorConfig meteor = c.meteors[i];
+                if (meteor == null) continue;
+                if (meteor.lateWeightMultiplier == -1f)
+                    meteor.lateWeightMultiplier = customWeights || i >= defaults.Length ? 1f : defaults[i].lateWeightMultiplier;
+                int oldGate = i < defaults.Length ? defaults[i].firstWave : 0;
+                if (meteor.firstWave != oldGate && meteor.minimumGameSeconds == 0)
+                    meteor.minimumGameSeconds = Math.Max(0, wave.firstWaveDelay + Math.Max(0L, (long)meteor.firstWave - 1) * (double)wave.waveInterval);
+            }
+        }
+
+        // GameConfigMigrations members; invoked from Apply BEFORE any numbered step.
+        static void PrepareDerivedPricesForMigration(GameConfig c)
+        {
+            if (c.derivedPrices == null) c.derivedPrices = new DerivedPriceConfig();
+            DerivedPriceConfig prices = c.derivedPrices;
+            if (prices.initialized) return;
+            int sourceSchema = c.schemaVersion;
+            if (prices.bases != null)
+            {
+                for (int i = 0; i < prices.bases.Length; i++)
+                {
+                    DerivedPriceBasis entry = prices.bases[i];
+                    if (entry == null) continue;
+                    if (sourceSchema < DerivedPriceIntroducedAt(entry.kind))
+                    {
+                        // There was no old user value for this kind. Historical migrations create
+                        // the new default; do not dereference an as-yet absent nested config group.
+                        entry.enabled = true;
+                        continue;
+                    }
+                    ResourceCost original = DerivedCurrentBasis(c, entry.kind);
+                    entry.enabled = original == ResourceCost.FromTotal(entry.total, entry.wood);
+                }
+            }
+            prices.initialized = true;
+        }
+
+        static int DerivedPriceIntroducedAt(BuildingKind kind)
+        {
+            switch (kind)
+            {
+                case BuildingKind.MissileLauncher:
+                case BuildingKind.Laser:
+                case BuildingKind.ShieldGenerator: return 4;
+                case BuildingKind.Radar: return 5;
+                case BuildingKind.Pylon: return 6;
+                case BuildingKind.LaunchPad: return 8;
+                case BuildingKind.Transmitter:
+                case BuildingKind.Receiver: return 9;
+                case BuildingKind.WirePoleMk1:
+                case BuildingKind.WirePoleMk2:
+                case BuildingKind.WirePoleMk3: return 16;
+                case BuildingKind.NukeSilo: return 19;
+                case BuildingKind.ExtractorTier2:
+                case BuildingKind.ExtractorTier3: return 24;
+                case BuildingKind.Headquarters: return 27;
+                default: return 0;
+            }
+        }
+
+        static ResourceCost DerivedCurrentBasis(GameConfig c, BuildingKind kind)
+        {
+            BuildConfig b = c.build;
+            switch (kind)
+            {
+                case BuildingKind.Extractor: return ResourceCost.FromTotal(b.extractorCost, b.extractorWood);
+                case BuildingKind.Turret: return ResourceCost.FromTotal(b.turretCost, b.turretWood);
+                case BuildingKind.MissileLauncher: return ResourceCost.FromTotal(b.missileLauncherCost, b.missileLauncherWood);
+                case BuildingKind.Laser: return ResourceCost.FromTotal(b.laserCost, b.laserWood);
+                case BuildingKind.ShieldGenerator: return ResourceCost.FromTotal(b.shieldGeneratorCost, b.shieldGeneratorWood);
+                case BuildingKind.Radar: return ResourceCost.FromTotal(b.radarCost, b.radarWood);
+                case BuildingKind.Pylon: return ResourceCost.FromTotal(b.pylonCost, b.pylonWood);
+                case BuildingKind.LaunchPad: return ResourceCost.FromTotal(b.launchPadCost, b.launchPadWood);
+                case BuildingKind.Transmitter: return ResourceCost.FromTotal(b.transmitterCost, b.transmitterWood);
+                case BuildingKind.Receiver: return ResourceCost.FromTotal(b.receiverCost, b.receiverWood);
+                case BuildingKind.WirePoleMk1: return ResourceCost.FromTotal(b.wirePoleMk1Cost, b.wirePoleMk1Wood);
+                case BuildingKind.WirePoleMk2: return ResourceCost.FromTotal(b.wirePoleMk2Cost, b.wirePoleMk2Wood);
+                case BuildingKind.WirePoleMk3: return ResourceCost.FromTotal(b.wirePoleMk3Cost, b.wirePoleMk3Wood);
+                case BuildingKind.NukeSilo: return ResourceCost.FromTotal(c.nuke.buildCost, c.nuke.buildWood);
+                case BuildingKind.ExtractorTier2: return ResourceCost.FromTotal(b.extractorTier2Cost, b.extractorTier2Wood);
+                case BuildingKind.ExtractorTier3: return ResourceCost.FromTotal(b.extractorTier3Cost, b.extractorTier3Wood);
+                case BuildingKind.Headquarters: return ResourceCost.FromTotal(c.headquarters.repairReferenceCost, c.headquarters.repairReferenceWood);
+                default: return ResourceCost.Zero;
+            }
+        }
 
         public static int LatestVersion => Steps[Steps.Count - 1].Version;
 
         /// <summary>미적용 항목만 순서대로 적용하고 적용한 항목 수를 돌려준다. config 가 바뀌었으면 호출한 쪽이 저장한다.</summary>
         public static int Apply(GameConfig config)
         {
+            // This is preparation for the same step 34, before older steps can initialize absent fields.
+            if (config.schemaVersion < 34) PrepareDerivedPricesForMigration(config);
             int applied = 0;
             for (int i = 0; i < Steps.Count; i++)
             {

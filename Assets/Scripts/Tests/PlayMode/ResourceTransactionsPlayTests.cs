@@ -52,10 +52,10 @@ namespace ProjectMeteor.Tests
             Make();
             ResourceCost[] expected =
             {
-                new ResourceCost(20,40), new ResourceCost(20,60), new ResourceCost(20,100), new ResourceCost(10,90),
-                new ResourceCost(30,120), new ResourceCost(30,60), new ResourceCost(50,20), new ResourceCost(60,40),
-                new ResourceCost(40,160), new ResourceCost(40,160), new ResourceCost(15,5), new ResourceCost(30,10),
-                new ResourceCost(50,20), new ResourceCost(100,500), new ResourceCost(80,160), new ResourceCost(240,480),
+                new ResourceCost(217,434), new ResourceCost(217,651), new ResourceCost(217,1085), new ResourceCost(109,976),
+                new ResourceCost(326,1302), new ResourceCost(326,651), new ResourceCost(543,217), new ResourceCost(651,434),
+                new ResourceCost(434,1736), new ResourceCost(434,1736), new ResourceCost(163,54), new ResourceCost(326,108),
+                new ResourceCost(543,217), new ResourceCost(1085,5425), new ResourceCost(868,1736), new ResourceCost(2604,5208),
                 ResourceCost.Zero,
             };
             Array kinds = Enum.GetValues(typeof(BuildingKind));
@@ -66,7 +66,7 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(expected[(int)kind], actual, kind + ": 두 성분의 독립 명세");
                 Assert.AreEqual(ConfiguredTotal(world.Config, kind), actual.Total, kind + ": 기존 총점 설정 유지");
             }
-            Assert.AreEqual(new ResourceCost(100,150), world.Gm.Ships.BuildCost);
+            Assert.AreEqual(new ResourceCost(1085,1628), world.Gm.Ships.BuildCost);
             Assert.AreEqual(world.Config.spaceship.buildCost, world.Gm.Ships.BuildCost.Total);
         }
 
@@ -103,7 +103,10 @@ namespace ProjectMeteor.Tests
             ResourceCost spent = ResourceCost.Zero;
             for (int level = 1; level < 3; level++)
             {
-                ResourceCost price = level == 1 ? install.ScaleRounded(.6f) : install;
+                // Independent old-actual-pair -> measured-scale table (not new install *.6).
+                ResourceCost price = level == 1
+                    ? (tier == 1 ? new ResourceCost(131,260) : tier == 2 ? new ResourceCost(521,1042) : new ResourceCost(1563,3125))
+                    : (tier == 1 ? new ResourceCost(217,434) : tier == 2 ? new ResourceCost(868,1736) : new ResourceCost(2604,5208));
                 Assert.AreEqual(price, extractor.NextUpgradeCost);
                 foreach (ResourceKind lacking in new[] { ResourceKind.Wood, ResourceKind.Ore })
                 {
@@ -120,7 +123,10 @@ namespace ProjectMeteor.Tests
                 spent += price;
                 Assert.AreEqual(spent, extractor.UpgradeSpent);
             }
+            Assert.AreEqual(tier == 1 ? new ResourceCost(348,694) : tier == 2 ? new ResourceCost(1389,2778) : new ResourceCost(4167,8333), spent);
             ResourceCost refund = install + spent.ScaleRounded(.5f);
+            Assert.AreEqual(tier == 1 ? new ResourceCost(391,781) : tier == 2 ? new ResourceCost(1562,3125) : new ResourceCost(4688,9374), refund,
+                "refund still rounds the actual accumulated upgrade payments per component; no second 217/20 scaling");
             Assert.AreEqual(refund, Service.RefundOf(extractor));
             Assert.IsTrue(Service.TryDemolish(extractor, out string demolished), demolished);
             Assert.AreEqual(refund, Wallet.Balance);
@@ -135,20 +141,20 @@ namespace ProjectMeteor.Tests
             Make();
             Building first = world.SpawnTurret(Home);
             Building second = world.SpawnTurret(world.Offset(Home, 60f, Vector3.forward));
-            world.SetFunds(2, 9999);
+            world.SetFunds(32, 9999);
             ResourceCost before = Wallet.Balance;
             Assert.AreEqual(WireCheck.Funds, world.Gm.Wiring.Check(first, second, out _, out int price));
-            Assert.AreEqual(3, price);
+            Assert.AreEqual(33, price);
             Assert.IsFalse(world.Gm.Wiring.TryConnect(first, second, out _));
             Assert.AreEqual(before, Wallet.Balance);
             world.Fund(1,0);
             Assert.IsTrue(world.Gm.Wiring.TryConnect(first, second, out _));
             Assert.AreEqual(new ResourceCost(0,9999), Wallet.Balance);
-            Assert.AreEqual(3, world.Gm.Power.LinkBetween(first, second).Cost);
+            Assert.AreEqual(33, world.Gm.Power.LinkBetween(first, second).Cost);
             world.Config.wire.metersPerCost = 1f;
             Assert.IsTrue(world.Gm.Wiring.TryRemove(first, second, out int refund));
-            Assert.AreEqual(3, refund, "설정이 바뀌어도 실제 지불한 나무를 돌려준다");
-            Assert.AreEqual(new ResourceCost(3,9999), Wallet.Balance);
+            Assert.AreEqual(33, refund, "설정이 바뀌어도 실제 지불한 나무를 돌려준다");
+            Assert.AreEqual(new ResourceCost(33,9999), Wallet.Balance);
         }
 
         [Test]
@@ -158,7 +164,7 @@ namespace ProjectMeteor.Tests
             Building first = world.SpawnTurret(Home);
             Placement spot = Service.EvaluateAt(world.SurfacePoint(world.Offset(Home,40f,Vector3.forward)), Vector3.forward, null, BuildingKind.WirePoleMk1);
             Assert.AreEqual(WireCheck.Ok, world.Gm.Wiring.CheckNewPole(first,spot,out _,out int wire,out ResourceCost price));
-            Assert.AreEqual(new ResourceCost(15 + wire,5), price);
+            Assert.AreEqual(new ResourceCost(163 + wire,54), price);
             foreach (ResourceKind lacking in new[] { ResourceKind.Wood, ResourceKind.Ore })
             {
                 world.SetFunds(lacking == ResourceKind.Wood ? price.Wood - 1 : price.Wood + 999, lacking == ResourceKind.Ore ? price.Ore - 1 : price.Ore + 999);
@@ -187,16 +193,16 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(world.Gm.Wiring.TryConnect(source,silo,out _));
             silo.EnsureRound();
             for (int i=0;i<3;i++) world.SpawnMeteor(MeteorSize.Small,silo.LaunchSocket.position + Vector3.up * 300f + Vector3.right * ((i-1)*20f));
-            world.SetFunds(999,199);
+            world.SetFunds(999,2169);
             silo.Tick(world.Config.nuke.targetRefreshSeconds);
             silo.Tick(10f);
             Assert.AreEqual(NukeState.Idle,silo.State);
             Assert.AreEqual(0,silo.LaunchCount);
-            Assert.AreEqual(new ResourceCost(999,199),Wallet.Balance);
+            Assert.AreEqual(new ResourceCost(999,2169),Wallet.Balance);
             world.Fund(0,1);
             silo.Tick(world.Config.nuke.targetRefreshSeconds);
             Assert.AreEqual(NukeState.Warning,silo.State);
-            Assert.AreEqual(new ResourceCost(999,200),Wallet.Balance,"경보 시작에는 지불하지 않는다");
+            Assert.AreEqual(new ResourceCost(999,2170),Wallet.Balance,"경보 시작에는 지불하지 않는다");
             silo.Tick(world.Config.nuke.warningSeconds);
             Assert.AreEqual(1,silo.LaunchCount);
             Assert.AreEqual(new ResourceCost(999,0),Wallet.Balance);

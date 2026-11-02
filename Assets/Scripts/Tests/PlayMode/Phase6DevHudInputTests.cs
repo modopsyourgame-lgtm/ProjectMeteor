@@ -137,9 +137,16 @@ namespace ProjectMeteor.Tests
         {
             SetFlags(flight, infinite);
             for (int i = 0; i < 10; i++) hud.RefreshNow();
+            // Finish the existing small-object preparation first. Its byte-array classes stop at 240 bytes.
+            HudAllocationPlayTests.MeasureBytes(1, () => { });
+            byte[][] priming = HudAllocationPlayTests.PrimeKnownArrayClass(out int primeCollections, out long primeGrowth);
             var known = new byte[200][];
+            int collectionsBefore = GC.CollectionCount(0);
             long positive = HudAllocationPlayTests.MeasureBytes(1, () =>
-            { for (int i = 0; i < known.Length; i++) known[i] = new byte[1024]; });
+            { for (int i = 0; i < known.Length; i++) known[i] = new byte[1024]; }, prime: false);
+            int positiveCollections = GC.CollectionCount(0) - collectionsBefore;
+            Metric.Log("Phase6 developer HUD positive probe " + flight + "/" + infinite + ": same-class prefill arrays=" + priming.Length
+                + ", prefill growth=" + primeGrowth + "B, prefill GC=" + primeCollections + ", measured GC=" + positiveCollections + ", measured200x1024=" + positive + "B");
             Assert.GreaterOrEqual(positive, 150 * 1024L, "the same heap probe detects a known positive allocation");
             string text = power.text, status = hud.DevToolStatusContent;
             int writes = hud.PowerWriteCount;
@@ -148,6 +155,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(writes, hud.PowerWriteCount);
             Assert.AreSame(text, power.text); Assert.AreSame(status, hud.DevToolStatusContent);
             GC.KeepAlive(known);
+            GC.KeepAlive(priming);
             Metric.Log("Phase6 developer HUD flags " + flight + "/" + infinite + ": positive=" + positive + "B, stable1000=" + bytes + "B, power rewrites0");
         }
 

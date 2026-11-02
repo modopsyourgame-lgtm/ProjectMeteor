@@ -41,7 +41,7 @@ namespace ProjectMeteor.Tests
             int before = world.Gm.Wallet.Amount;
             silo.Tick(3);
             Assert.AreEqual(NukeState.Launching, silo.State);
-            Assert.AreEqual(before - 200, world.Gm.Wallet.Amount);
+            Assert.AreEqual(before - 2170, world.Gm.Wallet.Amount);
             Assert.AreEqual(1, Missile.Active.Count);
             return silo.FlyingMissile;
         }
@@ -52,17 +52,17 @@ namespace ProjectMeteor.Tests
         [TestCase(4, MeteorSize.Large, false)]
         public void AutomaticCondition_RequiresAtLeastThreeSmallOrMedium(int count, MeteorSize size, bool starts)
         {
-            Setup(); Wallet(200); Cluster(count, size);
+            Setup(); Wallet(2170); Cluster(count, size);
             silo.Tick(0);
             Assert.AreEqual(starts ? NukeState.Warning : NukeState.Idle, silo.State);
-            Assert.AreEqual(200, world.Gm.Wallet.Amount, "경보 시작 시 결제하지 않는다");
+            Assert.AreEqual(2170, world.Gm.Wallet.Amount, "경보 시작 시 결제하지 않는다");
             Assert.AreEqual(0, silo.LaunchCount);
         }
 
         [Test]
         public void RadarAndRange_UseTheSharedDetectionRule()
         {
-            Setup(); Wallet(1000);
+            Setup(); Wallet(10850);
             Cluster(3, altitude: 1000);
             silo.Tick(0); Assert.AreEqual(NukeState.Idle, silo.State, "기본 탐지고도500 밖");
             world.Gm.Power.Connect(source, world.SpawnRadar(world.Offset(Vector3.up, 25, Vector3.forward)));
@@ -109,8 +109,8 @@ namespace ProjectMeteor.Tests
         public void WoundedLargeMeteor_Survives_AndLowFundsRefuseWithoutCharge()
         {
             Setup(); Cluster(3);
-            Wallet(199); silo.Tick(0); silo.Tick(10);
-            Assert.AreEqual(NukeState.Idle, silo.State); Assert.AreEqual(199, world.Gm.Wallet.Amount); Assert.AreEqual(0, silo.LaunchCount);
+            Wallet(2169); silo.Tick(0); silo.Tick(10);
+            Assert.AreEqual(NukeState.Idle, silo.State); Assert.AreEqual(2169, world.Gm.Wallet.Amount); Assert.AreEqual(0, silo.LaunchCount);
             var large = world.SpawnMeteor(MeteorSize.Large, silo.LaunchSocket.position + Vector3.up * 300);
             large.TakeDamage(250);
             NukeWarhead.Detonate(large.TargetPosition, world.Config.nuke, out _, out _);
@@ -120,22 +120,22 @@ namespace ProjectMeteor.Tests
         [Test]
         public void WarningCancelsOnLostTargets_EmptyPower_DisabledAuto_OrSpentFunds_WithoutCharging()
         {
-            Setup(); Wallet(200);
+            Setup(); Wallet(2170);
             var targets = Cluster(3);
             silo.Tick(0); silo.Tick(1);
             Assert.AreEqual(2, silo.WarningRemaining, .00001f);
             targets[0].Vaporize(); silo.Tick(.1f);
-            Assert.AreEqual(NukeState.Idle, silo.State); Assert.AreEqual(200, world.Gm.Wallet.Amount);
+            Assert.AreEqual(NukeState.Idle, silo.State); Assert.AreEqual(2170, world.Gm.Wallet.Amount);
             Cluster(1);
             silo.Tick(1); Assert.AreEqual(NukeState.Warning, silo.State, "조건 회복 뒤 재선정");
             world.Config.energy.outputByTier[3] = 0;
-            silo.Tick(.1f); Assert.AreEqual(NukeState.Idle, silo.State); Assert.AreEqual(200, world.Gm.Wallet.Amount);
+            silo.Tick(.1f); Assert.AreEqual(NukeState.Idle, silo.State); Assert.AreEqual(2170, world.Gm.Wallet.Amount);
             world.Config.energy.outputByTier[3] = 90;
             silo.Tick(1); silo.ToggleAutomatic();
             Assert.AreEqual(NukeState.Idle, silo.State); Assert.IsFalse(silo.Automatic);
             silo.ToggleAutomatic(); silo.Tick(1);
             Assert.AreEqual(NukeState.Warning, silo.State);
-            world.Gm.Wallet.TrySpend(new ResourceCost(0, 200)); silo.Tick(3);
+            world.Gm.Wallet.TrySpend(new ResourceCost(0, 2170)); silo.Tick(3);
             Assert.AreEqual(NukeState.Idle, silo.State); Assert.AreEqual(0, world.Gm.Wallet.Amount); Assert.AreEqual(0, silo.LaunchCount);
         }
 
@@ -143,7 +143,7 @@ namespace ProjectMeteor.Tests
         [TestCase(.5f, 360)]
         public void ReloadTakes180EffectiveSeconds_AndPausesAtZeroPower(float efficiency, int seconds)
         {
-            Setup(); Wallet(1000); Cluster(3);
+            Setup(); Wallet(10850); Cluster(3);
             var missile = Fire();
             Assert.AreEqual(180, silo.ReloadRemaining);
             missile.Step(5);
@@ -167,7 +167,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void SafeExit_FollowsTheRotatingBody_ThenDetaches_AndFliesAt300MetersPerSecond()
         {
-            Setup(); Wallet(200); Cluster(3);
+            Setup(); Wallet(2170); Cluster(3);
             Missile missile = Fire();
             Assert.AreEqual(300, missile.Speed);
             Vector3 first = missile.transform.position;
@@ -190,7 +190,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void GuidedFlight_PredictsMovingCluster_AndDetonatesInTheAir()
         {
-            Setup(falling: true); Wallet(200);
+            Setup(falling: true); Wallet(2170);
             world.Gm.Power.Connect(source, world.SpawnRadar(world.Offset(Vector3.up, 25, Vector3.forward)));
             Cluster(3, altitude: 1000);
             silo.Tick(0);
@@ -212,7 +212,7 @@ namespace ProjectMeteor.Tests
         [UnityTest]
         public IEnumerator ConsecutiveLaunches_NeverDuplicateRounds_OrChargeDuringWarning()
         {
-            Setup(); Wallet(1000);
+            Setup(); Wallet(10850);
             // 수동 틱의 정확한 수명/결제를 검사하고 프레임 끝 Destroy만 실제 루프로 처리한다.
             for (int shot = 0; shot < 3; shot++)
             {
@@ -225,7 +225,7 @@ namespace ProjectMeteor.Tests
                 silo.Tick(180);
                 silo.ToggleAutomatic();
                 Assert.AreEqual(shot + 1, silo.LaunchCount);
-                Assert.AreEqual(1000 - (shot + 1) * 200, world.Gm.Wallet.Amount);
+                Assert.AreEqual(10850 - (shot + 1) * 2170, world.Gm.Wallet.Amount);
                 Assert.AreEqual(0, Missile.Active.Count);
                 Assert.AreEqual(1, silo.GetComponentsInChildren<Missile>(true).Length);
             }

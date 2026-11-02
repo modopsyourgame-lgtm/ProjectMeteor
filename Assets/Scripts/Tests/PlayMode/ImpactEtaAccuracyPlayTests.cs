@@ -301,16 +301,16 @@ namespace ProjectMeteor.Tests
         {
             Begin(c =>
             {
-                c.wave.firstWaveDelay = 1e6f;      // 웨이브는 시험이 직접 시작한다 (자동 시작이 끼어들지 않게)
-                c.wave.waveInterval = 1e6f;
+                c.wave.firstEventDelayMin = c.wave.firstEventDelayMax = 1e6f;      // 웨이브는 시험이 직접 시작한다 (자동 시작이 끼어들지 않게)
+                c.wave.eventIntervalMin = c.wave.eventIntervalMax = 1e6f;
                 c.wave.spawnAltitude = 600f;       // 낙하 시간이 짧다: 소 13.3초 · 중 19.9초 · 대 29.8초
                 c.wave.spawnSpreadSeconds = 8f;
-                c.wave.baseMeteorCount = 12;
-                c.wave.meteorCountGrowth = 0;
-                c.wave.maxMeteorCount = 12;
+                c.wave.eventMeteorMin = c.wave.eventMeteorMax = 12;
+                c.wave.eventMeteorGrowth = 0;
+                c.wave.eventMeteorCap = 12;
                 for (int i = 0; i < c.meteors.Length; i++)
                 {
-                    c.meteors[i].firstWave = 1;    // 세 크기가 모두 첫 웨이브부터, 같은 가중치로 -> 크기가 섞인다 (가장 먼저 닿는 것이 가장 먼저 생성된 것이라는 보장이 없다)
+                    c.meteors[i].minimumGameSeconds = 0; c.meteors[i].lateWeightMultiplier = 1;    // 세 크기가 모두 첫 웨이브부터, 같은 가중치로 -> 크기가 섞인다 (가장 먼저 닿는 것이 가장 먼저 생성된 것이라는 보장이 없다)
                     c.meteors[i].spawnWeight = 1f;
                 }
             }, withWaves: true);
@@ -412,7 +412,7 @@ namespace ProjectMeteor.Tests
         struct MeteorFacts
         {
             public MeteorSize Size;
-            public int FirstWave;
+            public double MinimumGameSeconds;
             public float SpawnWeight, FallSpeed, Radius;
         }
 
@@ -428,14 +428,17 @@ namespace ProjectMeteor.Tests
         {
             Begin(c =>
             {
-                c.wave.firstWaveDelay = 5f;
-                c.wave.waveInterval = 1e6f;
+                c.wave.firstEventDelayMin = c.wave.firstEventDelayMax = 5f;
+                c.wave.eventIntervalMin = c.wave.eventIntervalMax = 1e6f;
                 c.wave.spawnAltitude = 600f;
                 c.wave.spawnSpreadSeconds = 6f;
-                c.wave.baseMeteorCount = 6;
-                c.wave.meteorCountGrowth = 0;
-                c.wave.maxMeteorCount = 6;
-                // 크기 구성은 기본 설정 그대로다: 웨이브 1 에는 소형만 나온다 (중형은 2 웨이브부터, 대형은 4 웨이브부터)
+                c.wave.eventMeteorMin = c.wave.eventMeteorMax = 6;
+                c.wave.eventMeteorGrowth = 0;
+                c.wave.eventMeteorCap = 6;
+                // 이 ETA 회귀는 첫 이벤트에 소형만 나오게 해 낙하 시간 차 0의 엄격한 상한을 유지한다.
+                c.meteors[0].minimumGameSeconds=0;
+                c.meteors[1].minimumGameSeconds=1000005; c.meteors[2].minimumGameSeconds=3000005;
+                foreach(MeteorConfig meteor in c.meteors) meteor.lateWeightMultiplier=1;
             }, withWaves: true);
             try
             {
@@ -448,7 +451,8 @@ namespace ProjectMeteor.Tests
                 for (int i = 0; i < world.Config.meteors.Length; i++)
                 {
                     MeteorConfig m = world.Config.meteors[i];
-                    run.Meteors.Add(new MeteorFacts { Size = (MeteorSize)i, FirstWave = m.firstWave, SpawnWeight = m.spawnWeight, FallSpeed = m.fallSpeed, Radius = m.visualRadius });
+                    Assert.AreEqual(1,m.lateWeightMultiplier,"fixture weights stay constant for the independent ETA bound");
+                    run.Meteors.Add(new MeteorFacts { Size = (MeteorSize)i, MinimumGameSeconds = m.minimumGameSeconds, SpawnWeight = m.spawnWeight, FallSpeed = m.fallSpeed, Radius = m.visualRadius });
                 }
                 run.T0 = world.Gm.PlayTime;
                 run.Estimate0 = waves.NextWaveImpactEstimateSeconds;
@@ -470,7 +474,7 @@ namespace ProjectMeteor.Tests
             EstimateRun x1 = RunEstimate(1);
             EstimateRun x64 = RunEstimate(64);
 
-            // 설정에서 따로 구한 기대값: 웨이브 1 에 나올 수 있는 크기 (등장 웨이브가 지났고 가중치가 양수이고 떨어진다) 와 그 낙하 시간 = (생성 고도 - 운석 반지름) / 낙하 속도.
+            // 설정에서 따로 구한 기대값: 웨이브 1 에 나올 수 있는 크기 (최소 게임 시각이 지났고 고정 가중치가 양수이고 떨어진다) 와 그 낙하 시간 = (생성 고도 - 운석 반지름) / 낙하 속도.
             // WaveManager 의 식을 부르지 않고 여기서 다시 적는다.
             float altitude = x1.Altitude, spread = x1.Spread;
             Assert.AreEqual(600f, altitude, "구성: 생성 고도");
@@ -479,13 +483,13 @@ namespace ProjectMeteor.Tests
             double fastest = double.PositiveInfinity, slowest = 0.0;
             foreach (MeteorFacts m in x1.Meteors)
             {
-                if (m.FirstWave > 1 || !(m.SpawnWeight > 0f) || !(m.FallSpeed > 0f)) continue;
+                if (m.MinimumGameSeconds > x1.T0 + x1.TimeToNextWave0 || !(m.SpawnWeight > 0f) || !(m.FallSpeed > 0f)) continue;
                 eligible.Add(m.Size);
                 double fall = (altitude - m.Radius) / m.FallSpeed;
                 fastest = Math.Min(fastest, fall);
                 slowest = Math.Max(slowest, fall);
             }
-            Assert.AreEqual(1, eligible.Count, "기본 설정에서 웨이브 1 에 나올 수 있는 크기는 소형 하나다 (중형은 2 웨이브부터, 대형은 4 웨이브부터)");
+            Assert.AreEqual(1, eligible.Count, "명시한 시간 gate에서 첫 이벤트에 나올 수 있는 크기는 소형 하나다");
             Assert.AreEqual(MeteorSize.Small, eligible[0]);
             Assert.AreEqual(0.0, slowest - fastest, 1e-12, "적격 크기가 소형 하나뿐이라 낙하 시간 차이는 0 이다 - 그래서 아래 상한은 정확히 '흩어짐 + 올림 3스텝' 이다");
 

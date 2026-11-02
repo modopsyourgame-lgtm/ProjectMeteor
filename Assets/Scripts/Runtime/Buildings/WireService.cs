@@ -34,7 +34,7 @@ namespace ProjectMeteor
         }
 
         /// <summary>길이(m)에 대한 전선 비용 (설정 wire.metersPerCost, 올림)</summary>
-        public int CostOf(double length) => WireMath.Cost(length, Cfg.metersPerCost);
+        public int CostOf(double length) => WireMath.Cost(length, Cfg.metersPerCost, Cfg.costScaleTwentieths);
 
         /// <summary>
         /// 두 건물을 전선으로 이을 수 있는가. 순서대로: 같은 건물 / 다른 천체 / 이미 이어짐 / 너무 김 / 첫 번째 건물 가득 참 / 두 번째 건물 가득 참 / 자원 부족.
@@ -49,7 +49,7 @@ namespace ProjectMeteor
             if (gm.Power.IsLinked(a, b)) return WireCheck.Duplicate;
 
             length = WireMath.Length(DVec3.From(a.WireAnchorPosition), DVec3.From(b.WireAnchorPosition));
-            cost = WireMath.Cost(length, Cfg.metersPerCost);
+            cost = CostOf(length);
             if (!WireMath.Within(length, MaxLengthOf(a, b))) return WireCheck.TooLong;
             if (gm.Power.WireCountOf(a) >= a.WireCapacity) return WireCheck.CapacityA;
             if (gm.Power.WireCountOf(b) >= b.WireCapacity) return WireCheck.CapacityB;
@@ -118,7 +118,7 @@ namespace ProjectMeteor
 
             BuildingKind kind = BuildingKind.WirePoleMk1;
             length = WireMath.Length(DVec3.From(first.WireAnchorPosition), DVec3.From(PoleAnchorAt(placement, kind)));
-            wireCost = WireMath.Cost(length, Cfg.metersPerCost);
+            wireCost = CostOf(length);
             totalCost = gm.Buildings.CostOf(kind) + new ResourceCost(wireCost, 0);
             if (!WireMath.Within(length, Cfg.maxLength)) return WireCheck.TooLong;
             if (!gm.Wallet.CanAfford(totalCost)) return WireCheck.Funds;

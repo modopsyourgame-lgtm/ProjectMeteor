@@ -192,14 +192,23 @@ namespace ProjectMeteor.Tests
             Action refresh = () => { surface.RefreshGridVisuals(); surface.UpdateSurface(camera.transform.position, false); };
             for (int i = 0; i < 20; i++) refresh();
             int builds = surface.GridMaskBuildCount;
+            // The generic probe primes byte-array size classes only through 240 bytes.
+            // Retain a bounded 1KB prefill before the unchanged 200-array positive sample.
+            HudAllocationPlayTests.MeasureBytes(1, () => { });
+            byte[][] priming = HudAllocationPlayTests.PrimeKnownArrayClass(out int primeCollections, out long primeGrowth);
             var known = new byte[200][];
+            int collectionsBefore = GC.CollectionCount(0);
             long positive = HudAllocationPlayTests.MeasureBytes(1, () =>
-            { for (int i = 0; i < known.Length; i++) known[i] = new byte[1024]; });
+            { for (int i = 0; i < known.Length; i++) known[i] = new byte[1024]; }, prime: false);
+            int positiveCollections = GC.CollectionCount(0) - collectionsBefore;
+            Metric.Log("P6 grid positive probe: same-class prefill arrays=" + priming.Length
+                + ", prefill growth=" + primeGrowth + "B, prefill GC=" + primeCollections + ", measured GC=" + positiveCollections + ", measured200x1024=" + positive + "B");
             Assert.GreaterOrEqual(positive, 150 * 1024L);
             long bytes = HudAllocationPlayTests.MeasureMinBytes(1000, refresh);
             Assert.AreEqual(0, bytes); Assert.AreEqual(builds, surface.GridMaskBuildCount);
             Assert.AreSame(mask, surface.GridMask); Assert.AreSame(runtime, surface.RuntimeMaterial);
             GC.KeepAlive(known);
+            GC.KeepAlive(priming);
             Metric.Log("P6 grid warm1000 refresh+surfaceUpdate: known200KiB probe=" + positive + "B, steady=" + bytes + "B, same material/mask/buildCount");
         }
 
