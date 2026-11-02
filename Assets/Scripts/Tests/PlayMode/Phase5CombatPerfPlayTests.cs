@@ -447,7 +447,8 @@ namespace ProjectMeteor.Tests
                         // At HP100000 these increments are binary fractions of1/128, and the
                         // bounded cumulative statistic is exactly representable. Prove each add
                         // is exact so this actor-order replay cannot hide an interleaving error.
-                        Assert.AreEqual(sum - loss, expectedStats, "the independent statistics replay must be order-independent here");
+                        Assert.AreEqual(loss, sum - expectedStats, "the independent statistics replay must be order-independent here");
+                        Assert.AreEqual(expectedStats, sum - loss, "the independent statistics replay must be order-independent here");
                         expectedStats = sum; remaining = next;
                     }
                     current.damageFromRoundedHp += before - remaining;

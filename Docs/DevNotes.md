@@ -472,6 +472,11 @@ NukeEffects는 기존 Fx 진입점에서 호출하며 카메라 진동은 Player
 - 기본30분유료봇은T1→포탑2→레이더→미사일,본부포함6건물5선이다. 이전8/7은새가격에서전선0원이어도분당44/130기준30분을넘는다. 최대전선예산포함26.455분,실제1279.750초완공/귀환;주머니지급없고원장/실제입력검사를유지한다. harness timeout900초는게임성능기준아님. 이번전체Flow332.824벽시계초.
 - complete R3 compile/build/출시C#0/0,전체Edit870/870·Play1194/1194,과거28실패모두실행Passed.6단계토착진단/3정책과7단계총HUD가림은별도다. 이번기본흐름도HQ피해6/침공하차3이있어항상공격0이라고가정하지말것. 실제가해자는아직개체별귀속하지않았다.
 
+## 6차 7단계 — HUD 앞에 그리기
+
+- 모든 HUD Graphic은 `UiKit.Foreground`(기본 UI 재질 복사본 + `unity_GUIZTestMode = Always`)를 쓴다. 새 UI를 UiKit 밖에서 `AddComponent<Image/Text/RawImage>`로 만들면 이 재질을 직접 지정할 것. 안 하면 카메라 공간 촬영에서 1인칭 권총(0.6m)이 그 UI를 가린다.
+- 카메라 공간 HUD 화소 검사는 `Phase6HudForegroundPlayTests`처럼 HUD만 검정·흰 배경에 그려 알파를 구하고 선형 색공간에서 비교한다. 권총은 GatheringController가 매 프레임 다시 켜므로 숨김은 LateUpdate 순서 10 뒤·촬영 130 앞(`MapShowcaseModelControl`, 100)에서 한다.
+
 ## 6차 6단계 — 토착 공격·난이도 (완료)
 
 - 최종 수치는 schema35 후보 3: 둥지317·first1초·stage/interval180초·group2×4·cap2/6/12/20·Spider/Insect HP300/450 피해.1/.12·Robot/Drone 피해.1/.1·침공 first600초. 사용자 기준 정정(2026-11-02) 뒤 무방어 1244~1273초 본부 파괴, 최소 방어 30분 생존(본부 약450), 기본 방어 30분 생존+건물 피해로 조정 없이 통과했다.

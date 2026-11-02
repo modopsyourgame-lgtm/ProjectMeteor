@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.UI;
 
 namespace ProjectMeteor
@@ -15,6 +16,22 @@ namespace ProjectMeteor
         public static readonly Color Dim = new Color32(0x8a, 0xa4, 0xb3, 0xff);
 
         static Font font;
+        static Material foreground;
+
+        /// <summary>
+        /// HUD 공용 재질 (6차 7단계). 기본 UI 재질의 복사본이고 깊이 검사만 Always다 (혼합 · 스텐실 · 잘라내기 · 글꼴은 그대로).
+        /// Overlay HUD는 원래 Always라 같고, 카메라 공간 HUD도 카메라 앞 0.6m 권총 같은 월드 물체에 가려지지 않는다
+        /// </summary>
+        public static Material Foreground
+        {
+            get
+            {
+                if (foreground != null) return foreground;
+                foreground = new Material(Canvas.GetDefaultCanvasMaterial()) { name = "HUD Foreground (UI/Default, ZTest Always)", hideFlags = HideFlags.HideAndDontSave };
+                foreground.SetInt("unity_GUIZTestMode", (int)CompareFunction.Always);
+                return foreground;
+            }
+        }
 
         public static Font GetFont()
         {
@@ -42,6 +59,7 @@ namespace ProjectMeteor
         {
             RectTransform rt = Rect(parent, name, anchor, pivot, pos, size);
             var img = rt.gameObject.AddComponent<Image>();
+            img.material = Foreground;
             img.color = color;
             img.raycastTarget = false;
             return rt;
@@ -59,6 +77,7 @@ namespace ProjectMeteor
         {
             RectTransform rt = Rect(parent, name, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x, -y), new Vector2(w, h));
             var t = rt.gameObject.AddComponent<Text>();
+            t.material = Foreground;
             t.font = GetFont();
             t.fontSize = fontSize;
             t.alignment = align;

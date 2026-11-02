@@ -117,7 +117,7 @@ namespace ProjectMeteor
             var go = new GameObject("Nuclear flash", typeof(RectTransform)); go.transform.SetParent(transform, false);
             canvas = go.AddComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 100;
             flash = new GameObject("White flash", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-            flash.transform.SetParent(canvas.transform, false); flash.raycastTarget = false;
+            flash.transform.SetParent(canvas.transform, false); flash.raycastTarget = false; flash.material = UiKit.Foreground;
             var rt = (RectTransform)flash.transform; rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
             rt.offsetMin = rt.offsetMax = Vector2.zero; flash.color = Color.clear;
         }

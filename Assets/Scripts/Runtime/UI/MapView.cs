@@ -70,7 +70,7 @@ namespace ProjectMeteor
             hint=UiKit.Label(Rect, "MapHint", cfg.compassFontSize, TextAnchor.MiddleLeft, UiKit.TextMain, cfg.padding, 0,
                 cfg.panelWidth - cfg.padding * 2, cfg.padding * 2); hint.text=Help;
             var viewport = UiKit.Rect(Rect, "MapViewport", new Vector2(0, 1), new Vector2(0, 1), Vector2.zero, Vector2.one);
-            image = viewport.gameObject.AddComponent<RawImage>(); image.color = Color.white; image.raycastTarget = true;
+            image = viewport.gameObject.AddComponent<RawImage>(); image.material = UiKit.Foreground; image.color = Color.white; image.raycastTarget = true;
             viewport.gameObject.AddComponent<RectMask2D>();
             Surface = viewport.gameObject.AddComponent<MapPointerSurface>(); Surface.Init(owner);
             var list = UiKit.Panel(Rect, "MarkerList", new Vector2(1, 1), new Vector2(1, 1), Vector2.zero, Vector2.one, UiKit.PanelColor);

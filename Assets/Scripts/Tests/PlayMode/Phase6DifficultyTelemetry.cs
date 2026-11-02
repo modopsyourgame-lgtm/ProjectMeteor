@@ -62,7 +62,7 @@ namespace ProjectMeteor.Tests
         readonly StringBuilder spawnRows = new StringBuilder(), attackRows = new StringBuilder(), shipBirthRows = new StringBuilder();
         readonly StringBuilder windowRows = new StringBuilder();
         public const double WindowSeconds = 10;
-        int completedWindows, stalledWindows, chaseWindows;
+        int completedWindows, stalledWindows, chaseWindows, windowGapFrames;
         readonly double began;
         readonly string baselineConfig;
         readonly StringBuilder baselineRows = new StringBuilder();
@@ -95,6 +95,7 @@ namespace ProjectMeteor.Tests
         public int CompletedWindows => completedWindows;
         public int StalledWindows => stalledWindows;
         public int ChaseWindows => chaseWindows;
+        public int WindowGapFrames => windowGapFrames;
         public readonly struct NativeCohort
         {
             public readonly int Spawned, Arrived, Engaged;
@@ -358,6 +359,12 @@ namespace ProjectMeteor.Tests
         void TrackWindow(Actor record, Enemy enemy, double now)
         {
             if (gm.State != GameState.Playing || record.Mover == null) return;
+            // Attacks are split only into the current/next window, so one observation may close at most one window.
+            if (now >= record.WindowStart + 2 * WindowSeconds)
+            {
+                windowGapFrames++;
+                Event("window_observation_gap", record.Id, "window_start=" + F(record.WindowStart) + ";now=" + F(now));
+            }
             while (now >= record.WindowStart + WindowSeconds)
             {
                 FinishWindow(record, enemy);
@@ -502,13 +509,13 @@ namespace ProjectMeteor.Tests
             {
                 priorAttacks += record.AttacksBeforeAttachment;
             }
-            var coverage = new StringBuilder("began,ended,seen_native,stats_native,seen_invaders,stats_invaders,seen_ships,stats_ships,observed_destroyed,stats_shot_down,max_sample_gap_seconds,native_birth_callbacks,ship_birth_callbacks,deadline_callbacks,attack_callbacks,known_hp_callbacks,prior_native,prior_invaders,prior_ships,attacks_before_attachment,untraced_observed_attacks,native_building_damage,invader_building_damage,native_hq_damage,invader_hq_damage,first_native_hq50,first_native_building_hit,completed_windows,stalled_windows,chase_windows\n");
+            var coverage = new StringBuilder("began,ended,seen_native,stats_native,seen_invaders,stats_invaders,seen_ships,stats_ships,observed_destroyed,stats_shot_down,max_sample_gap_seconds,native_birth_callbacks,ship_birth_callbacks,deadline_callbacks,attack_callbacks,known_hp_callbacks,prior_native,prior_invaders,prior_ships,attacks_before_attachment,untraced_observed_attacks,native_building_damage,invader_building_damage,native_hq_damage,invader_hq_damage,first_native_hq50,first_native_building_hit,completed_windows,stalled_windows,chase_windows,window_gap_frames\n");
             Row(coverage, began, gm.PlayTime, seenNative, gm.Stats.NativeEnemiesSpawned, seenInvaders, gm.Stats.InvaderEnemiesSpawned,
                 ships.Count, gm.Stats.InvasionsStarted, seenDestroyedShips, gm.Stats.InvasionShipsShotDown, maximumSampleGap,
                 nativeBirthEvents, invasionBirthEvents, deadlineEvents, attackEvents, knownAttackEvents,
                 incompleteNativeAtStart, incompleteInvadersAtStart, incompleteShipsAtStart, priorAttacks, UntracedObservedAttacks,
                 nativeBuildingDamage, invaderBuildingDamage, nativeHqDamage, invaderHqDamage, firstNativeHq50, firstNativeBuildingHit,
-                completedWindows, stalledWindows, chaseWindows);
+                completedWindows, stalledWindows, chaseWindows, windowGapFrames);
             File.WriteAllText(Path.Combine(directory, tag + "_coverage.csv"), coverage.ToString());
         }
         public void SetOutput(string directory, string tag)
