@@ -33,8 +33,8 @@ namespace ProjectMeteor.Tests
                 Assert.IsTrue(first.derivedPrices.initialized, "OnEnable must mark a newly created nonpersistent instance");
                 Assert.IsTrue(second.derivedPrices.initialized);
                 foreach (DerivedPriceBasis entry in first.derivedPrices.bases) Assert.IsTrue(entry.enabled);
-                Assert.AreEqual(34, GameConfigMigrations.Apply(second));
-                first.schemaVersion = 34;
+                Assert.AreEqual(GameConfigMigrations.LatestVersion, GameConfigMigrations.Apply(second));
+                first.schemaVersion = GameConfigMigrations.LatestVersion;
                 Assert.AreEqual(JsonUtility.ToJson(first), JsonUtility.ToJson(second), "full existing fresh-migration no-op contract");
                 Assert.AreEqual(new ResourceCost(131, 260), Upgrade(first, 1));
             }
@@ -57,7 +57,7 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(sourceSchema, imported.schemaVersion);
                 Assert.IsNotNull(imported.derivedPrices);
                 Assert.IsFalse(imported.derivedPrices.initialized, "native old schema0/33 must not be mistaken for fresh CreateInstance");
-                Assert.AreEqual(34 - sourceSchema, GameConfigMigrations.Apply(imported));
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - sourceSchema, GameConfigMigrations.Apply(imported));
                 Assert.IsTrue(imported.derivedPrices.initialized);
                 Assert.AreEqual(17, imported.derivedPrices.bases.Length);
                 ResourceCost[] actualPrices = CurrentPairs(imported);
@@ -111,7 +111,7 @@ namespace ProjectMeteor.Tests
             }, imported =>
             {
                 Assert.IsFalse(imported.derivedPrices.initialized);
-                Assert.AreEqual(1, GameConfigMigrations.Apply(imported));
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 33, GameConfigMigrations.Apply(imported));
                 ResourceCost[] actual = CurrentPairs(imported);
                 for (int i = 0; i < 17; i++)
                 {
@@ -142,7 +142,7 @@ namespace ProjectMeteor.Tests
             {
                 Assert.IsTrue(imported.derivedPrices.initialized);
                 string custom = JsonUtility.ToJson(imported.derivedPrices);
-                Assert.AreEqual(34 - sourceSchema, GameConfigMigrations.Apply(imported));
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - sourceSchema, GameConfigMigrations.Apply(imported));
                 Assert.AreEqual(custom, JsonUtility.ToJson(imported.derivedPrices));
                 Assert.AreEqual(customScale, imported.derivedPrices.scaleTwentieths);
                 Assert.AreEqual(123, imported.derivedPrices.bases[0].total);
@@ -267,7 +267,7 @@ namespace ProjectMeteor.Tests
                 EditorUtility.SetDirty(imported); AssetDatabase.SaveAssetIfDirty(imported); Resources.UnloadAsset(imported);
                 AssetDatabase.ImportAsset(probePath, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
                 imported = AssetDatabase.LoadAssetAtPath<GameConfig>(probePath); Assert.IsNotNull(imported);
-                Assert.AreEqual(34, imported.schemaVersion); Assert.AreEqual(once, JsonUtility.ToJson(imported));
+                Assert.AreEqual(GameConfigMigrations.LatestVersion, imported.schemaVersion); Assert.AreEqual(once, JsonUtility.ToJson(imported));
                 Assert.AreEqual(0, GameConfigMigrations.Apply(imported)); Assert.AreEqual(once, JsonUtility.ToJson(imported));
             }
             finally

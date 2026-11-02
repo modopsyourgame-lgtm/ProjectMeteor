@@ -170,7 +170,7 @@ namespace ProjectMeteor.Tests
             {
                 Assert.AreEqual(32, GameConfigMigrations.Steps[31].Version, "inventory keeps its released migration");
                 Assert.AreEqual(33, GameConfigMigrations.Steps[32].Version);
-                Assert.AreEqual(34, GameConfigMigrations.LatestVersion);
+                Assert.AreEqual(35, GameConfigMigrations.LatestVersion);
                 var m = config.map;
                 Assert.AreEqual(1100, m.panelWidth); Assert.AreEqual(760, m.panelHeight); Assert.AreEqual(200, m.listWidth);
                 Assert.AreEqual(16, m.padding); Assert.AreEqual(1024, m.renderTextureSize); Assert.AreEqual(30, m.mapLayer);
@@ -194,18 +194,18 @@ namespace ProjectMeteor.Tests
                 m.compassHeight = 0; m.compassRowGap = 0; m.compassDistanceRowHeight = 0;
                 before = JsonUtility.ToJson(m);
                 config.schemaVersion = 32;
-                Assert.AreEqual(2, GameConfigMigrations.Apply(config)); Assert.AreEqual(34, config.schemaVersion);
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 32, GameConfigMigrations.Apply(config)); Assert.AreEqual(GameConfigMigrations.LatestVersion, config.schemaVersion);
                 Assert.AreEqual(before, JsonUtility.ToJson(config.map));
                 Assert.AreEqual(0, GameConfigMigrations.Apply(config)); Assert.AreEqual(before, JsonUtility.ToJson(config.map));
                 m.compassRearSeamDegrees = 0; string seamDisabled = JsonUtility.ToJson(m);
                 config.schemaVersion = 32;
-                Assert.AreEqual(2, GameConfigMigrations.Apply(config));
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 32, GameConfigMigrations.Apply(config));
                 Assert.AreEqual(0, config.map.compassRearSeamDegrees);
                 Assert.AreEqual(seamDisabled, JsonUtility.ToJson(config.map), "an explicit zero keeps the display seam disabled");
                 Assert.AreEqual(0, GameConfigMigrations.Apply(config));
                 Assert.AreEqual(seamDisabled, JsonUtility.ToJson(config.map));
                 config.map = null; config.schemaVersion = 32;
-                Assert.AreEqual(2, GameConfigMigrations.Apply(config));
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 32, GameConfigMigrations.Apply(config));
                 Assert.AreEqual(JsonUtility.ToJson(new MapConfig()), JsonUtility.ToJson(config.map));
             }
             finally { Object.DestroyImmediate(config); }

@@ -44,7 +44,8 @@ namespace ProjectMeteor
         public int BuildingsDemolished;
         public int ResourcesCollected;
         public int PlayerDeaths, PlayerRespawns;
-        public float BuildingDamageTaken, HeadquartersDamageTaken, PlayerDamageTaken;
+        /// <summary>실제 HP 손실의 누적 (6차 6단계부터 double). 0.1 같은 작은 피해 수천 번을 float로 더하면 1000이 999.86처럼 줄어 기록된다</summary>
+        public double BuildingDamageTaken, HeadquartersDamageTaken, PlayerDamageTaken;
         public int NativeEnemiesSpawned, InvaderEnemiesSpawned, EnemiesKilled, NestsDestroyed;
         public int InvasionAttempts, InvasionsStarted, InvasionShipsShotDown, InvasionTroopsDeployed;
     }

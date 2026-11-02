@@ -8,13 +8,21 @@ namespace ProjectMeteor.Tests
         TestWorld world;
         [TearDown] public void Cleanup() => world?.Dispose();
 
+        static void LegacyDamageFixture(GameConfig c)
+        {
+            // Preserve the original exact attack/LOS damage oracle independently of difficulty tuning.
+            c.planet.rotationSpeedDeg = 0;
+            c.enemy.Get(EnemyKind.Spider).damage = 6; c.enemy.Get(EnemyKind.Insect).damage = 10;
+            c.enemy.Get(EnemyKind.Robot).damage = 8; c.enemy.Get(EnemyKind.Drone).damage = 6;
+        }
+
         [TestCase(EnemyKind.Spider, 3, 6)]
         [TestCase(EnemyKind.Insect, 4, 10)]
         [TestCase(EnemyKind.Robot, 20, 8)]
         [TestCase(EnemyKind.Drone, 90, 6)]
         public void ActualActorApproachesAndDamagesTheNearestBuilding(EnemyKind kind, float startMeters, float damage)
         {
-            world = TestWorld.Create(c => c.planet.rotationSpeedDeg = 0);
+            world = TestWorld.Create(LegacyDamageFixture);
             WirePole target = world.SpawnWirePole(Vector3.up);
             Enemy enemy = Enemy.Spawn(world.Gm, kind, world.Planet, world.Offset(Vector3.up, startMeters, Vector3.forward));
             Assert.IsNotNull(enemy);
@@ -145,7 +153,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void ABlockedRangedActorKeepsApproachingAndAttacksOnlyAfterTheWallIsRemoved()
         {
-            world = TestWorld.Create(c => c.planet.rotationSpeedDeg = 0);
+            world = TestWorld.Create(LegacyDamageFixture);
             WirePole target = world.SpawnWirePole(Vector3.up);
             Enemy enemy = Enemy.Spawn(world.Gm, EnemyKind.Robot, world.Planet, world.Offset(Vector3.up, 20, Vector3.forward));
             Vector3 wallDirection = world.Offset(Vector3.up, 10, Vector3.forward);

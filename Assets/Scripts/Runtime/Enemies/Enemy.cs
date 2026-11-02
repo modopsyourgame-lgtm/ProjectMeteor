@@ -24,6 +24,7 @@ namespace ProjectMeteor
         public float Health => ended ? 0 : Mathf.Min(health, MaxHealth);
         public float MaxHealth => Positive(Settings.hitPoints);
         public int AttackCount { get; private set; }
+        public Action<EnemyAttackTrace> AttackTrace { get; set; }
         public bool IsAlive => configured && !ended && Health > 0;
         public bool IsPresent => IsAlive && isActiveAndEnabled;
         public bool IsTargetable => IsPresent;
@@ -136,9 +137,33 @@ namespace ProjectMeteor
             {
                 AttackCount++;
                 if (!Melee) Fx.Tracer(TargetPosition, HealthPosition(target));
-                target.TakeHit(NonNegative(Settings.damage));
-                attackRemaining += interval;
+                Action<EnemyAttackTrace> handler = AttackTrace;
+                if (handler == null)
+                {
+                    target.TakeHit(NonNegative(Settings.damage));
+                    attackRemaining += interval;
+                }
+                else
+                {
+                    IHealthTarget attacked = target;
+                    GameState stateBefore = gm.State;
+                    bool beforeKnown = TryTraceHitPoints(attacked, out float before);
+                    float requested = NonNegative(Settings.damage);
+                    attacked.TakeHit(requested);
+                    bool afterKnown = TryTraceHitPoints(attacked, out float after);
+                    attackRemaining += interval;
+                    handler(new EnemyAttackTrace(gm, this, attacked, body, Mover.LocalDirection, gm.PlayTime,
+                        h, requested, AttackCount, beforeKnown && afterKnown, before, after, stateBefore, gm.State));
+                }
             }
+        }
+
+        static bool TryTraceHitPoints(IHealthTarget value, out float hitPoints)
+        {
+            // Valid/IsAlive has already initialized these built-in targets before the attack loop.
+            if (value is Building building && building != null) { hitPoints = building.HitPoints; return true; }
+            if (value is PlayerHealth player && player != null) { hitPoints = player.HitPoints; return true; }
+            hitPoints = float.NaN; return false;
         }
 
         IHealthTarget ChooseTarget()

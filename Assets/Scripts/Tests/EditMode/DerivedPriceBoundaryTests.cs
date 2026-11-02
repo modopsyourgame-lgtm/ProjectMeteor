@@ -104,13 +104,13 @@ namespace ProjectMeteor.Tests
             try
             {
                 config.schemaVersion = 33; config.derivedPrices = null;
-                Assert.AreEqual(1, GameConfigMigrations.Apply(config));
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 33, GameConfigMigrations.Apply(config));
                 Assert.IsNotNull(config.derivedPrices); Assert.AreEqual(17, config.derivedPrices.bases.Length);
                 config.schemaVersion = 33;
                 config.derivedPrices.scaleTwentieths = 0;
                 config.derivedPrices.bases[0].total = 123; config.derivedPrices.bases[0].wood = 0;
                 string custom = JsonUtility.ToJson(config.derivedPrices);
-                Assert.AreEqual(1, GameConfigMigrations.Apply(config));
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 33, GameConfigMigrations.Apply(config));
                 Assert.AreEqual(custom, JsonUtility.ToJson(config.derivedPrices));
                 string once = JsonUtility.ToJson(config);
                 Assert.AreEqual(0, GameConfigMigrations.Apply(config));

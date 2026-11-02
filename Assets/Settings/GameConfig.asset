@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 34
+  schemaVersion: 35
   planet:
     radius: 6000
     gravity: 22
@@ -637,29 +637,29 @@ MonoBehaviour:
     dropMergeRadius: 2
     maxActive: 200
     archetypes:
-    - hitPoints: 40
-      damage: 6
+    - hitPoints: 300
+      damage: 0.1
       attackInterval: 1
       attackRange: 1.5
       oreDrop: 3
-    - hitPoints: 70
-      damage: 10
+    - hitPoints: 450
+      damage: 0.12
       attackInterval: 1.2
       attackRange: 2
       oreDrop: 5
     - hitPoints: 100
-      damage: 8
+      damage: 0.1
       attackInterval: 1.2
       attackRange: 35
       oreDrop: 8
     - hitPoints: 60
-      damage: 6
+      damage: 0.1
       attackInterval: 1
       attackRange: 100
       oreDrop: 6
   nest:
     seed: 20261031
-    count: 24
+    count: 317
     oreReward: 30
     placementAttempts: 4096
     minHeadquartersDistance: 1200
@@ -667,19 +667,19 @@ MonoBehaviour:
     hitPoints: 300
     footprintRadius: 3
     spawnRing: 6
-    firstSpawnDelay: 30
-    stageSeconds: 900
+    firstSpawnDelay: 1
+    stageSeconds: 180
     spawnIntervals:
-    - 60
-    - 45
-    - 30
-    - 20
-    groupSizes: 01000000020000000300000004000000
-    populationCaps: 18000000280000003c00000050000000
+    - 180
+    - 180
+    - 180
+    - 180
+    groupSizes: 02000000020000000200000002000000
+    populationCaps: 02000000060000000c00000014000000
     spawnAttempts: 32
   invasion:
     seed: 20261101
-    firstInvasionSeconds: 900
+    firstInvasionSeconds: 600
     checkInterval: 120
     initialChance: 0.2
     maxChance: 0.8

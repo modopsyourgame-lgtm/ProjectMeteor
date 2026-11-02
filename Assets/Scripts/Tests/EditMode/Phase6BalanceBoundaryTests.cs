@@ -50,8 +50,8 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(33, imported.schemaVersion);
                 Assert.AreEqual(customOldWeights ? 9f : 6f, imported.meteors[0].spawnWeight);
                 AssertMultipliers(new[] { -1f, -1f, -1f }, imported);
-                Assert.AreEqual(1, GameConfigMigrations.Apply(imported));
-                Assert.AreEqual(34, imported.schemaVersion);
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 33, GameConfigMigrations.Apply(imported));
+                Assert.AreEqual(GameConfigMigrations.LatestVersion, imported.schemaVersion);
                 AssertMultipliers(expected, imported);
                 Assert.AreEqual(customOldWeights ? 9d : 3d, imported.meteors[0].EventWeight(5400, 5400));
                 Assert.AreEqual(customOldWeights ? 1d : 3d, imported.meteors[2].EventWeight(5400, 5400));
@@ -67,7 +67,7 @@ namespace ProjectMeteor.Tests
             {
                 float[] expected = { 0f, 1f, 2.75f };
                 AssertMultipliers(expected, imported);
-                Assert.AreEqual(1, GameConfigMigrations.Apply(imported));
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 33, GameConfigMigrations.Apply(imported));
                 AssertMultipliers(expected, imported);
                 Assert.AreEqual(0d, imported.meteors[0].EventWeight(5400, 5400));
                 Assert.AreEqual(2.75d, imported.meteors[2].EventWeight(5400, 5400));
@@ -85,8 +85,8 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(33, imported.schemaVersion);
                 Assert.AreEqual(customOldWeights ? 9f : 6f, imported.meteors[0].spawnWeight);
                 AssertMultipliers(expected, imported);
-                Assert.AreEqual(1, GameConfigMigrations.Apply(imported));
-                Assert.AreEqual(34, imported.schemaVersion);
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 33, GameConfigMigrations.Apply(imported));
+                Assert.AreEqual(GameConfigMigrations.LatestVersion, imported.schemaVersion);
                 AssertMultipliers(expected, imported);
                 Assert.AreEqual(customOldWeights ? 4.5d : 3d, imported.meteors[0].EventWeight(5400, 5400));
                 Assert.AreEqual(3d, imported.meteors[2].EventWeight(5400, 5400));
@@ -115,7 +115,7 @@ namespace ProjectMeteor.Tests
             {
                 Assert.AreEqual(0, imported.schemaVersion);
                 AssertMultipliers(new[] { -1f, -1f, -1f }, imported);
-                Assert.AreEqual(34, GameConfigMigrations.Apply(imported));
+                Assert.AreEqual(GameConfigMigrations.LatestVersion, GameConfigMigrations.Apply(imported));
                 float[] expected = customOldWeights ? new[] { 1f, 1f, 1f } : new[] { .5f, 1f, 3f };
                 AssertMultipliers(expected, imported);
                 return expected;
@@ -188,7 +188,7 @@ namespace ProjectMeteor.Tests
                 AssetDatabase.ImportAsset(probePath, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
                 imported = AssetDatabase.LoadAssetAtPath<GameConfig>(probePath);
                 Assert.IsNotNull(imported);
-                Assert.AreEqual(34, imported.schemaVersion);
+                Assert.AreEqual(GameConfigMigrations.LatestVersion, imported.schemaVersion);
                 AssertMultipliers(expected, imported);
                 Assert.AreEqual(once, JsonUtility.ToJson(imported), "native save/import preserves all migrated fields");
                 Assert.AreEqual(0, GameConfigMigrations.Apply(imported));

@@ -1,0 +1,186 @@
+using System;
+using System.Collections;
+using System.IO;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+namespace ProjectMeteor.Tests
+{
+    // Standing is an observational control; actual paid gathering also checks the tuned no-defense goal.
+    public sealed class Phase6DifficultyDiagnosticPlayTests
+    {
+        GameManager gm;
+        Phase6DifficultyTelemetry observer;
+        Phase6HarvestBot harvest;
+        IInputSource oldInput;
+        FakeInput input;
+        float oldCapture;
+        bool saved;
+        string directory;
+        string artifact = "p6s6_standing_diagnostic";
+
+        [SetUp]
+        public void ResetFixture()
+        {
+            gm = null; observer = null; harvest = null; input = null;
+            saved = false; directory = null; artifact = "p6s6_standing_diagnostic";
+        }
+
+        [UnityTearDown]
+        public IEnumerator Cleanup()
+        {
+            try
+            {
+                harvest?.Save(); harvest?.Dispose(); harvest = null;
+                if (observer != null) observer.Save(directory, artifact);
+            }
+            finally
+            {
+                observer?.Dispose(); observer = null;
+                if (saved) { GameInput.Source = oldInput; Time.captureDeltaTime = oldCapture; }
+            }
+            yield return GameSceneDecor.UnloadGameScene();
+        }
+
+        [UnityTest, Timeout(900000)]
+        public IEnumerator DiagnosticOnly_DefaultWorldStandingAtSpawn_RecordsEveryActorAndShip()
+        {
+#if UNITY_EDITOR
+            oldInput = GameInput.Source; oldCapture = Time.captureDeltaTime; saved = true;
+            input = new FakeInput(); GameInput.Source = input;
+            Time.captureDeltaTime = 1f / 64f;
+            yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
+                GameSceneDecor.GameScenePath, new LoadSceneParameters(LoadSceneMode.Single));
+            yield return null;
+            gm = GameManager.Instance;
+            Assert.IsNotNull(gm); Assert.IsNotNull(gm.Player); Assert.IsTrue(gm.Headquarters.IsAlive);
+            // Scene startup resets the device route. Rebind after the actual load.
+            GameInput.Source = input;
+            gm.Dev.LockForAutomation();
+            Assert.IsFalse(gm.Dev.FlightEnabled); Assert.IsFalse(gm.Dev.InfiniteResourcesEnabled);
+            Assert.IsFalse(gm.Dev.TrySetFlight(true)); Assert.IsFalse(gm.Dev.TrySetInfiniteResources(true));
+            Assert.IsTrue(gm.Waves.Running); Assert.IsTrue(gm.Resources.isActiveAndEnabled);
+            Assert.IsTrue(gm.Enemies.Running); Assert.IsTrue(gm.Invasions.Running);
+            Assert.AreEqual(30, gm.Inventory.StorageCount); Assert.AreEqual(9, gm.Inventory.HotbarCount);
+            gm.CursorLockEnabled = false;
+            directory = Environment.GetEnvironmentVariable("METEOR_SHOT_DIR");
+            if (string.IsNullOrEmpty(directory)) directory = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "TestResults", "phase6difficulty"));
+            observer = new Phase6DifficultyTelemetry(gm);
+            observer.SetOutput(directory, artifact);
+            while (gm.State == GameState.Playing && gm.Sim.Multiplier < 64)
+            {
+                int before = gm.Sim.Multiplier;
+                input.TimeScaleStepPressed = 1;
+                yield return null;
+                observer.ObserveFrame(); input.TimeScaleStepPressed = 0;
+                Assert.Greater(gm.Sim.Multiplier, before, "actual ] input must change the selected multiplier");
+                yield return null; observer.ObserveFrame();
+            }
+            // 1/64 real second *64 =1 game second; 64 substeps at1/64 <1/60.
+            while (gm.State == GameState.Playing && gm.PlayTime < 1800)
+            {
+                Time.captureDeltaTime = Phase6HarvestBot.CaptureWithinBoundary(1f / 64f, 1800 - gm.PlayTime, gm.Sim.Multiplier);
+                yield return null; observer.ObserveFrame();
+                Assert.LessOrEqual(gm.Sim.LastStepSeconds, 1f / 60f + 1e-7f);
+                Assert.AreEqual(64, gm.Sim.Multiplier);
+                if (gm.State == GameState.Playing) Assert.AreEqual(64, gm.Sim.EffectiveMultiplier, 1e-5);
+            }
+            observer.Save(directory, artifact);
+            AssertCoverage();
+            Metric.Log("[P6S6DIAG] standing-only diagnostic ended at " + gm.PlayTime + " state=" + gm.State + " reason=" + gm.EndReason
+                + ";not a paid gathering/survival balance pass; coverage.csv records missed birth/end attribution");
+#else
+            Assert.Fail("This diagnostic requires the actual Editor Game scene and development multiplier inputs.");
+            yield break;
+#endif
+        }
+
+        // Actual paid-gather input profile reused by all three Stage6 policies.
+        [UnityTest, Timeout(1800000)]
+        public IEnumerator DiagnosticOnly_DefaultWorldActualInputNearestHarvest_RecordsEveryActorAndShip()
+        {
+#if UNITY_EDITOR
+            artifact = "p6s6_actual_gather_diagnostic";
+            oldInput = GameInput.Source; oldCapture = Time.captureDeltaTime; saved = true;
+            input = new FakeInput(); GameInput.Source = input;
+            Time.captureDeltaTime = 1f / 256f;
+            yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
+                GameSceneDecor.GameScenePath, new LoadSceneParameters(LoadSceneMode.Single));
+            yield return null;
+            gm = GameManager.Instance;
+            Assert.IsNotNull(gm); Assert.IsNotNull(gm.Player); Assert.IsTrue(gm.Headquarters.IsAlive);
+            GameInput.Source = input;
+            gm.Dev.LockForAutomation();
+            Assert.IsFalse(gm.Dev.FlightEnabled); Assert.IsFalse(gm.Dev.InfiniteResourcesEnabled);
+            Assert.IsFalse(gm.Dev.TrySetFlight(true)); Assert.IsFalse(gm.Dev.TrySetInfiniteResources(true));
+            Assert.IsTrue(gm.Waves.Running); Assert.IsTrue(gm.Resources.isActiveAndEnabled);
+            Assert.IsTrue(gm.Enemies.Running); Assert.IsTrue(gm.Invasions.Running);
+            Assert.AreEqual(30, gm.Inventory.StorageCount); Assert.AreEqual(9, gm.Inventory.HotbarCount);
+            gm.CursorLockEnabled = false;
+            observer = new Phase6DifficultyTelemetry(gm);
+            harvest = new Phase6HarvestBot(gm, input, 1800, true, observer.ObserveFrame, "no_defense_diagnostic");
+            directory = harvest.OutputDirectory;
+            observer.SetOutput(directory, artifact);
+            yield return harvest.Run();
+            observer.ObserveFrame(); observer.Save(directory, artifact); harvest.Save();
+            Metric.Log("[P6S6DIAG] actual input nearest-resource gather, all setup/action/death/respawn time included; ended="
+                + gm.PlayTime + ";state=" + gm.State + ";reason=" + gm.EndReason + ";botFailure=" + (harvest.Failure ?? "none")
+                + ";harvest=" + harvest.Harvested + ";receipts=" + harvest.Receipts
+                + ";no-defense balance policy; full actor and receipt evidence retained");
+            AssertCoverage();
+            bool recordedGameOver = gm.State == GameState.GameOver && harvest.Failure == "gameover_" + gm.EndReason;
+            Assert.IsTrue(harvest.Failure == null || recordedGameOver,
+                "Input/navigation failure remains a failed diagnostic; saved actual rows are not a balance pass: " + harvest.Failure);
+            Assert.AreEqual(GameState.GameOver, gm.State);
+            Assert.AreEqual("HeadquartersDestroyed", gm.EndReason.ToString());
+            Assert.That(gm.PlayTime, Is.InRange(900d, 1500d), "paid gather only: HQ must fall in 15..25 game minutes");
+            Assert.That(observer.FirstNativeHq50Seconds, Is.InRange(180d, 300d));
+            // 2026-11-02 user correction: a group arrives when its first member enters HQ50 or
+            // actually damages a building. Whole-group HQ50 arrival is not in the spec; chasing
+            // the Player and returning is normal, while every complete 10s window must still progress.
+            double previousArrival = double.NaN;
+            for (int cohort = 0; cohort < 4; cohort++)
+            {
+                double due = gm.Config.nest.firstSpawnDelay + 180d * cohort;
+                Phase6DifficultyTelemetry.NativeCohort observed = observer.NativeCohortAtDue(due, 180d);
+                Metric.Log("[P6S6COHORT] due=" + due + ";spawned=" + observed.Spawned + ";arrived=" + observed.Arrived
+                    + ";first=" + observed.FirstArrival + ";last=" + observed.LastArrival
+                    + ";engaged=" + observed.Engaged + ";firstEngagement=" + observed.FirstEngagement);
+                Assert.AreEqual(2 + 2 * cohort, observed.Spawned, "increasing total 2/4/6/8 natural cohorts across the unchanged actual nests");
+                Assert.Greater(observed.Engaged, 0, "each undefended group actually reaches HQ50 or damages a building");
+                if (cohort == 0) Assert.That(observed.FirstEngagement, Is.InRange(180d, 300d), "the first group arrives in 3..5 minutes");
+                else Assert.That(observed.FirstEngagement - previousArrival, Is.InRange(120d, 240d), "actual later group arrivals, not only timer values");
+                previousArrival = observed.FirstEngagement;
+            }
+            AssertWindows();
+            Assert.Greater(observer.LandedShips, 0);
+            Assert.Greater(observer.UnloadingShips, 0);
+            Assert.Greater(gm.Stats.InvasionTroopsDeployed, 0);
+            Assert.Greater(observer.InvaderBuildingDamage, 0);
+#else
+            Assert.Fail("This diagnostic requires the actual Editor Game scene and development multiplier inputs.");
+            yield break;
+#endif
+        }
+
+        void AssertCoverage()
+        {
+            Assert.Greater(observer.DeadlineEvents, 0, "actual default native deadlines were observed");
+            Assert.Greater(observer.NativeBirthEvents, 0, "actual native births were observed");
+            Assert.IsTrue(observer.PostSubscriptionBirthCoverageComplete, "all post-subscription native/ship births have callbacks");
+            Assert.IsTrue(observer.ActiveListBirthCoverageComplete, "every cumulative spawned actor was seen; missing actors cannot masquerade as zero damage");
+            Assert.AreEqual(0, observer.UntracedObservedAttacks, "all observed attack ordinals are accounted for");
+            Assert.AreEqual(0, observer.UnknownHpAttackEvents, "built-in Player/Building targets expose actual HP loss");
+        }
+
+        void AssertWindows()
+        {
+            Metric.Log("[P6S6WINDOW] completed=" + observer.CompletedWindows + ";stalled=" + observer.StalledWindows
+                + ";chase=" + observer.ChaseWindows + ";rows=" + artifact + "_windows.csv");
+            Assert.Greater(observer.CompletedWindows, 0);
+            Assert.AreEqual(0, observer.StalledWindows, "every complete 10s window has HQ50, an actual attack, or net progress toward the current target");
+        }
+    }
+}

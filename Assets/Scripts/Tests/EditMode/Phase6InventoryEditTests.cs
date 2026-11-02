@@ -279,8 +279,8 @@ namespace ProjectMeteor.Tests
                 config.planetSurface.gridEmissionMultiplier = 0;
                 string inventoryBefore = JsonUtility.ToJson(inventory), mapBefore = JsonUtility.ToJson(map);
                 config.schemaVersion = fromVersion;
-                Assert.AreEqual(34 - fromVersion, GameConfigMigrations.Apply(config));
-                Assert.AreEqual(34, config.schemaVersion);
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - fromVersion, GameConfigMigrations.Apply(config));
+                Assert.AreEqual(GameConfigMigrations.LatestVersion, config.schemaVersion);
                 Assert.AreSame(inventory, config.inventory); Assert.AreSame(map, config.map);
                 Assert.AreEqual(inventoryBefore, JsonUtility.ToJson(config.inventory));
                 Assert.AreEqual(mapBefore, JsonUtility.ToJson(config.map));
@@ -301,8 +301,8 @@ namespace ProjectMeteor.Tests
                 config.inventory = null; config.map = null; config.schemaVersion = 31;
                 config.planetSurface.gridEmissionMultiplier = 0;
                 config.economy.startingResources = 501; config.economy.startingWood = 0;
-                Assert.AreEqual(3, GameConfigMigrations.Apply(config));
-                Assert.AreEqual(34, config.schemaVersion);
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 31, GameConfigMigrations.Apply(config));
+                Assert.AreEqual(GameConfigMigrations.LatestVersion, config.schemaVersion);
                 Assert.AreEqual(JsonUtility.ToJson(new InventoryConfig()), JsonUtility.ToJson(config.inventory));
                 Assert.AreEqual(JsonUtility.ToJson(new MapConfig()), JsonUtility.ToJson(config.map));
                 Assert.AreEqual(0, config.planetSurface.gridEmissionMultiplier);

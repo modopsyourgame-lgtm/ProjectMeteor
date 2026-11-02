@@ -239,7 +239,43 @@ namespace ProjectMeteor.EditorTools
                     c.wire.costScaleTwentieths = 20;
                 MigrateEvents(c);
             }),
+            new Step(35, "6차6단계: 토착 무리·침공·적 체력/피해 조정. 정확한 옛 기본값만 교체하고 사용자 배열·개별 값 보존", c =>
+            {
+                if (c.nest == null) c.nest = new NestConfig();
+                if (c.enemy == null) c.enemy = new EnemyConfig();
+                if (c.invasion == null) c.invasion = new InvasionConfig();
+                var nest = new NestConfig();
+                if (c.nest.count == 24) c.nest.count = nest.count;
+                if (c.nest.firstSpawnDelay == 30f) c.nest.firstSpawnDelay = nest.firstSpawnDelay;
+                if (c.nest.stageSeconds == 900f) c.nest.stageSeconds = nest.stageSeconds;
+                // A custom stage table is one user-authored curve, not independent default cells.
+                if (SameValues(c.nest.spawnIntervals, new[] { 60f, 45f, 30f, 20f })) c.nest.spawnIntervals = nest.spawnIntervals;
+                if (SameValues(c.nest.groupSizes, new[] { 1, 2, 3, 4 })) c.nest.groupSizes = nest.groupSizes;
+                if (SameValues(c.nest.populationCaps, new[] { 24, 40, 60, 80 })) c.nest.populationCaps = nest.populationCaps;
+                if (c.invasion.firstInvasionSeconds == 900f) c.invasion.firstInvasionSeconds = new InvasionConfig().firstInvasionSeconds;
+                var enemy = new EnemyConfig();
+                MigrateEnemyArchetype(c.enemy.archetypes, enemy.archetypes, 0, 40f, 6f);
+                MigrateEnemyArchetype(c.enemy.archetypes, enemy.archetypes, 1, 70f, 10f);
+                MigrateEnemyArchetype(c.enemy.archetypes, enemy.archetypes, 2, 100f, 8f);
+                MigrateEnemyArchetype(c.enemy.archetypes, enemy.archetypes, 3, 60f, 6f);
+            }),
         };
+
+        static bool SameValues<T>(T[] actual, T[] expected)
+        {
+            if (actual == null || actual.Length != expected.Length) return false;
+            for (int i = 0; i < actual.Length; i++)
+                if (!EqualityComparer<T>.Default.Equals(actual[i], expected[i])) return false;
+            return true;
+        }
+
+        static void MigrateEnemyArchetype(EnemyArchetypeConfig[] actual, EnemyArchetypeConfig[] fresh, int index, float oldHp, float oldDamage)
+        {
+            // Never write through Get(): a missing/custom entry resolves to a shared runtime fallback.
+            if (actual == null || index >= actual.Length || actual[index] == null) return;
+            if (actual[index].hitPoints == oldHp) actual[index].hitPoints = fresh[index].hitPoints;
+            if (actual[index].damage == oldDamage) actual[index].damage = fresh[index].damage;
+        }
 
         static void CostPair(ref int total, ref int wood, int oldTotal, int oldWood, int newTotal, int newWood)
         {

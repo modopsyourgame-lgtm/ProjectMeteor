@@ -29,7 +29,7 @@ namespace ProjectMeteor.Tests
         Building[] buildings;
         Vector3[] starts, sampleStarts;
         bool[] attackers;
-        int[] sampleAttacks;
+        int[] sampleAttacks, victimIndices;
         float[] sampleHealth;
         Vector3 origin, viewerOrigin;
         string resourceJson;
@@ -41,7 +41,7 @@ namespace ProjectMeteor.Tests
         long previousLate;
         RunReport current;
         double[] times;
-        float startDamage;
+        double startDamage;
         int collectionStart;
         readonly RunReport[] runs = new RunReport[4];
 
@@ -153,7 +153,8 @@ namespace ProjectMeteor.Tests
             public int byteCounterResets;
             public double meanMs, p95Ms, p99Ms, maxMs, scopedEnemyMs, wholeGcBytes, wholeGcMax, wholeGcAllocs;
             public double mainThreadMs, scriptUpdateMs, physicsSyncMs, draws, batches, triangles, shadows;
-            public double damageFromAttackCounts, statsBuildingDamage, actualBuildingHpLost, minimumMoverArc;
+            public double damageFromAttackCounts, damageFromRoundedHp, expectedStatsBuildingDamage;
+            public double statsBuildingDamage, actualBuildingHpLost, minimumMoverArc;
             public double streamMsMean, streamMsMax;
             public int built, retired, maxCellWork, minLoadedNodes = int.MaxValue, minVisibleResources = int.MaxValue, minResourceDraws = int.MaxValue;
             public int recoveryRepaths, recoveryRelocations, recoveryAttempts;
@@ -297,6 +298,7 @@ namespace ProjectMeteor.Tests
         {
             enemies = new Enemy[Actors]; starts = new Vector3[Actors]; attackers = new bool[Actors];
             sampleStarts = new Vector3[Actors]; sampleAttacks = new int[Actors]; sampleHealth = new float[Buildings];
+            victimIndices = new int[Actors];
             var obstacles = new List<NavObstacle>();
             int attackIndex = 0, moveIndex = 0;
             for (int i = 0; i < Actors; i++)
@@ -306,6 +308,7 @@ namespace ProjectMeteor.Tests
                 Vector3 start;
                 if (attackers[i])
                 {
+                    victimIndices[i] = attackIndex;
                     Building victim = buildings[attackIndex++];
                     Vector3 center = gm.Planet.transform.InverseTransformPoint(victim.transform.position).normalized;
                     float offset = victim.FootprintRadius + fixture.nav.agentRadius + fixture.nav.clearance + .25f;
@@ -313,6 +316,7 @@ namespace ProjectMeteor.Tests
                 }
                 else
                 {
+                    victimIndices[i] = -1;
                     int ordinal = moveIndex++;
                     bool found = false; start = default;
                     for (int attempt = 0; attempt < 240; attempt++)
@@ -418,6 +422,7 @@ namespace ProjectMeteor.Tests
             current.gc0Collections = GC.CollectionCount(0) - collectionStart;
             current.statsBuildingDamage = gm.Stats.BuildingDamageTaken - startDamage;
             current.minimumMoverArc = double.PositiveInfinity;
+            double expectedStats = startDamage;
             for (int i = 0; i < Actors; i++)
             {
                 Enemy enemy = enemies[i];
@@ -426,6 +431,29 @@ namespace ProjectMeteor.Tests
                 int attacks = enemy.AttackCount - sampleAttacks[i]; current.attackCount += attacks;
                 if (attacks > 0) current.attackingActors++;
                 current.damageFromAttackCounts += attacks * (double)fixture.enemy.Get(enemy.Archetype).damage;
+                if (attackers[i])
+                {
+                    int victim = victimIndices[i];
+                    if (mode) Assert.AreSame(buildings[victim], enemy.Target, "the fixed-load actor must still hit its assigned victim");
+                    float damage = fixture.enemy.Get(enemy.Archetype).damage;
+                    float before = ReplayHitPoints(FixtureHitPoints, damage, sampleAttacks[i]);
+                    Assert.AreEqual(before, sampleHealth[victim], "independent warmup HP replay, actor " + i);
+                    float remaining = before;
+                    for (int hit = 0; hit < attacks; hit++)
+                    {
+                        float next = ReplayHitPoints(remaining, damage, 1);
+                        float loss = remaining - next;
+                        double sum = expectedStats + loss;
+                        // At HP100000 these increments are binary fractions of1/128, and the
+                        // bounded cumulative statistic is exactly representable. Prove each add
+                        // is exact so this actor-order replay cannot hide an interleaving error.
+                        Assert.AreEqual(sum - loss, expectedStats, "the independent statistics replay must be order-independent here");
+                        expectedStats = sum; remaining = next;
+                    }
+                    current.damageFromRoundedHp += before - remaining;
+                    Assert.AreEqual(remaining, buildings[victim].HitPoints, "per-victim sample HP replay, actor " + i);
+                }
+                else Assert.AreEqual(0, attacks, "the moving half of the original workload must not begin attacking");
                 double moved = NavTestTruth.Distance(sampleStarts[i], enemy.Mover.LocalDirection, gm.Planet.Radius);
                 if (moved > 1) current.movingActors++;
                 if (!attackers[i])
@@ -439,6 +467,7 @@ namespace ProjectMeteor.Tests
                 gm.Sim.Unregister(enemy); // 표본이 끝난 뒤다. 코루틴 재개전의추가1프레임이피해/이동을더하지않게한다.
             }
             for (int i = 0; i < Buildings; i++) current.actualBuildingHpLost += sampleHealth[i] - buildings[i].HitPoints;
+            current.expectedStatsBuildingDamage = expectedStats - startDamage;
             current.streamMsMean /= Samples;
             running = false; done = true;
         }
@@ -474,8 +503,9 @@ namespace ProjectMeteor.Tests
             Assert.Greater(current.minVisibleResources, 0); Assert.Greater(current.minResourceDraws, 0);
             Assert.Greater(current.built, 0); Assert.Greater(current.retired, 0);
             Assert.LessOrEqual(current.maxCellWork, 2, "기존 ResourceField 생성+제거 프레임 예산");
-            Assert.AreEqual(current.damageFromAttackCounts, current.statsBuildingDamage, .01);
-            Assert.AreEqual(current.damageFromAttackCounts, current.actualBuildingHpLost, .01);
+            Assert.AreEqual(current.expectedStatsBuildingDamage, current.statsBuildingDamage, .01);
+            Assert.AreEqual(current.damageFromRoundedHp, current.actualBuildingHpLost, .01);
+            Assert.AreEqual(current.damageFromRoundedHp, current.expectedStatsBuildingDamage, .01);
             if (mode) { Assert.Greater(current.attackCount, 0); Assert.Greater(current.actualBuildingHpLost, 0); Assert.Greater(current.minGroundMoverObstacles, 0); }
             else { Assert.AreEqual(0, current.attackCount); Assert.AreEqual(0, current.actualBuildingHpLost); }
             for (int i = 0; i < Actors; i++)
@@ -487,6 +517,32 @@ namespace ProjectMeteor.Tests
             }
             Assert.AreEqual(actorMeshes, current.enabledActorMeshes, "OFF도동일한100개적의몸체메시를유지한다");
             // 새 전투 범위의 할당값은 그대로 보고한다. 기존 warmed navigation GC0 판정은 별도 원본 시험이 유지한다.
+        }
+
+        static float ReplayHitPoints(float initial, float damage, int attacks)
+        {
+            float hp = initial;
+            for (int i = 0; i < attacks; i++)
+            {
+                // Independent IEEE single rounding, without calling Building.TakeHit/HealthMath.
+                double next = (double)hp - damage;
+                hp = next <= 0 ? 0 : (float)next;
+            }
+            return hp;
+        }
+
+        [TestCase(.1f, 6, .609375f)]
+        [TestCase(.12f, 5, .5859375f)]
+        [TestCase(.18f, 6, 1.078125f)]
+        [TestCase(.216f, 5, 1.09375f)]
+        [TestCase(.2f, 6, 1.21875f)]
+        [TestCase(.24f, 5, 1.2109375f)]
+        [TestCase(.5f, 6, 3f)]
+        [TestCase(6f, 6, 36f)]
+        [TestCase(10f, 5, 50f)]
+        public void HighHpFixtureDamageReplayPreservesPerHitFloatRounding(float damage, int attacks, float actualLoss)
+        {
+            Assert.AreEqual(actualLoss, FixtureHitPoints - ReplayHitPoints(FixtureHitPoints, damage, attacks));
         }
         void LogEnvironment(string phase, long allocations, long bytes)
         {

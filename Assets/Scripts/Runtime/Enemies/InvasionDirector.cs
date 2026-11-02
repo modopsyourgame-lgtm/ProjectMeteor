@@ -17,6 +17,7 @@ namespace ProjectMeteor
         public double NextAttemptSeconds => nextAttempt;
         public int AttemptCount { get; private set; }
         public int SpawnedCount { get; private set; }
+        public Action<InvasionBirthTrace> BirthTrace { get; set; }
 
         public void Configure(GameManager manager)
         {
@@ -63,7 +64,13 @@ namespace ProjectMeteor
         public InvasionShip SpawnShip(CelestialBody body, Vector3 direction, int robots, int drones)
         {
             InvasionShip ship = InvasionShip.Spawn(gm, body, direction, robots, drones);
-            if (ship != null) SpawnedCount++;
+            if (ship != null)
+            {
+                SpawnedCount++;
+                Action<InvasionBirthTrace> handler = BirthTrace;
+                if (handler != null)
+                    handler(new InvasionBirthTrace(gm, this, ship, gm.PlayTime, elapsed, AttemptCount, SpawnedCount, robots, drones));
+            }
             return ship;
         }
 

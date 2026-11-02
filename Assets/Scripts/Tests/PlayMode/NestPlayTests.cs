@@ -9,10 +9,20 @@ namespace ProjectMeteor.Tests
         TestWorld world;
         [TearDown] public void Cleanup() => world?.Dispose();
 
-        [Test]
-        public void DefaultNestsAreDeterministicWholePlanetSpacedAndFarFromTheHeadquarters()
+        static void LegacyNestFixture(GameConfig c)
         {
-            world = TestWorld.Create(c => c.planet.rotationSpeedDeg = 0, withHeadquarters: true, withEnemies: true);
+            // Keep the original layout sample and all four population-cap boundaries as a rules regression.
+            // New schema35 defaults are independently checked by migration/priority/actual-flow tests.
+            c.planet.rotationSpeedDeg = 0; c.nest.count = 24;
+            c.nest.firstSpawnDelay = 30; c.nest.stageSeconds = 900;
+            c.nest.spawnIntervals = new[] { 60f, 45f, 30f, 20f };
+            c.nest.groupSizes = new[] { 1, 2, 3, 4 }; c.nest.populationCaps = new[] { 24, 40, 60, 80 };
+        }
+
+        [Test]
+        public void LegacyTwentyFourNestLayoutIsDeterministicWholePlanetSpacedAndFarFromTheHeadquarters()
+        {
+            world = TestWorld.Create(LegacyNestFixture, withHeadquarters: true, withEnemies: true);
             Assert.AreEqual(24, Nest.Active.Count);
             Assert.AreEqual(24, world.Gm.Enemies.NestCount);
             Vector3 hq = world.Planet.transform.InverseTransformPoint(world.Gm.Headquarters.transform.position).normalized;
@@ -26,7 +36,7 @@ namespace ProjectMeteor.Tests
                 for (int j = 0; j < i; j++) Assert.GreaterOrEqual(NavTestTruth.Distance(positions[j], nest.LocalDirection, world.Planet.Radius), 500);
             }
             world.Dispose(); world = null;
-            world = TestWorld.Create(c => c.planet.rotationSpeedDeg = 0, withHeadquarters: true, withEnemies: true);
+            world = TestWorld.Create(LegacyNestFixture, withHeadquarters: true, withEnemies: true);
             for (int i = 0; i < positions.Count; i++) Assert.AreEqual(positions[i], Nest.Active[i].LocalDirection);
         }
 
@@ -56,9 +66,9 @@ namespace ProjectMeteor.Tests
         }, withEnemies: true);
 
         [Test]
-        public void DefaultPopulationCapsLeaveRoomForInvadersAndRunningFalseFreezesDeadlines()
+        public void LegacyPopulationCapsLeaveRoomForInvadersAndRunningFalseFreezesDeadlines()
         {
-            world = TestWorld.Create(withEnemies: true);
+            world = TestWorld.Create(LegacyNestFixture, withEnemies: true);
             for (int i = 0; i < 900; i++) world.Gm.Enemies.SimStep(1);
             Assert.AreEqual(24, Enemy.Active.Count);
             for (int i = 900; i < 1800; i++) world.Gm.Enemies.SimStep(1);

@@ -43,6 +43,23 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
+        public void ManySmallHits_RecordTheActualHpLoss()
+        {
+            Create();
+            double actualLoss = 0; int hits = 0;
+            while (!Health.IsDead)
+            {
+                float before = Health.HitPoints;
+                Health.TakeHit(.1f);
+                actualLoss += before - Health.HitPoints;
+                Assert.Less(++hits, 2000);
+            }
+            Assert.AreEqual(1001, hits);
+            Assert.AreEqual(100d, actualLoss);
+            Assert.AreEqual(actualLoss, Gm.Stats.PlayerDamageTaken, "요청 피해가 아니라 실제로 줄어든 HP를 누적한다");
+        }
+
+        [Test]
         public void ReducingMaximumClampsCurrentHp_WhileIncreasingItDoesNotHeal_AndDamageUsesTheClampedValue()
         {
             Create();

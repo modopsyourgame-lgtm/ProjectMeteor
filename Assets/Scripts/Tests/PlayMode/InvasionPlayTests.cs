@@ -91,10 +91,24 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void DefaultFifteenMinuteGraceAndConfiguredAttemptDeadlinesAreExact()
+        public void LegacyFifteenMinuteGraceAndConfiguredAttemptDeadlinesAreExact()
+        {
+            world = TestWorld.Create(c => { c.invasion.firstInvasionSeconds = 900; c.invasion.initialChance = 1; c.invasion.maxChance = 1; }, withHeadquarters: true, withInvasions: true);
+            world.Gm.Invasions.SimStep(899); Assert.AreEqual(0, world.Gm.Invasions.AttemptCount); Assert.AreEqual(0, InvasionShip.Active.Count);
+            world.Gm.Invasions.SimStep(1); Assert.AreEqual(1, world.Gm.Invasions.AttemptCount); Assert.AreEqual(1, InvasionShip.Active.Count);
+            Assert.AreEqual(3, InvasionShip.Active[0].RemainingTroops);
+            world.Gm.Invasions.SimStep(119); Assert.AreEqual(1, world.Gm.Invasions.AttemptCount);
+            world.Gm.Invasions.SimStep(1); Assert.AreEqual(2, world.Gm.Invasions.AttemptCount); Assert.AreEqual(2, InvasionShip.Active.Count);
+            world.Gm.Invasions.Running = false; world.Gm.Invasions.SimStep(1000);
+            Assert.AreEqual(2, world.Gm.Invasions.AttemptCount);
+        }
+
+        [Test]
+        public void DefaultTenMinuteGraceAndConfiguredAttemptDeadlinesAreExact()
         {
             world = TestWorld.Create(c => { c.invasion.initialChance = 1; c.invasion.maxChance = 1; }, withHeadquarters: true, withInvasions: true);
-            world.Gm.Invasions.SimStep(899); Assert.AreEqual(0, world.Gm.Invasions.AttemptCount); Assert.AreEqual(0, InvasionShip.Active.Count);
+            Assert.AreEqual(600, world.Config.invasion.firstInvasionSeconds);
+            world.Gm.Invasions.SimStep(599); Assert.AreEqual(0, world.Gm.Invasions.AttemptCount); Assert.AreEqual(0, InvasionShip.Active.Count);
             world.Gm.Invasions.SimStep(1); Assert.AreEqual(1, world.Gm.Invasions.AttemptCount); Assert.AreEqual(1, InvasionShip.Active.Count);
             Assert.AreEqual(3, InvasionShip.Active[0].RemainingTroops);
             world.Gm.Invasions.SimStep(119); Assert.AreEqual(1, world.Gm.Invasions.AttemptCount);

@@ -83,9 +83,10 @@ namespace ProjectMeteor
             EnsureHitPoints();
             if (!initialized || gm.State != GameState.Playing || IsDead || player == null || player.IsRiding
                 || !(amount > 0) || float.IsInfinity(amount)) return;
-            float damage = Mathf.Min(hitPoints, amount);
-            hitPoints -= damage;
-            gm.Stats.PlayerDamageTaken += damage;
+            float before = hitPoints;
+            hitPoints -= Mathf.Min(hitPoints, amount);
+            // 요청값이 아니라 실제로 줄어든 HP를 더한다. 건물과 같은 기준이다
+            gm.Stats.PlayerDamageTaken += before - hitPoints;
             if (hitPoints > 0) return;
             IsDead = true;
             gm.Stats.PlayerDeaths++;

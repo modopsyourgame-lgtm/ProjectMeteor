@@ -16,12 +16,30 @@ namespace ProjectMeteor.Tests
         [TestCase(3600, .8, 7)]
         [TestCase(6300, .8, 12)]
         [TestCase(10000, .8, 12)]
-        public void DefaultProbabilityAndTroopCurves(double seconds, double chance, int count)
+        public void LegacyNineHundredSecondProbabilityAndTroopCurves(double seconds, double chance, int count)
         {
-            var c = new InvasionConfig();
+            var c = new InvasionConfig { firstInvasionSeconds = 900 };
             Assert.AreEqual(chance, InvasionMath.ChanceAt(seconds, c), .000001);
             Assert.AreEqual(count, InvasionMath.TroopsAt(seconds, c));
-            Metric.Log($"P5S7 invasion_curve seconds={seconds:F3} chance={chance:F6} troops={count}");
+            Metric.Log($"P5S7 legacy900_invasion_curve seconds={seconds:F3} chance={chance:F6} troops={count}");
+        }
+
+        [TestCase(0, 0, 0)]
+        [TestCase(599.999, 0, 0)]
+        [TestCase(600, .2, 3)]
+        [TestCase(1200, .333333333, 4)]
+        [TestCase(1500, .4, 4)]
+        [TestCase(1800, .466666667, 5)]
+        [TestCase(3300, .8, 7)]
+        [TestCase(6000, .8, 12)]
+        [TestCase(10000, .8, 12)]
+        public void DefaultSixHundredSecondProbabilityAndTroopCurves(double seconds, double chance, int count)
+        {
+            var c = new InvasionConfig();
+            Assert.AreEqual(600, c.firstInvasionSeconds);
+            Assert.AreEqual(chance, InvasionMath.ChanceAt(seconds, c), .000001);
+            Assert.AreEqual(count, InvasionMath.TroopsAt(seconds, c));
+            Metric.Log($"P6S6 default600_invasion_curve seconds={seconds:F3} chance={chance:F6} troops={count}");
         }
 
         [Test]

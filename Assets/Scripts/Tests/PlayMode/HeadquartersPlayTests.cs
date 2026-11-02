@@ -186,6 +186,29 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(1, destroyed);
         }
 
+        [Test]
+        public void TenThousandSmallHits_RecordTheExactActualHpLoss_InDoubleStatistics()
+        {
+            // 6차 6단계: 실제 HP 손실 합은 1000인데 float 누적 통계는 999.86처럼 줄어 기록됐다.
+            Make();
+            Headquarters hq = world.SpawnHeadquarters(Home);
+            Assert.AreEqual(1000f, hq.MaxHitPoints);
+            float floatReplay = 0; double actualLoss = 0; int hits = 0;
+            while (hq.IsAlive)
+            {
+                float before = hq.HitPoints;
+                hq.TakeHit(.1f);
+                float loss = before - hq.HitPoints;
+                floatReplay += loss; actualLoss += loss;
+                Assert.Less(++hits, 20000);
+            }
+            Assert.AreEqual(10001, hits);
+            Assert.AreEqual(1000d, actualLoss, "건물마다 실제 손실의 독립 double 합");
+            Assert.AreNotEqual(1000f, floatReplay, "이전 float 누적 방식이면 이 시험이 실패해야 한다");
+            Assert.AreEqual(1000d, world.Gm.Stats.HeadquartersDamageTaken);
+            Assert.AreEqual(1000d, world.Gm.Stats.BuildingDamageTaken);
+        }
+
         [UnityTest]
         public IEnumerator QuietDismantling_UnregistersWithoutGameOver_AndAllowsANewHeadquartersRegistration()
         {

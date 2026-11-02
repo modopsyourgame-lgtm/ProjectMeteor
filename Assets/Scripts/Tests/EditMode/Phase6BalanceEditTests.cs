@@ -80,7 +80,7 @@ namespace ProjectMeteor.Tests
                     int wood = mode == 3 || mode == 4 ? 0 : price.OldWood + (mode == 2 ? 1 : 0);
                     Write(group, price.TotalField, total); Write(group, price.WoodField, wood);
                     config.map.compassRearSeamDegrees = 0; config.inventory.storageSlots = 0;
-                    Assert.AreEqual(1, GameConfigMigrations.Apply(config)); Assert.AreEqual(34, config.schemaVersion);
+                    Assert.AreEqual(GameConfigMigrations.LatestVersion - 33, GameConfigMigrations.Apply(config)); Assert.AreEqual(GameConfigMigrations.LatestVersion, config.schemaVersion);
                     Assert.AreSame(group, Group(config, price));
                     Assert.AreEqual(mode == 0 ? price.Wood + price.Ore : total, Read(group, price.TotalField), price.TotalField + " mode" + mode);
                     Assert.AreEqual(mode == 0 ? price.Wood : wood, Read(group, price.WoodField), price.WoodField + " mode" + mode);
@@ -212,7 +212,7 @@ namespace ProjectMeteor.Tests
                 config.meteors[1].firstWave = 5; config.meteors[0].spawnWeight = 9;
                 // This fixture represents a legacy asset without the new multiplier field.
                 foreach (MeteorConfig meteor in config.meteors) meteor.lateWeightMultiplier = -1f;
-                Assert.AreEqual(1, GameConfigMigrations.Apply(config));
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 33, GameConfigMigrations.Apply(config));
                 Assert.AreEqual(80, config.shield.radius); Assert.AreEqual(2170, config.nuke.warheadCost);
                 Assert.AreEqual(17, config.wave.firstEventDelayMin); Assert.AreEqual(17, config.wave.firstEventDelayMax);
                 Assert.AreEqual(31, config.wave.eventIntervalMin); Assert.AreEqual(31, config.wave.eventIntervalMax);

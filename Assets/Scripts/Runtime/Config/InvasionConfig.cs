@@ -6,7 +6,7 @@ namespace ProjectMeteor
     public sealed class InvasionConfig
     {
         public int seed = 20261101;
-        public float firstInvasionSeconds = 900f, checkInterval = 120f;
+        public float firstInvasionSeconds = 600f, checkInterval = 120f;
         public float initialChance = .2f, maxChance = .8f, chanceRampSeconds = 2700f;
         public int initialTroops = 3, maxTroops = 12, droneEvery = 3;
         public float troopGrowthSeconds = 600f;
