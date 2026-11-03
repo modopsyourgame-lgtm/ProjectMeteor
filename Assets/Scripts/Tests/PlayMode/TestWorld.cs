@@ -68,6 +68,7 @@ namespace ProjectMeteor.Tests
         public const string CatalogPath = "Assets/Settings/PrefabCatalog.asset";
 
         readonly List<GameObject> extras = new List<GameObject>();
+        PrefabCatalog catalogCopy;   // tweakCatalog 로 만든 복사본 (있을 때만)
         bool frameRateSaved;
         int savedVSync;
         int savedTargetFrameRate;
@@ -81,7 +82,8 @@ namespace ProjectMeteor.Tests
         /// <param name="withPlayer">true 면 실제 게임처럼 GameManager 가 Awake 에서 플레이어를 스폰한다 (낙하 구역 중심이 그 스폰 지점으로 정해진다). 기본은 플레이어 없음.</param>
         /// <param name="asteroids">true 면 실제 게임처럼 GameManager 가 Awake 에서 설정(asteroid 그룹)대로 소행성 5개를 만든다 (2차 7단계). 기본은 없음: 소행성은 운석 낙하 경로와 Nearest 천체 목록에 끼어들기 때문에 소행성 테스트만 켠다.
         /// 테스트에는 Update 가 돌지 않으므로 소행성은 <see cref="StepSky"/> / <see cref="SetSky"/> 로 움직인다.</param>
-        public static TestWorld Create(Action<GameConfig> tweak = null, bool withWaves = false, bool terrain = false, bool withPlayer = false, bool asteroids = false, bool withResources = false, bool withHeadquarters = false, bool withEnemies = false, bool withInvasions = false)
+        /// <param name="tweakCatalog">카탈로그를 바꿔야 하는 시험(슬롯을 비워 실패를 만드는 등)용. 진짜 에셋 대신 복사본을 바꾸고 Dispose 가 복사본을 지운다 (에셋은 건드리지 않는다)</param>
+        public static TestWorld Create(Action<GameConfig> tweak = null, bool withWaves = false, bool terrain = false, bool withPlayer = false, bool asteroids = false, bool withResources = false, bool withHeadquarters = false, bool withEnemies = false, bool withInvasions = false, Action<PrefabCatalog> tweakCatalog = null)
         {
             ResetStatics();
             var world = new TestWorld();
@@ -90,6 +92,12 @@ namespace ProjectMeteor.Tests
             world.Config.planetSurface.enabled = terrain;
             tweak?.Invoke(world.Config);
             world.Catalog = LoadAsset<PrefabCatalog>(CatalogPath);
+            if (tweakCatalog != null)
+            {
+                world.catalogCopy = Object.Instantiate(world.Catalog);
+                tweakCatalog(world.catalogCopy);
+                world.Catalog = world.catalogCopy;
+            }
             world.Gm = GameManager.CreateForTests(world.Config, world.Catalog, withWaves, withPlayer, asteroids, withResources, withHeadquarters, withEnemies, withInvasions);
             return world;
         }
@@ -453,6 +461,7 @@ namespace ProjectMeteor.Tests
                 if (planetGo != null) Object.DestroyImmediate(planetGo);
             }
             if (Config != null) Object.DestroyImmediate(Config);
+            if (catalogCopy != null) { Object.DestroyImmediate(catalogCopy); catalogCopy = null; }
 
             // Full-inventory refunds may have created pickups while fixture buildings were being removed.
             // Destroy those objects too; clearing the registry alone would leak them into the next world.

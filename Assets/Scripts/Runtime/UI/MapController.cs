@@ -8,16 +8,18 @@ namespace ProjectMeteor
     {
         GameManager gm;
         MapView view;
-        bool releaseRequired;
+        bool releaseRequired, failureLogged;
         CursorLockMode previousLock;
         bool previousVisible;
         public bool IsOpen { get; private set; }
+        /// <summary>지도 UI를 만들지 못해 꺼진 상태 (7차 1단계). 오류는 한 번만 남기고 HUD의 나머지는 그대로 만들어진다. 이 상태에서는 지도 키가 아무 일도 하지 않는다 (창 없이 모달 상태에 갇히지 않는다)</summary>
+        public bool Failed { get; private set; }
         public bool BlocksToolAction => IsOpen || releaseRequired && GameInput.FireHeld;
         public Canvas Canvas => view != null && view.IsAlive ? view.Canvas : null;
         public RectTransform MapRect => view != null && view.IsAlive ? view.Rect : null;
         public MapView View => view;
         public void Init(GameManager manager) => gm = manager;
-        bool Available => isActiveAndEnabled && gm != null && gm.State == GameState.Playing && gm.Player != null
+        bool Available => !Failed && isActiveAndEnabled && gm != null && gm.State == GameState.Playing && gm.Player != null
             && (gm.PlayerHealth == null || !gm.PlayerHealth.IsDead);
         public bool HandleInput()
         {
@@ -61,7 +63,22 @@ namespace ProjectMeteor
         {
             ReleaseDeadView();
             if (gm == null || canvas == null || view != null && view.Canvas == canvas) return;
-            view?.Dispose(); view = new MapView(gm, this, canvas); view.SetOpen(IsOpen); RefreshNow();
+            view?.Dispose(); view = null;
+            try { view = new MapView(gm, this, canvas); }
+            catch (Exception e)
+            {
+                // 지도 하나가 HUD 전체를 깨지 않게 한다 (출시 플레이어에서 지도 재질을 못 찾아 HudView.BuildUi 가 통째로 멈췄던 H1). 지도만 끄고 오류는 한 번만 남긴다.
+                Failed = true;
+                if (IsOpen) Close();
+                if (!failureLogged)
+                {
+                    failureLogged = true;
+                    Debug.LogError("[Map] 지도 UI를 만들지 못해 지도만 끕니다 (HUD의 나머지는 그대로 만듭니다): " + e);
+                }
+                return;
+            }
+            Failed = false;
+            view.SetOpen(IsOpen); RefreshNow();
         }
         void LateUpdate() => RefreshNow();
         public void RefreshNow()

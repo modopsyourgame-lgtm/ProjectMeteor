@@ -394,6 +394,12 @@ namespace ProjectMeteor
             gm.InventoryUi?.AttachToHud(canvas);
             RegisterInventoryPanels();
             gameOverPanel.transform.SetAsLastSibling();
+            // 플레이어 스모크 시험(Tools/unity-smoke.ps1)이 읽는 한 줄: 지도 · 가방 · 게임오버 패널까지 모두 만들어졌는가.
+            // 플레이어 로그 전용이다: 에디터 시험 중에는 'LogAssert.NoUnexpectedReceived' 로 예상 못 한 로그를 막아 둔 것이 있어 에디터에서는 남기지 않는다.
+            if (!Application.isEditor)
+                Debug.Log("[HUD] built map=" + (gm.MapUi != null && gm.MapUi.View != null ? "ok" : "off")
+                    + " inventory=" + (gm.InventoryUi != null && gm.InventoryUi.HotbarRect != null ? "ok" : "off")
+                    + " gameOver=" + (gameOverPanel != null ? "ok" : "off"));
         }
 
         // ── 갱신 ────────────────────────────────────────────────

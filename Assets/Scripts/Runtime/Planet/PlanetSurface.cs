@@ -71,6 +71,7 @@ namespace ProjectMeteor
         LodSettings lod;
         ChunkMeshData meshData;
         Material runtimeMaterial;
+        bool missingMaterialLogged;
         Texture2D gridMask;
         Color gridSourceEmission;
         int gridAnisoLevel;
@@ -318,14 +319,16 @@ namespace ProjectMeteor
             Material source = material;
             if (source == null)
             {
-                Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-                source = new Material(shader != null ? shader : Shader.Find("Standard"));
-                runtimeMaterial = source;
+                // 지표 재질은 카탈로그의 직렬화 참조(PrefabCatalog.planetMaterial)에서만 온다. 예전에는 여기서 셰이더를 이름으로 찾았는데(Shader.Find)
+                // 출시 플레이어에서는 null 이라 'new Material(null)' 예외가 됐다 (7차 1단계). 재질이 없으면 오류를 한 번만 남기고 청크는 재질 없이 그린다.
+                if (!missingMaterialLogged)
+                {
+                    missingMaterialLogged = true;
+                    UnityEngine.Debug.LogError("[PlanetSurface] 지표 재질이 없습니다 (PrefabCatalog.planetMaterial). 셰이더를 이름으로 찾아 대신하지 않습니다.");
+                }
+                return;
             }
-            else
-            {
-                runtimeMaterial = new Material(source) { name = source.name + " (Surface)" };
-            }
+            runtimeMaterial = new Material(source) { name = source.name + " (Surface)" };
             ApplyTiling(runtimeMaterial, radius, cfg);
             Texture sourceMap = source != null && source.HasProperty(EmissionMapId) ? source.GetTexture(EmissionMapId) : null;
             gridManaged = sourceMap != null && sourceMap.name == "PlanetFaceGrid" && source.HasProperty(EmissionColorId);

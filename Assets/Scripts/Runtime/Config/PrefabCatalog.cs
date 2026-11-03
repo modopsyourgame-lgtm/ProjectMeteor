@@ -78,6 +78,8 @@ namespace ProjectMeteor
         [Tooltip("3차 3단계 전선 도구 미리보기의 거부(빨강) 선 재질: 길이 초과 · 연결 수 초과 · 다른 천체 · 자원 부족이면 청록(wireMaterial) 대신 이 재질. 발광 피크 1.8 이하")]
         public Material wireInvalidMaterial;
         public Material starMaterial;
+        [Tooltip("7차 1단계 지도(M)의 천체 모형 · 궤도선 재질 (URP Unlit). 런타임에 셰이더를 이름으로 찾으면(Shader.Find) 출시 플레이어에서 null 이다: 씬이 참조하지 않은 셰이더는 빌드에 들어가지 않는다. 이 직렬화 참조가 셰이더를 빌드에 싣는다. MapView 가 색마다 복사본을 만든다")]
+        public Material mapMaterial;
 
         [Header("5차 자원·채집 (기본 도형 임시 프리팹)")]
         public GameObject treePrefab;

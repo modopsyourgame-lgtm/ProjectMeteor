@@ -212,6 +212,8 @@ namespace ProjectMeteor
                 Debug.LogWarning("GameManager.config 가 비어 있어 기본값 GameConfig를 임시로 만들어 씁니다. (Assets/Settings/GameConfig.asset 을 연결하세요)");
                 config = GameConfig.CreateDefault();
             }
+            // 플레이어 로그 전용 시작 줄 (Tools/unity-smoke.ps1 이 읽는다). 에디터 시험 중에는 예상 못 한 로그를 막아 둔 시험(LogAssert.NoUnexpectedReceived)이 있어 남기지 않는다.
+            if (!Application.isEditor) Debug.Log(BuildInfo.BootLine(config));
 
             int seed = config.wave.randomSeed;
             Rng = new System.Random(seed != 0 ? seed : Environment.TickCount);

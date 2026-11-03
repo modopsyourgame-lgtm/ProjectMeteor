@@ -9,6 +9,8 @@ namespace ProjectMeteor.EditorTools
     public sealed class MeteorMaterials
     {
         public Material Planet, Wire, Tracer, Spark, Impact, PreviewValid, PreviewInvalid, Star;
+        // 7차 1단계: 지도(M) 천체 모형 · 궤도선 재질 (URP Unlit 에셋). PrefabCatalog.mapMaterial 로 직렬화해 셰이더를 빌드에 싣는다
+        public Material MapModel;
         // 3차 3단계: 전선 도구 미리보기의 거부(빨강) 선. 청록 Wire 와 같은 구성(Lit + 발광)의 빨강
         public Material WireInvalid;
         public Material DefenseRange;
@@ -102,6 +104,7 @@ namespace ProjectMeteor.EditorTools
             m.Spark = Lit("Spark", Color.black, Glow(new Color(1f, 0.55f, 0.2f), 1.8f), 0f);
             m.Star = Lit("Star", Color.black, Glow(new Color(0.8f, 0.85f, 1.1f), 1.2f), 0f);
             m.Star.SetFloat("_Cull", 0f); // 양면
+            m.MapModel = UnlitAt(MaterialDir + "/MapModel.mat", Color.white);
 
             m.Impact = Transparent(Lit("ImpactRange", new Color(1f, 0.5f, 0.15f, 0.35f), Glow(new Color(1f, 0.45f, 0.1f), 1.0f), 0f));
             m.PreviewValid = Transparent(Lit("PreviewValid", new Color(0.2f, 1f, 0.55f, 0.38f), Glow(new Color(0.2f, 1f, 0.55f), 0.8f), 0f));
@@ -212,6 +215,26 @@ namespace ProjectMeteor.EditorTools
             Texture2D baseMap = null, Texture2D emissionMap = null)
         {
             return LitAt(MaterialDir + "/" + name + ".mat", baseColor, emission, smoothness, baseMap, emissionMap);
+        }
+
+        /// <summary>
+        /// URP Unlit 재질 에셋 (7차 1단계: 지도 천체 모형). 에디터에서만 셰이더를 이름으로 찾고, 런타임은 이 에셋을 PrefabCatalog 의 직렬화 참조로 받는다
+        /// (런타임의 Shader.Find 는 출시 플레이어에서 포함되지 않은 셰이더에 null 을 준다). 같은 경로의 에셋이 있으면 같은 에셋(GUID 유지)을 갱신한다.
+        /// </summary>
+        static Material UnlitAt(string path, Color baseColor)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null) throw new System.InvalidOperationException("URP Unlit shader is missing.");
+            Material m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null)
+            {
+                m = new Material(shader);
+                AssetDatabase.CreateAsset(m, path);
+            }
+            else m.shader = shader;
+            m.SetColor("_BaseColor", baseColor);
+            EditorUtility.SetDirty(m);
+            return m;
         }
 
         /// <summary>

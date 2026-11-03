@@ -76,6 +76,7 @@ namespace ProjectMeteor.EditorTools
             catalog.previewValidMaterial = m.PreviewValid;
             catalog.previewInvalidMaterial = m.PreviewInvalid;
             catalog.starMaterial = m.Star;
+            catalog.mapMaterial = m.MapModel;   // 7차 1단계: 지도 모형 재질 (셰이더를 직렬화 참조로 빌드에 싣는다)
             EditorUtility.SetDirty(catalog);
         }
 

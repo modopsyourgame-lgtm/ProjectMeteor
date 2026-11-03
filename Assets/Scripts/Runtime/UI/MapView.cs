@@ -29,6 +29,7 @@ namespace ProjectMeteor
         readonly GameObject world;
         readonly Mesh sphere;
         readonly Material planetMaterial, asteroidMaterial;
+        readonly Material modelSource;   // 카탈로그가 직렬화로 든 지도 모형 재질 (PrefabCatalog.mapMaterial). 공유 에셋이므로 파괴하지 않는다
         readonly Pin player;
         Camera maskedCamera;
         bool originalMapBit, open, disposed, cameraOriented, warning;
@@ -58,51 +59,61 @@ namespace ProjectMeteor
         public MapView(GameManager manager, MapController controller, Canvas canvas)
         {
             gm = manager; owner = controller; cfg = gm.Config.map; Canvas = canvas;
-            layer = Mathf.Clamp(cfg.mapLayer, 8, 31); layerBit = 1 << layer;
-            zoom = Mathf.Clamp(cfg.initialZoom, Mathf.Max(.001f, cfg.minZoom), Mathf.Max(.001f, cfg.maxZoom));
-            if (canvas.GetComponent<GraphicRaycaster>() == null) canvas.gameObject.AddComponent<GraphicRaycaster>();
-            veil = UiKit.Panel(canvas.transform, "MapVeil", Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, UiKit.PanelColor);
-            veil.anchorMax = Vector2.one; veil.offsetMin = veil.offsetMax = Vector2.zero;
-            veil.GetComponent<Image>().raycastTarget = true;
-            Rect = UiKit.Panel(veil, "Map", new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero,
-                new Vector2(cfg.panelWidth, cfg.panelHeight), new Color(UiKit.PanelColor.r, UiKit.PanelColor.g, UiKit.PanelColor.b, 1));
-            Rect.GetComponent<Image>().raycastTarget = true;
-            hint=UiKit.Label(Rect, "MapHint", cfg.compassFontSize, TextAnchor.MiddleLeft, UiKit.TextMain, cfg.padding, 0,
-                cfg.panelWidth - cfg.padding * 2, cfg.padding * 2); hint.text=Help;
-            var viewport = UiKit.Rect(Rect, "MapViewport", new Vector2(0, 1), new Vector2(0, 1), Vector2.zero, Vector2.one);
-            image = viewport.gameObject.AddComponent<RawImage>(); image.material = UiKit.Foreground; image.color = Color.white; image.raycastTarget = true;
-            viewport.gameObject.AddComponent<RectMask2D>();
-            Surface = viewport.gameObject.AddComponent<MapPointerSurface>(); Surface.Init(owner);
-            var list = UiKit.Panel(Rect, "MarkerList", new Vector2(1, 1), new Vector2(1, 1), Vector2.zero, Vector2.one, UiKit.PanelColor);
-            list.GetComponent<Image>().raycastTarget = true;
-            list.gameObject.AddComponent<RectMask2D>();
-            var scroll = list.gameObject.AddComponent<ScrollRect>(); scroll.horizontal = false; scroll.vertical = true;
-            scroll.viewport = list; scroll.movementType = ScrollRect.MovementType.Clamped;
-            listContent = UiKit.Rect(list, "Content", new Vector2(0, 1), new Vector2(0, 1), Vector2.zero, Vector2.one);
-            scroll.content = listContent;
-            world = new GameObject("Map models (isolated layer)"); world.layer = layer;
-            int segments = Mathf.Max(3, cfg.orbitSegments);
-            sphere = SphereMeshBuilder.Create(segments, Mathf.Max(3, segments / 2));
-            planetMaterial = Material(UiKit.Dim); asteroidMaterial = Material(UiKit.Warn);
-            var cameraObject = new GameObject("Map camera", typeof(Camera)); cameraObject.layer = layer; cameraObject.transform.SetParent(world.transform, false);
-            Camera = cameraObject.GetComponent<Camera>(); Camera.orthographic = true; Camera.cullingMask = layerBit;
-            Camera.clearFlags = CameraClearFlags.SolidColor; Camera.backgroundColor = new Color(UiKit.PanelColor.r, UiKit.PanelColor.g, UiKit.PanelColor.b, 1);
-            int size = Mathf.Max(1, cfg.renderTextureSize);
-            Texture = new RenderTexture(size, size, 24) { name = "Map render target" }; Texture.Create();
-            Camera.targetTexture = Texture; Camera.enabled = false; image.texture = Texture;
-            player = CreatePin("Player", UiKit.Good, false); player.Prefix = "현재 위치";
-            PlayerFacing = UiKit.Rect(player.Icon,"Facing",new Vector2(.5f,.5f),new Vector2(.5f,.5f),Vector2.zero,Vector2.one*cfg.iconSize*2);
-            UiKit.Panel(PlayerFacing,"Stem",new Vector2(.5f,.5f),new Vector2(.5f,0),Vector2.zero,new Vector2(cfg.iconSize/6,cfg.iconSize*2),UiKit.Good);
-            RectTransform headLeft=UiKit.Panel(PlayerFacing,"HeadLeft",new Vector2(.5f,.5f),new Vector2(.5f,1),new Vector2(0,cfg.iconSize*2),new Vector2(cfg.iconSize/6,cfg.iconSize),UiKit.Good);
-            RectTransform headRight=UiKit.Panel(PlayerFacing,"HeadRight",new Vector2(.5f,.5f),new Vector2(.5f,1),new Vector2(0,cfg.iconSize*2),new Vector2(cfg.iconSize/6,cfg.iconSize),UiKit.Good);
-            headLeft.localRotation=Quaternion.Euler(0,0,-45); headRight.localRotation=Quaternion.Euler(0,0,45);
-            Layout();
+            // 천체 모형 재질은 셰이더를 이름으로 찾지 않고 카탈로그의 직렬화 참조에서 복사한다. 출시 플레이어에서 Shader.Find 는 포함되지 않은 셰이더에 null 을 줘서
+            // 예전에는 여기서 예외가 나 HudView.BuildUi 가 통째로 멈췄다 (7차 1단계, H1). 객체를 만들기 전에 확인해 실패해도 남는 것이 없다.
+            modelSource = gm.Catalog != null ? gm.Catalog.mapMaterial : null;
+            if (modelSource == null) throw new InvalidOperationException("PrefabCatalog.mapMaterial 이 비어 있어 지도 모형을 만들 수 없습니다 (셰이더를 이름으로 찾지 않습니다: 출시 플레이어에서는 null). 'ProjectMeteor > Build Prototype' 으로 카탈로그를 다시 만드세요.");
+            try
+            {
+                layer = Mathf.Clamp(cfg.mapLayer, 8, 31); layerBit = 1 << layer;
+                zoom = Mathf.Clamp(cfg.initialZoom, Mathf.Max(.001f, cfg.minZoom), Mathf.Max(.001f, cfg.maxZoom));
+                if (canvas.GetComponent<GraphicRaycaster>() == null) canvas.gameObject.AddComponent<GraphicRaycaster>();
+                veil = UiKit.Panel(canvas.transform, "MapVeil", Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, UiKit.PanelColor);
+                veil.anchorMax = Vector2.one; veil.offsetMin = veil.offsetMax = Vector2.zero;
+                veil.GetComponent<Image>().raycastTarget = true;
+                Rect = UiKit.Panel(veil, "Map", new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero,
+                    new Vector2(cfg.panelWidth, cfg.panelHeight), new Color(UiKit.PanelColor.r, UiKit.PanelColor.g, UiKit.PanelColor.b, 1));
+                Rect.GetComponent<Image>().raycastTarget = true;
+                hint=UiKit.Label(Rect, "MapHint", cfg.compassFontSize, TextAnchor.MiddleLeft, UiKit.TextMain, cfg.padding, 0,
+                    cfg.panelWidth - cfg.padding * 2, cfg.padding * 2); hint.text=Help;
+                var viewport = UiKit.Rect(Rect, "MapViewport", new Vector2(0, 1), new Vector2(0, 1), Vector2.zero, Vector2.one);
+                image = viewport.gameObject.AddComponent<RawImage>(); image.material = UiKit.Foreground; image.color = Color.white; image.raycastTarget = true;
+                viewport.gameObject.AddComponent<RectMask2D>();
+                Surface = viewport.gameObject.AddComponent<MapPointerSurface>(); Surface.Init(owner);
+                var list = UiKit.Panel(Rect, "MarkerList", new Vector2(1, 1), new Vector2(1, 1), Vector2.zero, Vector2.one, UiKit.PanelColor);
+                list.GetComponent<Image>().raycastTarget = true;
+                list.gameObject.AddComponent<RectMask2D>();
+                var scroll = list.gameObject.AddComponent<ScrollRect>(); scroll.horizontal = false; scroll.vertical = true;
+                scroll.viewport = list; scroll.movementType = ScrollRect.MovementType.Clamped;
+                listContent = UiKit.Rect(list, "Content", new Vector2(0, 1), new Vector2(0, 1), Vector2.zero, Vector2.one);
+                scroll.content = listContent;
+                world = new GameObject("Map models (isolated layer)"); world.layer = layer;
+                int segments = Mathf.Max(3, cfg.orbitSegments);
+                sphere = SphereMeshBuilder.Create(segments, Mathf.Max(3, segments / 2));
+                planetMaterial = Material(UiKit.Dim); asteroidMaterial = Material(UiKit.Warn);
+                var cameraObject = new GameObject("Map camera", typeof(Camera)); cameraObject.layer = layer; cameraObject.transform.SetParent(world.transform, false);
+                Camera = cameraObject.GetComponent<Camera>(); Camera.orthographic = true; Camera.cullingMask = layerBit;
+                Camera.clearFlags = CameraClearFlags.SolidColor; Camera.backgroundColor = new Color(UiKit.PanelColor.r, UiKit.PanelColor.g, UiKit.PanelColor.b, 1);
+                int size = Mathf.Max(1, cfg.renderTextureSize);
+                Texture = new RenderTexture(size, size, 24) { name = "Map render target" }; Texture.Create();
+                Camera.targetTexture = Texture; Camera.enabled = false; image.texture = Texture;
+                player = CreatePin("Player", UiKit.Good, false); player.Prefix = "현재 위치";
+                PlayerFacing = UiKit.Rect(player.Icon,"Facing",new Vector2(.5f,.5f),new Vector2(.5f,.5f),Vector2.zero,Vector2.one*cfg.iconSize*2);
+                UiKit.Panel(PlayerFacing,"Stem",new Vector2(.5f,.5f),new Vector2(.5f,0),Vector2.zero,new Vector2(cfg.iconSize/6,cfg.iconSize*2),UiKit.Good);
+                RectTransform headLeft=UiKit.Panel(PlayerFacing,"HeadLeft",new Vector2(.5f,.5f),new Vector2(.5f,1),new Vector2(0,cfg.iconSize*2),new Vector2(cfg.iconSize/6,cfg.iconSize),UiKit.Good);
+                RectTransform headRight=UiKit.Panel(PlayerFacing,"HeadRight",new Vector2(.5f,.5f),new Vector2(.5f,1),new Vector2(0,cfg.iconSize*2),new Vector2(cfg.iconSize/6,cfg.iconSize),UiKit.Good);
+                headLeft.localRotation=Quaternion.Euler(0,0,-45); headRight.localRotation=Quaternion.Euler(0,0,45);
+                Layout();
+            }
+            catch
+            {
+                Dispose();   // 만들다 만 UI · 모형 · 렌더 텍스처를 정리하고 예외는 그대로 올린다: MapController 가 받아 지도만 끈다
+                throw;
+            }
         }
         Material Material(Color color)
         {
-            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
-            if (shader == null) shader = Shader.Find("Unlit/Color");
-            var material = new Material(shader) { name = "Map material" };
+            var material = new Material(modelSource) { name = "Map material" };
             material.color = color; return material;
         }
         Transform Model(string name, Material material)

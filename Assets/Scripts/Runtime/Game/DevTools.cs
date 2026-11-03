@@ -24,8 +24,15 @@ namespace ProjectMeteor
         public static bool IsAvailable(GameConfig config)
         {
             if (!CompiledIn) return false;
-            return config != null && config.devTools != null && config.devTools.enabled;
+            return IsAvailableFor(config != null && config.devTools != null && config.devTools.enabled);
         }
+
+        /// <summary>
+        /// <see cref="IsAvailable"/> 의 순수 형태: 설정이 켜져 있다(settingEnabled)고 하고 물었을 때의 답. 출시 구성에서는 설정이 켜져 있어도 항상 false 다.
+        /// 출시 / 개발 두 구성의 플레이어 스크립트를 따로 컴파일해 반사로 부르는 시험(Phase6ReleaseCompileTests)이 두 구성의 답이 갈리는지 보려고 쓴다
+        /// (설정 객체는 에디터 어셈블리와 다른 어셈블리의 같은 이름 타입이라 넘길 수 없다).
+        /// </summary>
+        public static bool IsAvailableFor(bool settingEnabled) => CompiledIn && settingEnabled;
 
         /// <summary>Actual game time consumed this frame, including the simulation cap.</summary>
         public static float GameplayDeltaTime(float realDt)
