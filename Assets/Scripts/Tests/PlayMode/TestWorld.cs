@@ -115,6 +115,7 @@ namespace ProjectMeteor.Tests
 
         public static void ResetStatics()
         {
+            GameSceneDecor.ReleaseSeed();   // 7차 3단계: 앞 시험이 걸어 둔 설정 복사본이 이 세계의 설정을 덮어쓰지 않게 한다
             Building.All.Clear();
             Meteor.Active.Clear();
             Enemy.Active.Clear();

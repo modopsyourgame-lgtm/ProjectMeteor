@@ -39,6 +39,7 @@ namespace ProjectMeteor.Tests
         static void SmallFixture(GameConfig c)
         {
             c.planet.rotationSpeedDeg = 0;
+            c.nest.rings = new NestRingConfig[0];   // 7차 3단계: 옛 흩뿌림 배치(count 4) 고정
             c.nest.seed = 20261031; c.nest.count = 4; c.nest.placementAttempts = 128;
             c.nest.minHeadquartersDistance = 0; c.nest.minSpacing = 0;
             c.nest.footprintRadius = 3; c.nest.spawnRing = 6; c.nest.spawnAttempts = 8;
@@ -140,7 +141,7 @@ namespace ProjectMeteor.Tests
         }
 
         [UnityTest, Timeout(180000)]
-        public IEnumerator ActualDefaultWorld_SelectsTheClosestNest316ForBothUnitsOfTheFirstBudget()
+        public IEnumerator ActualDefaultWorld_SelectsTheClosestNestForBothUnitsOfTheFirstBudget()
         {
 #if UNITY_EDITOR
             // Pause before construction: this verifies the actual default geometry and first deadline,
@@ -152,7 +153,10 @@ namespace ProjectMeteor.Tests
             GameManager gm = GameManager.Instance;
             Assert.IsNotNull(gm); Assert.IsTrue(gm.Headquarters.IsAlive); gm.Dev.LockForAutomation();
             Assert.IsTrue(gm.Resources.isActiveAndEnabled); Assert.IsTrue(gm.Enemies.Running);
-            Assert.AreEqual(317, gm.Config.nest.count); Assert.AreEqual(317, Nest.Active.Count);
+            // 7차 3단계: 기본 배치는 거리 고리다 (예전: 흩뿌린 317개 중 HQ 1215m 의 StableId 316이 가장 가까웠다). 둥지 수는 고리 개수의 합이고 가장 가까운 둥지는 첫 고리(StableId 0..첫 고리 개수-1)에서 나온다.
+            int ringTotal = 0; foreach (NestRingConfig ring in gm.Config.nest.rings) ringTotal += ring.count;
+            int firstRing = gm.Config.nest.rings[0].count;
+            Assert.AreEqual(ringTotal, Nest.Active.Count);
             Assert.AreEqual(1, gm.Config.nest.firstSpawnDelay); Assert.AreEqual(180, gm.Config.nest.stageSeconds);
             CollectionAssert.AreEqual(new[] { 180f, 180f, 180f, 180f }, gm.Config.nest.spawnIntervals);
             CollectionAssert.AreEqual(new[] { 2, 2, 2, 2 }, gm.Config.nest.groupSizes);
@@ -165,15 +169,16 @@ namespace ProjectMeteor.Tests
                 int distance = Arc(hq, a.LocalDirection, gm.Planet.Radius).CompareTo(Arc(hq, b.LocalDirection, gm.Planet.Radius));
                 return distance != 0 ? distance : a.StableId.CompareTo(b.StableId);
             });
-            Assert.AreEqual(316, ordered[0].StableId, "actual Sun/HQ/forest placement is independently ranked");
+            int closest = ordered[0].StableId;
+            Assert.Less(closest, firstRing, "the closest nest belongs to the first (nearest) ring");
             var records = new List<NativeSpawnTrace>(); gm.Enemies.Trace = records.Add;
             try { gm.Enemies.SimStep(gm.Config.nest.firstSpawnDelay); }
             finally { gm.Enemies.Trace -= records.Add; }
-            CollectionAssert.AreEqual(new[] { 316, 316 }, BornIds(records));
+            CollectionAssert.AreEqual(new[] { closest, closest }, BornIds(records));
             CollectionAssert.AreEqual(Ids(ordered), CompletedIds(records));
             Assert.AreEqual(2, Enemy.Active.Count); Assert.AreEqual(2, gm.Stats.NativeEnemiesSpawned);
             var completed = records.FindAll(r => r.Stage == NativeSpawnTraceStage.DeadlineCompleted);
-            Assert.AreEqual(317, completed.Count); Assert.AreEqual(2, completed[0].Counts.Spawned);
+            Assert.AreEqual(ringTotal, completed.Count); Assert.AreEqual(2, completed[0].Counts.Spawned);
             for (int i = 1; i < completed.Count; i++)
             {
                 Assert.AreEqual(0, completed[i].Counts.Spawned);
@@ -181,9 +186,9 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(NativeSpawnOutcomes.NativeCap, completed[i].Outcomes);
                 Assert.AreEqual(181, completed[i].NextDueSeconds);
             }
-            Metric.Log("[P6NATIVEPRIORITY] actual defaults nests317 closest=" + ordered[0].StableId
+            Metric.Log("[P6NATIVEPRIORITY] actual defaults nests" + ringTotal + " closest=" + ordered[0].StableId
                 + " hqArc=" + Arc(hq, ordered[0].LocalDirection, gm.Planet.Radius)
-                + " firstDue1 births316/316 globalCount2; no travel-time claim");
+                + " firstDue1 births" + closest + "/" + closest + " globalCount2; no travel-time claim");
 #else
             Assert.Fail("This actual default-scene selection regression requires Editor scene loading.");
             yield break;

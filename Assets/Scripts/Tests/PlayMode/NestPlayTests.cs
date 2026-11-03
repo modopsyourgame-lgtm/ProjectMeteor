@@ -13,6 +13,8 @@ namespace ProjectMeteor.Tests
         {
             // Keep the original layout sample and all four population-cap boundaries as a rules regression.
             // New schema35 defaults are independently checked by migration/priority/actual-flow tests.
+            // 7차 3단계: 기본 배치는 거리 고리다. 이 fixture 는 옛 흩뿌림 배치(count · minHeadquartersDistance)를 고정한 회귀이므로 고리를 비운다.
+            c.nest.rings = new NestRingConfig[0];
             c.planet.rotationSpeedDeg = 0; c.nest.count = 24;
             c.nest.firstSpawnDelay = 30; c.nest.stageSeconds = 900;
             c.nest.spawnIntervals = new[] { 60f, 45f, 30f, 20f };
@@ -60,6 +62,7 @@ namespace ProjectMeteor.Tests
 
         void CreateSmall() => world = TestWorld.Create(c =>
         {
+            c.nest.rings = new NestRingConfig[0];   // 7차 3단계: 옛 흩뿌림 배치(count 1) 고정
             c.nest.count = 1; c.nest.minHeadquartersDistance = 0; c.nest.minSpacing = 0;
             c.nest.firstSpawnDelay = 2; c.nest.stageSeconds = 4;
             c.nest.spawnIntervals = new[] { 2f, 1f }; c.nest.groupSizes = new[] { 1, 2 }; c.nest.populationCaps = new[] { 99, 99 };

@@ -125,6 +125,9 @@ namespace ProjectMeteor.Tests
             if (string.IsNullOrEmpty(directory)) directory = Path.GetFullPath("TestResults/p6s6_nest_count_census");
             Directory.CreateDirectory(directory);
 
+            // 7차 3단계: 기본 배치는 거리 고리로 바뀌었다. 이 센서스는 옛 흩뿌림 배치 알고리듬(rings 비움 · count 317)의 센서스이므로
+            // 먼저 그 설정의 복사본으로 다시 배치해 예전과 같은 '설정된 앞부분'에서 시작한다. 기본 고리 배치는 Phase7NestRingPlayTests 가 본다.
+            DespawnNests(); UseFreshResourceConfiguration(assetConfig.nest.count); gm.Enemies.Configure(gm);
             NestRow[] original = ReadNests(); Assert.AreEqual(gm.Config.nest.count, original.Length); AssertUnchangedWorld();
             SaveRows("configured_prefix", original); int originalNearest = Nearest(original);
             CensusLog("[P6S6CENSUS] configured prefix nearest stableId=" + original[originalNearest].id + " HQm=" + F(original[originalNearest].hqMetres));
@@ -200,6 +203,7 @@ namespace ProjectMeteor.Tests
         void UseFreshResourceConfiguration(int count)
         {
             GameConfig clone = Object.Instantiate(assetConfig); clone.name = assetConfig.name; clones.Add(clone);
+            clone.nest.rings = new NestRingConfig[0];   // 옛 흩뿌림 배치
             // Explicit independent nested clone, even if Unity Object.Instantiate already copied this serializable value.
             clone.resources = JsonUtility.FromJson<ResourceConfig>(JsonUtility.ToJson(assetConfig.resources));
             Assert.AreNotSame(assetConfig.resources, clone.resources); Assert.AreNotSame(gm.Config.resources, clone.resources);
@@ -210,9 +214,9 @@ namespace ProjectMeteor.Tests
         }
         void AssertOnlyCountChanged(GameConfig config, int count)
         {
-            int savedCount = config.nest.count;
-            try { config.nest.count = assetConfig.nest.count; Assert.AreEqual(originalConfigJson, JsonUtility.ToJson(config)); }
-            finally { config.nest.count = savedCount; }
+            int savedCount = config.nest.count; NestRingConfig[] savedRings = config.nest.rings;
+            try { config.nest.count = assetConfig.nest.count; config.nest.rings = assetConfig.nest.rings; Assert.AreEqual(originalConfigJson, JsonUtility.ToJson(config)); }
+            finally { config.nest.count = savedCount; config.nest.rings = savedRings; }
             Assert.AreEqual(count, config.nest.count);
         }
         void DespawnNests()

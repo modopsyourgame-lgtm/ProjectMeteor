@@ -30,6 +30,8 @@ namespace ProjectMeteor
             public readonly Dictionary<ChunkId,List<NodeState>> StatesByCell = new Dictionary<ChunkId,List<NodeState>>();
             public readonly Dictionary<ChunkId,int> ObstacleVersions = new Dictionary<ChunkId,int>();
             public readonly List<Disc> Cleared = new List<Disc>();
+            // 7차 3단계: 지워진 원판을 겹치는 셀마다 색인한다. 노드 하나가 지워졌는지는 자기 셀의 원판만 보면 되므로 비용이 둥지(원판) 수에 비례하지 않는다.
+            public readonly Dictionary<ChunkId,List<Disc>> DiscsByCell = new Dictionary<ChunkId,List<Disc>>();
             public ResourceNode[] Fixed;
         }
         readonly struct CellKey : IEquatable<CellKey>
@@ -103,6 +105,10 @@ namespace ProjectMeteor
         public int DrawCallsLastFrame { get; private set; }
         public int VisibleInstanceCount { get; private set; }
         public int CachedCellCount => geometry.Count;
+        /// <summary>지금까지 '노드가 지워졌는가' 검사가 원판 하나와 견준 횟수의 누계 (진단 · 시험용: 셀 색인이 원판 수에 비례하지 않는지 본다)</summary>
+        public long ClearedDiscChecks { get; private set; }
+        /// <summary>이 천체에 등록된 지워진 원판 수 (둥지 · 건물 · 낙하 구역)</summary>
+        public int ClearedDiscCount(CelestialBody body) => body != null && bodies.TryGetValue(body,out BodyData data) ? data.Cleared.Count : 0;
 
         public void Configure(GameManager manager)
         {
@@ -375,13 +381,22 @@ namespace ProjectMeteor
             direction.Normalize();
             for (int i=0;i<body.Cleared.Count;i++)
                 if ((body.Cleared[i].Direction-direction).sqrMagnitude<1e-12f&&body.Cleared[i].Radius>=radius) return;
-            body.Cleared.Add(new Disc(direction,radius));
-            if (body.Body is Asteroid) BumpObstacleVersion(body,AsteroidCellId);
+            var disc=new Disc(direction,radius);
+            body.Cleared.Add(disc);
+            if (body.Body is Asteroid) { IndexDisc(body,AsteroidCellId,disc); BumpObstacleVersion(body,AsteroidCellId); }
             else
             {
-                ResourceMath.CellsInCap(direction,(radius+Mathf.Max(NonNegative(cfg.treeRadius),NonNegative(cfg.oreRadius)))/body.Body.Radius,cfg.cellDepth,versionCells);
-                for (int i=0;i<versionCells.Count;i++) BumpObstacleVersion(body,versionCells[i]);
+                // 노드는 자기 셀 안에 있고(GenerateCell 의 경계 여백) 노드 반지름은 MaxNodeRadius 이하이므로, 원판이 지울 수 있는 노드의 셀은 모두 이 호에 걸린다
+                ResourceMath.CellsInCap(direction,(radius+MaxNodeRadius)/body.Body.Radius,cfg.cellDepth,versionCells);
+                for (int i=0;i<versionCells.Count;i++) { IndexDisc(body,versionCells[i],disc); BumpObstacleVersion(body,versionCells[i]); }
             }
+        }
+        /// <summary>노드 반지름의 상한 (ResourceMath 의 SafeSize 와 같은 하한 0.1m)</summary>
+        float MaxNodeRadius => Mathf.Max(.1f,Mathf.Max(NonNegative(cfg.treeRadius),NonNegative(cfg.oreRadius)));
+        static void IndexDisc(BodyData body,ChunkId cell,Disc disc)
+        {
+            if (!body.DiscsByCell.TryGetValue(cell,out List<Disc> list)) { list=new List<Disc>(); body.DiscsByCell.Add(cell,list); }
+            list.Add(disc);
         }
         readonly List<ChunkId> versionCells = new List<ChunkId>();
         static void BumpObstacleVersion(BodyData body,ChunkId cell)
@@ -400,9 +415,12 @@ namespace ProjectMeteor
         }
         bool Cleared(BodyData body,ResourceNode node)
         {
-            for (int i=0;i<body.Cleared.Count;i++)
+            // 자기 셀에 걸린 원판만 본다 (전체 원판을 훑으면 채집 홀드 중 매 프레임 노드 약 4.5천 x 원판 수만큼 sin 을 불렀다 - 6차 독립 검사 H2)
+            if (!body.DiscsByCell.TryGetValue(node.Id.Cell,out List<Disc> discs)) return false;
+            for (int i=0;i<discs.Count;i++)
             {
-                Disc disc=body.Cleared[i];
+                ClearedDiscChecks++;
+                Disc disc=discs[i];
                 double chord=2.0*Math.Sin(Math.Min(Math.PI,(disc.Radius+node.Radius)/body.Body.Radius)*.5);
                 if ((disc.Direction-node.LocalDirection).sqrMagnitude<=chord*chord) return true;
             }
@@ -447,8 +465,10 @@ namespace ProjectMeteor
                 for (int i=0;i<cell.Nodes.Length;i++)
                 {
                     ResourceNode node=cell.Nodes[i];
-                    if (!Available(cell.Key.Body,node)) continue;
                     Vector3 center=node.LocalDirection*(body.Radius+node.Height*.5f);
+                    // 빠른 거절 (7차 3단계): 상자를 감싸는 구가 광선 구간 [0, best] 와 만나지 않으면 상자 검사(회전 · 역회전)도 가용성 검사도 하지 않는다. 결과는 같고 대부분의 노드가 곱셈 몇 번으로 빠진다.
+                    if (!ResourceMath.RayMayHitNode(origin,direction,best,center,node.Radius,node.Height)) continue;
+                    if (!Available(cell.Key.Body,node)) continue;
                     // 구면에 수직인 상자 판정: 줄기와 광석의 보수적인 해석적 선택 영역.
                     Quaternion rotation=SphereMath.SurfaceRotation(node.LocalDirection,Vector3.forward);
                     Quaternion inverse=Quaternion.Inverse(rotation);

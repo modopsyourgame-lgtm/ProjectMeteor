@@ -99,13 +99,14 @@ namespace ProjectMeteor.Tests
 
         // Actual paid-gather input profile reused by all three Stage6 policies.
         [UnityTest, Timeout(1800000)]
-        public IEnumerator DiagnosticOnly_DefaultWorldActualInputNearestHarvest_RecordsEveryActorAndShip()
+        public IEnumerator DiagnosticOnly_DefaultWorldActualInputNearestHarvest_RecordsEveryActorAndShip([ValueSource(typeof(GameSceneDecor), nameof(GameSceneDecor.Seeds))] int seed)
         {
 #if UNITY_EDITOR
-            artifact = "p6s6_actual_gather_diagnostic";
+            artifact = "p6s6_actual_gather_diagnostic" + (seed == 0 ? "" : "_seed" + seed);
             oldInput = GameInput.Source; oldCapture = Time.captureDeltaTime; saved = true;
             input = new FakeInput(); GameInput.Source = input;
             Time.captureDeltaTime = 1f / 256f;
+            GameSceneDecor.UseSeed(seed);   // 7차 3단계: 씨앗 0 = 에셋 그대로, 그 밖은 설정 복사본
             yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
                 GameSceneDecor.GameScenePath, new LoadSceneParameters(LoadSceneMode.Single));
             yield return null;
@@ -129,6 +130,18 @@ namespace ProjectMeteor.Tests
                 + gm.PlayTime + ";state=" + gm.State + ";reason=" + gm.EndReason + ";botFailure=" + (harvest.Failure ?? "none")
                 + ";harvest=" + harvest.Harvested + ";receipts=" + harvest.Receipts
                 + ";no-defense balance policy; full actor and receipt evidence retained");
+            {
+                // 7차 3단계: 단언이 먼저 멈춰도 숫자가 남도록 무리별 첫 접촉을 단언 앞에 한 줄로 기록한다
+                var firsts = new System.Text.StringBuilder();
+                for (int c = 0; c < 4; c++)
+                {
+                    Phase6DifficultyTelemetry.NativeCohort seen = observer.NativeCohortAtDue(gm.Config.nest.firstSpawnDelay + 180d * c, 180d);
+                    firsts.Append(seen.FirstEngagement.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)); if (c < 3) firsts.Append('/');
+                }
+                Metric.Log("[P7DIFFICULTY] method=NoDefense seed=" + seed + " endedAt=" + gm.PlayTime.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)
+                    + " state=" + gm.State + " reason=" + gm.EndReason + " firstNativeHq50=" + observer.FirstNativeHq50Seconds.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)
+                    + " cohortFirstEngagements=" + firsts + " stalledWindows=" + observer.StalledWindows);
+            }
             AssertCoverage();
             bool recordedGameOver = gm.State == GameState.GameOver && harvest.Failure == "gameover_" + gm.EndReason;
             Assert.IsTrue(harvest.Failure == null || recordedGameOver,

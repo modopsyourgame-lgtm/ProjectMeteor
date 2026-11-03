@@ -82,10 +82,10 @@ namespace ProjectMeteor.Tests
 
         // Harness waiting limit, not a game-performance requirement. Paid gathering now costs 10.85x.
         [UnityTest, Timeout(900000)]
-        public IEnumerator DefaultStart_InputGatherBuildWireDefend_ThirtyGameMinutes_NoFunds()
+        public IEnumerator DefaultStart_InputGatherBuildWireDefend_ThirtyGameMinutes_NoFunds([ValueSource(typeof(GameSceneDecor), nameof(GameSceneDecor.Seeds))] int seed)
         {
 #if UNITY_EDITOR
-            yield return SetupPolicy(false);
+            yield return SetupPolicy(false, seed);
 
             yield return HarvestOne(ResourceKind.Wood);
             yield return HarvestOne(ResourceKind.Ore);
@@ -157,6 +157,9 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(expectedAttempts, gm.Invasions.AttemptCount);
             Metric.Log("[P6S6INVASION] elapsed=" + invasionElapsed.ToString("R", CultureInfo.InvariantCulture)
                 + ";expected=" + expectedAttempts + ";next=" + gm.Invasions.NextAttemptSeconds.ToString("R", CultureInfo.InvariantCulture));
+            Metric.Log("[P7DIFFICULTY] method=DefaultDefense seed=" + seed + " endedAt=" + F(gm.PlayTime) + " state=" + gm.State + " reason=" + gm.EndReason
+                + " firstNativeHq50=" + F(combatObserver.FirstNativeHq50Seconds) + " buildingDamage=" + F(gm.Stats.BuildingDamageTaken) + " hqHp=" + F(gm.Headquarters.HitPoints)
+                + " stalledWindows=" + combatObserver.StalledWindows);
             Assert.IsTrue(gm.Headquarters.IsAlive); Assert.IsTrue(gm.Waves.Running);
             Assert.Greater(gm.Stats.BuildingDamageTaken, 0, "the basic defense survives real cumulative building damage");
             Assert.IsFalse(double.IsNaN(combatObserver.FirstNativeHq50Seconds));
@@ -173,10 +176,10 @@ namespace ProjectMeteor.Tests
 
         // Observation policy: a natural GameOver is retained, while bot/input/navigation failures still fail.
         [UnityTest, Timeout(900000)]
-        public IEnumerator MinimalDefense_ActualT1OneTurretAndWires_ThenHarvestOnlyUntilThirtyMinutesOrGameOver()
+        public IEnumerator MinimalDefense_ActualT1OneTurretAndWires_ThenHarvestOnlyUntilThirtyMinutesOrGameOver([ValueSource(typeof(GameSceneDecor), nameof(GameSceneDecor.Seeds))] int seed)
         {
 #if UNITY_EDITOR
-            yield return SetupPolicy(true);
+            yield return SetupPolicy(true, seed);
             yield return BuildMinimalDefense();
             strategy.LogAction("minimal_policy_harvest_only", "setup_complete=" + policyReady
                 + ";placed=" + placed.Count + ";no_repairs_or_additional_defense;natural_gameover_is_observed");
@@ -188,6 +191,9 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(35, nextMinute, "the full run retains every 0..30 minute flow row");
             }
             else if (!naturalEndRecorded) { naturalEndRecorded = true; Record(-1); }
+            Metric.Log("[P7DIFFICULTY] method=OneTurret seed=" + seed + " endedAt=" + F(gm.PlayTime) + " state=" + gm.State + " reason=" + gm.EndReason
+                + " firstNativeHq50=" + F(combatObserver.FirstNativeHq50Seconds) + " buildingDamage=" + F(gm.Stats.BuildingDamageTaken) + " hqHp=" + F(gm.Headquarters != null ? gm.Headquarters.HitPoints : 0)
+                + " stalledWindows=" + combatObserver.StalledWindows);
             Assert.AreEqual(0, repairs, "this policy never presses R");
             Assert.AreEqual(0, pickupPresses, "only actual resource harvesting follows construction");
             Assert.LessOrEqual(placed.Count, 2, "no defense is added after the one T1 and one turret");
@@ -230,17 +236,18 @@ namespace ProjectMeteor.Tests
             Metric.Log("[P6S6MINIMAL] ready t=" + F(gm.PlayTime) + " wallet=" + gm.Wallet.Balance + " production50 consumption12");
         }
 
-        IEnumerator SetupPolicy(bool minimal)
+        IEnumerator SetupPolicy(bool minimal, int seed = 0)
         {
 #if UNITY_EDITOR
             minimalPolicy = minimal;
-            policyPrefix = minimal ? "p6s6_minimal_defense" : "p6s6_basic_defense";
+            policyPrefix = (minimal ? "p6s6_minimal_defense" : "p6s6_basic_defense") + (seed == 0 ? "" : "_seed" + seed);
             previousInput = GameInput.Source;
             previousVsync = QualitySettings.vSyncCount; previousFps = Application.targetFrameRate;
             previousCapture = Time.captureDeltaTime; settingsSaved = true;
             input = new FakeInput(); GameInput.Source = input;
             QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1;
             Time.captureDeltaTime = FrameSeconds;
+            GameSceneDecor.UseSeed(seed);   // 7차 3단계: 씨앗 0 = 에셋 그대로, 그 밖은 설정 복사본 (에셋은 건드리지 않는다)
             yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
                 GameSceneDecor.GameScenePath, new LoadSceneParameters(LoadSceneMode.Single));
             yield return null;
@@ -252,9 +259,11 @@ namespace ProjectMeteor.Tests
             Assert.IsFalse(gm.Dev.TrySetFlight(true)); Assert.IsFalse(gm.Dev.TrySetInfiniteResources(true));
             Assert.IsTrue(gm.Waves.Running); Assert.IsTrue(gm.Resources.isActiveAndEnabled);
             Assert.IsTrue(gm.Enemies.Running); Assert.IsTrue(gm.Invasions.Running);
-            Assert.AreEqual(1, Building.All.Count); Assert.AreEqual(317, Nest.Active.Count);
+            // 7차 3단계: 기본 둥지는 거리 고리 배치다 (예전 317 = 흩뿌림 count). 개수는 고리 개수의 합이다.
+            int ringNests = 0; foreach (NestRingConfig ring in gm.Config.nest.rings) ringNests += ring.count;
+            Assert.AreEqual(1, Building.All.Count); Assert.AreEqual(ringNests, Nest.Active.Count);
             Assert.AreEqual(new ResourceCost(250, 434), gm.Wallet.Balance);
-            Assert.AreEqual(0, gm.Config.wave.randomSeed, "retain the actual nondeterministic default meteor seed");
+            Assert.AreEqual(seed == 0 ? 0 : 20240131 + seed, gm.Config.wave.randomSeed, "seed 0 retains the actual nondeterministic default meteor seed; other seeds fix it");
             Assert.AreEqual(35, gm.Config.schemaVersion);
             Assert.AreEqual(600f, gm.Config.invasion.firstInvasionSeconds);
             Assert.AreEqual(120f, gm.Config.invasion.checkInterval);

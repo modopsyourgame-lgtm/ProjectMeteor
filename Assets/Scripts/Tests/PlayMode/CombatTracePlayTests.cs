@@ -24,6 +24,7 @@ namespace ProjectMeteor.Tests
         static void NativeFixture(GameConfig c)
         {
             c.planet.rotationSpeedDeg = 0;
+            c.nest.rings = new NestRingConfig[0];   // 7차 3단계: 옛 흩뿌림 배치(count 1) 고정
             c.nest.seed = 20261031; c.nest.count = 1;
             c.nest.minHeadquartersDistance = c.nest.minSpacing = 0;
             c.nest.placementAttempts = 128; c.nest.footprintRadius = 3;

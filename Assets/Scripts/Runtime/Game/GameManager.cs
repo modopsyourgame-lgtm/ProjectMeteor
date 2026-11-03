@@ -204,9 +204,20 @@ namespace ProjectMeteor
             return gm;
         }
 
+#if UNITY_EDITOR || UNITY_INCLUDE_TESTS
+        /// <summary>
+        /// 시험 전용 (에디터 · 시험 빌드에만 컴파일된다): Game 씬을 불러오기 전에 지정하면 Awake 가 씬이 든 설정 에셋 대신 이 객체를 쓴다.
+        /// 실제 GameConfig 에셋을 메모리에서 바꾸지 않고 씨앗을 바꿔 난이도 시험을 돌리기 위한 통로다 (7차 3단계). 시험이 끝나면 null 로 되돌린다.
+        /// </summary>
+        public static GameConfig ConfigOverrideForTests { get; set; }
+#endif
+
         void Awake()
         {
             Instance = this;
+#if UNITY_EDITOR || UNITY_INCLUDE_TESTS
+            if (ConfigOverrideForTests != null) config = ConfigOverrideForTests;
+#endif
             if (config == null)
             {
                 Debug.LogWarning("GameManager.config 가 비어 있어 기본값 GameConfig를 임시로 만들어 씁니다. (Assets/Settings/GameConfig.asset 을 연결하세요)");

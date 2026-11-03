@@ -77,6 +77,18 @@ namespace ProjectMeteor
             for (int child=0;child<4;child++) Visit(cell.Child(child),direction,angle,depth,output);
         }
 
+        /// <summary>
+        /// 광선 구간 [0, maxDistance] 이 노드의 선택 영역 상자(반폭 radius, 반높이 height/2)를 감싸는 구와 만나는가 (7차 3단계, 채집 홀드 중 TryPick 의 빠른 거절).
+        /// 구 반지름 = 상자 반 대각선 sqrt(2r² + (h/2)²) 에 2% 여유를 둔 보수적 값이라 상자와 만나는 광선은 항상 true 다 (false 면 상자 검사를 건너뛰어도 결과가 같다). direction 은 단위 벡터.
+        /// </summary>
+        public static bool RayMayHitNode(Vector3 origin, Vector3 direction, float maxDistance, Vector3 center, float radius, float height)
+        {
+            float boundSqr = (2f * radius * radius + height * height * .25f) * 1.02f + 1e-4f;
+            Vector3 toCenter = center - origin;
+            float along = Mathf.Clamp(Vector3.Dot(toCenter, direction), 0f, Mathf.Max(0f, maxDistance));
+            return (toCenter - direction * along).sqrMagnitude <= boundSqr;
+        }
+
         public static void GenerateCell(ResourceConfig cfg, float bodyRadius, ChunkId cell, List<ResourceNode> output)
         {
             output.Clear();

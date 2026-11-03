@@ -1,4 +1,6 @@
+using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
@@ -19,6 +21,61 @@ namespace ProjectMeteor.Tests
         }
 
         public const string GameScenePath = "Assets/Scenes/Game.unity";
+        public const string ConfigAssetPath = "Assets/Settings/GameConfig.asset";
+        static GameConfig seedClone;
+
+        /// <summary>
+        /// 난이도 · 가격 시험의 씨앗 목록 (7차 3단계). 기본은 {0} = 에셋의 씨앗 그대로라서 보통 게이트의 시간은 늘지 않는다.
+        /// 환경 변수 <c>METEOR_SEEDS=0,1,2,3,4</c> 를 주면 그 씨앗들로 같은 시험을 돌린다 (7차 보고서의 씨앗 5개 분포).
+        /// </summary>
+        public static IEnumerable<int> Seeds()
+        {
+            string text = Environment.GetEnvironmentVariable("METEOR_SEEDS");
+            if (string.IsNullOrEmpty(text)) { yield return 0; yield break; }
+            foreach (string part in text.Split(',')) if (int.TryParse(part.Trim(), out int value)) yield return value;
+        }
+
+        /// <summary>
+        /// 씨앗 offset(&gt;0)의 설정 복사본을 <see cref="GameManager.ConfigOverrideForTests"/> 로 걸어 둔다 - Game 씬을 불러오기 <b>전에</b> 부른다.
+        /// 복사본은 둥지 · 자원 · 침공 시드에 offset 을 더하고 운석 시드를 고정한다 (에셋의 운석 시드 0 은 실행마다 다르다). offset 0 이면 에셋 그대로라 아무것도 걸지 않는다.
+        /// 에셋 자체는 건드리지 않는다. <see cref="UnloadGameScene"/> 이 복사본을 지운다.
+        /// </summary>
+        public static void UseSeed(int offset)
+        {
+            ReleaseSeed();
+            // METEOR_RING_ROTATION=<도>: 둥지 고리 전체 회전을 덮어쓴다 (7차 3단계, 회전 기본값을 고를 때 쓴 스윕용). 비어 있으면 에셋 값 그대로.
+            string rotation = Environment.GetEnvironmentVariable("METEOR_RING_ROTATION");
+            bool rotate = !string.IsNullOrEmpty(rotation);
+            if (offset == 0 && !rotate) return;
+            UseConfig(c =>
+            {
+                if (offset != 0)
+                {
+                    c.nest.seed += offset; c.resources.seed += offset; c.invasion.seed += offset;
+                    c.wave.randomSeed = 20240131 + offset;
+                }
+                if (rotate) c.nest.ringRotationDegrees = float.Parse(rotation, System.Globalization.CultureInfo.InvariantCulture);
+            });
+        }
+
+        /// <summary>Game 씬을 불러오기 <b>전에</b> 부른다: 설정 에셋의 복사본에 tweak 를 적용해 이번 씬 실행에 쓰게 한다 (에셋은 건드리지 않는다). <see cref="UnloadGameScene"/> 이 복사본을 지운다.</summary>
+        public static void UseConfig(Action<GameConfig> tweak)
+        {
+            ReleaseSeed();
+#if UNITY_EDITOR
+            GameConfig asset = UnityEditor.AssetDatabase.LoadAssetAtPath<GameConfig>(ConfigAssetPath);
+            seedClone = Object.Instantiate(asset);
+            seedClone.name = asset.name + " (test copy)";
+            tweak?.Invoke(seedClone);
+            GameManager.ConfigOverrideForTests = seedClone;
+#endif
+        }
+
+        public static void ReleaseSeed()
+        {
+            GameManager.ConfigOverrideForTests = null;
+            if (seedClone != null) { Object.DestroyImmediate(seedClone); seedClone = null; }
+        }
 
         /// <summary>레거시 장면 회귀는 도입 전 환경을 명시한다. 새 기본 흐름 시험은 호출하지 않는다.</summary>
         public static void PrepareScene(GameManager gm)
@@ -67,6 +124,7 @@ namespace ProjectMeteor.Tests
         /// </summary>
         public static IEnumerator UnloadGameScene()
         {
+            ReleaseSeed();
             if (!TryFindLoadedGameScene(out Scene game)) yield break;
             Scene empty = SceneManager.CreateScene("EmptyAfterGameScene");
             SceneManager.SetActiveScene(empty);

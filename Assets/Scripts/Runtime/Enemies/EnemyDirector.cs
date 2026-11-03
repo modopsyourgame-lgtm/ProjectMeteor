@@ -30,6 +30,14 @@ namespace ProjectMeteor
                 ? gm.Planet.transform.InverseTransformPoint(gm.Headquarters.transform.position).normalized
                 : gm.Player != null && gm.Player.CurrentBody == gm.Planet
                     ? gm.Planet.transform.InverseTransformPoint(gm.Player.transform.position).normalized : Vector3.up;
+            if (config.rings != null && config.rings.Length > 0) PlaceRings(config, origin, hasHeadquarters);
+            else PlaceScattered(config, origin, hasHeadquarters);
+            Register();
+        }
+
+        /// <summary>예전의 흩뿌림 배치 (rings 가 비어 있을 때): 구 전체에서 해시로 방향을 뽑아 minHeadquartersDistance · minSpacing · 장애물 검사를 통과하는 것을 count 개까지 놓는다.</summary>
+        void PlaceScattered(NestConfig config, Vector3 origin, bool hasHeadquarters)
+        {
             int wanted = Math.Max(0, config.count), attempts = Math.Max(0, config.placementAttempts);
             for (int attempt = 0; attempt < attempts && schedules.Count < wanted; attempt++)
             {
@@ -48,7 +56,50 @@ namespace ProjectMeteor
                 schedules.Add(new Schedule { Nest = nest, Deadline = NonNegative(config.firstSpawnDelay),
                     HeadquartersDistance = hasHeadquarters ? originDistance : 0 });
             }
-            Register();
+        }
+
+        /// <summary>
+        /// 고리 배치 (7차 3단계). 고리마다 본부에서 distance 만큼 떨어진 원 위에 count 개를 고르게 놓는다: 방위 = 고리의 해시 시작각 + 360/count x 순번 + 해시 흔들림(±ringBearingJitterDegrees),
+        /// 거리 = distance + 해시 흔들림(±ringDistanceJitter, 늘 이 범위 안). 자리가 minSpacing · 장애물 검사를 통과하지 못하면 같은 순번에서 시도마다 방위 흔들림 폭만 키워 다시 뽑고(placementAttempts 번까지) 그래도 없으면 그 둥지는 건너뛴다.
+        /// StableId 는 놓인 순서(가까운 고리 먼저)다. 같은 seed 와 같은 월드면 언제나 같은 배치다.
+        /// </summary>
+        void PlaceRings(NestConfig config, Vector3 origin, bool hasHeadquarters)
+        {
+            float radius = gm.Planet.Radius;
+            Vector3 forward = SurfaceNav.TangentToward(origin, origin, Vector3.forward);
+            float spacing = NonNegative(config.minSpacing), footprint = NonNegative(config.footprintRadius);
+            float distanceJitter = NonNegative(config.ringDistanceJitter), bearingJitter = NonNegative(config.ringBearingJitterDegrees);
+            int attempts = Math.Max(1, config.placementAttempts);
+            for (int ring = 0; ring < config.rings.Length; ring++)
+            {
+                NestRingConfig spec = config.rings[ring];
+                if (spec == null) continue;
+                float ringDistance = NonNegative(spec.distance);
+                int count = Math.Max(0, spec.count);
+                float phase = WorldHash.To01(WorldHash.Hash(config.seed, ring, -1)) * 360f + (SurfaceNav.Finite(config.ringRotationDegrees) ? config.ringRotationDegrees : 0f);
+                for (int slot = 0; slot < count; slot++)
+                {
+                    for (int attempt = 0; attempt < attempts; attempt++)
+                    {
+                        float widen = 1f + Math.Min(attempt, 8) * .5f;   // 자리가 막혔으면 방위 흔들림 폭만 최대 5배까지 키워 다시 뽑는다 (거리는 늘 고리 안: 도착 시각을 설정으로 정하려는 것이므로)
+                        float bearingNoise = WorldHash.To01(WorldHash.Hash(config.seed, ring * 4096 + slot, attempt, 1)) * 2 - 1;
+                        float distanceNoise = WorldHash.To01(WorldHash.Hash(config.seed, ring * 4096 + slot, attempt, 2)) * 2 - 1;
+                        float bearing = phase + 360f * slot / count + bearingNoise * bearingJitter * widen;
+                        float meters = Math.Max(1f, ringDistance + distanceNoise * distanceJitter);
+                        Vector3 direction = origin, heading = Quaternion.AngleAxis(bearing, origin) * forward;
+                        SurfaceNav.Advance(ref direction, ref heading, meters, radius);
+                        bool spaced = true;
+                        for (int i = 0; i < Nest.Active.Count; i++)
+                            if (Nest.Active[i].Body == gm.Planet && SurfaceNav.ArcDistance(direction, Nest.Active[i].LocalDirection, radius) < spacing) { spaced = false; break; }
+                        if (!spaced || !Free(direction, gm.Planet, footprint)) continue;
+                        Nest nest = Nest.Spawn(gm, gm.Planet, direction, schedules.Count);
+                        if (nest == null) return;
+                        schedules.Add(new Schedule { Nest = nest, Deadline = NonNegative(config.firstSpawnDelay),
+                            HeadquartersDistance = hasHeadquarters ? SurfaceNav.ArcDistance(origin, direction, radius) : 0 });
+                        break;
+                    }
+                }
+            }
         }
         void OnEnable() => Register();
         void OnDisable() => Unregister();
