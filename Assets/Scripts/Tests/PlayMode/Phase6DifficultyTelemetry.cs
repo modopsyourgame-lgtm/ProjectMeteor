@@ -62,7 +62,8 @@ namespace ProjectMeteor.Tests
         readonly StringBuilder spawnRows = new StringBuilder(), attackRows = new StringBuilder(), shipBirthRows = new StringBuilder();
         readonly StringBuilder windowRows = new StringBuilder();
         public const double WindowSeconds = 10;
-        int completedWindows, stalledWindows, chaseWindows, windowGapFrames;
+        int completedWindows, stalledWindows, chaseWindows, windowGapFrames, progressOnlyWindows;
+        double minProgressOnlyMeters = double.PositiveInfinity;
         readonly double began;
         readonly string baselineConfig;
         readonly StringBuilder baselineRows = new StringBuilder();
@@ -94,6 +95,9 @@ namespace ProjectMeteor.Tests
         // Every complete window must contain HQ50, an actual attack, or net progress toward the current target.
         public int CompletedWindows => completedWindows;
         public int StalledWindows => stalledWindows;
+        /// <summary>HQ50 도 공격도 없이 오직 목표 쪽 진행만으로 통과한 10초 구간 수와, 그 중 가장 작은 순진행(m) - 정체 문턱(nav.windowMinProgress)의 근거 (7차 4단계). 없으면 +무한대</summary>
+        public int ProgressOnlyWindows => progressOnlyWindows;
+        public double MinProgressOnlyMeters => minProgressOnlyMeters;
         public int ChaseWindows => chaseWindows;
         public int WindowGapFrames => windowGapFrames;
         public readonly struct NativeCohort
@@ -385,9 +389,25 @@ namespace ProjectMeteor.Tests
             if (HqDistance(enemy.Body, direction) <= 50) record.WindowHq50 = true;
             record.PreviousDirection = direction; record.HasPrevious = true;
         }
+        /// <summary>10게임초 구간의 순진행(목표 쪽 거리 감소, m)이 문턱을 넘었는가 (7차 4단계). 문턱이 0 이하면 예전 6차 규칙 '> 0'.</summary>
+        public static bool Progressed(double windowProgress, double minimumProgress)
+            => minimumProgress > 0 ? windowProgress >= minimumProgress : windowProgress > 0;
+
+        /// <summary>구간이 정체가 아닌가: HQ50 에 들어왔거나, 실제로 공격했거나, 목표 쪽으로 문턱 이상 나아갔다.</summary>
+        public static bool WindowPasses(bool enteredHq50, int attacks, double windowProgress, double minimumProgress)
+            => enteredHq50 || attacks > 0 || Progressed(windowProgress, minimumProgress);
+
         void FinishWindow(Actor record, Enemy enemy)
         {
-            bool ok = record.WindowHq50 || record.WindowAttacks > 0 || record.WindowProgress > 0;
+            // 7차 4단계: 순진행 문턱은 설정값(nav.windowMinProgress, 기본 0.5m)이다. 6차의 '> 0' 은 왕복 · 미세 이동도 통과시켰다. 문턱이 0 이면 예전처럼 > 0.
+            double minimum = Math.Max(0.0, gm.Config.nav.windowMinProgress);
+            bool progressed = Progressed(record.WindowProgress, minimum);
+            bool ok = WindowPasses(record.WindowHq50, record.WindowAttacks, record.WindowProgress, minimum);
+            if (!record.WindowHq50 && record.WindowAttacks == 0 && progressed)
+            {
+                progressOnlyWindows++;
+                if (record.WindowProgress < minProgressOnlyMeters) minProgressOnlyMeters = record.WindowProgress;
+            }
             completedWindows++;
             if (!ok) stalledWindows++;
             if (record.WindowChase) chaseWindows++;

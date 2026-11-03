@@ -391,7 +391,8 @@ namespace ProjectMeteor.Tests
                 + "; unloading=" + combatObserver.UnloadingShips + "; troops=" + gm.Stats.InvasionTroopsDeployed
                 + "; invaderBuildingDamage=" + F(combatObserver.InvaderBuildingDamage)
                 + "; windows=" + combatObserver.CompletedWindows + "; stalled=" + combatObserver.StalledWindows + "; chase=" + combatObserver.ChaseWindows
-                + "; gaps=" + combatObserver.WindowGapFrames);
+                + "; gaps=" + combatObserver.WindowGapFrames + "; windowThreshold=" + gm.Config.nav.windowMinProgress + "m; progressOnlyWindows=" + combatObserver.ProgressOnlyWindows
+                + "; minProgressOnly=" + F(combatObserver.MinProgressOnlyMeters));
             Assert.Greater(combatObserver.CompletedWindows, 0);
             Assert.AreEqual(0, combatObserver.WindowGapFrames, "no observation skips a whole 10s window");
             Assert.AreEqual(0, combatObserver.StalledWindows, "every complete 10s window has HQ50, an actual attack, or net progress toward the current target");

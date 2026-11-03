@@ -29,7 +29,7 @@ namespace ProjectMeteor.Tests
         }
 
         [UnityTest, Timeout(1200000)]
-        public IEnumerator DefaultGame_ActualNearestWantedResourceInputs_MeasureTheFirstSixHundredGameSeconds()
+        public IEnumerator DefaultGame_ActualNearestWantedResourceInputs_MeasureTheFirstSixHundredGameSeconds([ValueSource(typeof(GameSceneDecor), nameof(GameSceneDecor.Seeds))] int seed, [ValueSource(typeof(GameSceneDecor), nameof(GameSceneDecor.HarvestPolicies))] HarvestPolicy policy)
         {
 #if UNITY_EDITOR
             previousInput = GameInput.Source; previousCapture = Time.captureDeltaTime; previousScale = Time.timeScale;
@@ -37,6 +37,7 @@ namespace ProjectMeteor.Tests
             Time.timeScale = 1; Time.captureDeltaTime = 1f / 256;
             QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1;
             var input = new FakeInput(); GameInput.Source = input;
+            GameSceneDecor.UseSeed(seed);   // 7차 4단계: 씨앗 0 = 에셋 그대로, 그 밖은 설정 복사본
             yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(GameSceneDecor.GameScenePath, new LoadSceneParameters(LoadSceneMode.Single));
             yield return null;
             gm = GameManager.Instance; Assert.IsNotNull(gm); GameInput.Source = input;
@@ -53,14 +54,15 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(gm.Headquarters.IsAlive); Assert.AreEqual(1, Building.All.Count);
             Assert.IsTrue(gm.Waves.Running); Assert.IsTrue(gm.Enemies.Running); Assert.IsTrue(gm.Invasions.Running);
             Assert.IsTrue(gm.Resources.isActiveAndEnabled); Assert.IsTrue(gm.Config.resources.enabled);
-            Assert.AreEqual(20261029, gm.Config.resources.seed); Assert.AreEqual(0, gm.Config.wave.randomSeed);
+            Assert.AreEqual(20261029 + seed, gm.Config.resources.seed); Assert.AreEqual(seed == 0 ? 0 : 20240131 + seed, gm.Config.wave.randomSeed);
             Assert.IsTrue(gm.Player.enabled); Assert.IsTrue(gm.Player.GetComponent<PlayerCameraRig>().enabled);
             Assert.IsFalse(gm.InventoryUi.IsOpen); Assert.IsFalse(gm.MapUi.IsOpen); Assert.IsFalse(gm.Settings.IsOpen);
             gm.CursorLockEnabled = false;
             string configBefore = JsonUtility.ToJson(gm.Config);
-            bot = new Phase6HarvestBot(gm, input, artifactName: "default34_600s");
+            bot = new Phase6HarvestBot(gm, input, artifactName: "default34_600s" + (seed == 0 && policy == HarvestPolicy.RatioMatch ? "" : "_seed" + seed + "_" + policy), harvestPolicy: policy);
             yield return bot.Run();
             bot.Save();
+            Metric.Log("[P7HARVEST] seed=" + seed + " policy=" + policy + " perMinute=" + bot.Harvested.Wood / 10.0 + "W/" + bot.Harvested.Ore / 10.0 + "O harvested=" + bot.Harvested + " receipts=" + bot.Receipts + " failure=" + (bot.Failure ?? "none"));
             Metric.Log("[P6HARVEST] new-default34 gameTime=" + gm.PlayTime.ToString("F6", System.Globalization.CultureInfo.InvariantCulture)
                 + " harvested=" + bot.Harvested.Wood + "W/" + bot.Harvested.Ore + "O; perMinute=" + bot.Harvested.Wood / 10.0 + "W/" + bot.Harvested.Ore / 10.0
                 + "O; receipts=" + bot.Receipts + "; walked=" + bot.WalkedMeters + "m; partial=" + bot.PartialPhase + "; failure=" + (bot.Failure ?? "none") + "; CSV=" + bot.OutputDirectory);
@@ -77,13 +79,14 @@ namespace ProjectMeteor.Tests
         }
 
         [UnityTest, Timeout(1200000)]
-        public IEnumerator ActualStarterPurchaseAndReturn_ThenTheUnchangedHarvestPolicyAffordsAndBuysATurretInFourToSixMinutes()
+        public IEnumerator ActualStarterPurchaseAndReturn_ThenTheUnchangedHarvestPolicyAffordsAndBuysATurretInFourToSixMinutes([ValueSource(typeof(GameSceneDecor), nameof(GameSceneDecor.Seeds))] int seed, [ValueSource(typeof(GameSceneDecor), nameof(GameSceneDecor.HarvestPolicies))] HarvestPolicy policy)
         {
 #if UNITY_EDITOR
             previousInput = GameInput.Source; previousCapture = Time.captureDeltaTime; previousScale = Time.timeScale;
             previousVsync = QualitySettings.vSyncCount; previousFps = Application.targetFrameRate; saved = true;
             Time.timeScale = 1; Time.captureDeltaTime = 1f / 256; QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1;
             var input = new FakeInput(); GameInput.Source = input;
+            GameSceneDecor.UseSeed(seed);   // 7차 4단계
             yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(GameSceneDecor.GameScenePath, new LoadSceneParameters(LoadSceneMode.Single));
             yield return null;
             gm = GameManager.Instance; GameInput.Source = input; gm.Dev.LockForAutomation(); gm.CursorLockEnabled = false;
@@ -97,7 +100,7 @@ namespace ProjectMeteor.Tests
             Vector3 view = Offset(home, right * -8 + forward * 10);
             Vector3 extractorAt = Offset(home, right * -14 + forward * 18), turretAt = Offset(home, forward * 25);
             BuildController build = gm.Player.GetComponent<BuildController>();
-            bot = new Phase6HarvestBot(gm, input, 1800, artifactName: "purchase34");
+            bot = new Phase6HarvestBot(gm, input, 1800, artifactName: "purchase34" + (seed == 0 && policy == HarvestPolicy.RatioMatch ? "" : "_seed" + seed + "_" + policy), harvestPolicy: policy);
             double preparationStart = gm.PlayTime;
             yield return bot.WalkToDirection(view); Assert.IsNull(bot.Failure);
             input.BuildMenuPressed = true; yield return bot.InputTick("open_build"); input.BuildMenuPressed = false;
@@ -122,7 +125,11 @@ namespace ProjectMeteor.Tests
             double preparationSeconds = gm.PlayTime - preparationStart;
             ResourceCost price = gm.Buildings.CostOf(BuildingKind.Turret); Assert.AreEqual(new ResourceCost(217, 651), price);
             yield return bot.CollectFor(price, requirePureIncome: true); Assert.IsNull(bot.Failure);
-            Assert.That(bot.FirstWalletAffordSeconds, Is.InRange(240d, 360d), "starts after actual paid starter preparation and actual return; remaining wire wood is reported separately");
+            // 7차 4단계 (6차 검사 M5): 가격 근거를 봇 1종 · 씨앗 1개가 아니라 정책 2종 x 씨앗 5개의 분포로 본다. 기본 실행(씨앗 0 · RatioMatch)만 4~6분 구간을 단언하고, 나머지 조합은 기록한다(평균을 보고서가 판단).
+            Metric.Log("[P7PURCHASE] seed=" + seed + " policy=" + policy + " walletFirst=" + bot.FirstWalletAffordSeconds.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)
+                + " pureFirst=" + bot.FirstPureAffordSeconds.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) + " harvested=" + bot.Harvested + " prep=" + preparationSeconds.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
+            if (seed == 0 && policy == HarvestPolicy.RatioMatch)
+                Assert.That(bot.FirstWalletAffordSeconds, Is.InRange(240d, 360d), "starts after actual paid starter preparation and actual return; remaining wire wood is reported separately");
             Assert.IsFalse(double.IsNaN(bot.FirstPureAffordSeconds));
             Assert.GreaterOrEqual(bot.FirstPureAffordSeconds, bot.FirstWalletAffordSeconds);
             Assert.GreaterOrEqual(bot.Harvested.Wood, 217); Assert.GreaterOrEqual(bot.Harvested.Ore, 651);

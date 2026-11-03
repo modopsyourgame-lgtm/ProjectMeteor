@@ -23,6 +23,8 @@ namespace ProjectMeteor
         [Range(5, 101)] public int localGridSize = 41;
         [Min(0.1f)] public float localGridSpacing = 1.5f;
         [Min(0.1f)] public float goalStallSeconds = 10f;
+        [Tooltip("난이도 시험(Phase6DifficultyTelemetry)의 10초 구간 정체 판정 (7차 4단계): 구간에 본부 50m 도착이나 공격이 없으면 목표 쪽 순진행이 이 값(m) 이상이어야 정체가 아니다. 6차는 > 0 이라 왕복 · 미세 이동을 거르지 못했다 (실측 통과 최소 순진행 14.45~26.09m)")]
+        [Min(0f)] public float windowMinProgress = 0.5f;
         public bool recoveryEnabled = true;
         [Min(0.1f)] public float recoveryDelaySeconds = 30f;
         [Min(0.1f)] public float recoverySearchRadius = 20f;

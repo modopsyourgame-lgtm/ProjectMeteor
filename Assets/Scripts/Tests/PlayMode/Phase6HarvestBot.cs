@@ -8,6 +8,12 @@ using UnityEngine;
 
 namespace ProjectMeteor.Tests
 {
+    /// <summary>
+    /// 채집 봇의 목표 선택 정책 (7차 4단계, 6차 독립 검사 M5): RatioMatch = 6차까지의 정책(광석이 나무의 3배에 못 미치면 광석, 아니면 나무 중 가장 가까운 것),
+    /// NearestAny = 종류를 가리지 않고 가장 가까운 자원. 가격 · '포탑 5분'의 근거를 봇 1종 · 시드 1개가 아니라 정책 2종 x 시드 5개의 분포로 확인하려고 둘을 둔다.
+    /// </summary>
+    public enum HarvestPolicy { RatioMatch, NearestAny }
+
     // Test automation only: plans directions, but every world action uses the ordinary input source.
     public sealed class Phase6HarvestBot : IDisposable
     {
@@ -47,6 +53,7 @@ namespace ProjectMeteor.Tests
         readonly ResourceCost initial;
         readonly double deadline;
         readonly bool fastDefense;
+        readonly HarvestPolicy policy;
         readonly Action frameObserver;
         readonly string artifact;
         ResourceCost wantedBalance, collectionStart;
@@ -74,10 +81,10 @@ namespace ProjectMeteor.Tests
         float Agent => Mathf.Max(gm.Config.player.radius, gm.Config.nav.agentRadius);
         float Clearance => gm.Config.nav.clearance;
 
-        public Phase6HarvestBot(GameManager manager, FakeInput source, double endTime = EndTime, bool defenseProfile = false, Action observeFrame = null, string artifactName = "baseline_600s")
+        public Phase6HarvestBot(GameManager manager, FakeInput source, double endTime = EndTime, bool defenseProfile = false, Action observeFrame = null, string artifactName = "baseline_600s", HarvestPolicy harvestPolicy = HarvestPolicy.RatioMatch)
         {
             gm = manager; input = source; player = gm.Player; body = gm.Planet;
-            deadline = endTime; fastDefense = defenseProfile; frameObserver = observeFrame; artifact = artifactName;
+            deadline = endTime; fastDefense = defenseProfile; frameObserver = observeFrame; artifact = artifactName; policy = harvestPolicy;
             rig = player.GetComponent<PlayerCameraRig>(); gather = player.GetComponent<GatheringController>();
             initial = previous = gm.Wallet.Balance; observedStats = gm.Stats.ResourcesCollected;
             deaths = gm.Stats.PlayerDeaths; respawns = gm.Stats.PlayerRespawns;
@@ -87,7 +94,7 @@ namespace ProjectMeteor.Tests
             summary.AppendLine("minute,game_seconds,phase,partial,frames,last_game_delta,multiplier,effective_multiplier,substeps,substep_seconds,walk_m,dead_seconds,harvest_wood,harvest_ore,receipts,wallet_wood,wallet_ore,credits_wood,credits_ore,debits_wood,debits_ore,other_credit_wood,other_credit_ore,death_loss_wood,death_loss_ore,other_debit_wood,other_debit_ore,empty_slots,stats_collected,deaths,respawns,player_hp,hq_hp,planet_hp,target,remaining,progress,path_searches,loaded_cells,tick_engine_frames,total_engine_frames,failure");
             events.AppendLine("game_seconds,event,phase,target,detail");
             gm.Wallet.Changed += OnWalletChanged;
-            Note("policy", "wanted=ore_if_O_lt_3W;nearest_cap64_double_arc_cell_slot;stand3.5_ring32;Nav41x1.5_to_actual_WASD;move_x8_capture1/256;gather_x64_capture1/1024;all_transition_and_wait_time_included");
+            Note("policy", (policy == HarvestPolicy.NearestAny ? "wanted=any_kind;" : "wanted=ore_if_O_lt_3W;") + "nearest_cap64_double_arc_cell_slot;stand3.5_ring32;Nav41x1.5_to_actual_WASD;move_x8_capture1/256;gather_x64_capture1/1024;all_transition_and_wait_time_included");
             if (fastDefense) Note("defense_input_profile", "activity_x8;far_max1/32;near_max1/64;binary_capture_bounds_half_waypoint_and_obstacle_margin;fine_fallback1/256;brake_turn1/256;stopped_full_yaw;aim1/128_converged_lt0.2deg_zero_tick_max8;hold_initial_wood_partial_release1/16;repeat_ore_after_receipt_progress0_period1_capture1/8;actual_velocity_stop;batch_same_ore_until_empty_or_affordable;heading1deg;actual_segment_ClearArc;no_escape_or_radius_change");
             Record(0);
         }
@@ -115,17 +122,18 @@ namespace ProjectMeteor.Tests
         {
                 phase = "move_multiplier"; yield return SetMultiplier(8, MoveCapture);
                 if (Interrupted) yield break;
-                ResourceKind wanted = forcedKind ?? ((long)Harvested.Ore < 3L * Harvested.Wood ? ResourceKind.Ore : ResourceKind.Wood);
-                if (fastDefense && collecting)
+                ResourceKind? wanted = forcedKind;
+                if (wanted == null && policy == HarvestPolicy.RatioMatch) wanted = (long)Harvested.Ore < 3L * Harvested.Wood ? ResourceKind.Ore : ResourceKind.Wood;
+                if (fastDefense && collecting && policy == HarvestPolicy.RatioMatch)
                 {
                     if (gm.Wallet.Ore >= wantedBalance.Ore) wanted = ResourceKind.Wood;
                     else if (gm.Wallet.Wood >= wantedBalance.Wood) wanted = ResourceKind.Ore;
                 }
                 phase = "nearest_search";
                 if (!FindNearest(wanted, out selected, out double distance, out double searchRadius))
-                { Fail("no_available_" + wanted); yield break; }
+                { Fail("no_available_" + (wanted.HasValue ? wanted.Value.ToString() : "any")); yield break; }
                 handle = new ResourceHandle(body, selected.Id); hasTarget = true;
-                Note("selected", wanted + ";distance=" + F(distance) + ";cap=" + F(searchRadius));
+                Note("selected", (wanted.HasValue ? wanted.Value.ToString() : "any") + ";distance=" + F(distance) + ";cap=" + F(searchRadius));
                 MakeStands();
                 bool aimed = false;
                 for (int stand = 0; stand < stands.Count && !Interrupted; stand++)
@@ -191,7 +199,7 @@ namespace ProjectMeteor.Tests
         public IEnumerator UseMultiplier(int wanted, float requestedCapture) => SetMultiplier(wanted, requestedCapture);
         public void LogAction(string action, string detail) => Note(action, detail);
 
-        bool FindNearest(ResourceKind wanted, out ResourceNode bestNode, out double best, out double searched)
+        bool FindNearest(ResourceKind? wanted, out ResourceNode bestNode, out double best, out double searched)
         {
             bestNode = default; best = double.PositiveInfinity; searched = 64;
             Vector3 origin = LocalPlayer(); double maximum = Math.PI * body.Radius;
@@ -203,7 +211,7 @@ namespace ProjectMeteor.Tests
                     gm.Resources.GetNodes(body, cell, nodes);
                     foreach (ResourceNode node in nodes)
                     {
-                        if (node.Kind != wanted || !gm.Resources.IsAvailable(new ResourceHandle(body, node.Id))) continue;
+                        if (wanted.HasValue && node.Kind != wanted.Value || !gm.Resources.IsAvailable(new ResourceHandle(body, node.Id))) continue;
                         double d = Arc(origin, node.LocalDirection);
                         if (d < best || d == best && Compare(node.Id, bestNode.Id) < 0) { best = d; bestNode = node; }
                     }

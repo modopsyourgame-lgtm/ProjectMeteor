@@ -36,6 +36,16 @@ namespace ProjectMeteor.Tests
         }
 
         /// <summary>
+        /// 채집 봇 정책 목록 (7차 4단계). 기본은 {RatioMatch} = 6차까지의 정책 하나. 환경 변수 <c>METEOR_HARVEST_POLICIES=RatioMatch,NearestAny</c> 를 주면 둘 다 돌린다.
+        /// </summary>
+        public static IEnumerable<HarvestPolicy> HarvestPolicies()
+        {
+            string text = Environment.GetEnvironmentVariable("METEOR_HARVEST_POLICIES");
+            if (string.IsNullOrEmpty(text)) { yield return HarvestPolicy.RatioMatch; yield break; }
+            foreach (string part in text.Split(',')) if (Enum.TryParse(part.Trim(), true, out HarvestPolicy value)) yield return value;
+        }
+
+        /// <summary>
         /// 씨앗 offset(&gt;0)의 설정 복사본을 <see cref="GameManager.ConfigOverrideForTests"/> 로 걸어 둔다 - Game 씬을 불러오기 <b>전에</b> 부른다.
         /// 복사본은 둥지 · 자원 · 침공 시드에 offset 을 더하고 운석 시드를 고정한다 (에셋의 운석 시드 0 은 실행마다 다르다). offset 0 이면 에셋 그대로라 아무것도 걸지 않는다.
         /// 에셋 자체는 건드리지 않는다. <see cref="UnloadGameScene"/> 이 복사본을 지운다.

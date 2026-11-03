@@ -191,7 +191,9 @@ namespace ProjectMeteor.Tests
         void AssertWindows()
         {
             Metric.Log("[P6S6WINDOW] completed=" + observer.CompletedWindows + ";stalled=" + observer.StalledWindows
-                + ";chase=" + observer.ChaseWindows + ";gaps=" + observer.WindowGapFrames + ";rows=" + artifact + "_windows.csv");
+                + ";chase=" + observer.ChaseWindows + ";gaps=" + observer.WindowGapFrames + ";rows=" + artifact + "_windows.csv"
+                + ";threshold=" + gm.Config.nav.windowMinProgress + "m;progressOnlyWindows=" + observer.ProgressOnlyWindows + ";minProgressOnly=" + observer.MinProgressOnlyMeters);
+            if (observer.ProgressOnlyWindows > 0) Assert.GreaterOrEqual(observer.MinProgressOnlyMeters, gm.Config.nav.windowMinProgress, "a progress-only window passed with at least the configured progress");
             Assert.Greater(observer.CompletedWindows, 0);
             Assert.AreEqual(0, observer.WindowGapFrames, "no observation skips a whole 10s window");
             Assert.AreEqual(0, observer.StalledWindows, "every complete 10s window has HQ50, an actual attack, or net progress toward the current target");
