@@ -347,13 +347,17 @@ namespace ProjectMeteor
             CelestialBody body = b.Body;
             Vector3 point = b.transform.position;
             int wireRefund = 0;
+            gm.LastWireRefundDropped = ResourceCost.Zero;
             var links = gm.Power.Links;
             for (int i = 0; i < links.Count; i++) if (links[i].Involves(b)) wireRefund += links[i].Cost;
             b.Dismantle();                         // 전선 제거 + 전선 환불(지갑에 더하고 "전선 환불 +N" 알림)
-            gm.GiveOrDrop(bodyRefund, body, point);
+            DeliveryResult delivered = gm.GiveOrDrop(bodyRefund, body, point);
             gm.Stats.BuildingsDemolished++;
 
             message = wireRefund > 0 ? "철거: 건물 +" + bodyRefund + ", 전선 +나무 " + wireRefund : "철거: 건물 +" + bodyRefund;
+            // 가방이 가득 차 환불 일부가 바닥에 떨어지면 알린다 (7차 5단계, 6차 검사 L2). 이 알림이 전선 환불 알림을 덮어쓰므로 전선 쪽 몫도 함께 적는다.
+            ResourceCost dropped = delivered.Dropped + gm.LastWireRefundDropped;
+            if (!dropped.IsZero) message += " (가방이 가득 차 " + dropped + " 는 바닥에 떨어졌습니다)";
             gm.Toast(message);                     // 마지막에 쓴다: 위의 전선 환불 알림을 덮어쓴다
             return true;
         }

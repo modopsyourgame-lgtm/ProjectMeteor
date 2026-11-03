@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 35
+  schemaVersion: 36
   planet:
     radius: 6000
     gravity: 22
@@ -100,7 +100,7 @@ MonoBehaviour:
     debrisAmount: 55
     spawnWeight: 3
     firstWave: 2
-    minimumGameSeconds: 0
+    minimumGameSeconds: 600
     lateWeightMultiplier: 1
   - label: Large
     health: 400
@@ -111,7 +111,7 @@ MonoBehaviour:
     debrisAmount: 200
     spawnWeight: 1
     firstWave: 4
-    minimumGameSeconds: 0
+    minimumGameSeconds: 1500
     lateWeightMultiplier: 3
   energy:
     maxLevel: 5
@@ -626,6 +626,7 @@ MonoBehaviour:
     localGridSize: 41
     localGridSpacing: 1.5
     goalStallSeconds: 10
+    windowMinProgress: 0.5
     recoveryEnabled: 1
     recoveryDelaySeconds: 30
     recoverySearchRadius: 20
@@ -677,6 +678,20 @@ MonoBehaviour:
     groupSizes: 02000000020000000200000002000000
     populationCaps: 02000000060000000c00000014000000
     spawnAttempts: 32
+    rings:
+    - distance: 1050
+      count: 7
+    - distance: 1650
+      count: 8
+    - distance: 2400
+      count: 10
+    - distance: 3400
+      count: 8
+    - distance: 4600
+      count: 7
+    ringDistanceJitter: 40
+    ringBearingJitterDegrees: 8
+    ringRotationDegrees: 270
   invasion:
     seed: 20261101
     firstInvasionSeconds: 600
@@ -744,6 +759,7 @@ MonoBehaviour:
     dragThresholdPixels: 5
     markerPickPixels: 12
     iconSize: 12
+    maxUserMarkers: 50
     mapLabelHeight: 20
     orbitSegments: 96
     orbitLinePixels: 1

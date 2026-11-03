@@ -238,8 +238,9 @@ namespace ProjectMeteor
             // 송전탑 연결 반경은 설정 값을 재계산 때마다 읽는다 (2차 6단계). 지불한 전선이 철거 · 건물 파괴로 사라지면 그 자원을 지갑에 돌려주고 알린다 (3차 3단계)
             Power = new PowerNetwork(() => config.pylon.radius, null, () => config, (refund, body, point) =>
             {
-                GiveOrDrop(new ResourceCost(refund, 0), body, point);
-                Toast("전선 환불 나무 +" + refund);
+                DeliveryResult delivered = GiveOrDrop(new ResourceCost(refund, 0), body, point);
+                LastWireRefundDropped = delivered.Dropped;   // 철거 알림이 이 알림을 덮어쓰므로 BuildingService.TryDemolish 가 읽어 간다
+                Toast("전선 환불 나무 +" + refund + (delivered.Dropped.IsZero ? string.Empty : " (가방이 가득 차 " + delivered.Dropped + " 는 바닥에 떨어졌습니다)"));
             });
             if (Building.All.Count > 0) Power.MarkLinksDirty();  // 게임보다 먼저 활성화된 건물(씬에 둔 건물)이 있으면 첫 질의 때 한 번 계산한다
             Buildings = new BuildingService(this);
@@ -261,7 +262,7 @@ namespace ProjectMeteor
             Settings.Init(this, settingsPrefix);
             InventoryUi = gameObject.AddComponent<InventoryController>();
             InventoryUi.Init(this);
-            MapMarkers = new MapMarkers();
+            MapMarkers = new MapMarkers(config.map.maxUserMarkers);
             MapUi = gameObject.AddComponent<MapController>();
             MapUi.Init(this);
 
@@ -530,6 +531,9 @@ namespace ProjectMeteor
                 events.gameObject.AddComponent<InputSystemUIInputModule>().AssignDefaultActions();
             return events;
         }
+
+        /// <summary>가장 최근 전선 환불에서 가방에 들어가지 못해 바닥에 떨어진 몫 (7차 5단계: 철거 알림이 합쳐 적는다)</summary>
+        public ResourceCost LastWireRefundDropped { get; set; }
 
         public DeliveryResult GiveOrDrop(ResourceCost amount, CelestialBody body, Vector3 point,
             ResourceDropSource source = ResourceDropSource.Refund)

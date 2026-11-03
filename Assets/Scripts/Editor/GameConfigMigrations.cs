@@ -259,6 +259,13 @@ namespace ProjectMeteor.EditorTools
                 MigrateEnemyArchetype(c.enemy.archetypes, enemy.archetypes, 2, 100f, 8f);
                 MigrateEnemyArchetype(c.enemy.archetypes, enemy.archetypes, 3, 60f, 6f);
             }),
+            new Step(36, "7차5단계: 중형 10분 · 대형 25분 첫 등장. 정확한 옛 기본값(0)만 교체하고 사용자 값 보존", c =>
+            {
+                if (c.meteors == null) return;
+                MeteorConfig[] defaults = MeteorConfig.CreateDefaults();
+                for (int i = 1; i < c.meteors.Length && i < defaults.Length; i++)
+                    if (c.meteors[i] != null && c.meteors[i].minimumGameSeconds == 0) c.meteors[i].minimumGameSeconds = defaults[i].minimumGameSeconds;
+            }),
         };
 
         static bool SameValues<T>(T[] actual, T[] expected)

@@ -112,7 +112,8 @@ namespace ProjectMeteor.Tests
                 externalEvents = new GameObject("External bare EventSystem", typeof(EventSystem));
                 Assert.IsNull(externalEvents.GetComponent<BaseInputModule>());
             }
-            world = TestWorld.Create(withPlayer: true, asteroids: true, withHeadquarters: true);
+            // 7차 5단계: 사용자 표식 개수 상한(기본 50)이 생겼다. 이 클래스의 밀집 표식 시험은 표식을 100개 이상 일부러 놓고 모두 남는지 보므로 상한을 올린 세계에서 돈다(시험이 보려는 것은 그대로).
+            world = TestWorld.Create(c => c.map.maxUserMarkers = 200, withPlayer: true, asteroids: true, withHeadquarters: true);
             gm = world.Gm; gm.Planet.RotationSpeedDeg = 0;
             if (listenerObject != null) listenerObject.transform.SetParent(gm.transform, false);
             input = new FakeInput(); GameInput.Source = input; gm.CursorLockEnabled = false; gm.CursorControl = new FakeCursor();
@@ -593,6 +594,7 @@ namespace ProjectMeteor.Tests
 #if UNITY_EDITOR
             Assert.AreNotEqual(GraphicsDeviceType.Null,SystemInfo.graphicsDeviceType);
             input=new FakeInput(); GameInput.Source=input;
+            GameSceneDecor.UseConfig(c => c.map.maxUserMarkers = 200);   // 7차 5단계: 사용자 표식 상한(기본 50)이 생겼다. 이 시험은 표식 100개를 일부러 놓으므로 이 씬만 상한을 올린다(에셋은 그대로, 시험 끝에 UnloadGameScene 이 복사본을 치운다).
             yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(GameSceneDecor.GameScenePath,new LoadSceneParameters(LoadSceneMode.Single));
             yield return null; yield return null;
             gm=GameManager.Instance; Assert.IsNotNull(gm.Headquarters); GameSceneDecor.StopCombat(gm);

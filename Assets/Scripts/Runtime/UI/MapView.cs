@@ -37,6 +37,9 @@ namespace ProjectMeteor
         float zoom, radius = 1f;
         readonly int layer, layerBit;
         Vector2 lastCanvasSize;
+        string notice;           // 7차 5단계: 안내 줄에 잠깐 보이는 문구 (표식 상한 등)
+        float noticeUntil;
+        bool noticeApplied;
         public Canvas Canvas { get; }
         public RectTransform Rect { get; }
         public RectTransform ViewportRect => image != null ? image.rectTransform : null;
@@ -128,8 +131,8 @@ namespace ProjectMeteor
             var anchor = new GameObject(name + " position"); anchor.layer = layer; anchor.transform.SetParent(world.transform, false);
             var icon = UiKit.Panel(image.transform, name, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero,
                 Vector2.one * cfg.iconSize, color);
-            var label = UiKit.Label(icon, "Distance", cfg.compassMarkerFontSize, TextAnchor.MiddleLeft, color,
-                cfg.iconSize, 0, cfg.listWidth, cfg.mapLabelHeight);
+            var label = Outlined(UiKit.Label(icon, "Distance", cfg.compassMarkerFontSize, TextAnchor.MiddleLeft, color,
+                cfg.iconSize, 0, cfg.listWidth, cfg.mapLabelHeight));
             var pin = new Pin { Anchor = anchor.transform, Icon = icon, Label = label };
             if (listed) pin.ListLabel = UiKit.Label(listContent, name, cfg.compassMarkerFontSize, TextAnchor.MiddleLeft, color,
                 0, 0, cfg.listWidth, cfg.padding * 2);
@@ -178,7 +181,13 @@ namespace ProjectMeteor
             if (!open || !IsAlive || gm.Planet == null) return;
             Layout(); MaskMainCamera();
             bool alarm=NukeEffects.Instance!=null&&NukeEffects.Instance.WarningActive;
-            if(alarm!=warning) { warning=alarm; hint.text=alarm?WarningHelp:Help; hint.color=alarm?UiKit.Warn:UiKit.TextMain; HeaderWriteCount++; }
+            bool noticeShown=notice!=null&&Time.unscaledTime<noticeUntil;
+            if(!noticeShown) notice=null;
+            if(alarm!=warning||noticeShown!=noticeApplied||noticeShown&&hint.text!=notice)
+            {
+                warning=alarm; noticeApplied=noticeShown;
+                hint.text=noticeShown?notice:alarm?WarningHelp:Help; hint.color=noticeShown?UiKit.Accent:alarm?UiKit.Warn:UiKit.TextMain; HeaderWriteCount++;
+            }
             DVec3 origin = gm.Planet.CenterExact; double unit = gm.Planet.Radius;
             radius = 1;
             var all = CelestialBody.All;
@@ -193,7 +202,7 @@ namespace ProjectMeteor
                     if (body is Asteroid)
                     {
                         row.Badge=UiKit.Panel(image.transform,body.BodyName+" icon",new Vector2(.5f,.5f),new Vector2(.5f,.5f),Vector2.zero,Vector2.one*cfg.iconSize,UiKit.Warn);
-                        UiKit.Label(row.Badge,"Name",cfg.compassMarkerFontSize,TextAnchor.MiddleLeft,UiKit.Warn,cfg.iconSize,0,cfg.listWidth,cfg.mapLabelHeight).text=body.BodyName;
+                        Outlined(UiKit.Label(row.Badge,"Name",cfg.compassMarkerFontSize,TextAnchor.MiddleLeft,UiKit.Warn,cfg.iconSize,0,cfg.listWidth,cfg.mapLabelHeight)).text=body.BodyName;
                     }
                     if (body is Asteroid asteroid && asteroid.Orbit != null)
                     {
@@ -314,6 +323,19 @@ namespace ProjectMeteor
             visible &= viewport.z > 0 && viewport.x >= 0 && viewport.x <= 1 && viewport.y >= 0 && viewport.y <= 1;
             pin.Icon.gameObject.SetActive(visible);
             pin.Icon.anchoredPosition = new Vector2((viewport.x - .5f) * ViewportRect.rect.width, (viewport.y - .5f) * ViewportRect.rect.height);
+        }
+        /// <summary>안내 줄(맨 위 도움말 자리)에 seconds 초 동안 문구를 보인다 (7차 5단계). 핵 경보 문구보다 우선하고, 끝나면 원래 줄로 돌아간다</summary>
+        public void ShowNotice(string text, float seconds)
+        {
+            notice=text; noticeUntil=Time.unscaledTime+Mathf.Max(0f,seconds);
+        }
+        public string NoticeContent => notice!=null&&Time.unscaledTime<noticeUntil ? notice : null;
+        /// <summary>지도 위 글자의 검은 외곽선 (7차 5단계, 6차 검사 M7): 연한 청회색 배경 위의 청록 · 주황 글자가 읽히게 한다</summary>
+        static Text Outlined(Text text)
+        {
+            var outline=text.gameObject.AddComponent<Outline>();
+            outline.effectColor=new Color(0f,0f,0f,.9f); outline.effectDistance=new Vector2(1f,-1f); outline.useGraphicAlpha=false;
+            return text;
         }
         public void Rotate(Vector2 delta)
         {

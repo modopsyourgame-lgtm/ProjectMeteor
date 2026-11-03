@@ -267,7 +267,7 @@ namespace ProjectMeteor
         [Tooltip("웨이브에서 이 크기가 선택될 상대 가중치")] public float spawnWeight = 6f;
         [HideInInspector] [Tooltip("이전 설정 이행용 등장 웨이브")] public int firstWave = 1;
 
-        [Tooltip("이 게임 시간(초)부터 등장. 기본은 모든 크기가 처음부터 후보")] [Min(0f)] public double minimumGameSeconds = 0;
+        [Tooltip("이 게임 시간(초)부터 등장. 기본: 소형 0 / 중형 600(10분) / 대형 1500(25분) - 그 전 이벤트는 소형만 나온다 (7차 5단계)")] [Min(0f)] public double minimumGameSeconds = 0;
         // -1 marks a missing field in an older serialized meteor; migration 34 initializes it.
         [Tooltip("시간 곡선 끝의 생성 가중치 배율. 0은 후반 생성 중단")] [Min(0f)] public float lateWeightMultiplier = -1f;
 
@@ -294,8 +294,8 @@ namespace ProjectMeteor
             return new[]
             {
                 new MeteorConfig { label = "Small",  health = 25f,  damageRadius = 8f,  fallSpeed = 45f, planetDamage = 25f,  visualRadius = 1.2f, debrisAmount = 15,  spawnWeight = 6f, firstWave = 1, lateWeightMultiplier = .5f },
-                new MeteorConfig { label = "Medium", health = 120f, damageRadius = 16f, fallSpeed = 30f, planetDamage = 80f,  visualRadius = 2.5f, debrisAmount = 55,  spawnWeight = 3f, firstWave = 2, lateWeightMultiplier = 1f },
-                new MeteorConfig { label = "Large",  health = 400f, damageRadius = 30f, fallSpeed = 20f, planetDamage = 220f, visualRadius = 5f,   debrisAmount = 200, spawnWeight = 1f, firstWave = 4, lateWeightMultiplier = 3f },
+                new MeteorConfig { label = "Medium", health = 120f, damageRadius = 16f, fallSpeed = 30f, planetDamage = 80f,  visualRadius = 2.5f, debrisAmount = 55,  spawnWeight = 3f, firstWave = 2, lateWeightMultiplier = 1f, minimumGameSeconds = 600 },
+                new MeteorConfig { label = "Large",  health = 400f, damageRadius = 30f, fallSpeed = 20f, planetDamage = 220f, visualRadius = 5f,   debrisAmount = 200, spawnWeight = 1f, firstWave = 4, lateWeightMultiplier = 3f, minimumGameSeconds = 1500 },
             };
         }
     }

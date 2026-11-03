@@ -14,6 +14,7 @@ namespace ProjectMeteor
         [Min(0)] public float initialZoom = 1.1f, minZoom = .25f, maxZoom = 4f, zoomStep = .15f;
         [Min(0)] public float dragDegreesPerPixel = .25f, dragThresholdPixels = 5f, markerPickPixels = 12f;
         [Min(1)] public float iconSize = 12f;
+        [Tooltip("사용자 표식 개수 상한 (7차 5단계). 넘으면 가장 오래된 표식부터 지우고 안내한다")] [Min(1)] public int maxUserMarkers = 50;
         [Min(1)] public float mapLabelHeight = 20f;
         [Min(3)] public int orbitSegments = 96;
         [Min(0)] public float orbitLinePixels = 1f;

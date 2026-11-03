@@ -100,7 +100,10 @@ namespace ProjectMeteor
         {
             if (!IsOpen || view == null || !view.TryPick(screenPoint, out CelestialBody body, out Vector3 local)) return false;
             gm.ConsumeUiInput(); releaseRequired = true;
-            bool result = gm.MapMarkers.TryAdd(body, local, out _); RefreshNow(); return result;
+            bool result = gm.MapMarkers.TryAdd(body, local, out _, out int evicted);
+            // 7차 5단계: 상한(기본 50)이면 가장 오래된 표식이 지워졌다고 지도 안내 줄에 알린다 (지도가 열려 있으면 HUD 알림 칸은 숨는다)
+            if (result && evicted != 0) view.ShowNotice("표식은 최대 " + gm.MapMarkers.Capacity + "개입니다 - 가장 오래된 #" + evicted + " 표식을 지웠습니다", 4f);
+            RefreshNow(); return result;
         }
         public bool DeleteAt(Vector2 screenPoint)
         {

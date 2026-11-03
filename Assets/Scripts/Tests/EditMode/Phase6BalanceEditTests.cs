@@ -185,7 +185,8 @@ namespace ProjectMeteor.Tests
         public void MeteorWeightsUseGameAgeAndRetainDisabledSpeciesWithoutFallingBackFromAnEligibleStationarySpecies()
         {
             MeteorConfig[] meteor = MeteorConfig.CreateDefaults();
-            double[] first = { 6, 3, 1 }, middle = { 4.5, 3, 2 }, late = { 3, 3, 3 };
+            // 7차 5단계: 중형은 600초(10분), 대형은 1500초(25분)부터 후보다 - 시작 시점(0초)에는 소형만 가중치가 있다 (예전 기대값 {6, 3, 1}). 2700초 이후는 그대로.
+            double[] first = { 6, 0, 0 }, middle = { 4.5, 3, 2 }, late = { 3, 3, 3 };
             for (int i = 0; i < meteor.Length; i++)
             {
                 Assert.AreEqual(first[i], meteor[i].EventWeight(0, 5400));
@@ -211,7 +212,8 @@ namespace ProjectMeteor.Tests
                 config.wave.baseMeteorCount = 4; config.wave.meteorCountGrowth = 2; config.wave.maxMeteorCount = 19;
                 config.meteors[1].firstWave = 5; config.meteors[0].spawnWeight = 9;
                 // This fixture represents a legacy asset without the new multiplier field.
-                foreach (MeteorConfig meteor in config.meteors) meteor.lateWeightMultiplier = -1f;
+                // 7차 5단계: 옛 에셋에는 크기별 첫 등장 시간도 없었다(0) - 새 기본값(600 · 1500)이 든 새 설정을 옛 에셋 모양으로 되돌린다.
+                foreach (MeteorConfig meteor in config.meteors) { meteor.lateWeightMultiplier = -1f; meteor.minimumGameSeconds = 0; }
                 Assert.AreEqual(GameConfigMigrations.LatestVersion - 33, GameConfigMigrations.Apply(config));
                 Assert.AreEqual(80, config.shield.radius); Assert.AreEqual(2170, config.nuke.warheadCost);
                 Assert.AreEqual(17, config.wave.firstEventDelayMin); Assert.AreEqual(17, config.wave.firstEventDelayMax);
