@@ -424,7 +424,7 @@ namespace ProjectMeteor.Tests
             public readonly List<Reading> Readings = new List<Reading>();
         }
 
-        EstimateRun RunEstimate(int multiplier)
+        EstimateRun RunEstimate(int multiplier, bool mixedSizes)
         {
             Begin(c =>
             {
@@ -435,9 +435,10 @@ namespace ProjectMeteor.Tests
                 c.wave.eventMeteorMin = c.wave.eventMeteorMax = 6;
                 c.wave.eventMeteorGrowth = 0;
                 c.wave.eventMeteorCap = 6;
-                // 이 ETA 회귀는 첫 이벤트에 소형만 나오게 해 낙하 시간 차 0의 엄격한 상한을 유지한다.
+                // 기본 변형은 첫 이벤트에 소형만 나오게 해 낙하 시간 차 0의 엄격한 상한을 유지한다.
+                // 7차 2단계 (6차 독립 검사): 고정하지 않은 변형(mixedSizes)은 세 크기가 모두 후보인 첫 이벤트에서 낙하 시간 차가 있는 일반 상한을 확인한다 - 고정만으로는 크기가 섞이는 경우를 못 본다.
                 c.meteors[0].minimumGameSeconds=0;
-                c.meteors[1].minimumGameSeconds=1000005; c.meteors[2].minimumGameSeconds=3000005;
+                c.meteors[1].minimumGameSeconds = mixedSizes ? 0 : 1000005; c.meteors[2].minimumGameSeconds = mixedSizes ? 0 : 3000005;
                 foreach(MeteorConfig meteor in c.meteors) meteor.lateWeightMultiplier=1;
             }, withWaves: true);
             try
@@ -468,11 +469,12 @@ namespace ProjectMeteor.Tests
             }
         }
 
-        [Test]
-        public void TheNextWaveEstimate_IsALowerBoundOfTheFirstRealImpact_AndTheGapNeverExceedsTheSpawnSpreadPlusTheFallSpread_AtX1AndX64()
+        [TestCase(false)]   // 첫 이벤트에 소형만 (중 · 대형 등장 시각을 뒤로 고정)
+        [TestCase(true)]    // 세 크기가 모두 후보 (7차 2단계)
+        public void TheNextWaveEstimate_IsALowerBoundOfTheFirstRealImpact_AndTheGapNeverExceedsTheSpawnSpreadPlusTheFallSpread_AtX1AndX64(bool mixedSizes)
         {
-            EstimateRun x1 = RunEstimate(1);
-            EstimateRun x64 = RunEstimate(64);
+            EstimateRun x1 = RunEstimate(1, mixedSizes);
+            EstimateRun x64 = RunEstimate(64, mixedSizes);
 
             // 설정에서 따로 구한 기대값: 웨이브 1 에 나올 수 있는 크기 (최소 게임 시각이 지났고 고정 가중치가 양수이고 떨어진다) 와 그 낙하 시간 = (생성 고도 - 운석 반지름) / 낙하 속도.
             // WaveManager 의 식을 부르지 않고 여기서 다시 적는다.
@@ -489,9 +491,17 @@ namespace ProjectMeteor.Tests
                 fastest = Math.Min(fastest, fall);
                 slowest = Math.Max(slowest, fall);
             }
-            Assert.AreEqual(1, eligible.Count, "명시한 시간 gate에서 첫 이벤트에 나올 수 있는 크기는 소형 하나다");
-            Assert.AreEqual(MeteorSize.Small, eligible[0]);
-            Assert.AreEqual(0.0, slowest - fastest, 1e-12, "적격 크기가 소형 하나뿐이라 낙하 시간 차이는 0 이다 - 그래서 아래 상한은 정확히 '흩어짐 + 올림 3스텝' 이다");
+            if (mixedSizes)
+            {
+                Assert.AreEqual(3, eligible.Count, "고정하지 않은 변형: 첫 이벤트에 세 크기가 모두 나올 수 있다");
+                Assert.Greater(slowest - fastest, 1.0, "크기마다 낙하 시간이 달라 상한에 낙하 시간 차이가 더해진다");
+            }
+            else
+            {
+                Assert.AreEqual(1, eligible.Count, "명시한 시간 gate에서 첫 이벤트에 나올 수 있는 크기는 소형 하나다");
+                Assert.AreEqual(MeteorSize.Small, eligible[0]);
+                Assert.AreEqual(0.0, slowest - fastest, 1e-12, "적격 크기가 소형 하나뿐이라 낙하 시간 차이는 0 이다 - 그래서 아래 상한은 정확히 '흩어짐 + 올림 3스텝' 이다");
+            }
 
             foreach (EstimateRun run in new[] { x1, x64 })
             {
@@ -547,7 +557,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(x1.TimeToNextWave0, x64.TimeToNextWave0);
             Assert.AreEqual(x1.FirstImpact, x64.FirstImpact, 1e-9, "실제 첫 착탄 시각");
             AssertSameReadings(x1.Readings, x64.Readings, "다음 웨이브 예상");
-            Metric.Log("착탄 시간 정확도(다음 웨이브 예상): 예상 " + F(x1.Estimate0) + "초 = 5초 + 소형 낙하 " + F(fastest) + "초 -> 실제 첫 착탄 " + F(x1.FirstImpact - x1.T0) + "초 (차이 " + F(x1.FirstImpact - x1.T0 - x1.Estimate0)
+            Metric.Log("착탄 시간 정확도(다음 웨이브 예상, " + (mixedSizes ? "세 크기 모두 후보" : "소형만") + "): 예상 " + F(x1.Estimate0) + "초 = 5초 + 가장 빠른 적격 낙하 " + F(fastest) + "초 -> 실제 첫 착탄 " + F(x1.FirstImpact - x1.T0) + "초 (차이 " + F(x1.FirstImpact - x1.T0 - x1.Estimate0)
                 + "초 <= 흩어짐 " + spread + "초 + 3스텝), x1 = x64");
         }
     }

@@ -69,7 +69,7 @@ namespace ProjectMeteor
                 result = WireCheck.Funds;
                 return false;
             }
-            if (!gm.Power.Connect(a, b, cost))
+            if (!gm.Power.Connect(a, b, paid.Wood))   // 전선이 든 환불액은 실제로 낸 나무다 (F6 무료 전선은 0) - 7차 2단계
             {
                 gm.GiveOrDrop(paid, refundBody, refundPoint);
                 result = WireCheck.Self;

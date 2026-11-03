@@ -9,17 +9,14 @@ namespace ProjectMeteor.Tests
 {
     public sealed class HeadquartersStartupPlayTests
     {
-        GameConfig legacyConfig;
-        string originalConfigJson;
+        TestWorld world;
 
         [UnityTearDown]
         public IEnumerator Cleanup()
         {
             GameInput.ResetToDevice();
+            world?.Dispose(); world = null;
             yield return GameSceneDecor.UnloadGameScene();
-            if (legacyConfig != null && originalConfigJson != null)
-                JsonUtility.FromJsonOverwrite(originalConfigJson, legacyConfig);
-            legacyConfig = null; originalConfigJson = null;
         }
 
         static IEnumerator LoadDefaultScene()
@@ -36,18 +33,19 @@ namespace ProjectMeteor.Tests
         [UnityTest]
         public IEnumerator LegacyEconomicFixture_AffordsTwoTurretsTwoExtractorsAndWires_WithoutAnyGrant()
         {
-#if UNITY_EDITOR
             // Preserve the original four-building/power topology regression with explicit old prices.
             // The new default starter's one-extractor budget is covered separately in Phase6BalancePlayTests.
-            legacyConfig = UnityEditor.AssetDatabase.LoadAssetAtPath<GameConfig>("Assets/Settings/GameConfig.asset");
-            originalConfigJson = JsonUtility.ToJson(legacyConfig);
-            legacyConfig.economy.startingResources = 400; legacyConfig.economy.startingWood = 150;
-            legacyConfig.build.extractorCost = 60; legacyConfig.build.extractorWood = 20;
-            legacyConfig.build.turretCost = 80; legacyConfig.build.turretWood = 20;
-            legacyConfig.wire.costScaleTwentieths = 20;
-#endif
-            yield return LoadDefaultScene();
-            GameManager gm = GameManager.Instance;
+            // 7차 2단계 (6차 독립 검사 M9): 예전에는 실제 GameConfig 에셋을 메모리에서 옛 값으로 바꿨다가 복원했다(실패하거나 저장이 끼면 에셋이 오염될 수 있다).
+            // 이제 옛 값을 명시한 설정 '복사본'으로 만든 월드를 쓴다 - 에셋은 건드리지 않고 정리는 world.Dispose 가 보장한다. 시작 본부 · 플레이어 · 소행성 · 자원 구역은 Game 씬과 같은 GameManager.Awake 경로다.
+            world = TestWorld.Create(c =>
+            {
+                c.economy.startingResources = 400; c.economy.startingWood = 150;
+                c.build.extractorCost = 60; c.build.extractorWood = 20;
+                c.build.turretCost = 80; c.build.turretWood = 20;
+                c.wire.costScaleTwentieths = 20;
+            }, withPlayer: true, asteroids: true, withResources: true, withHeadquarters: true);
+            yield return null;
+            GameManager gm = world.Gm;
             Assert.IsNotNull(gm); Assert.IsNotNull(gm.Player); Assert.IsNotNull(gm.PlayerHealth);
             Headquarters hq = gm.Headquarters;
             Assert.IsNotNull(hq); Assert.AreEqual(1, Building.All.Count);
@@ -92,7 +90,7 @@ namespace ProjectMeteor.Tests
             foreach (Building building in placed) Assert.AreEqual(1, building.PowerSatisfaction);
             Assert.AreEqual(5, Building.All.Count); Assert.AreEqual(4, gm.Power.Links.Count);
             Assert.AreEqual(0, gm.Stats.ResourcesCollected, "no harvest or grant was used to afford the base");
-            Metric.Log($"HQ actual scene/explicit legacy economic fixture/no subsidy: initial150W/250O, 2 extractors+2 turrets80W/200O, four wires{paidWood}W, final{gm.Wallet.Wood}W/{gm.Wallet.Ore}O, power80/24 satisfaction100%, player exit{playerDistance:F3}m, drop centerHQ.");
+            Metric.Log($"HQ test world (config copy)/explicit legacy economic fixture/no subsidy: initial150W/250O, 2 extractors+2 turrets80W/200O, four wires{paidWood}W, final{gm.Wallet.Wood}W/{gm.Wallet.Ore}O, power80/24 satisfaction100%, player exit{playerDistance:F3}m, drop centerHQ.");
         }
 
         [UnityTest]

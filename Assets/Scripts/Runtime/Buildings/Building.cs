@@ -194,6 +194,14 @@ namespace ProjectMeteor
         /// </summary>
         public ResourceCost UpgradeSpent { get; set; }
 
+        /// <summary>
+        /// 이 건물을 세울 때 <b>실제로 낸</b> 비용 (7차 2단계). <see cref="BuildingService.Place"/> 가 지불액을 적는다: 정상 설치는 가격, F6 무료 건설은 0.
+        /// 철거 환불(<see cref="BuildingService.RefundOf"/>)은 가격표가 아니라 이 값을 기준으로 한다 - 무료로 지은 건물을 철거해도 실물 자원이 생기지 않는다.
+        /// null = 지불 기록이 없는 건물(씬에 미리 둔 건물 · 시험이 프리팹을 직접 만든 건물): 가격표(<see cref="BuildingService.CostOf"/>) 기준으로 환불한다.
+        /// 플레이어가 세우는 건물은 모두 <see cref="BuildingService.Place"/> 를 거치므로 실제 게임에서 철거할 수 있는 건물에는 항상 기록이 있다.
+        /// </summary>
+        public ResourceCost? InstallPaid { get; set; }
+
         public event Action<Building> Destroyed;
 
         /// <summary>

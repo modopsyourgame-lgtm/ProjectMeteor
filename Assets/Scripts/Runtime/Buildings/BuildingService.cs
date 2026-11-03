@@ -220,7 +220,9 @@ namespace ProjectMeteor
             // 그 천체의 자식으로 두어 자전/공전을 따라 움직인다.
             GameObject go = Object.Instantiate(prefab, placement.Point, placement.Rotation, placement.Body.transform);
             go.name = prefab.name;
-            return go.GetComponent<Building>();
+            Building built = go.GetComponent<Building>();
+            if (built != null) built.InstallPaid = paid;   // 실제로 낸 비용 (F6 무료 건설은 0): 철거 환불의 기준 (7차 2단계)
+            return built;
         }
 
         /// <summary>추출기를 제자리 업그레이드한다. 모델·객체·전선·위치·점유는 그대로다.</summary>
@@ -240,13 +242,13 @@ namespace ProjectMeteor
             }
 
             ResourceCost cost = extractor.NextUpgradeCost;
-            if (!gm.Wallet.TrySpend(cost))
+            if (!gm.Wallet.TrySpend(cost, out ResourceCost paid))
             {
                 message = "자원이 부족합니다 (필요 " + cost + ")";
                 return false;
             }
 
-            extractor.UpgradeSpent += cost;
+            extractor.UpgradeSpent += paid;   // 실제로 낸 비용만 환불 기준에 쌓는다 (F6 무료 업그레이드는 0) - 7차 2단계
             extractor.UpgradeLevel();
             message = extractor.DisplayName + " 업그레이드 (-" + cost + ")";
             return true;
@@ -308,8 +310,9 @@ namespace ProjectMeteor
         }
 
         /// <summary>
-        /// 이 건물을 철거했을 때 돌려받는 <b>건물 본체</b> 환불액: <c>round(CostOf(종류) × demolish.refundRatio) + round(UpgradeSpent × demolish.upgradeRefundRatio)</c>.
-        /// 손상과 상관없이 종류와 업그레이드에 쓴 비용만으로 정해진다 (전선 환불은 따로: 붙은 전선이 지불한 값을 그대로 돌려받는다 - <see cref="TryDemolish"/>).
+        /// 이 건물을 철거했을 때 돌려받는 <b>건물 본체</b> 환불액: <c>round(실제로 낸 설치비 × demolish.refundRatio) + round(UpgradeSpent × demolish.upgradeRefundRatio)</c>.
+        /// 설치비는 <see cref="Building.InstallPaid"/> (F6 무료 건설은 0, 지불 기록이 없는 건물은 <c>CostOf(종류)</c>)이고 업그레이드는 낸 비용을 쌓은 <see cref="Building.UpgradeSpent"/> 다.
+        /// 손상과 상관없이 낸 비용만으로 정해진다 (전선 환불은 따로: 붙은 전선이 지불한 값을 그대로 돌려받는다 - <see cref="TryDemolish"/>).
         /// 반올림은 <see cref="Mathf.RoundToInt(float)"/> (가장 가까운 정수, 정확히 .5 는 짝수 쪽). 건물이 없으면 0.
         /// </summary>
         public ResourceCost RefundOf(Building b)
@@ -319,7 +322,8 @@ namespace ProjectMeteor
             // 회수 비율은 0~1 로 자른다: 에셋을 손으로 고쳐 1 을 넘기면 건설 -> 철거를 되풀이할 때마다 자원이 불어난다 (인스펙터의 Range 는 YAML 직접 수정을 막지 못한다). NaN 은 0.
             float installRatio = Mathf.Clamp01(demolish.refundRatio);
             float upgradeRatio = Mathf.Clamp01(demolish.upgradeRefundRatio);
-            ResourceCost install = CostOf(b.Kind).ScaleRounded(installRatio).NonNegative();
+            // 설치비 기준은 가격표가 아니라 실제로 낸 비용이다 (F6 무료 건설 = 0). 지불 기록이 없는 건물(시험이 직접 만든 것 등)만 가격표를 쓴다 - 7차 2단계
+            ResourceCost install = (b.InstallPaid ?? CostOf(b.Kind)).ScaleRounded(installRatio).NonNegative();
             ResourceCost upgrades = b.UpgradeSpent.ScaleRounded(upgradeRatio).NonNegative();
             return install + upgrades;
         }

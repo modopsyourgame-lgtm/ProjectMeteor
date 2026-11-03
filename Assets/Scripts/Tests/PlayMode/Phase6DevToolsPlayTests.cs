@@ -101,7 +101,8 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(Gm.Dev.TrySetInfiniteResources(true));
             int events = 0; Wallet.Changed += _ => events++;
             Assert.IsTrue(Gm.Buildings.TryUpgrade(extractor, out _)); Assert.AreEqual(2, extractor.Level);
-            Assert.AreEqual(new ResourceCost(131, 260), extractor.UpgradeSpent, "the completed upgrade keeps its nominal refund basis");
+            // 7차 2단계: 무료 업그레이드는 낸 것이 없으므로 환불 기준에 쌓이지 않는다 (예전 기대값은 명목 비용 131W/260O - 6차 검사 M2). 정상 지불 쪽은 Phase7PaidRefundPlayTests.
+            Assert.AreEqual(ResourceCost.Zero, extractor.UpgradeSpent, "a free upgrade paid nothing, so it adds no refund basis");
             extractor.TakeHit(20); Assert.IsTrue(extractor.IsDamaged);
             Assert.IsTrue(Gm.Buildings.TryRepair(extractor, out _)); Assert.AreEqual(extractor.MaxHitPoints, extractor.HitPoints);
             Assert.AreEqual(ResourceCost.Zero, Wallet.Balance); Assert.AreEqual(0, events);
@@ -127,7 +128,8 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(Gm.Dev.TrySetInfiniteResources(true));
             int events = 0; Wallet.Changed += _ => events++;
             Assert.IsTrue(Gm.Wiring.TryConnect(first, second, out WireCheck result), result.ToString());
-            Assert.AreEqual(33, Gm.Power.LinkBetween(first, second).Cost, "completed links keep their existing nominal refund rule");
+            // 7차 2단계: 무료로 이은 전선은 낸 것이 없으므로 환불액 0이다 (예전 기대값은 명목 33 - 6차 검사 M2). 정상 지불 쪽은 Phase7PaidRefundPlayTests.
+            Assert.AreEqual(0, Gm.Power.LinkBetween(first, second).Cost, "a wire built for free carries no refund");
             Assert.AreEqual(ResourceCost.Zero, Wallet.Balance); Assert.AreEqual(0, events);
             Assert.AreEqual(WireCheck.Duplicate, Gm.Wiring.Check(first, second, out _, out _));
             Building third = world.SpawnTurret(world.Offset(Home, 30, Vector3.right));
