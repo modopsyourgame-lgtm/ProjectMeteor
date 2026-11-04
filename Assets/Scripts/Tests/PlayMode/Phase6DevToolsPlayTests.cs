@@ -176,14 +176,14 @@ namespace ProjectMeteor.Tests
             Extractor source = world.SpawnExtractor(world.Offset(Vector3.up, 25, Vector3.right), 2);
             Assert.IsTrue(Gm.Power.Connect(source, silo)); silo.EnsureRound();
             for (int i = 0; i < 3; i++) world.SpawnMeteor(MeteorSize.Small, silo.LaunchSocket.position + Vector3.up * 300 + Vector3.right * ((i - 1) * 20));
-            silo.Tick(world.Config.nuke.targetRefreshSeconds); Assert.AreEqual(NukeState.Idle, silo.State);
+            Assert.IsFalse(silo.TryOrderStrike(world.Planet, Vector3.forward, out _)); Assert.AreEqual(NukeState.Idle, silo.State);
             Gm.Dev.TrySetInfiniteResources(true);
-            silo.Tick(world.Config.nuke.targetRefreshSeconds); Assert.AreEqual(NukeState.Warning, silo.State);
+            Assert.IsTrue(silo.TryOrderStrike(world.Planet, Vector3.forward, out _)); Assert.AreEqual(NukeState.Warning, silo.State);
             Gm.Dev.TrySetInfiniteResources(false);
             silo.Tick(world.Config.nuke.warningSeconds);
             Assert.AreEqual(0, silo.LaunchCount); Assert.AreEqual(NukeState.Idle, silo.State, "turning F6 off also restores the launch-time ore check");
             Gm.Dev.TrySetInfiniteResources(true);
-            silo.Tick(world.Config.nuke.targetRefreshSeconds); Assert.AreEqual(NukeState.Warning, silo.State);
+            Assert.IsTrue(silo.TryOrderStrike(world.Planet, Vector3.forward, out _)); Assert.AreEqual(NukeState.Warning, silo.State);
             silo.Tick(world.Config.nuke.warningSeconds); Assert.AreEqual(1, silo.LaunchCount);
             Assert.AreEqual(ResourceCost.Zero, Wallet.Balance); Assert.AreEqual(0, events);
         }

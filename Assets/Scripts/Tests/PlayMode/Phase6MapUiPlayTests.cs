@@ -89,7 +89,7 @@ namespace ProjectMeteor.Tests
     }
 
     /// <summary>실제 Canvas/지도 RT/UGUI 포인터와 파괴 순서를 검사한다. 제어된 촬영은 자연 플레이 증거와 구분한다.</summary>
-    public sealed class Phase6MapUiPlayTests
+    public sealed partial class Phase6MapUiPlayTests
     {
         static readonly Vector2Int[] Resolutions = { new Vector2Int(1280,720), new Vector2Int(1920,1080), new Vector2Int(2560,1440),
             new Vector2Int(1024,768), new Vector2Int(2560,1080), new Vector2Int(3440,1440) };
@@ -477,12 +477,7 @@ namespace ProjectMeteor.Tests
         [UnityTest]
         public IEnumerator BareExternalEventSystem_ProcessesRealMouseClicksThroughItsAssignedInputActions()
         {
-            previousNativeSettings=InputSystem.settings; previousNativeMouse=Mouse.current;
-            nativeFixtureSettings=Object.Instantiate(previousNativeSettings);
-            nativeFixtureSettings.updateMode=InputSettings.UpdateMode.ProcessEventsInDynamicUpdate;
-            nativeFixtureSettings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
-            nativeFixtureSettings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
-            InputSystem.settings=nativeFixtureSettings;
+            PrepareNativeInput();
             yield return Setup(true);
             EventSystem events=EventSystem.current;
             var module=events.GetComponent<InputSystemUIInputModule>();
@@ -581,13 +576,14 @@ namespace ProjectMeteor.Tests
             var silo=(NukeSilo)world.SpawnBuilding(BuildingKind.NukeSilo,Vector3.up);
             var generator=world.SpawnExtractor(world.Offset(Vector3.up,25,Vector3.right),2,1);
             TestWorld.Fund(gm.Wallet,20,gm.Config.nuke.warheadCost); Assert.IsTrue(gm.Wiring.TryConnect(generator,silo,out _));
-            for(int i=0;i<3;i++) world.SpawnMeteor(MeteorSize.Small,silo.LaunchSocket.position+Vector3.up*300+Vector3.right*((i-1)*20));
-            silo.Tick(0); Assert.AreEqual(NukeState.Warning,silo.State); NukeEffects.Instance.Tick(0);
+            Assert.IsTrue(silo.TryOrderStrike(gm.Planet, Vector3.forward, out string reason), reason);
+            Assert.AreEqual(NukeState.Warning,silo.State); NukeEffects.Instance.Tick(0);
             Assert.IsTrue(NukeEffects.Instance.WarningActive); string normal=view.HeaderContent;
             gm.MapUi.RefreshNow(); hud.RefreshNow();
             StringAssert.Contains("핵 발사 경보",view.HeaderContent); Assert.IsFalse(Panel("Toast").gameObject.activeInHierarchy);
             int writes=view.HeaderWriteCount; for(int i=0;i<20;i++) gm.MapUi.RefreshNow(); Assert.AreEqual(writes,view.HeaderWriteCount);
-            silo.ToggleAutomatic(); NukeEffects.Instance.Tick(0); gm.MapUi.RefreshNow(); Assert.AreEqual(normal,view.HeaderContent);
+            Assert.IsTrue(gm.Power.Disconnect(generator, silo)); silo.Tick(.01f); NukeEffects.Instance.Tick(0); gm.MapUi.RefreshNow();
+            Assert.AreEqual(normal,view.HeaderContent);
         }
 
         [UnityTest]

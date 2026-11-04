@@ -79,15 +79,22 @@ namespace ProjectMeteor
         }
 
         public void TakeHit(float amount)
+            => ApplyDamage(amount, false);
+
+        internal void TakeEnvironmentalDamage(float amount)
+            => ApplyDamage(amount, true);
+
+        void ApplyDamage(float amount, bool affectsPilot)
         {
             EnsureHitPoints();
-            if (!initialized || gm.State != GameState.Playing || IsDead || player == null || player.IsRiding
+            if (!initialized || gm.State != GameState.Playing || IsDead || player == null || (player.IsRiding && !affectsPilot)
                 || !(amount > 0) || float.IsInfinity(amount)) return;
             float before = hitPoints;
             hitPoints -= Mathf.Min(hitPoints, amount);
             // 요청값이 아니라 실제로 줄어든 HP를 더한다. 건물과 같은 기준이다
             gm.Stats.PlayerDamageTaken += before - hitPoints;
             if (hitPoints > 0) return;
+            if (player.IsRiding) gm.Ships.Cancel();
             IsDead = true;
             gm.Stats.PlayerDeaths++;
             gm.Wallet.TrySpendNormally(HealthMath.DeathLoss(gm.Wallet.Balance, gm.Config.health.deathResourceLossRatio));

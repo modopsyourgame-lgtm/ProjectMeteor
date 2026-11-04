@@ -11,6 +11,7 @@ namespace ProjectMeteor
         readonly Text label;
         int lastPlayer = int.MinValue, lastPlayerMax, lastHq = int.MinValue, lastHqMax, lastHqId, lastRemaining;
         bool lastDead;
+        int lastRadiationMinute;
 
         public HudVitalsPanel(GameManager manager, Transform canvasRoot)
         {
@@ -34,11 +35,15 @@ namespace ProjectMeteor
             int id = hq != null ? hq.NodeId : 0;
             bool dead = player != null && player.IsDead;
             int remaining = dead ? Mathf.CeilToInt(player.RespawnRemaining) : 0;
+            int radiationMinute = !dead && gm.Radiation != null
+                ? (int)System.Math.Ceiling(gm.Radiation.PlayerRemaining / 60d) : 0;
             if (hp == lastPlayer && maximum == lastPlayerMax && hqHp == lastHq && hqMax == lastHqMax
-                && id == lastHqId && dead == lastDead && remaining == lastRemaining) return;
+                && id == lastHqId && dead == lastDead && remaining == lastRemaining && radiationMinute == lastRadiationMinute) return;
             lastPlayer = hp; lastPlayerMax = maximum; lastHq = hqHp; lastHqMax = hqMax; lastHqId = id;
             lastDead = dead; lastRemaining = remaining;
+            lastRadiationMinute = radiationMinute;
             label.text = HudText.Vitals(hp, maximum, hqHp, hqMax, dead, remaining);
+            if (radiationMinute > 0) label.text += "\n<size=18><color=#ffd066>방사능 경고  " + radiationMinute + "분 남음</color></size>";
             WriteCount++;
         }
     }

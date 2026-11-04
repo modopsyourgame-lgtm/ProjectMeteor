@@ -47,7 +47,8 @@ namespace ProjectMeteor.Tests
             var hudGo = new GameObject("Nuke alarm HUD"); world.Track(hudGo); var hud = hudGo.AddComponent<HudView>();
             yield return null;
             for (int i = 0; i < 3; i++) world.SpawnMeteor(MeteorSize.Small, Vector3.up * 6300 + Vector3.right * (i * 20));
-            silo.Tick(1); Assert.AreEqual(3, silo.WarningRemaining);
+            Assert.IsTrue(silo.TryOrderStrike(world.Planet, Vector3.forward, out string reason), reason);
+            Assert.AreEqual(3, silo.WarningRemaining);
             fx.Tick(0);
             Assert.AreEqual(1, fx.SirenStarts); Assert.IsTrue(fx.Siren.isPlaying);
             Assert.AreEqual(0, fx.Siren.spatialBlend);
@@ -56,7 +57,7 @@ namespace ProjectMeteor.Tests
             StringAssert.Contains("핵 발사 경보", hud.Canvas.transform.Find("Toast/ToastText").GetComponent<Text>().text);
             world.Camera.transform.position = -Vector3.up * 6002;
             fx.Tick(.5f); Assert.IsTrue(fx.Siren.isPlaying, "반대편에서도 2D 사이렌 유지");
-            silo.ToggleAutomatic(); fx.Tick(0);
+            source.Break(); silo.Tick(0); fx.Tick(0);
             Assert.IsFalse(fx.WarningActive); Assert.IsFalse(fx.Siren.isPlaying);
         }
         [Test]

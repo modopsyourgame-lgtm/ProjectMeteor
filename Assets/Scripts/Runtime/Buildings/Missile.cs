@@ -23,6 +23,10 @@ namespace ProjectMeteor
         ICombatTarget target;
         Transform launchOwner;
         bool collideWithWorld;
+        CelestialBody directGroundBody, routeBody;
+        SurfaceFlightPath route;
+        Vector3 coordinate;
+        System.Action<Missile> coordinateArrival;
         Vector3 direction = Vector3.forward;
         float speed;
         float turnSpeedDeg;
@@ -46,6 +50,7 @@ namespace ProjectMeteor
         public Vector3 Direction => direction;
         public float Speed => speed;
         public float Damage => damage;
+        public bool IsSurfaceFlight => route != null;
 
         /// <summary>쏜 뒤 흐른 시간 (초)</summary>
         public float Age { get; private set; }
@@ -75,6 +80,8 @@ namespace ProjectMeteor
             target = combatTarget;
             launchOwner = owner;
             collideWithWorld = CombatTargets.Alive(target) && target.Kind != CombatTargetKind.Meteor;
+            directGroundBody = TargetSelector.TryGetTroopSurface(target, out CelestialBody body, out _) ? body : null;
+            route = null; routeBody = null; coordinateArrival = null;
             direction = launchDirection.sqrMagnitude > 1e-8f ? launchDirection.normalized : transform.forward;
             speed = cfg.missileSpeed;
             turnSpeedDeg = cfg.turnSpeedDeg;
@@ -87,10 +94,32 @@ namespace ProjectMeteor
             if (!Active.Contains(this)) Active.Add(this);
         }
 
+        public void BeginGroundApproach(CelestialBody body, MissileLauncherConfig cfg)
+        {
+            speed = Mathf.Max(.1f, cfg.groundFlightSpeed);
+            lifetime = Mathf.Max(.1f, cfg.groundLifetime);
+            SetSurfacePath(body, cfg.groundCruiseHeight);
+        }
+
+        public void BeginCoordinateApproach(CelestialBody body, Vector3 localDirection, float cruiseHeight, System.Action<Missile> arrived)
+        {
+            coordinate = localDirection.normalized * body.Radius;
+            coordinateArrival = arrived;
+            pointGuidance = null; pointReached = null;
+            SetSurfacePath(body, cruiseHeight);
+        }
+
+        void SetSurfacePath(CelestialBody body, float height)
+        {
+            routeBody = body;
+            route = new SurfaceFlightPath(body.transform.InverseTransformPoint(transform.position), body.Radius + Mathf.Max(0f, height));
+        }
+
         /// <summary>같은 발사체/수명/목록/정리 경로에 지점 유도를 연결한다. waypoint 도착 콜백의 false는 다음 구간, true는 폭발 완료다.</summary>
         public void InitPointFlight(float metersPerSecond, float seconds, System.Func<Missile, Vector3> guidance, System.Func<Missile, bool> reached)
         {
             target = null;
+            directGroundBody = null; route = null; routeBody = null; coordinateArrival = null;
             launchOwner = null; collideWithWorld = false;
             speed = Mathf.Max(1, metersPerSecond);
             lifetime = Mathf.Max(.01f, seconds);
@@ -124,6 +153,11 @@ namespace ProjectMeteor
             if (gm != null && gm.State != GameState.Playing) return;
             if (Outcome != MissileOutcome.Flying || !(dt > 0f)) return;
             Steps++;
+            if (route != null)
+            {
+                StepSurface(dt);
+                return;
+            }
             if (pointGuidance != null)
             {
                 StepPoint(dt);
@@ -158,17 +192,20 @@ namespace ProjectMeteor
                 float radius = target.HitRadius + hitMargin;
                 sphereHit = ShieldMath.SegmentSphereEntry(relStart, relEnd, radius, out fraction);
             }
-            // 새 표적 앞의 실제 차폐는 명중 여유 구보다 우선한다. 여유 반경으로 얇은 벽 너머에 피해를 주지 않는다.
-            if (collideWithWorld && WorldBlock(from, to, out RaycastHit blocked))
+            Vector3 flightEnd = sphereHit ? Vector3.Lerp(from, to, fraction) : to;
+            // Stop the physical flight at first contact. Across the remaining hit margin, check
+            // toward the target at that same instant so a thin wall in front still protects it.
+            if (collideWithWorld && (WorldBlock(from, flightEnd, out Vector3 obstruction) ||
+                sphereHit && WorldBlock(flightEnd, Vector3.Lerp(lastTargetPosition, targetNow, fraction), out obstruction)))
             {
-                HitPoint = blocked.point; transform.position = HitPoint;
+                HitPoint = obstruction; transform.position = HitPoint;
                 Outcome = MissileOutcome.Blocked; Fx.Spark(HitPoint); Finish(); return;
             }
             if (tracking)
             {
                 if (sphereHit)
                 {
-                    HitPoint = from + (to - from) * fraction;
+                    HitPoint = flightEnd;
                     transform.position = HitPoint;
                     Outcome = MissileOutcome.Hit;
                     Fx.Spark(HitPoint);
@@ -194,13 +231,61 @@ namespace ProjectMeteor
             Destroy(gameObject);
         }
 
-        bool WorldBlock(Vector3 from, Vector3 to, out RaycastHit hit)
+        void StepSurface(float dt)
         {
+            float flightTime = Mathf.Min(dt, Mathf.Max(0, lifetime - Age));
+            if (routeBody == null || (coordinateArrival == null && !IsTracking))
+            {
+                // A projectile whose target died keeps its last heading and never acquires another one.
+                transform.position += direction * (speed * flightTime);
+                Age += flightTime;
+            }
+            else
+            {
+                Transform frame = routeBody.transform;
+                Vector3 goal = coordinate;
+                if (coordinateArrival == null)
+                {
+                    lastTargetPosition = target.TargetPosition;
+                    goal = frame.InverseTransformPoint(lastTargetPosition);
+                }
+                Vector3 previous = route.LocalPosition;
+                bool reached = route.Advance(goal, (double)speed * flightTime, out double consumed);
+                Vector3 current = route.LocalPosition;
+                Vector3 delta = frame.TransformDirection(current - previous);
+                if (delta.sqrMagnitude > 1e-10f)
+                {
+                    direction = delta.normalized;
+                    transform.rotation = Quaternion.LookRotation(direction);
+                }
+                transform.position = frame.TransformPoint(current);
+                Age += (float)(consumed / speed);
+                if (coordinateArrival == null) ClosestApproach = Mathf.Min(ClosestApproach, Vector3.Distance(current, goal));
+                if (reached)
+                {
+                    Outcome = MissileOutcome.Hit; HitPoint = transform.position;
+                    if (coordinateArrival != null) coordinateArrival(this);
+                    else { Fx.Spark(HitPoint, frame); target.TakeDamage(damage); }
+                    Finish();
+                    return;
+                }
+            }
+            if (Age >= lifetime - 1e-5f) { Outcome = MissileOutcome.Expired; Finish(); }
+        }
+
+        bool WorldBlock(Vector3 from, Vector3 to, out Vector3 obstruction)
+        {
+            obstruction = from;
+            GameManager manager = GameManager.Instance;
+            if (directGroundBody != null && manager != null && manager.Resources != null &&
+                manager.Resources.TreeBlocksSegment(directGroundBody, from, to)) return true;
             Vector3 delta = to - from;
             float distance = delta.magnitude;
-            if (!(distance > 0)) { hit = default; return false; }
-            if (!Hitscan.Cast(new Ray(from, delta / distance), distance, launchOwner, out hit)) return false;
-            return !(IsTracking && target is Component component && component != null && hit.collider.transform.IsChildOf(component.transform));
+            if (!(distance > 0f) || !Hitscan.Cast(new Ray(from, delta / distance), distance, launchOwner, out RaycastHit hit)) return false;
+            if (IsTracking && target is Component component && component != null && hit.collider.transform.IsChildOf(component.transform))
+                return false;
+            obstruction = hit.point;
+            return true;
         }
 
         void StepPoint(float dt)
@@ -209,6 +294,7 @@ namespace ProjectMeteor
             // 안전 이탈 구간에서 남은 프레임 시간을 다음 구간에 넘겨 속도300m/s를 유지한다.
             for (int waypoint = 0; waypoint < 4 && remaining > 0; waypoint++)
             {
+                if (route != null) { StepSurface(remaining); return; }
                 Vector3 goal = pointGuidance(this);
                 Vector3 delta = goal - transform.position;
                 float distance = delta.magnitude;

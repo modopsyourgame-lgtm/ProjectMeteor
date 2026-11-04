@@ -170,7 +170,7 @@ namespace ProjectMeteor.Tests
             {
                 Assert.AreEqual(32, GameConfigMigrations.Steps[31].Version, "inventory keeps its released migration");
                 Assert.AreEqual(33, GameConfigMigrations.Steps[32].Version);
-                Assert.AreEqual(37, GameConfigMigrations.LatestVersion);
+                Assert.AreEqual(38, GameConfigMigrations.LatestVersion);
                 var m = config.map;
                 Assert.AreEqual(1100, m.panelWidth); Assert.AreEqual(760, m.panelHeight); Assert.AreEqual(200, m.listWidth);
                 Assert.AreEqual(16, m.padding); Assert.AreEqual(1024, m.renderTextureSize); Assert.AreEqual(30, m.mapLayer);

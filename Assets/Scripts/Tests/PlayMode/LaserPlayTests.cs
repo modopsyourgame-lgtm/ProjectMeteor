@@ -71,11 +71,11 @@ namespace ProjectMeteor.Tests
         [Test]
         public void AccumulatedDamage_IsDamagePerSecond_TimesTime_TimesEfficiency()
         {
-            // (a) 효율 100%, 프레임 길이 0.0625초(정확한 이진수): 틱당 2.5 를 80번 -> 오차 0
+            // 90 DPS x .0625s = 5.625 per tick, exactly representable in binary.
             LaserRun a = Run(5, 0f, 0.0625f, 5f);
             Assert.AreEqual(1f, a.Efficiency, 1e-6f);
-            Assert.AreEqual(200.0, a.Expected, 1e-9);
-            Assert.AreEqual(a.Expected, a.Dealt, 1e-6, "dps 40 x 5초 = 200 (정확한 이진수 틱이라 float 오차 없음)");
+            Assert.AreEqual(450.0, a.Expected, 1e-9);
+            Assert.AreEqual(a.Expected, a.Dealt, 1e-6, "90 DPS × 5초 = 450");
             Assert.AreEqual(a.Expected, a.Reported, 1e-6);
 
             // (b) 효율 100%, 실제 프레임 길이 1/60초 x 300틱
@@ -86,13 +86,13 @@ namespace ProjectMeteor.Tests
             // (c) 효율 50% (소비 20 / 생산 10)
             LaserRun c = Run(1, 20f, 1f / 60f, 5f);
             Assert.AreEqual(0.5f, c.Efficiency, 1e-6f);
-            Assert.AreEqual(100.0, c.Expected, 0.01);
-            Assert.AreEqual(c.Expected, c.Dealt, 0.5, "dps 40 x 5초 x 0.5 = 100");
+            Assert.AreEqual(225.0, c.Expected, 0.01);
+            Assert.AreEqual(c.Expected, c.Dealt, 0.5, "90 DPS × 5초 × 0.5 = 225");
 
             // (d) 기본 소비(18)에 추출기 Lv1(10): 충족률 10/18
             LaserRun d = Run(1, 0f, 1f / 60f, 5f);
             Assert.AreEqual(10f / 18f, d.Efficiency, 1e-5f);
-            Assert.AreEqual(40.0 * 5.0 * (10.0 / 18.0), d.Expected, 0.01);
+            Assert.AreEqual(90.0 * 5.0 * (10.0 / 18.0), d.Expected, 0.01);
             Assert.AreEqual(d.Expected, d.Dealt, 0.5);
 
             // (e) 전력 없음: 피해 0
@@ -123,7 +123,7 @@ namespace ProjectMeteor.Tests
             }
             int expectedTicks = Mathf.CeilToInt(health / (dps * dt));
             Assert.IsFalse(meteor.IsAlive);
-            Assert.AreEqual(expectedTicks, ticks, "체력 25 / (초당 40 x 1/60초) = 37.5 -> 38틱");
+            Assert.AreEqual(expectedTicks, ticks, "체력 25 / (90 DPS × 1/60초) = 16.67 → 17틱");
             Assert.AreEqual(1, world.Gm.Stats.MeteorsShotDown);
             Assert.AreEqual(1, Debris.All.Count, "레이저로 녹여도 격추: 파편이 떨어진다");
             Assert.IsTrue(laser.BeamActive, "죽인 틱에는 빔이 나갔다");

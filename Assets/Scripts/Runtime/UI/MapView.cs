@@ -12,6 +12,8 @@ namespace ProjectMeteor
     {
         const string Help = "[M / Esc] 닫기 · 드래그: 회전 · 휠: 확대 · 좌클릭: 표식 · 우클릭: 표식 삭제";
         const string WarningHelp = "핵 발사 경보  /  " + Help;
+        const string StrikeHelp = "핵 목표 지정  ·  드래그: 회전  ·  좌클릭: 목표 선택  ·  우클릭: 지정 취소";
+        const string WarningStrikeHelp = "핵 발사 경보  /  " + StrikeHelp;
         sealed class BodyRow { public CelestialBody Body; public Transform Visual; public LineRenderer Orbit; public Vector3[] Points; public RectTransform Badge; }
         sealed class Pin
         {
@@ -32,15 +34,20 @@ namespace ProjectMeteor
         readonly Material planetMaterial, asteroidMaterial;
         readonly Material modelSource;   // 카탈로그가 직렬화로 든 지도 모형 재질 (PrefabCatalog.mapMaterial). 공유 에셋이므로 파괴하지 않는다
         readonly Pin player;
+        readonly MapStrikePanel strikePanel;
+        readonly MapRadiationLayer radiation;
+        readonly Pin targetPin;
+        readonly Material radiationMaterial;
         Camera maskedCamera;
         bool originalMapBit, open, disposed, cameraOriented, warning;
         Vector3 viewDirection = Vector3.back, viewUp = Vector3.up;
         float zoom, radius = 1f;
         readonly int layer, layerBit;
         Vector2 lastCanvasSize;
+        float lastStrikeHeight;
         string notice;           // 7차 5단계: 안내 줄에 잠깐 보이는 문구 (표식 상한 등)
         float noticeUntil;
-        bool noticeApplied;
+        bool noticeApplied, targeting;
         public Canvas Canvas { get; }
         public RectTransform Rect { get; }
         public RectTransform ViewportRect => image != null ? image.rectTransform : null;
@@ -54,6 +61,8 @@ namespace ProjectMeteor
         public int HeaderWriteCount { get; private set; } = 1;
         public RectTransform PlayerIcon => player.Icon;
         public RectTransform PlayerFacing { get; }
+        public Button StrikeModeButton => strikePanel.ActionButton;
+        public Button StrikeConfirmButton => strikePanel.ConfirmButton;
         public Transform BodyVisual(CelestialBody body) { for (int i = 0; i < bodies.Count; i++) if (bodies[i].Body == body) return bodies[i].Visual; return null; }
         public Transform MarkerVisual(int id) { for (int i = 0; i < users.Count; i++) if (users[i].Id == id) return users[i].Anchor; return null; }
         public RectTransform MarkerIcon(int id) { for (int i = 0; i < users.Count; i++) if (users[i].Id == id) return users[i].Icon; return null; }
@@ -97,16 +106,21 @@ namespace ProjectMeteor
                 scroll.viewport = list; scroll.movementType = ScrollRect.MovementType.Clamped;
                 listContent = UiKit.Rect(list, "Content", new Vector2(0, 1), new Vector2(0, 1), Vector2.zero, Vector2.one);
                 scroll.content = listContent;
+                strikePanel = new MapStrikePanel(Rect, cfg, owner);
                 world = new GameObject("Map models (isolated layer)"); world.layer = layer;
                 int segments = Mathf.Max(3, cfg.orbitSegments);
                 sphere = SphereMeshBuilder.Create(segments, Mathf.Max(3, segments / 2));
                 planetMaterial = Material(UiKit.Dim); asteroidMaterial = Material(UiKit.Warn);
+                radiationMaterial = Material(cfg.radiationColor);
+                radiation = new MapRadiationLayer(cfg, world.transform, listContent, radiationMaterial);
                 var cameraObject = new GameObject("Map camera", typeof(Camera)); cameraObject.layer = layer; cameraObject.transform.SetParent(world.transform, false);
                 Camera = cameraObject.GetComponent<Camera>(); Camera.orthographic = true; Camera.cullingMask = layerBit;
                 Camera.clearFlags = CameraClearFlags.SolidColor; Camera.backgroundColor = new Color(UiKit.PanelColor.r, UiKit.PanelColor.g, UiKit.PanelColor.b, 1);
                 int size = Mathf.Max(1, cfg.renderTextureSize);
                 Texture = new RenderTexture(size, size, 24) { name = "Map render target" }; Texture.Create();
                 Camera.targetTexture = Texture; Camera.enabled = false; image.texture = Texture;
+                targetPin = CreatePin("Nuclear target", UiKit.Warn, false); targetPin.Label.text = "핵 목표";
+                ShowPin(targetPin, false);
                 player = CreatePin("Player", UiKit.Good, false); player.Prefix = "현재 위치";
                 PlayerFacing = UiKit.Rect(player.Icon,"Facing",new Vector2(.5f,.5f),new Vector2(.5f,.5f),Vector2.zero,Vector2.one*cfg.iconSize*2);
                 UiKit.Panel(PlayerFacing,"Stem",new Vector2(.5f,.5f),new Vector2(.5f,0),Vector2.zero,new Vector2(cfg.iconSize/6,cfg.iconSize*2),UiKit.Good);
@@ -149,8 +163,8 @@ namespace ProjectMeteor
         {
             if (!IsAlive) return;
             Vector2 canvasSize = ((RectTransform)Canvas.transform).rect.size;
-            if (canvasSize == lastCanvasSize) return;
-            lastCanvasSize = canvasSize;
+            if (canvasSize == lastCanvasSize && strikePanel.Height == lastStrikeHeight) return;
+            lastCanvasSize = canvasSize; lastStrikeHeight = strikePanel.Height;
             Vector2 size = new Vector2(Mathf.Min(cfg.panelWidth, Mathf.Max(1, canvasSize.x - cfg.padding * 2)),
                 Mathf.Min(cfg.panelHeight, Mathf.Max(1, canvasSize.y - cfg.padding * 2)));
             Rect.sizeDelta = size;
@@ -161,7 +175,7 @@ namespace ProjectMeteor
             image.rectTransform.sizeDelta = Vector2.one * side;
             var list = (RectTransform)listContent.parent;
             list.anchoredPosition = new Vector2(-cfg.padding, -cfg.padding * 3);
-            list.sizeDelta = new Vector2(Mathf.Min(cfg.listWidth, size.x - cfg.padding * 2), Mathf.Max(1, size.y - cfg.padding * 4));
+            list.sizeDelta = new Vector2(Mathf.Min(cfg.listWidth, size.x - cfg.padding * 2), Mathf.Max(1, size.y - cfg.padding * 5 - strikePanel.Height));
         }
         void MaskMainCamera()
         {
@@ -186,14 +200,16 @@ namespace ProjectMeteor
         public void Refresh()
         {
             if (!open || !IsAlive || gm.Planet == null) return;
-            Layout(); MaskMainCamera();
+            strikePanel.Refresh(owner); Layout(); MaskMainCamera();
             bool alarm=NukeEffects.Instance!=null&&NukeEffects.Instance.WarningActive;
             bool noticeShown=notice!=null&&Time.unscaledTime<noticeUntil;
             if(!noticeShown) notice=null;
-            if(alarm!=warning||noticeShown!=noticeApplied||noticeShown&&hint.text!=notice)
+            bool choosing = owner.StrikeMode != MapStrikeMode.Off;
+            if(alarm!=warning||choosing!=targeting||noticeShown!=noticeApplied||noticeShown&&hint.text!=notice)
             {
-                warning=alarm; noticeApplied=noticeShown;
-                hint.text=noticeShown?notice:alarm?WarningHelp:Help; hint.color=noticeShown?UiKit.Accent:alarm?UiKit.Warn:UiKit.TextMain; HeaderWriteCount++;
+                warning=alarm; targeting=choosing; noticeApplied=noticeShown;
+                hint.text=noticeShown?notice:choosing?(alarm?WarningStrikeHelp:StrikeHelp):(alarm?WarningHelp:Help);
+                hint.color=noticeShown?UiKit.Accent:alarm?UiKit.Warn:UiKit.TextMain; HeaderWriteCount++;
             }
             DVec3 origin = gm.Planet.CenterExact; double unit = gm.Planet.Radius;
             radius = 1;
@@ -250,6 +266,11 @@ namespace ProjectMeteor
                 RefreshPins(observer, origin, unit);
             }
             else { PlaceCamera(); ShowPin(player, false); }
+            bool selected = owner.StrikeBody != null;
+            if (selected) targetPin.Anchor.position = MapMath.ToMap(MapMath.SurfacePoint(owner.StrikeBody.CenterExact,
+                owner.StrikeBody.transform.rotation, owner.StrikeBody.Radius, owner.StrikeDirection), origin, Quaternion.identity, unit);
+            ShowPin(targetPin, selected && Visible(owner.StrikeBody, targetPin.Anchor.position));
+            radiation.Refresh(gm, this, gm.MapMarkers.Entries.Count);
             for(int i=0;i<bodies.Count;i++) if(bodies[i].Badge!=null&&bodies[i].Body!=null&&bodies[i].Body.isActiveAndEnabled)
             {
                 Vector3 p=Camera.WorldToViewportPoint(bodies[i].Visual.position);
@@ -292,7 +313,6 @@ namespace ProjectMeteor
                 ShowPin(pin, Visible(entry.Body, pin.Anchor.position));
                 pin.ListLabel.gameObject.SetActive(true); pin.ListLabel.rectTransform.anchoredPosition = new Vector2(0, -i * cfg.padding * 2);
             }
-            listContent.sizeDelta = new Vector2(cfg.listWidth, entries.Count * cfg.padding * 2);
             RefreshNests(observer, origin, unit);
             for (int i = 0; i < users.Count; i++) if (!users[i].Seen) { ShowPin(users[i], false); users[i].ListLabel.gameObject.SetActive(false); }
             for (int i = 0; i < buildings.Count; i++) buildings[i].Seen = false;
@@ -386,8 +406,28 @@ namespace ProjectMeteor
         bool ViewportPoint(Vector2 screen, out Vector2 viewport)
         {
             viewport = default;
-            if (!IsAlive || !RectTransformUtility.ScreenPointToLocalPointInRectangle(ViewportRect, screen,
-                Canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : Canvas.worldCamera, out Vector2 local)) return false;
+            if (!IsAlive) return false;
+            Vector2 local;
+            Canvas root = Canvas.rootCanvas;
+            if (root.renderMode == RenderMode.WorldSpace)
+            {
+                if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(ViewportRect, screen, root.worldCamera, out local)) return false;
+            }
+            else
+            {
+                // The HUD plane is only 1m from a camera 6000m from world origin. Converting
+                // screen -> world -> UI local in floats loses enough pixels to move a map strike.
+                // Keep the screen-space canvas conversion entirely in pixels and canvas units.
+                Rect pixels = root.pixelRect;
+                if (!(pixels.width > 0 && pixels.height > 0)) return false;
+                var rootRect = (RectTransform)root.transform;
+                Vector2 uv = new Vector2((screen.x - pixels.xMin)/pixels.width, (screen.y - pixels.yMin)/pixels.height);
+                Vector2 canvasPoint = rootRect.rect.min + Vector2.Scale(rootRect.rect.size, uv);
+                Matrix4x4 toRoot = Matrix4x4.identity;
+                for (Transform t = ViewportRect; t != rootRect; t = t.parent)
+                    toRoot = Matrix4x4.TRS(t.localPosition, t.localRotation, t.localScale) * toRoot;
+                local = toRoot.inverse.MultiplyPoint3x4(canvasPoint);
+            }
             Rect rect = ViewportRect.rect; viewport = new Vector2((local.x - rect.xMin) / rect.width, (local.y - rect.yMin) / rect.height);
             return viewport.x >= 0 && viewport.x <= 1 && viewport.y >= 0 && viewport.y <= 1;
         }
@@ -428,6 +468,7 @@ namespace ProjectMeteor
             if (veil != null) Object.Destroy(veil.gameObject); if (world != null) Object.Destroy(world);
             if (sphere != null) Object.Destroy(sphere);
             if (planetMaterial != null) Object.Destroy(planetMaterial); if (asteroidMaterial != null) Object.Destroy(asteroidMaterial);
+            if (radiationMaterial != null) Object.Destroy(radiationMaterial);
         }
     }
 }

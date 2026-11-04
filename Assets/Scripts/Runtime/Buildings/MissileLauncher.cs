@@ -91,14 +91,15 @@ namespace ProjectMeteor
             float efficiency = Efficiency;
             if (reloadRemaining > 0f) reloadRemaining -= dt * efficiency;
 
-            target = TargetSelector.SelectCombat(MuzzleWorldPosition, cfg.range, targetMode, transform);
+            target = TargetSelector.SelectForDefense(this, MuzzleWorldPosition, targetMode);
             if (target == null)
             {
                 if (reloadRemaining < 0f) reloadRemaining = 0f; // 쏠 곳이 없는 동안 타이머가 음수로 쌓이지 않게
                 return;
             }
 
-            PointHeadAt(target.TargetPosition);
+            bool loft = TargetSelector.UsesLoft(this, target);
+            PointHeadAt(loft ? AimPivotPosition + transform.up : target.TargetPosition);
             if (efficiency > 0f && reloadRemaining <= 0f && Launch(gm, cfg))
             {
                 // 대입이 아니라 누적: 프레임 간격에 걸린 초과분(음수)을 다음 장전에 이월해야 저프레임에서도 평균 발사 간격이 유지된다.
@@ -130,7 +131,7 @@ namespace ProjectMeteor
                 direction = direction.sqrMagnitude > 1e-6f ? direction.normalized : transform.up;
             }
 
-            if (!TargetSelector.HasLineOfFire(target, origin, transform)) return false;
+            if (!TargetSelector.CanEngage(this, target, origin)) return false;
             GameObject go = Instantiate(prefab, origin, Quaternion.LookRotation(direction, transform.up));
             go.name = prefab.name;
             var missile = go.GetComponent<Missile>();
@@ -140,6 +141,7 @@ namespace ProjectMeteor
                 return false;
             }
             missile.InitCombat(target, direction, cfg, transform);
+            if (TargetSelector.UsesLoft(this, target)) missile.BeginGroundApproach(Body, cfg);
             MissilesLaunched++;
             Fx.Spark(origin);
             return true;

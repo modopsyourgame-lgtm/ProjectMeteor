@@ -32,7 +32,7 @@ namespace ProjectMeteor.Tests
         }
 
         [UnityTest]
-        public IEnumerator NKeySelectsTheSilo_TKeyTogglesOnlyTheAimedSilo_AndHudCachesUnchangedText()
+        public IEnumerator NKeySelectsTheSilo_TDoesNotOrderEitherSilo_AndHudCachesManualMapHint()
         {
             world = TestWorld.Create(withPlayer: true);
             world.Planet.RotationSpeedDeg = 0;
@@ -59,16 +59,18 @@ namespace ProjectMeteor.Tests
             build.CloseMenu();
             input.TargetModePressed = true; yield return null; input.TargetModePressed = false;
             yield return null;
-            Assert.IsFalse(silo.Automatic); Assert.IsTrue(other.Automatic);
+            Assert.AreEqual(NukeState.Idle, silo.State); Assert.AreEqual(NukeState.Idle, other.State);
             hud.RefreshNow();
             var label = hud.Canvas.transform.Find("Target/TargetText").GetComponent<Text>();
-            StringAssert.Contains("[T] 자동 끔", label.text);
+            StringAssert.Contains("[M] 지도에서 핵 목표 지정", label.text);
+            StringAssert.DoesNotContain("[T]", label.text);
             StringAssert.Contains("상태  대기", label.text);
             StringAssert.Contains("재장전", label.text);
             int before = hud.TargetRebuildCount;
             for (int i = 0; i < 20; i++) hud.RefreshNow();
             Assert.AreEqual(before, hud.TargetRebuildCount);
-            Assert.AreEqual(3000, DefenseRangeView.RangeFor(world.Config, BuildingKind.NukeSilo));
+            Assert.AreEqual(0, DefenseRangeView.RangeFor(world.Config, BuildingKind.NukeSilo),
+                "a planet-wide coordinate strike has no fixed engagement ring");
         }
     }
 }

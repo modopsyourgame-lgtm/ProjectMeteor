@@ -580,7 +580,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(NukeState.Idle, silo.State);
             Assert.IsNull(Service.CanDemolish(silo), "대기 중에는 철거할 수 있다");
 
-            silo.Tick(world.Config.nuke.targetRefreshSeconds);
+            Assert.IsTrue(silo.TryOrderStrike(world.Planet, world.Planet.transform.InverseTransformDirection(Vector3.up), out string reason), reason);
             Assert.AreEqual(NukeState.Warning, silo.State, "구성: 경보가 시작됐다");
             AssertRefused(silo, NukeSilo.DemolishBlockedMessage, "경보 중");
 
@@ -985,8 +985,8 @@ namespace ProjectMeteor.Tests
             {
                 world.SpawnMeteor(MeteorSize.Small, silo.LaunchSocket.position + Vector3.up * 300f + Vector3.right * ((i - 1) * 20f));
             }
-            silo.Tick(world.Config.nuke.targetRefreshSeconds);
-            Assert.AreEqual(NukeState.Warning, silo.State, "구성: 누르는 동안 자동 경보가 시작됐다");
+            Assert.IsTrue(silo.TryOrderStrike(world.Planet, world.Planet.transform.InverseTransformDirection(Vector3.up), out string reason), reason);
+            Assert.AreEqual(NukeState.Warning, silo.State, "구성: 누르는 동안 좌표 발사 경보가 시작됐다");
 
             Assert.IsFalse(Step(0.1f, silo));
             AssertIdle("경보가 시작됨");

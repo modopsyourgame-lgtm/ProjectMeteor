@@ -18,6 +18,8 @@ namespace ProjectMeteor
         [Min(1)] public float mapLabelHeight = 20f;
         [Min(3)] public int orbitSegments = 96;
         [Min(0)] public float orbitLinePixels = 1f;
+        [Min(1)] public float strikeButtonHeight = 40f, strikePreviewHeight = 148f, radiationLinePixels = 3f;
+        public Color radiationColor = new Color(.64f, 1f, .12f);
         [Min(1)] public float compassWidth = 640f, compassHeight = 20f;
         [Min(0)] public float compassTop = 12f;
         [Min(1)] public int compassFontSize = 16, compassMarkerFontSize = 13;

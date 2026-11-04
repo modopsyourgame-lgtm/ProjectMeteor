@@ -75,7 +75,11 @@ namespace ProjectMeteor.Tests
                 var meteor = Object.Instantiate(gm.Catalog.meteorPrefabs[0], position, Quaternion.identity).GetComponent<Meteor>();
                 meteor.Init(MeteorSize.Small, gm);
             }
-            silo.Tick(0); Assert.AreEqual(NukeState.Warning, silo.State); fx.Tick(0);
+            Vector3 target = GameSceneDecor.Offset(gm.Planet, up, 600f, silo.transform.right);
+            Vector3 local = gm.Planet.transform.InverseTransformDirection(target);
+            double flight = silo.FlightSecondsTo(gm.Planet, local);
+            Assert.IsTrue(silo.TryOrderStrike(gm.Planet, local, out string reason), reason);
+            Assert.AreEqual(NukeState.Warning, silo.State); fx.Tick(0);
             View(silo.transform.TransformPoint(new Vector3(14, 14, 18)), silo.transform.position + up * 3, up);
             silo.Tick(1.5f);
             yield return Capture("01-warning");
@@ -84,8 +88,9 @@ namespace ProjectMeteor.Tests
             var missile = silo.FlyingMissile; missile.Step(.02f);
             missile.GetComponent<NukeExhaust>().Particles.Simulate(.1f, true, false);
             yield return Capture("03-launch");
-            View(silo.transform.position - silo.transform.forward * 900 + up * 350, silo.transform.position + up * 500, up);
-            missile.Step(5); Assert.IsTrue(silo.LastWarhead.HasExploded);
+            Vector3 ground = gm.Planet.transform.position + target * gm.Planet.Radius;
+            View(ground - silo.transform.forward * 900 + up * 350, ground + up * 100, up);
+            missile.Step((float)flight + 1f); Assert.IsTrue(silo.LastWarhead.HasExploded);
             Assert.Greater(fx.FlashAlpha, 0);
             yield return Capture("04-flash");
             fx.Tick(1); yield return Capture("05-cloud-1s");

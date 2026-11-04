@@ -99,7 +99,7 @@ namespace ProjectMeteor
 
             // 표적은 매 틱 고른 기준으로 다시 고른다. 이전에는 한 번 고른 표적을 살아 있고 사거리 안인 동안 붙들었지만,
             // 그러면 더 가까운/더 급한 운석이 나타나도 기준이 지켜지지 않는다. (공용 선택기: TargetSelector)
-            target = TargetSelector.SelectCombat(origin, cfg.range, targetMode, transform);
+            target = TargetSelector.SelectForDefense(this, origin, targetMode);
 
             if (target == null)
             {
@@ -141,7 +141,7 @@ namespace ProjectMeteor
                 origin = MuzzleWorldPosition;
                 end = aimPoint;
             }
-            if (!TargetSelector.HasLineOfFire(target, origin, transform)) return false;
+            if (!TargetSelector.CanEngage(this, target, origin)) return false;
             ShotsFired++;
             Transform bodyFrame = Body != null ? Body.transform : null;
             Fx.DefenseShot(origin, end, muzzle, bodyFrame);

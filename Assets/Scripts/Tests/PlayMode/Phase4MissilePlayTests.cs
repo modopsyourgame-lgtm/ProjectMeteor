@@ -42,8 +42,8 @@ namespace ProjectMeteor.Tests
             }
             Assert.AreEqual(MissileOutcome.Hit, missile.Outcome);
             Assert.Less(missile.Age, 8f);
-            if (size == MeteorSize.Small) Assert.IsFalse(target.IsAlive);
-            else Assert.AreEqual(initialHealth - world.Config.missileLauncher.damage, target.Health);
+            Assert.AreEqual(initialHealth > world.Config.missileLauncher.damage, target.IsAlive);
+            Assert.AreEqual(initialHealth - world.Config.missileLauncher.damage, target.Health);
             Assert.AreEqual(0, world.Gm.Stats.MeteorImpacts);
             Metric.Log($"4차 미사일1500m: {size} 낙하{falling}, {missile.Age:F4}초 명중, 피해{world.Config.missileLauncher.damage}, 최근접{missile.ClosestApproach:F4}m");
         }

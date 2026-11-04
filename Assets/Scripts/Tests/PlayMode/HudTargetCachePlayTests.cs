@@ -180,7 +180,7 @@ namespace ProjectMeteor.Tests
             meteor = world.SpawnMeteor(MeteorSize.Large, world.Planet.Center + Vector3.up * (world.Planet.Radius + 120f));
             Aim(launcher);
             Change(() => launcher.Tick(0.01f));
-            StringAssert.Contains("재장전  3.0초", label.text);
+            StringAssert.Contains("재장전  2.5초", label.text);
             Change(() => launcher.Tick(0.001f), false);
             Change(() => launcher.Tick(0.11f));
             Change(() => Gm.Power.Disconnect(power, launcher));

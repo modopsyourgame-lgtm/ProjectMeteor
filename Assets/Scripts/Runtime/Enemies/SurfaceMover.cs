@@ -181,6 +181,18 @@ namespace ProjectMeteor
             if (Reached) ResetGoalClock();
         }
 
+        // A short combat sidestep must fit the existing building/resource clearance along the
+        // entire arc. Normal SimStep still validates each physical step if an obstacle changes.
+        internal bool TrySetClearWaypoint(Vector3 localDirection)
+        {
+            if (gm == null || body == null || Mode != SurfaceMoveMode.Ground) return false;
+            SurfaceNavConfig config = gm.Config.nav;
+            RefreshObstacles(config);
+            if (!SurfaceNav.ClearArc(up,localDirection,body.Radius,NonNegative(config.agentRadius),NonNegative(config.clearance)+ArrivalTolerance,obstacles)) return false;
+            SetDestination(localDirection,0);
+            return true;
+        }
+
         void OnEnable() => Register();
         void OnDisable() => Unregister();
         void Register()

@@ -78,7 +78,7 @@ namespace ProjectMeteor
             // T: 바라보는 포탑의 조준 기준 전환. 건설 메뉴/도구 상태와 U(업그레이드)가 쓰는 키와 겹치지 않으므로 메뉴가 열려 있어도 같은 방식으로 동작한다.
             if (!riding && gm.PlayerControlActive && GameInput.TargetModePressed)
             {
-                if (!ToggleAimedNukeAutomatic()) CycleAimedTurretMode();
+                CycleAimedTurretMode();
             }
 
             // X: 바라보는 건물을 길게 눌러 철거 (5차 1단계). 우주선을 몰 때의 X 는 감속 보조 토글이라 DemolishAllowed 가 거른다. 건설 메뉴가 열려 있어도 같은 방식으로 동작한다 (U · T 와 같다).
@@ -195,15 +195,6 @@ namespace ProjectMeteor
             return true;
         }
 
-        public bool ToggleAimedNukeAutomatic()
-        {
-            var silo = AimedBuilding as NukeSilo;
-            var gm = GameManager.Instance;
-            if (silo == null || silo.IsDestroyed || gm == null) return false;
-            silo.ToggleAutomatic();
-            gm.Toast("핵 자동 발사 " + (silo.Automatic ? "켬" : "끔"));
-            return true;
-        }
 
         /// <summary>조준 기준을 바꿨을 때 띄우는 알림 문구 (순수 함수)</summary>
         public static string TargetModeToast(TurretTargetMode mode)

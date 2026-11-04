@@ -3,6 +3,8 @@ using UnityEngine;
 
 namespace ProjectMeteor
 {
+    public enum MapStrikeMode { Off, Pick, Preview, FriendlyWarning }
+
     [DefaultExecutionOrder(25)]
     public sealed class MapController : MonoBehaviour
     {
@@ -18,6 +20,76 @@ namespace ProjectMeteor
         public Canvas Canvas => view != null && view.IsAlive ? view.Canvas : null;
         public RectTransform MapRect => view != null && view.IsAlive ? view.Rect : null;
         public MapView View => view;
+        public MapStrikeMode StrikeMode { get; private set; }
+        public NukeSilo SelectedSilo { get; private set; }
+        public CelestialBody StrikeBody { get; private set; }
+        public Vector3 StrikeDirection { get; private set; }
+        public string StrikeInfo { get; private set; }
+
+        void ResetStrike(MapStrikeMode mode)
+        {
+            StrikeMode = mode;
+            SelectedSilo = null;
+            StrikeBody = null;
+            StrikeDirection = Vector3.zero;
+            StrikeInfo = mode == MapStrikeMode.Pick ? "행성 표면을 클릭하세요." : string.Empty;
+        }
+        public void ToggleStrike()
+        {
+            if (!IsOpen) return;
+            gm.ConsumeUiInput();
+            ResetStrike(StrikeMode == MapStrikeMode.Off ? MapStrikeMode.Pick : MapStrikeMode.Off);
+            RefreshNow();
+        }
+        bool PickStrike(CelestialBody body, Vector3 local)
+        {
+            ResetStrike(MapStrikeMode.Pick);
+            if (body != gm.Planet) { StrikeInfo = "행성 표면을 선택하세요."; RefreshNow(); return false; }
+            double best = double.PositiveInfinity;
+            string unavailable = "발사할 핵 사일로가 없습니다.";
+            for (int i = 0; i < Building.All.Count; i++)
+            {
+                if (!(Building.All[i] is NukeSilo silo) || silo == null || silo.IsDestroyed) continue;
+                if (!silo.CanOrderStrike(body, local, out string reason)) { unavailable = reason; continue; }
+                double distance = LaunchDistance(silo, body, local);
+                if (distance < best || distance == best && (SelectedSilo == null || silo.NodeId < SelectedSilo.NodeId))
+                { best = distance; SelectedSilo = silo; }
+            }
+            if (SelectedSilo == null) { StrikeInfo = unavailable; RefreshNow(); return false; }
+            StrikeBody = body; StrikeDirection = local.normalized; StrikeMode = MapStrikeMode.Preview;
+            Vector3 localNorth = body.transform.InverseTransformDirection(gm.Planet.Axis);
+            Vector2 coords = MapMath.LatitudeLongitude(StrikeDirection, localNorth);
+            StrikeInfo = string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "위도 {0:F2}°\n경도 {1:F2}°\n사일로 거리 {2:F0} m\n예상 비행 {3:F1}초", coords.x, coords.y, best,
+                SelectedSilo.FlightSecondsTo(body, StrikeDirection));
+            RefreshNow(); return true;
+        }
+        static double LaunchDistance(NukeSilo silo, CelestialBody body, Vector3 local)
+        {
+            if (silo.Body == body)
+                return MapMath.SurfaceDistance(body.transform.InverseTransformPoint(silo.transform.position), local, body.Radius);
+            return (DVec3.From(silo.transform.position) - MapMath.SurfacePoint(body.CenterExact, body.transform.rotation, body.Radius, local)).Length;
+        }
+        public bool ConfirmStrike()
+        {
+            if (!IsOpen || !Available || (StrikeMode != MapStrikeMode.Preview && StrikeMode != MapStrikeMode.FriendlyWarning)) return false;
+            gm.ConsumeUiInput();
+            string reason = "선택한 사일로가 없어졌습니다. 목표를 다시 선택하세요.";
+            if (SelectedSilo != null && SelectedSilo.CanOrderStrike(StrikeBody, StrikeDirection, out reason))
+            {
+                if (StrikeMode != MapStrikeMode.FriendlyWarning &&
+                    NuclearImpact.HasFriendlyBuilding(StrikeBody, StrikeDirection, gm.Config.nuke.blastRadius))
+                {
+                    StrikeMode = MapStrikeMode.FriendlyWarning;
+                    StrikeInfo += "\n아군 건물이 파괴됩니다!";
+                    RefreshNow(); return false;
+                }
+                if (SelectedSilo.TryOrderStrike(StrikeBody, StrikeDirection, out reason))
+                { ResetStrike(MapStrikeMode.Off); RefreshNow(); return true; }
+            }
+            ResetStrike(MapStrikeMode.Pick); StrikeInfo = reason;
+            RefreshNow(); return false;
+        }
         public void Init(GameManager manager) => gm = manager;
         bool Available => !Failed && isActiveAndEnabled && gm != null && gm.State == GameState.Playing && gm.Player != null
             && (gm.PlayerHealth == null || !gm.PlayerHealth.IsDead);
@@ -53,6 +125,7 @@ namespace ProjectMeteor
             if (!IsOpen) return;
             releaseRequired |= GameInput.FireHeld;
             IsOpen = false; ReleaseDeadView(); view?.SetOpen(false);
+            ResetStrike(MapStrikeMode.Off);
             if (gm == null) return;
             gm.ModalOpen = false; gm.ConsumeUiInput();
             if (Available && previousLock == CursorLockMode.Locked) gm.LockCursor();
@@ -98,8 +171,14 @@ namespace ProjectMeteor
         public void Zoom(float wheel) { if (IsOpen) view?.Zoom(Mathf.Sign(wheel)); }
         public bool AddAt(Vector2 screenPoint)
         {
-            if (!IsOpen || view == null || !view.TryPick(screenPoint, out CelestialBody body, out Vector3 local)) return false;
+            if (!IsOpen || view == null) return false;
+            if (!view.TryPick(screenPoint, out CelestialBody body, out Vector3 local))
+            {
+                if (StrikeMode != MapStrikeMode.Off) { ResetStrike(MapStrikeMode.Pick); RefreshNow(); }
+                return false;
+            }
             gm.ConsumeUiInput(); releaseRequired = true;
+            if (StrikeMode != MapStrikeMode.Off) return PickStrike(body, local);
             bool result = gm.MapMarkers.TryAdd(body, local, out _, out int evicted);
             // 7차 5단계: 상한(기본 50)이면 가장 오래된 표식이 지워졌다고 지도 안내 줄에 알린다 (지도가 열려 있으면 HUD 알림 칸은 숨는다)
             if (result && evicted != 0) view.ShowNotice("표식은 최대 " + gm.MapMarkers.Capacity + "개입니다 - 가장 오래된 #" + evicted + " 표식을 지웠습니다", 4f);
@@ -109,6 +188,8 @@ namespace ProjectMeteor
         {
             if (!IsOpen || view == null) return false;
             gm.ConsumeUiInput(); releaseRequired |= GameInput.FireHeld;
+            if (StrikeMode != MapStrikeMode.Off)
+            { ResetStrike(MapStrikeMode.Off); RefreshNow(); return true; }
             bool result = view.DeleteNearest(screenPoint); RefreshNow(); return result;
         }
         public float DragThreshold => gm != null ? Mathf.Max(0, gm.Config.map.dragThresholdPixels) : 0;

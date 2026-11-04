@@ -194,13 +194,13 @@ namespace ProjectMeteor.Tests
             silo.EnsureRound();
             for (int i=0;i<3;i++) world.SpawnMeteor(MeteorSize.Small,silo.LaunchSocket.position + Vector3.up * 300f + Vector3.right * ((i-1)*20f));
             world.SetFunds(999,2169);
-            silo.Tick(world.Config.nuke.targetRefreshSeconds);
+            Assert.IsFalse(silo.TryOrderStrike(world.Planet, Vector3.forward, out _));
             silo.Tick(10f);
             Assert.AreEqual(NukeState.Idle,silo.State);
             Assert.AreEqual(0,silo.LaunchCount);
             Assert.AreEqual(new ResourceCost(999,2169),Wallet.Balance);
             world.Fund(0,1);
-            silo.Tick(world.Config.nuke.targetRefreshSeconds);
+            Assert.IsTrue(silo.TryOrderStrike(world.Planet, Vector3.forward, out string reason), reason);
             Assert.AreEqual(NukeState.Warning,silo.State);
             Assert.AreEqual(new ResourceCost(999,2170),Wallet.Balance,"경보 시작에는 지불하지 않는다");
             silo.Tick(world.Config.nuke.warningSeconds);

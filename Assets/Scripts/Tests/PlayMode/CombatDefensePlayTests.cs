@@ -29,6 +29,8 @@ namespace ProjectMeteor.Tests
         {
             Building building = world.SpawnBuilding(kind, Vector3.up);
             world.PowerUp(building);
+            if (kind == BuildingKind.MissileLauncher)
+                world.PowerUp(world.SpawnRadar(world.Offset(Vector3.up,100,Vector3.left)));
             return building;
         }
         static Vector3 Origin(Building building) => building is Turret turret ? turret.MuzzleWorldPosition :
@@ -235,6 +237,31 @@ namespace ProjectMeteor.Tests
             Assert.Less(lateWall.HitPoint.z, target.TargetPosition.z - .5f);
         }
 
+        [TestCase(14f, MissileOutcome.Hit)]
+        [TestCase(9f, MissileOutcome.Blocked)]
+        [TestCase(9.47f, MissileOutcome.Blocked)]
+        public void DirectMissileChecksTheFlownSegmentAndHitMarginButNotTheWallBeyondContact(float wallZ, MissileOutcome outcome)
+        {
+            Create(c => { c.missileLauncher.missileSpeed = 150f; c.missileLauncher.turnSpeedDeg = 0;
+                c.missileLauncher.damage = 5; c.missileLauncher.hitMargin = .5f; });
+            Vector3 origin = world.SurfacePoint(Vector3.up) + Vector3.up * 30;
+            Enemy target = EnemyAt(EnemyKind.Robot, origin + Vector3.forward * 10 + Vector3.right * .75f);
+            Assert.AreEqual(.5f, target.HitRadius, .001f);
+            BoxCollider wall = Box(null, origin + Vector3.forward * wallZ, new Vector3(4, 4, .1f));
+            Assert.IsTrue(Hitscan.Cast(new Ray(origin, Vector3.forward), 15f, null, out RaycastHit physical));
+            Assert.AreSame(wall, physical.collider, "the ray grazes the target collider and reaches the wall");
+            var go = new GameObject("Grazing direct missile"); world.Track(go);
+            go.transform.position = origin; Missile missile = go.AddComponent<Missile>();
+            missile.InitCombat(target, Vector3.forward, world.Config.missileLauncher);
+            float before = target.Health;
+            missile.Step(.1f);
+            Assert.AreEqual(outcome, missile.Outcome);
+            Assert.AreEqual(before - (outcome == MissileOutcome.Hit ? 5 : 0), target.Health);
+            float contactZ = 10f - Mathf.Sqrt(1f - .75f * .75f);
+            float expectedZ = outcome == MissileOutcome.Hit ? contactZ : wallZ - .05f;
+            Assert.AreEqual(expectedZ, (missile.HitPoint - origin).z, .002f);
+        }
+
         [Test]
         public void TheActualPlanetBlocksTheChordToADistantGroundEnemy_IncludingAnAlreadyForcedMissileFlight()
         {
@@ -280,61 +307,55 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void OneDescendingShipSatisfiesNukeMinimumScore_WhileAimAndSiloKeepTheRealCountOne()
+        public void OneDetectedDescendingShip_NeverStartsAWarningUntilTheOperatorOrdersIt()
         {
             Create(); InvasionShip ship = Ship();
             world.SetFunds(0, 2170); // One current-price warhead; the test is about target scoring.
-            var selector = new NukeTargeting();
-            Vector3 origin = world.SurfacePoint(Vector3.up) + Vector3.up * 20;
-            Assert.IsTrue(selector.TrySelect(origin, world.Config.nuke, world.Config.nuke.warningSeconds, out NukeAim aim));
-            Assert.AreEqual(3, world.Config.nuke.minimumTargets);
-            Assert.AreEqual(1, aim.Count); Assert.AreEqual(3, aim.Score);
+            Assert.IsTrue(ship.IsPresent);
+            Assert.AreEqual(1, InvasionShip.Active.Count);
             NukeSilo silo = (NukeSilo)world.SpawnBuilding(BuildingKind.NukeSilo, Vector3.up);
-            world.PowerUp(silo); silo.Tick(.01f);
+            world.PowerUp(silo); silo.Tick(world.Config.nuke.warningSeconds + 1);
+            Assert.AreEqual(NukeState.Idle, silo.State, "a detected ship never authorizes a strike");
+            Assert.Zero(silo.LaunchCount); Assert.AreEqual(2170, world.Gm.Wallet.Ore);
+            Assert.IsTrue(silo.TryOrderStrike(world.Planet, Vector3.forward, out string reason), reason);
             Assert.AreEqual(NukeState.Warning, silo.State);
-            Assert.AreEqual(1, silo.CandidateCount); Assert.AreEqual(3, silo.CandidateScore);
         }
 
         [Test]
-        public void NuclearBlastPreservesShipAndLargeHealthFloor_AndNeverSelectsOrDamagesGroundAirOrNests()
+        public void CoordinateBlastDestroysTroopsNestAndShip_ButLargeMeteorRetainsItsHealthFloor()
         {
             Create(c => { c.nuke.blastRadius = 2000; c.meteors[2].health = 1000; });
             Vector3 ground = world.SurfacePoint(Vector3.up);
+            Vector3 local = world.Planet.transform.InverseTransformDirection(Vector3.up);
             Enemy enemy = EnemyAt(EnemyKind.Spider, ground + Vector3.up * .5f);
             Enemy drone = EnemyAt(EnemyKind.Drone, ground + Vector3.up * 60);
             Nest nest = NestAt(ground + Vector3.forward * 20 + Vector3.up * 2);
-            var selector = new NukeTargeting();
-            Assert.IsFalse(selector.TrySelect(ground + Vector3.up * 20, world.Config.nuke, 0, out _));
             InvasionShip ship = Ship();
             Meteor small = world.SpawnMeteor(MeteorSize.Small, ship.TargetPosition + Vector3.right * 20);
             Meteor large = world.SpawnMeteor(MeteorSize.Large, ship.TargetPosition + Vector3.right * 30);
-            float enemyHealth = enemy.Health, droneHealth = drone.Health, nestHealth = nest.Health;
-            NukeWarhead.Detonate(ship.TargetPosition, world.Config.nuke, out int vaporized, out int damaged);
-            Assert.AreEqual(1, vaporized); Assert.AreEqual(2, damaged);
-            Assert.IsFalse(small.IsAlive);
-            Assert.AreEqual(ship.MaxHealth - 300, ship.Health);
-            for (int i = 0; i < 4; i++) NukeWarhead.Detonate(ship.TargetPosition, world.Config.nuke, out _, out _);
-            Assert.AreEqual(1, ship.Health); Assert.IsTrue(ship.IsAlive);
+            var result = NuclearImpact.Detonate(world.Gm, world.Planet, local, world.Config.nuke);
+            Assert.AreEqual(1, result.Vaporized); Assert.AreEqual(1, result.Damaged);
+            Assert.IsFalse(small.IsAlive); Assert.IsFalse(ship.IsAlive);
+            Assert.AreEqual(700, large.Health);
+            Assert.IsFalse(enemy.IsAlive); Assert.IsFalse(drone.IsAlive); Assert.IsFalse(nest.IsAlive);
+            for (int i = 0; i < 4; i++) NuclearImpact.Detonate(world.Gm, world.Planet, local, world.Config.nuke);
             Assert.AreEqual(1, large.Health); Assert.IsTrue(large.IsAlive);
-            Assert.AreEqual(enemyHealth, enemy.Health); Assert.AreEqual(droneHealth, drone.Health); Assert.AreEqual(nestHealth, nest.Health);
-            Assert.AreEqual(0, world.Gm.Stats.EnemiesKilled); Assert.AreEqual(0, world.Gm.Stats.NestsDestroyed);
-            Assert.AreEqual(0, world.Gm.Stats.InvasionShipsShotDown);
+            Assert.AreEqual(2, world.Gm.Stats.EnemiesKilled); Assert.AreEqual(1, world.Gm.Stats.NestsDestroyed);
+            Assert.AreEqual(1, world.Gm.Stats.InvasionShipsShotDown);
         }
 
         [Test]
-        public void AShipThatWouldLandBeforeTheWarningAndFlightEnds_IsExcluded_AndALandedShipTakesNoNuclearDamage()
+        public void LandingEndsAirDefenseEligibility_ButTheLandedShipIsStillInTheCoordinateBlast()
         {
             Create(c => { c.invasion.startAltitude = 10; c.invasion.descentSpeed = 1000; });
-            InvasionShip ship = Ship();
-            var selector = new NukeTargeting();
-            Vector3 origin = world.SurfacePoint(Vector3.up) + Vector3.up * 20;
-            Assert.IsFalse(selector.TrySelect(origin, world.Config.nuke, world.Config.nuke.warningSeconds, out _));
+            InvasionShip ship = Ship(); Assert.IsTrue(ship.IsPresent);
             ship.SimStep(.02f);
             Assert.AreEqual(InvasionShipState.Landed, ship.State);
-            Assert.IsFalse(selector.TrySelect(origin, world.Config.nuke, 0, out _));
-            float before = ship.Health;
-            NukeWarhead.Detonate(ship.TargetPosition, world.Config.nuke, out _, out int damaged);
-            Assert.AreEqual(0, damaged); Assert.AreEqual(before, ship.Health);
+            Assert.IsFalse(ship.IsPresent); Assert.IsTrue(ship.IsAlive);
+            Vector3 local = world.Planet.transform.InverseTransformPoint(ship.TargetPosition).normalized;
+            NuclearImpact.Detonate(world.Gm, world.Planet, local, world.Config.nuke);
+            Assert.IsFalse(ship.IsAlive);
+            Assert.Zero(world.Gm.Stats.InvasionShipsShotDown, "destroying a landed ship is not an airborne interception");
         }
 
         [Test]
@@ -360,6 +381,8 @@ namespace ProjectMeteor.Tests
             Enemy enemy = EnemyAt(EnemyKind.Robot, world.SurfacePoint(Vector3.up) + Vector3.forward * 50 + Vector3.up * 100);
             InvasionShip ship = Ship();
             Meteor meteor = world.SpawnMeteor(MeteorSize.Small, world.SurfacePoint(Vector3.up) + Vector3.up * 1000);
+            world.PowerUp((Radar)world.SpawnBuilding(BuildingKind.Radar, world.Offset(Vector3.up, 65, Vector3.left)));
+            Assert.IsTrue(silo.TryOrderStrike(world.Planet, Vector3.forward, out string reason), reason);
             turret.Tick(1); laser.Tick(.01f); launcher.Tick(.01f); silo.Tick(.01f);
             Assert.Greater(turret.ShotsFired, 0); Assert.Greater(laser.TotalDamageDealt, 0);
             Assert.Greater(launcher.MissilesLaunched, 0); Assert.AreEqual(NukeState.Warning, silo.State);
@@ -381,7 +404,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(GameState.GameOver, world.Gm.State);
             turret.Tick(10); laser.Tick(10); launcher.Tick(10); silo.Tick(10);
             ordinary.Step(10); point.Step(10); meteor.Advance(10);
-            NukeWarhead.Detonate(ship.TargetPosition, world.Config.nuke, out int vaporized, out int damaged);
+            var (vaporized, damaged) = NuclearImpact.Detonate(world.Gm, world.Planet, world.Planet.transform.InverseTransformPoint(ship.TargetPosition), world.Config.nuke);
             Assert.AreEqual(enemyHealth, enemy.Health); Assert.AreEqual(shipHealth, ship.Health); Assert.AreEqual(meteorHealth, meteor.Health);
             Assert.AreEqual(shots, turret.ShotsFired); Assert.AreEqual(launches, launcher.MissilesLaunched);
             Assert.AreEqual(laserDamage, laser.TotalDamageDealt); Assert.AreEqual(balance, world.Gm.Wallet.Balance);

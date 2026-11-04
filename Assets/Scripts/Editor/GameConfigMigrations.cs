@@ -275,6 +275,20 @@ namespace ProjectMeteor.EditorTools
                 if (c.nest.appearance == null) c.nest.appearance = new NestAppearanceConfig();
                 if (c.shotFeedback == null) c.shotFeedback = new ShotFeedbackConfig();
             }),
+            new Step(38, "8차 3단계: 지상 교전, 좌표 공격 및 방사능", c =>
+            {
+                if (c.laser == null) c.laser = new LaserConfig();
+                else if (c.laser.damagePerSecond == 40f) c.laser.damagePerSecond = 90f;
+                if (c.missileLauncher == null) c.missileLauncher = new MissileLauncherConfig();
+                else
+                {
+                    if (c.missileLauncher.damage == 100f) c.missileLauncher.damage = 300f;
+                    if (c.missileLauncher.reloadSeconds == 3f) c.missileLauncher.reloadSeconds = 2.5f;
+                }
+                if (c.nuke == null) c.nuke = new NukeConfig();
+                else if (c.nuke.missileLifetime == 30f) c.nuke.missileLifetime = 180f;
+                if (c.radiation == null) c.radiation = new RadiationConfig();
+            }),
         };
 
         static bool SameValues<T>(T[] actual, T[] expected)

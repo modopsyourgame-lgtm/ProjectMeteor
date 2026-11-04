@@ -17,6 +17,8 @@ namespace ProjectMeteor
     {
         public float detectionRadius = 180f, retargetSeconds = .25f, dropMergeRadius = 2f;
         public int maxActive = 200;
+        [Tooltip("같은 건물을 계속 근접 공격한 뒤 옆 공격 지점으로 이동하기 시작하는 게임초 (0=끔)")][Min(0)] public float meleeRepositionDelay = 10f;
+        [Tooltip("근접 타격 뒤 건물 둘레를 따라 옮기는 거리(m, 0=끔)")][Min(0)] public float meleeRepositionStep = 2f;
         public EnemyArchetypeConfig[] archetypes = CreateDefaults();
         static readonly EnemyArchetypeConfig[] Fallback = CreateDefaults();
 

@@ -727,11 +727,11 @@ namespace ProjectMeteor
             {
                 float efficiency = nuke.PowerSatisfaction;
                 string remaining = efficiency > 0 ? (nuke.ReloadRemaining / efficiency).ToString("0.0", Inv) + "초" : "정지";
-                targetText.text = "<size=18>" + title + "  [T] 자동 " + (nuke.Automatic ? "켬" : "끔") + hp + "</size>"
+                targetText.text = "<size=18>" + title + hp + "</size>"
                     + "\n소비  " + F(nuke.Consumption) + "   효율  " + (efficiency * 100f).ToString("0", Inv) + "%"
                     + "\n" + grid + "\n" + wires
                     + "\n상태  " + NukeStateText(nuke.State) + " / 재장전 " + remaining
-                    + "\n탄두 비용 광석 " + gm.Config.nuke.warheadCost + " / 표적 " + nuke.CandidateCount;
+                    + "\n[M] 지도에서 핵 목표 지정  ·  탄두 " + gm.Config.nuke.warheadCost + " 광석";
                 return;
             }
 
@@ -880,10 +880,10 @@ namespace ProjectMeteor
             }
             else if (b is NukeSilo nuke)
             {
-                targetKey.Add(nuke.Automatic); targetKey.Add((int)nuke.State);
+                targetKey.Add((int)nuke.State);
                 targetKey.Add(efficiency <= 0);
                 if (efficiency > 0) targetKey.Add(nuke.ReloadRemaining / efficiency, "0.0");
-                targetKey.Add(nuke.CandidateCount); targetKey.Add(gm.Config.nuke.warheadCost);
+                targetKey.Add(gm.Config.nuke.warheadCost);
             }
             else if (b is MissileLauncher missile)
             {

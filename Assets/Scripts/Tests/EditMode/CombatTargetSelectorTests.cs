@@ -66,18 +66,26 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void WeightedNukeCluster_DoesNotConfuseScoreWithActualCountOrTerminateAtTheOldPointCount()
+        public void ManualCoordinateHitsTheObjectsInItsRadiusRegardlessOfTheOldWeightedScore()
         {
             var points = new[] { Vector3.zero, Vector3.right * 6, Vector3.right * 100 };
-            int score = NukeTargeting.LargestWeightedCluster(points, new[] { 3, 1, 1 }, Vector3.zero, 200, 4,
-                out Vector3 center, out int count);
-            Assert.AreEqual(4, score);
-            Assert.AreEqual(2, count);
-            Assert.IsTrue(NukeTargeting.Inside(points[0], center, 4));
-            Assert.IsTrue(NukeTargeting.Inside(points[1], center, 4));
-            score = NukeTargeting.LargestWeightedCluster(new[] { Vector3.forward * 30 }, new[] { 3 }, Vector3.zero, 200, 4,
-                out _, out count);
-            Assert.AreEqual(3, score); Assert.AreEqual(1, count);
+            var oldWeights = new[] { 3, 1, 1 };
+            Vector3 center = Vector3.right * 3;
+            int count = 0, oldScore = 0;
+            for (int i = 0; i < points.Length; i++)
+            {
+                bool inside = NukeTargeting.Inside(points[i], center, 4);
+                Assert.AreEqual(i < 2, inside);
+                if (inside) { count++; oldScore += oldWeights[i]; }
+            }
+            Assert.AreEqual(2, count); Assert.AreEqual(4, oldScore);
+            // The player can select only the distant, weight-one object, even when the other pair scores four.
+            Assert.IsFalse(NukeTargeting.Inside(points[0], points[2], 4));
+            Assert.IsFalse(NukeTargeting.Inside(points[1], points[2], 4));
+            Assert.IsTrue(NukeTargeting.Inside(points[2], points[2], 4));
+            Vector3 single = Vector3.forward * 30;
+            Assert.IsTrue(NukeTargeting.Inside(single, single, 4));
+            Assert.IsFalse(NukeTargeting.Inside(single, Vector3.zero, 4));
         }
     }
 }

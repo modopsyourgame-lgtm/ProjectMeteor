@@ -102,6 +102,7 @@ namespace ProjectMeteor
         /// <summary>시간 배속 구동기 (5차 1단계, 실행 순서 -150): 개발 도구. 배율이 1 보다 클 때만 각 시스템의 갱신을 잘게 나눈 스텝으로 대신 돌린다</summary>
         public SimulationLoop Sim { get; private set; }
         public ResourceField Resources { get; private set; }
+        public RadiationSystem Radiation { get; private set; }
         public SurfaceNavigation Navigation { get; private set; }
         public EnemyDirector Enemies { get; private set; }
         public InvasionDirector Invasions { get; private set; }
@@ -297,6 +298,8 @@ namespace ProjectMeteor
             Sim = gameObject.AddComponent<SimulationLoop>();
             Navigation = new SurfaceNavigation(this);
             Sim.Init(this);
+            Radiation = gameObject.AddComponent<RadiationSystem>();
+            Radiation.Configure(this);
 
             Camera cam = MainCamera;
             if (cam != null)

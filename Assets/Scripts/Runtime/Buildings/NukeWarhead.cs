@@ -9,7 +9,8 @@ namespace ProjectMeteor
         readonly CelestialBody body;
         readonly NukeConfig config;
         readonly Vector3 localExit;
-        readonly Vector3 centerAtLaunch, velocity;
+        readonly CelestialBody destination;
+        readonly Vector3 localDirection;
         bool clear, exploded;
         public bool IsClear => clear;
         public bool HasExploded => exploded;
@@ -18,43 +19,39 @@ namespace ProjectMeteor
         public int Damaged { get; private set; }
         public static bool Vaporizes(MeteorSize size) => size == MeteorSize.Small || size == MeteorSize.Medium;
 
-        public NukeWarhead(NukeSilo owner, NukeAim aim)
+        public NukeWarhead(NukeSilo owner, CelestialBody targetBody, Vector3 targetLocalDirection)
         {
             silo = owner; body = owner.Body; config = owner.Settings;
             Vector3 exit = owner.transform.position + owner.transform.up * config.safeExitHeight;
             localExit = body != null ? body.transform.InverseTransformPoint(exit) : exit;
-            velocity = aim.Velocity;
-            centerAtLaunch = aim.Point - velocity * aim.FlightSeconds;
+            destination = targetBody;
+            localDirection = targetLocalDirection;
         }
 
         public Vector3 Guidance(Missile missile)
         {
-            if (!clear) return body != null ? body.transform.TransformPoint(localExit) : localExit;
-            Vector3 now = centerAtLaunch + velocity * missile.Age;
-            float time = NukeTargeting.InterceptSeconds(missile.transform.position, now, velocity, missile.Speed);
-            return now + velocity * time;
+            return body != null ? body.transform.TransformPoint(localExit) : localExit;
         }
 
         public bool Arrived(Missile missile)
         {
-            if (!clear)
-            {
-                clear = true;
-                missile.transform.SetParent(null, true);
-                if (silo != null) silo.OnSafeExit();
-                return false;
-            }
-            if (!exploded)
-            {
-                exploded = true;
-                ExplosionPoint = missile.transform.position;
-                Detonate(ExplosionPoint, config, out int vaporized, out int damaged);
-                Vaporized = vaporized; Damaged = damaged;
-            }
-            return true;
+            clear = true;
+            missile.transform.SetParent(null, true);
+            if (silo != null) silo.OnSafeExit();
+            if (destination == null) return true;
+            missile.BeginCoordinateApproach(destination, localDirection, config.cruiseHeight, Impact);
+            return false;
         }
 
-        public static void Detonate(Vector3 center, NukeConfig config, out int vaporized, out int damaged)
+        void Impact(Missile missile)
+        {
+            if (exploded) return;
+            exploded = true;
+            ExplosionPoint = missile.transform.position;
+            (Vaporized, Damaged) = NuclearImpact.Detonate(GameManager.Instance, destination, localDirection, config);
+        }
+
+        public static void ApplyMeteorBlast(Vector3 center, NukeConfig config, out int vaporized, out int damaged)
         {
             vaporized = damaged = 0;
             GameManager gm = GameManager.Instance;
@@ -71,15 +68,6 @@ namespace ProjectMeteor
                     damaged++;
                 }
             }
-            // D17: 탐지는 선정에만 적용한다. 지상 적/드론/둥지는 이 폭발 경로에 들어오지 않는다.
-            for (int i = InvasionShip.Active.Count - 1; i >= 0; i--)
-            {
-                InvasionShip ship = InvasionShip.Active[i];
-                if (!CombatTargets.Present(ship) || !NukeTargeting.Inside(ship.TargetPosition, center, config.blastRadius)) continue;
-                ship.TakeDamage(Mathf.Min(config.shipDamage, Mathf.Max(0, ship.Health - config.survivorHealthFloor)));
-                damaged++;
-            }
-            Fx.NukeBurst(center);
         }
     }
 }

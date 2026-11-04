@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 37
+  schemaVersion: 38
   planet:
     radius: 6000
     gravity: 22
@@ -144,6 +144,7 @@ MonoBehaviour:
   turret:
     energyConsumption: 12
     range: 300
+    groundRange: 150
     damage: 5
     fireRate: 12
     turnSpeedDeg: 540
@@ -152,12 +153,16 @@ MonoBehaviour:
   missileLauncher:
     energyConsumption: 14
     range: 1500
-    reloadSeconds: 3
-    damage: 100
+    reloadSeconds: 2.5
+    damage: 300
     missileSpeed: 250
     turnSpeedDeg: 360
     missileLifetime: 8
     hitMargin: 0.5
+    groundLoftMinDistance: 200
+    groundCruiseHeight: 250
+    groundFlightSpeed: 600
+    groundLifetime: 90
     defaultTargetMode: 0
   nuke:
     buildCost: 6510
@@ -165,9 +170,7 @@ MonoBehaviour:
     hatchOpenDegrees: 110
     stowDepth: 3.77
     safeExitHeight: 10
-    range: 3000
     blastRadius: 400
-    minimumTargets: 3
     warheadCost: 2170
     missileSpeed: 300
     largeDamage: 300
@@ -175,11 +178,9 @@ MonoBehaviour:
     warningSeconds: 3
     reloadSeconds: 180
     hatchCloseSeconds: 1
-    targetRefreshSeconds: 0.25
-    predictionIterations: 6
-    missileLifetime: 30
+    missileLifetime: 180
+    cruiseHeight: 250
     resourceNoticeInterval: 5
-    automaticByDefault: 1
     exhaustRate: 80
     exhaustLifetime: 0.6
     exhaustSpeed: 20
@@ -190,7 +191,11 @@ MonoBehaviour:
     trailSeconds: 1.2
     trailWidth: 2
     buildWood: 1085
-    shipDamage: 300
+  radiation:
+    radius: 600
+    durationSeconds: 7200
+    centerDps: 5
+    edgeDps: 1
   nukeFx:
     effectDistance: 3000
     flashSeconds: 0.65
@@ -255,7 +260,8 @@ MonoBehaviour:
   laser:
     energyConsumption: 18
     range: 600
-    damagePerSecond: 40
+    groundRange: 200
+    damagePerSecond: 90
     beamWidth: 0.3
     sparkIntervalSeconds: 0.1
     defaultTargetMode: 0
@@ -264,6 +270,7 @@ MonoBehaviour:
     width: 0.8
     surfaceOffset: 0.3
     color: {r: 0.1, g: 1.6, b: 1.8, a: 1}
+    groundColor: {r: 1.6, g: 0.65, b: 0.1, a: 1}
   shield:
     energyConsumption: 15
     radius: 80
@@ -657,6 +664,8 @@ MonoBehaviour:
     retargetSeconds: 0.25
     dropMergeRadius: 2
     maxActive: 200
+    meleeRepositionDelay: 10
+    meleeRepositionStep: 2
     archetypes:
     - hitPoints: 300
       damage: 0.1
@@ -795,6 +804,10 @@ MonoBehaviour:
     mapLabelHeight: 20
     orbitSegments: 96
     orbitLinePixels: 1
+    strikeButtonHeight: 40
+    strikePreviewHeight: 148
+    radiationLinePixels: 3
+    radiationColor: {r: 0.64, g: 1, b: 0.12, a: 1}
     compassWidth: 640
     compassHeight: 20
     compassTop: 12

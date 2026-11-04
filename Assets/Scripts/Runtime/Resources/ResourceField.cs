@@ -327,6 +327,8 @@ namespace ProjectMeteor
         bool Regrow(BodyData body,NodeState state)
         {
             if (state.Remaining>0||gm.State!=GameState.Playing||gm.PlayTime<state.RegrowAt) return false;
+            double blockedUntil = gm.Radiation != null ? gm.Radiation.BlockedUntil(body.Body, state.Node.LocalDirection) : 0;
+            if (blockedUntil > gm.PlayTime) { state.RegrowAt = blockedUntil; return false; }
             state.Remaining=Initial(state.Kind); countsDirty=true;
             if (!Cleared(body,state.Node)) BumpObstacleVersion(body,state.Node.Id.Cell);
             return true;
@@ -350,13 +352,7 @@ namespace ProjectMeteor
             int amount=Math.Min(Reserve(body,node),Mathf.Max(1,node.Kind==ResourceKind.Wood ? cfg.treeYield : cfg.oreYield));
             ResourceCost payout=node.Kind==ResourceKind.Wood ? new ResourceCost(amount,0) : new ResourceCost(0,amount);
             if (!gm.Wallet.CanAdd(payout)) { failure=GatherFailure.InventoryFull; return false; }
-            if (!body.States.TryGetValue(node.Id,out NodeState state))
-            {
-                state=new NodeState { Remaining=Initial(node.Kind),Kind=node.Kind,Node=node }; body.States.Add(node.Id,state);
-                if (!body.StatesByCell.TryGetValue(node.Id.Cell,out List<NodeState> states))
-                { states=new List<NodeState>(); body.StatesByCell.Add(node.Id.Cell,states); }
-                states.Add(state);
-            }
+            NodeState state = MutableState(body, node);
             state.Remaining-=amount;
             if (state.Remaining==0)
             {
@@ -374,6 +370,51 @@ namespace ProjectMeteor
             if (gm==null||cfg==null||body==null) return;
             AddDisc(Data(body),body.transform.InverseTransformPoint(worldPosition).normalized,NonNegative(radius));
             CountLoaded();
+        }
+
+        NodeState MutableState(BodyData body, ResourceNode node)
+        {
+            if (body.States.TryGetValue(node.Id, out NodeState state)) return state;
+            state = new NodeState { Remaining = Initial(node.Kind), Kind = node.Kind, Node = node };
+            body.States.Add(node.Id, state);
+            if (!body.StatesByCell.TryGetValue(node.Id.Cell, out var states))
+            {
+                states = new List<NodeState>();
+                body.StatesByCell.Add(node.Id.Cell, states);
+            }
+            states.Add(state);
+            return state;
+        }
+
+        // Use the same depleted-node records and navigation invalidation as harvesting.
+        // Blast destruction pays no harvest receipt and leaves the permanent building discs alone.
+        public int DepleteInBlast(CelestialBody body, Vector3 localDirection, float radius)
+        {
+            if (body == null || cfg == null || gm == null || !(body.Radius > 0) || !(radius >= 0) ||
+                !CompassMath.TryUnit(localDirection, out DVec3 center)) return 0;
+            localDirection = center.ToVector3();
+            BodyData data = Data(body);
+            if (body is Asteroid) { cellScratch.Clear(); cellScratch.Add(AsteroidCellId); }
+            else ResourceMath.CellsInCap(localDirection, radius / body.Radius, cfg.cellDepth, cellScratch);
+            int removed = 0;
+            for (int i = 0; i < cellScratch.Count; i++)
+            {
+                ChunkId cell = cellScratch[i];
+                ResourceNode[] nodes = ReadGeometry(new CellKey(data, cell));
+                bool changed = false;
+                foreach (ResourceNode node in nodes)
+                {
+                    if (!NuclearImpact.InSurfaceCap(body, localDirection, node.LocalDirection, radius) || !Available(data, node)) continue;
+                    NodeState state = MutableState(data, node);
+                    state.Remaining = 0;
+                    state.RegrowAt = gm.PlayTime + NonNegative(node.Kind == ResourceKind.Wood ? cfg.treeRegrowSeconds : cfg.oreRegrowSeconds);
+                    changed = true;
+                    removed++;
+                }
+                if (changed) BumpObstacleVersion(data, cell);
+            }
+            if (removed > 0) CountLoaded();
+            return removed;
         }
         void AddDisc(BodyData body,Vector3 direction,float radius)
         {
@@ -447,6 +488,59 @@ namespace ProjectMeteor
             }
         }
 
+        /// <summary>직사 무기의 천체 로컬 선분을 가용한 나무의 실제 채집 상자와 비교한다. 렌더링 중인 셀에 의존하지 않는다.</summary>
+        public bool TreeBlocksSegment(CelestialBody body, Vector3 from, Vector3 to)
+        {
+            if (!Operational || body != gm.Planet || body == null) return false;
+            Vector3 a = body.transform.InverseTransformPoint(from), b = body.transform.InverseTransformPoint(to);
+            Vector3 delta = b - a;
+            float distance = delta.magnitude;
+            if (!(distance > 0)) return false;
+            Vector3 direction = delta / distance;
+            Vector3 start = a.normalized, end = b.normalized;
+            // The radial directions swept out by the segment fall on this great-circle arc.
+            // A square trunk footprint can extend sqrt(2)*radius beyond its node center.
+            double arc = SurfaceNav.ArcDistance(start, end, body.Radius);
+            double extra = Math.Sqrt(2) * Math.Max(.1f, cfg.treeRadius);
+            Vector3 center = (start + end).normalized;
+            double required = (arc * .5 + extra) / body.Radius;
+            double spare = treeRayCap - required;
+            if (treeRayBody != body || treeRayDepth != cfg.cellDepth || spare < 0 ||
+                SurfaceNav.ArcDistance(center,treeRayCenter,1f) >= spare)
+            {
+                // Reuse a conservative neighborhood while nearby turrets, the rotating body and their targets move.
+                treeRayBody = body; treeRayDepth = cfg.cellDepth; treeRayCenter = center;
+                treeRayCap = Math.Min(Math.PI, required + 1.0 / (1 << Mathf.Clamp(cfg.cellDepth, 0, 10)));
+                ResourceMath.CellsInCap(center,treeRayCap,cfg.cellDepth,treeRayCells);
+            }
+            BodyData data = Data(body);
+            for (int c = 0; c < treeRayCells.Count; c++)
+            {
+                ResourceNode[] nodes = ReadGeometry(new CellKey(data,treeRayCells[c]));
+                for (int i = 0; i < nodes.Length; i++)
+                {
+                    ResourceNode node = nodes[i];
+                    if (node.Kind == ResourceKind.Wood && RayHitsNode(a,direction,distance,body,node,out _) && Available(data,node)) return true;
+                }
+            }
+            return false;
+        }
+        readonly List<ChunkId> treeRayCells = new List<ChunkId>();
+        CelestialBody treeRayBody;
+        Vector3 treeRayCenter;
+        double treeRayCap;
+        int treeRayDepth;
+
+        static bool RayHitsNode(Vector3 origin, Vector3 direction, float limit, CelestialBody body, ResourceNode node, out float distance)
+        {
+            distance = 0;
+            Vector3 center = node.LocalDirection * (body.Radius + node.Height * .5f);
+            if (!ResourceMath.RayMayHitNode(origin,direction,limit,center,node.Radius,node.Height)) return false;
+            Quaternion inverse = Quaternion.Inverse(SphereMath.SurfaceRotation(node.LocalDirection,Vector3.forward));
+            return RayBox(inverse * (origin-center), inverse * direction,new Vector3(node.Radius,node.Height*.5f,node.Radius), out distance)
+                && distance <= limit;
+        }
+
         public bool TryPick(Ray ray,float maxDistance,out ResourceHit hit)
         {
             hit=default;
@@ -465,15 +559,8 @@ namespace ProjectMeteor
                 for (int i=0;i<cell.Nodes.Length;i++)
                 {
                     ResourceNode node=cell.Nodes[i];
-                    Vector3 center=node.LocalDirection*(body.Radius+node.Height*.5f);
-                    // 빠른 거절 (7차 3단계): 상자를 감싸는 구가 광선 구간 [0, best] 와 만나지 않으면 상자 검사(회전 · 역회전)도 가용성 검사도 하지 않는다. 결과는 같고 대부분의 노드가 곱셈 몇 번으로 빠진다.
-                    if (!ResourceMath.RayMayHitNode(origin,direction,best,center,node.Radius,node.Height)) continue;
+                    if (!RayHitsNode(origin,direction,best,body,node,out float distance)) continue;
                     if (!Available(cell.Key.Body,node)) continue;
-                    // 구면에 수직인 상자 판정: 줄기와 광석의 보수적인 해석적 선택 영역.
-                    Quaternion rotation=SphereMath.SurfaceRotation(node.LocalDirection,Vector3.forward);
-                    Quaternion inverse=Quaternion.Inverse(rotation);
-                    Vector3 localOrigin=inverse*(origin-center), localDirection=inverse*direction;
-                    if (!RayBox(localOrigin,localDirection,new Vector3(node.Radius,node.Height*.5f,node.Radius),out float distance)||distance>best) continue;
                     best=distance; found=true;
                     hit=new ResourceHit(new ResourceHandle(body,node.Id),node,distance,ray.GetPoint(distance));
                 }

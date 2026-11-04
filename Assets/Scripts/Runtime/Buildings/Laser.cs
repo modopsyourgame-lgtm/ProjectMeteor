@@ -102,25 +102,26 @@ namespace ProjectMeteor
             LaserConfig cfg = gm.Config.laser;
             Vector3 origin = EmitterWorldPosition;
 
-            if (reservedTarget != null && (!CombatTargets.Present(reservedTarget) ||
-                (reservedTarget.TargetPosition - origin).sqrMagnitude > cfg.range * cfg.range)) reservedTarget = null;
-            target = TargetSelector.SelectCombat(origin, cfg.range, targetMode, transform);
+            target = TargetSelector.SelectForDefense(this, origin, targetMode);
             if (target != null) reservedTarget = target;
+            else if (reservedTarget != null && (!TargetSelector.InDefenseRange(this, reservedTarget, origin) || reservedTarget.IsTargetable))
+                reservedTarget = null; // A still-detectable target rejected by the selector is obstructed.
 
             // 교전 상태가 바뀌면 소비전력이 바뀐다 -> 효율을 읽기 전에 전력망을 다시 계산하게 한다
-            bool wantsPower = reservedTarget != null;
-            if (wantsPower != engaging)
-            {
-                engaging = wantsPower;
-                NotifyPowerChanged();
-            }
+            SetEngaging(reservedTarget != null);
 
             float efficiency = engaging ? Efficiency : 0f;
             // Efficiency 가 새 소비를 반영해 전력망을 푼 뒤 탐지를 확인한다. 레이더와 같은 망이면 여기서 탐지를 잃을 수 있다.
             if (target != null && (!CombatTargets.Present(target) || !target.IsTargetable)) target = null;
             if (target != null && Rig.IsValid) Rig.Aim(target.TargetPosition - Rig.PivotPosition, 360f);
             origin = EmitterWorldPosition;
-            if (target != null && !TargetSelector.HasLineOfFire(target, origin, transform)) target = null;
+            if (target != null && !TargetSelector.CanEngage(this, target, origin))
+            {
+                // The emitter moved with the aiming rig. Only loss of detection needs the power
+                // reservation that prevents a shared radar/laser circuit oscillating every frame.
+                if (target.IsTargetable) { reservedTarget = null; SetEngaging(false); }
+                target = null;
+            }
             beamActive = target != null && engaging && efficiency > 0f;
 
             if (beamActive)
@@ -150,6 +151,13 @@ namespace ProjectMeteor
                 if (beam != null) beam.enabled = false;
                 sparkTimer = 0f;
             }
+        }
+
+        void SetEngaging(bool value)
+        {
+            if (engaging == value) return;
+            engaging = value;
+            NotifyPowerChanged();
         }
 
         protected override void OnDisable()

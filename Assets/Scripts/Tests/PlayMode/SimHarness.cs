@@ -1546,8 +1546,7 @@ namespace ProjectMeteor.Tests
 
             // 죽지 않는 표적은 시설 바로 위가 아니라 비스듬히 위(고도각 45도, 약 100m)에 건다: 포탑이 바로 위의 표적은 조준이 어긋나 쏘지 않는 경우가 있다 (S1d 에서 3대 중 2대만 쏜 것으로 보인다)
             c.Spawn(MeteorSize.Large, turret.transform.position + turret.transform.up * 70f + turret.transform.right * 70f);
-            Vector3 socket = silo.LaunchSocket.position;
-            for (int i = 0; i < 3; i++) c.Spawn(MeteorSize.Medium, socket + silo.transform.up * 300f + silo.transform.right * ((i - 1) * 20f));
+            OrderClusterStrike(c, silo, MeteorSize.Medium);
         }
 
         /// <summary>
@@ -1606,8 +1605,18 @@ namespace ProjectMeteor.Tests
 
         static void SpawnCluster(SimContext c, NukeSilo silo)
         {
-            Vector3 socket = silo.LaunchSocket.position;
-            for (int i = 0; i < 3; i++) c.Spawn(MeteorSize.Small, socket + Vector3.up * 300f + Vector3.right * ((i - 1) * 20f));
+            OrderClusterStrike(c, silo, MeteorSize.Small);
+        }
+
+        // A manual strike destroys buildings inside 400 m. Keep the measured silo and its
+        // generator outside the footprint for both 180-second reload and mixed-yard traces.
+        static void OrderClusterStrike(SimContext c, NukeSilo silo, MeteorSize size)
+        {
+            TestWorld w = c.World;
+            Vector3 dir = w.Offset(silo.transform.up, 800f, silo.transform.right);
+            Vector3 center = w.SurfacePoint(dir) + dir * 150f;
+            for (int i = 0; i < 3; i++) c.Spawn(size, center + silo.transform.forward * ((i - 1) * 20f));
+            Assert.IsTrue(silo.TryOrderStrike(w.Planet, w.Planet.transform.InverseTransformDirection(dir), out string reason), reason);
         }
 
         /// <summary>

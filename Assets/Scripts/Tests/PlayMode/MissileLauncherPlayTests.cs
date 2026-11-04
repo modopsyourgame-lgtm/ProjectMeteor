@@ -286,7 +286,8 @@ namespace ProjectMeteor.Tests
             const float dt = 0.05f;
             List<float> times = LaunchTimes(launcher, 15f, dt);
 
-            Assert.AreEqual(5, times.Count, "15초 동안 3초 간격: 0.05, 3.05, 6.05, 9.05, 12.05초");
+            Assert.AreEqual(2.5f, reload);
+            Assert.AreEqual(6, times.Count, "15초 동안 2.5초 간격으로 6발");
             Assert.AreEqual(dt, times[0], dt * 0.01f, "장전된 채 시작하므로 표적을 잡은 첫 틱에 쏜다");
             var gaps = new List<string>();
             for (int i = 1; i < times.Count; i++)
@@ -295,8 +296,8 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(reload, gap, dt + 1e-3f, $"{i}번째 간격");
                 gaps.Add(gap.ToString("F2"));
             }
-            Assert.AreEqual(5, launcher.MissilesLaunched);
-            Assert.AreEqual(5, Missile.Active.Count, "쏜 미사일은 (이 테스트에서는 Step 을 안 불렀으므로) 그대로 떠 있다");
+            Assert.AreEqual(6, launcher.MissilesLaunched);
+            Assert.AreEqual(6, Missile.Active.Count, "쏜 미사일은 (이 테스트에서는 Step 을 안 불렀으므로) 그대로 떠 있다");
             Metric.Log($"미사일 재장전: 정지 표적, 재장전 {reload}초, 15초간 {times.Count}발 (발사 시각 {string.Join(", ", times.ConvertAll(t => t.ToString("F2")))}초), 간격 {string.Join(" / ", gaps)}초 (기대 {reload}초 ± {dt}초)");
         }
 
@@ -321,8 +322,8 @@ namespace ProjectMeteor.Tests
 
             const float dt = 0.05f;
             List<float> half = LaunchTimes(launcher, 30f, dt);
-            Assert.AreEqual(5, half.Count, "효율 0.5: 30초에 6초 간격 5발");
-            for (int i = 1; i < half.Count; i++) Assert.AreEqual(reload / efficiency, half[i] - half[i - 1], dt + 1e-3f, "재장전 간격 = 3 / 0.5 = 6초");
+            Assert.AreEqual(6, half.Count, "효율 0.5: 30초에 5초 간격 6발");
+            for (int i = 1; i < half.Count; i++) Assert.AreEqual(reload / efficiency, half[i] - half[i - 1], dt + 1e-3f, "재장전 간격 = 2.5 / 0.5 = 5초");
 
             // 같은 발사대에 추출기를 하나 더(효율 1.0): 간격 3초
             Extractor second = world.SpawnExtractor(TestWorld.Dir(-40f, 80f), 1, 1);
@@ -484,7 +485,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(MissileOutcome.Hit, missile.Outcome, "이동 구간(선분)으로 판정하므로 뚫고 지나가지 않는다");
             Assert.AreEqual(1, missile.Steps);
             Assert.AreEqual(distance - radius, Vector3.Distance(muzzle, missile.HitPoint), 0.01f, "명중점 = 표적 구에 처음 닿는 지점");
-            Assert.AreEqual(100f, 1e5f - meteor.Health, 1e-3f);
+            Assert.AreEqual(300f, 1e5f - meteor.Health, 1e-3f);
             Metric.Log($"미사일 큰 프레임: 프레임 1초(미사일 {speed}m 이동), 표적까지 {distance:F3}m 라 끝 위치는 표적 중심에서 {stepEndToTarget:F3}m 지난 곳 -> 한 번의 Step 으로 명중, 명중점은 발사 위치에서 {Vector3.Distance(muzzle, missile.HitPoint):F4}m (기대 {distance - radius:F4}m = 거리 - 판정 반경 {radius}m), 피해 {1e5f - meteor.Health}");
         }
 

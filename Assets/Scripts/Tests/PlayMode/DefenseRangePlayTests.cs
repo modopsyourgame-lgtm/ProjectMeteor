@@ -77,6 +77,8 @@ namespace ProjectMeteor.Tests
             Assert.AreSame(turret, player.GetComponent<PlayerInteractor>().AimedBuilding);
             Assert.IsTrue(world.Gm.DefenseRanges.Visible);
             Assert.AreEqual(300f, world.Gm.DefenseRanges.ShownRange);
+            Assert.AreEqual(150f, world.Gm.DefenseRanges.ShownGroundRange);
+            Assert.IsTrue(world.Gm.DefenseRanges.GroundLineAt(0).gameObject.activeSelf);
             BuildController build = player.GetComponent<BuildController>();
             build.SelectTool(BuildTool.Laser);
             rig.SetPitch(-40f);
@@ -86,6 +88,7 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(build.Preview.IsVisible);
             Assert.IsTrue(world.Gm.DefenseRanges.Visible);
             Assert.AreEqual(600f, world.Gm.DefenseRanges.ShownRange);
+            Assert.AreEqual(200f, world.Gm.DefenseRanges.ShownGroundRange);
             build.CloseMenu();
             rig.SetPitch(80f);
             rig.Place(0f);

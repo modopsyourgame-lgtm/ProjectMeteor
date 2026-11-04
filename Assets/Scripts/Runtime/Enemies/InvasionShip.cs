@@ -204,11 +204,16 @@ namespace ProjectMeteor
         }
         public void TakeDamage(float amount)
         {
-            if (!IsPresent || !(amount > 0) || !SurfaceNav.Finite(amount)) return;
+            if (IsPresent) TakeAreaDamage(amount);
+        }
+        internal void TakeAreaDamage(float amount)
+        {
+            if (!IsAlive || !(amount > 0) || !SurfaceNav.Finite(amount)) return;
             health = Mathf.Max(0, health - amount);
             if (health > 0) return;
+            bool airborneApproach = State == InvasionShipState.Descending;
             ChangeState(InvasionShipState.Destroyed);
-            gm.Stats.InvasionShipsShotDown++;
+            if (airborneApproach) gm.Stats.InvasionShipsShotDown++;
             Debris.SpawnMerged(gm, body, TargetPosition, Math.Max(0, cfg.shotDownOre));
             Fx.Impact(TargetPosition, HitRadius);
             Despawn();

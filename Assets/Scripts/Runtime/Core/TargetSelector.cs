@@ -55,6 +55,12 @@ namespace ProjectMeteor
 
         /// <summary>원본 목록을 즉시 읽는다. 동률은 Meteor→Enemy→Nest→Ship, 각 목록의 앞쪽이다.</summary>
         public static ICombatTarget SelectCombat(Vector3 origin, float range, TurretTargetMode mode, Transform owner)
+            => SelectWorld(origin, range, mode, owner, null);
+
+        public static ICombatTarget SelectForDefense(Building owner, Vector3 muzzle, TurretTargetMode mode)
+            => owner != null ? SelectWorld(muzzle, 0, mode, owner.transform, owner) : null;
+
+        static ICombatTarget SelectWorld(Vector3 origin, float range, TurretTargetMode mode, Transform owner, Building defense)
         {
             ICombatTarget best = null;
             for (int i = 0; i < Meteor.Active.Count; i++) Consider(Meteor.Active[i]);
@@ -65,9 +71,56 @@ namespace ProjectMeteor
 
             void Consider(ICombatTarget candidate)
             {
-                if (!CombatEligible(candidate, origin, range) || !BetterCombat(candidate, best, origin, mode)) return;
-                if (HasLineOfFire(candidate, origin, owner)) best = candidate;
+                if (defense == null)
+                {
+                    if (!CombatEligible(candidate, origin, range)) return;
+                }
+                else if (!CombatTargets.Present(candidate) || !candidate.IsTargetable || !InDefenseRange(defense, candidate, origin)) return;
+                if (!BetterCombat(candidate, best, origin, mode)) return;
+                if (defense is MissileLauncher launcher && UsesLoft(launcher, candidate) || HasLineOfFire(candidate, origin, owner)) best = candidate;
             }
+        }
+
+        // Drones fly but are enemy troops. Altitude-based detection and the air range apply only to meteors and descending ships.
+        public static bool TryGetTroopSurface(ICombatTarget target, out CelestialBody body, out Vector3 localDirection)
+        {
+            body = target is Enemy enemy && enemy != null ? enemy.Body : target is Nest nest && nest != null ? nest.Body : null;
+            localDirection = body != null ? body.transform.InverseTransformPoint(target.TargetPosition).normalized : Vector3.zero;
+            return body != null && localDirection != Vector3.zero;
+        }
+
+        public static bool UsesLoft(MissileLauncher owner, ICombatTarget target)
+        {
+            if (owner == null || !TryGetTroopSurface(target, out CelestialBody body, out Vector3 local) || body != owner.Body) return false;
+            Vector3 launch = body.transform.InverseTransformPoint(owner.transform.position);
+            return MapMath.SurfaceDistance(launch,local,body.Radius) > GameManager.Instance.Config.missileLauncher.groundLoftMinDistance;
+        }
+
+        // Range alone also controls an existing laser reservation after a radar loses its target.
+        public static bool InDefenseRange(Building owner, ICombatTarget candidate, Vector3 muzzle)
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm == null || owner == null || !CombatTargets.Present(candidate)) return false;
+            bool air = candidate.Kind == CombatTargetKind.Meteor || candidate.Kind == CombatTargetKind.InvasionShip;
+            float range;
+            switch (owner.Kind)
+            {
+                case BuildingKind.Turret: range = air ? gm.Config.turret.range : gm.Config.turret.groundRange; break;
+                case BuildingKind.Laser: range = air ? gm.Config.laser.range : gm.Config.laser.groundRange; break;
+                case BuildingKind.MissileLauncher:
+                    if (!air) return TryGetTroopSurface(candidate, out CelestialBody body, out Vector3 local) && body == owner.Body &&
+                        gm.Detection != null && gm.Detection.HasPoweredRadarCoverage(body,local);
+                    range = gm.Config.missileLauncher.range;
+                    break;
+                default: return false;
+            }
+            return range >= 0 && (candidate.TargetPosition - muzzle).sqrMagnitude <= range * range;
+        }
+
+        public static bool CanEngage(Building owner, ICombatTarget candidate, Vector3 muzzle)
+        {
+            if (!InDefenseRange(owner, candidate, muzzle) || !candidate.IsTargetable) return false;
+            return owner is MissileLauncher launcher && UsesLoft(launcher, candidate) || HasLineOfFire(candidate, muzzle, owner.transform);
         }
 
         static bool CombatEligible(ICombatTarget candidate, Vector3 origin, float range)
@@ -99,8 +152,11 @@ namespace ProjectMeteor
             Vector3 delta = candidate.TargetPosition - origin;
             float distance = delta.magnitude;
             if (!(distance > 0f)) return true;
-            if (!Hitscan.Cast(new Ray(origin, delta / distance), distance, owner, out RaycastHit hit)) return true;
-            return candidate is Component component && component != null && hit.collider.transform.IsChildOf(component.transform);
+            if (Hitscan.Cast(new Ray(origin, delta / distance), distance, owner, out RaycastHit hit) &&
+                !(candidate is Component component && component != null && hit.collider.transform.IsChildOf(component.transform))) return false;
+            ResourceField field = GameManager.Instance != null ? GameManager.Instance.Resources : null;
+            return field == null || !TryGetTroopSurface(candidate, out CelestialBody body, out _) ||
+                !field.TreeBlocksSegment(body, origin, candidate.TargetPosition);
         }
         /// <summary>
         /// 구형 천체 위로 곧게 떨어지는 구체가 지표에 닿기까지 남은 시간 (초) = max(0, (중심까지 거리 - (천체 반지름 + 구체 반지름)) / 낙하 속도).

@@ -520,9 +520,9 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(2f, fresh.dropZone.exponent);
             Assert.AreEqual(TurretTargetMode.Nearest, fresh.turret.defaultTargetMode, "3단계: 새 포탑의 기본 조준 기준은 가장 가까운 운석");
             Assert.AreEqual(300f, fresh.turret.range, "포탑 사거리(신규 시설 기본값의 비교 기준)");
-            Assert.AreEqual(100f, fresh.missileLauncher.damage, "4단계: 미사일 한 발 피해");
-            Assert.AreEqual(3f, fresh.missileLauncher.reloadSeconds, "4단계: 재장전 3초");
-            Assert.AreEqual(40f, fresh.laser.damagePerSecond, "4단계: 레이저 초당 피해");
+            Assert.AreEqual(300f, fresh.missileLauncher.damage, "4단계: 미사일 한 발 피해");
+            Assert.AreEqual(2.5f, fresh.missileLauncher.reloadSeconds, "8차: 재장전 2.5초");
+            Assert.AreEqual(90f, fresh.laser.damagePerSecond, "4단계: 레이저 초당 피해");
             Assert.AreEqual(400f, fresh.shield.maxHp, "4단계: 보호막 최대 체력 (중형 운석 3개를 막는 정도)");
             Assert.AreEqual(3f, fresh.shield.regenDelaySeconds, "4단계: 마지막 충돌 뒤 3초");
             Assert.AreEqual(600f, fresh.shield.restartSeconds, "4단계: 재가동 600초 = 10분");
@@ -712,10 +712,10 @@ namespace ProjectMeteor.Tests
             StringAssert.IsMatch(@"maxDepth: 8\b", yaml);
             StringAssert.IsMatch(@"spawnAltitude: 8000\b", yaml);
             StringAssert.IsMatch(@"dropZone:\s*\n\s+startRadius: 300\n\s+maxReachSeconds: 5400\n\s+exponent: 2\n", yaml);
-            StringAssert.IsMatch(@"turret:\s*\n\s+energyConsumption: 12\n\s+range: 300\n\s+damage: 5\n\s+fireRate: 12\n\s+turnSpeedDeg: 540\n\s+aimToleranceDeg: 5\n\s+defaultTargetMode: 0\n", yaml);
+            StringAssert.IsMatch(@"turret:\s*\n\s+energyConsumption: 12\n\s+range: 300\n\s+groundRange: 150\n\s+damage: 5\n\s+fireRate: 12\n\s+turnSpeedDeg: 540\n\s+aimToleranceDeg: 5\n\s+defaultTargetMode: 0\n", yaml);
             // 4단계: 신규 그룹 3개가 파일에 실제로 직렬화돼 있다 (값은 명세에 정한 기본값)
-            StringAssert.IsMatch(@"missileLauncher:\s*\n\s+energyConsumption: 14\n\s+range: 1500\n\s+reloadSeconds: 3\n\s+damage: 100\n\s+missileSpeed: 250\n\s+turnSpeedDeg: 360\n\s+missileLifetime: 8\n\s+hitMargin: 0.5\n", yaml);
-            StringAssert.IsMatch(@"laser:\s*\n\s+energyConsumption: 18\n\s+range: 600\n\s+damagePerSecond: 40\n\s+beamWidth: 0.3\n\s+sparkIntervalSeconds: 0.1\n", yaml);
+            StringAssert.IsMatch(@"missileLauncher:\s*\n\s+energyConsumption: 14\n\s+range: 1500\n\s+reloadSeconds: 2\.5\n\s+damage: 300\n\s+missileSpeed: 250\n\s+turnSpeedDeg: 360\n\s+missileLifetime: 8\n\s+hitMargin: 0.5\n", yaml);
+            StringAssert.IsMatch(@"laser:\s*\n\s+energyConsumption: 18\n\s+range: 600\n\s+groundRange: 200\n\s+damagePerSecond: 90\n\s+beamWidth: 0.3\n\s+sparkIntervalSeconds: 0.1\n", yaml);
             StringAssert.IsMatch(@"shield:\s*\n\s+energyConsumption: 15\n\s+radius: 80\n\s+maxHp: 400\n\s+regenDelaySeconds: 3\n\s+regenPerSecond: 20\n\s+restartSeconds: 600\n\s+hitFlashSeconds: 0.5\n\s+hitFlashEmissionBoost: 3\n\s+hitFlashAlphaBoost: 0.1\n\s+lowHealthAlphaScale: 0.5\n\s+lowHealthEmissionScale: 0.6\n", yaml);
             // 5단계: 신규 그룹 2개와 레이더 비용이 파일에 실제로 직렬화돼 있다 (값은 명세에 정한 기본값)
             StringAssert.IsMatch(@"detection:\s*\n\s+baseAltitude: 500\n\s+maxAltitude: 7500\n\s+hudMarkerMax: 32\n\s+impactMarkerMax: 24\n\s+impactMarkerPillarHeight: 60\n\s+impactMarkerPillarWidth: 0.6\n\s+impactMarkerRingWidth: 0.8\n\s+impactMarkerLift: 0.3\n", yaml);

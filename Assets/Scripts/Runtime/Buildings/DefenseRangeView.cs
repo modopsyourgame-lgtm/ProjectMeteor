@@ -9,6 +9,7 @@ namespace ProjectMeteor
         BuildController build;
         PlayerInteractor interactor;
         readonly LineRenderer[] lines = new LineRenderer[3];
+        readonly LineRenderer[] groundLines = new LineRenderer[3];
         MaterialPropertyBlock colorBlock;
         CelestialBody shownBody;
         Vector3 shownLocal;
@@ -17,7 +18,9 @@ namespace ProjectMeteor
         public bool Visible { get; private set; }
         public bool WholeBody { get; private set; }
         public float ShownRange { get; private set; }
+        public float ShownGroundRange { get; private set; }
         public LineRenderer LineAt(int index) => lines[index];
+        public LineRenderer GroundLineAt(int index) => groundLines[index];
 
         public void Init(GameManager manager) => gm = manager;
 
@@ -28,7 +31,6 @@ namespace ProjectMeteor
                 case BuildingKind.Turret: return config.turret.range;
                 case BuildingKind.MissileLauncher: return config.missileLauncher.range;
                 case BuildingKind.Laser: return config.laser.range;
-                case BuildingKind.NukeSilo: return config.nuke.range;
                 default: return 0f;
             }
         }
@@ -43,37 +45,58 @@ namespace ProjectMeteor
             if (build != null && build.MenuOpen && build.Preview.IsVisible &&
                 BuildController.TryKindOf(build.Tool, out BuildingKind kind))
             {
-                Show(build.LastPlacement.Body, build.LastPlacement.Point, RangeFor(gm.Config, kind));
+                ShowFor(build.LastPlacement.Body, build.LastPlacement.Point, kind);
                 return;
             }
             Building target = interactor != null ? interactor.AimedBuilding : null;
             if (target == null || target.IsDestroyed) { Hide(); return; }
-            Show(target.Body, target.transform.position, RangeFor(gm.Config, target.Kind));
+            ShowFor(target.Body, target.transform.position, target.Kind);
+        }
+
+        public void ShowFor(CelestialBody body, Vector3 center, BuildingKind kind)
+        {
+            float ground = kind == BuildingKind.Turret ? gm.Config.turret.groundRange :
+                kind == BuildingKind.Laser ? gm.Config.laser.groundRange : 0f;
+            ShowRanges(body,center,RangeFor(gm.Config,kind),ground);
         }
 
         public void Show(CelestialBody body, Vector3 worldCenter, float range)
+            => ShowRanges(body,worldCenter,range,0f);
+
+        void ShowRanges(CelestialBody body, Vector3 worldCenter, float range, float groundRange)
         {
-            if (body == null || range <= 0f) { Hide(); return; }
+            if (body == null || range <= 0f && groundRange <= 0f) { Hide(); return; }
             DefenseRangeConfig c = gm.Config.defenseRange;
             Vector3 local = body.transform.InverseTransformPoint(worldCenter).normalized;
             int segments = Mathf.Max(8, c.segments);
             bool whole = range >= body.Radius * 2f;
             bool rebuild = !Visible || shownBody != body || (shownLocal - local).sqrMagnitude > 1e-12f ||
-                ShownRange != range || shownRadius != body.Radius || shownOffset != c.surfaceOffset || shownSegments != segments;
+                ShownRange != range || ShownGroundRange != groundRange || shownRadius != body.Radius || shownOffset != c.surfaceOffset || shownSegments != segments;
             Visible = true;
             WholeBody = whole;
             ShownRange = range;
+            ShownGroundRange = groundRange;
             if (colorBlock == null) colorBlock = new MaterialPropertyBlock();
-            colorBlock.SetColor("_BaseColor", c.color);
-            for (int n = 0; n < lines.Length; n++)
+            DisplayRing(lines,body,local,range,c.color,c,segments,rebuild);
+            DisplayRing(groundLines,body,local,groundRange,c.groundColor,c,segments,rebuild);
+            shownBody = body; shownLocal = local; shownRadius = body.Radius;
+            shownOffset = c.surfaceOffset; shownSegments = segments;
+        }
+
+        void DisplayRing(LineRenderer[] pool, CelestialBody body, Vector3 local, float range, Color color,
+            DefenseRangeConfig c, int segments, bool rebuild)
+        {
+            bool whole = range >= body.Radius * 2f;
+            colorBlock.SetColor("_BaseColor", color);
+            for (int n = 0; n < pool.Length; n++)
             {
-                bool active = whole || n == 0;
-                LineRenderer line = lines[n];
+                bool active = range > 0 && (whole || n == 0);
+                LineRenderer line = pool[n];
                 if (!active) { if (line != null) line.gameObject.SetActive(false); continue; }
                 if (line == null)
                 {
                     line = new GameObject("Defense range " + n).AddComponent<LineRenderer>();
-                    lines[n] = line;
+                    pool[n] = line;
                     line.useWorldSpace = false;
                     line.loop = true;
                     line.sharedMaterial = gm.Catalog.defenseRangeMaterial;
@@ -101,19 +124,20 @@ namespace ProjectMeteor
                     line.SetPosition(i, dir * (body.Radius + c.surfaceOffset));
                 }
             }
-            shownBody = body; shownLocal = local; shownRadius = body.Radius;
-            shownOffset = c.surfaceOffset; shownSegments = segments;
         }
 
         public void Hide()
         {
             Visible = false;
+            ShownGroundRange = 0;
             for (int i = 0; i < lines.Length; i++) if (lines[i] != null) lines[i].gameObject.SetActive(false);
+            for (int i = 0; i < groundLines.Length; i++) if (groundLines[i] != null) groundLines[i].gameObject.SetActive(false);
         }
 
         void OnDestroy()
         {
             for (int i = 0; i < lines.Length; i++) if (lines[i] != null) Destroy(lines[i].gameObject);
+            for (int i = 0; i < groundLines.Length; i++) if (groundLines[i] != null) Destroy(groundLines[i].gameObject);
         }
     }
 }

@@ -75,7 +75,7 @@ namespace ProjectMeteor.Tests
                 c.enemy.detectionRadius = 287; c.enemy.archetypes[2].damage = 17;
                 c.nest.count = 11; c.nest.spawnAttempts = 19; c.nest.populationCaps[0] = 31;
                 c.invasion.initialChance = .47f; c.invasion.descentSpeed = 53; c.invasion.bodyHeight = 7;
-                c.nuke.shipDamage = 419; c.laser.defaultTargetMode = TurretTargetMode.EnemyFirst;
+                c.nuke.largeDamage = 419; c.laser.defaultTargetMode = TurretTargetMode.EnemyFirst;
                 c.missileLauncher.defaultTargetMode = TurretTargetMode.EarliestImpact;
                 c.schemaVersion = GameConfigMigrations.LatestVersion;
                 string before = JsonUtility.ToJson(c);

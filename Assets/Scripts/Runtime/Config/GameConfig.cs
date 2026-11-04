@@ -41,6 +41,7 @@ namespace ProjectMeteor
         public TurretConfig turret = new TurretConfig();
         public MissileLauncherConfig missileLauncher = new MissileLauncherConfig();
         public NukeConfig nuke = new NukeConfig();
+        public RadiationConfig radiation = new RadiationConfig();
         public NukeFxConfig nukeFx = new NukeFxConfig();
         public ShotFeedbackConfig shotFeedback = new ShotFeedbackConfig();
         public AccessibilityConfig accessibility = new AccessibilityConfig();
@@ -333,7 +334,8 @@ namespace ProjectMeteor
     public class TurretConfig
     {
         [Tooltip("전력 소비량 (전력망 소비 합계에 반영)")] public float energyConsumption = 12f;
-        [Tooltip("사거리 (m)")] public float range = 300f;
+        [Tooltip("운석·하강 침공선 사거리 (m)")] public float range = 300f;
+        [Tooltip("적 병력·둥지 사거리 (m)")][Min(0)] public float groundRange = 150f;
         [Tooltip("발당 피해")] public float damage = 5f;
         [Tooltip("초당 발사 수 (전력 효율 100% 기준)")] public float fireRate = 12f;
         [Tooltip("포신 회전 속도 (도/초)")] public float turnSpeedDeg = 540f;
@@ -354,9 +356,7 @@ namespace ProjectMeteor
         public float hatchOpenDegrees = 110f;
         public float stowDepth = 3.77f;
         public float safeExitHeight = 10f;
-        public float range = 3000f;
         public float blastRadius = 400f;
-        public int minimumTargets = 3;
         public int warheadCost = 2170;
         public float missileSpeed = 300f;
         public float largeDamage = 300f;
@@ -364,11 +364,9 @@ namespace ProjectMeteor
         public float warningSeconds = 3f;
         public float reloadSeconds = 180f;
         public float hatchCloseSeconds = 1f;
-        public float targetRefreshSeconds = .25f;
-        public int predictionIterations = 6;
-        public float missileLifetime = 30f;
+        public float missileLifetime = 180f;
+        [Min(0)] public float cruiseHeight = 250f;
         public float resourceNoticeInterval = 5f;
-        public bool automaticByDefault = true;
         public float exhaustRate = 80f;
         public float exhaustLifetime = .6f;
         public float exhaustSpeed = 20f;
@@ -379,7 +377,6 @@ namespace ProjectMeteor
         public float trailSeconds = 1.2f;
         public float trailWidth = 2f;
         public int buildWood = 1085;
-        public float shipDamage = 300f;
     }
 
     [Serializable]
@@ -387,12 +384,14 @@ namespace ProjectMeteor
     {
         [Tooltip("전력 소비량 (항상. 전력망 소비 합계에 반영)")] public float energyConsumption = 14f;
         [Tooltip("사거리 (m)")] public float range = 1500f;
-        [Tooltip("재장전 시간 (초, 전력 효율 100% 기준. 효율이 낮으면 재장전 타이머가 dt x 효율 로 줄어든다)")] [Min(0.05f)] public float reloadSeconds = 3f;
-        [Tooltip("명중 피해 (미사일 한 발. 효율과 무관)")] public float damage = 100f;
+        [Tooltip("재장전 시간 (초, 전력 효율 100% 기준. 효율이 낮으면 재장전 타이머가 dt x 효율 로 줄어든다)")] [Min(0.05f)] public float reloadSeconds = 2.5f;
+        [Tooltip("명중 피해 (미사일 한 발. 효율과 무관)")] public float damage = 300f;
         [Tooltip("미사일 속도 (m/s). 가장 빠른 소형 운석 낙하 속도(45)보다 충분히 빨라야 따라잡는다")] [Min(0.1f)] public float missileSpeed = 250f;
         [Tooltip("유도 회전 속도 (도/초): 표적 방향으로 비행 방향을 돌릴 수 있는 최대 각속도. 표적 방향으로 곧장 향하는 단순 추격이라 가까운 거리에서 표적이 옆으로 빠르게 지나가면 이 값이 모자라 놓친다")] [Min(0f)] public float turnSpeedDeg = 360f;
         [Tooltip("수명 (초). 표적을 잃어도 직진하다가 이 시간이 지나면 사라진다")] [Min(0.1f)] public float missileLifetime = 8f;
         [Tooltip("명중 판정 여유 (m): 명중 구 = 운석 반지름 + 이 값. 이동 구간(선분)과 이 구의 최소 거리로 판정해서 저프레임에서도 뚫고 지나가지 않는다")] [Min(0f)] public float hitMargin = 0.5f;
+        [Min(0)] public float groundLoftMinDistance = 200f, groundCruiseHeight = 250f;
+        [Min(.1f)] public float groundFlightSpeed = 600f, groundLifetime = 90f;
         public TurretTargetMode defaultTargetMode = TurretTargetMode.Nearest;
     }
 
@@ -404,8 +403,9 @@ namespace ProjectMeteor
     public class LaserConfig
     {
         [Tooltip("빔을 유지하는 동안(사거리 안 표적이 있는 동안)의 전력 소비량. 표적이 없으면 0")] public float energyConsumption = 18f;
-        [Tooltip("사거리 (m)")] public float range = 600f;
-        [Tooltip("초당 피해 (전력 효율 100% 기준. 실제 초당 피해 = 이 값 x 효율)")] public float damagePerSecond = 40f;
+        [Tooltip("운석·하강 침공선 사거리 (m)")] public float range = 600f;
+        [Tooltip("적 병력·둥지 사거리 (m)")][Min(0)] public float groundRange = 200f;
+        [Tooltip("초당 피해 (전력 효율 100% 기준. 실제 초당 피해 = 이 값 x 효율)")] public float damagePerSecond = 90f;
         [Tooltip("빔 굵기 (m, 시각 효과)")] [Min(0.01f)] public float beamWidth = 0.3f;
         [Tooltip("빔이 닿은 지점에 스파크를 내는 간격 (초, 시각 효과)")] [Min(0.02f)] public float sparkIntervalSeconds = 0.1f;
         public TurretTargetMode defaultTargetMode = TurretTargetMode.Nearest;

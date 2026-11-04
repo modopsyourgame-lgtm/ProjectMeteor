@@ -16,6 +16,9 @@ namespace ProjectMeteor
         bool configured, ended, registered;
         Vector3 previousPosition, velocity;
         IHealthTarget target;
+        bool holdingContact, repositioning;
+        double contactSeconds;
+        int perimeterSign;
 
         public EnemyKind Archetype { get; private set; }
         public CelestialBody Body => body;
@@ -71,6 +74,7 @@ namespace ProjectMeteor
             configured = gm != null && body != null; ended = !configured;
             if (!configured) return;
             health = MaxHealth; AttackCount = 0; target = null; retargetRemaining = 0; attackRemaining = 0; velocity = Vector3.zero;
+            ResetContact();
             hitCollider = GetComponent<Collider>();
             Mover = GetComponent<SurfaceMover>();
             if (Mover == null) Mover = gameObject.AddComponent<SurfaceMover>();
@@ -119,7 +123,8 @@ namespace ProjectMeteor
             {
                 IHealthTarget previous = target;
                 target = ChooseTarget();
-                if (target != null)
+                if (!ReferenceEquals(previous,target)) ResetContact();
+                if (target != null && !repositioning)
                 {
                     Vector3 direction = body.transform.InverseTransformPoint(HealthPosition(target)).normalized;
                     float stop = Archetype == EnemyKind.Drone ? 0 : Footprint(target) + AgentRadius + NonNegative(gm.Config.nav.clearance);
@@ -129,9 +134,14 @@ namespace ProjectMeteor
                 retargetRemaining = retargetRemaining <= 0 ? retargetInterval + retargetRemaining % retargetInterval : retargetInterval;
             }
             if (!Valid(target)) { attackRemaining = Mathf.Max(0, attackRemaining - h); return; }
-            if (!WithinAttackRange(target)) Mover.SimStep(h);
+            if (!WithinAttackRange(target) || repositioning) Mover.SimStep(h);
+            if (repositioning && Mover.Reached) repositioning = false;
             attackRemaining -= h;
-            if (!Valid(target) || !WithinAttackRange(target)) { attackRemaining = Mathf.Max(0, attackRemaining); return; }
+            if (!Valid(target) || !WithinAttackRange(target))
+            {
+                holdingContact = false; contactSeconds = 0; attackRemaining = Mathf.Max(0, attackRemaining); return;
+            }
+            if (holdingContact) contactSeconds += h;
             float interval = Positive(Settings.attackInterval);
             while (attackRemaining <= 0 && gm.State == GameState.Playing && IsPresent && Valid(target) && WithinAttackRange(target))
             {
@@ -155,6 +165,39 @@ namespace ProjectMeteor
                     handler(new EnemyAttackTrace(gm, this, attacked, body, Mover.LocalDirection, gm.PlayTime,
                         h, requested, AttackCount, beforeKnown && afterKnown, before, after, stateBefore, gm.State));
                 }
+                if (Melee && target is Building building && building.IsAlive && gm.State == GameState.Playing)
+                {
+                    holdingContact = true;
+                    float delay = gm.Config.enemy.meleeRepositionDelay;
+                    if (!repositioning && delay > 0 && contactSeconds >= delay) StepAround(building);
+                }
+            }
+        }
+
+        void ResetContact()
+        {
+            holdingContact = repositioning = false;
+            contactSeconds = 0; perimeterSign = 1;
+        }
+
+        void StepAround(Building building)
+        {
+            float range = NonNegative(Settings.attackRange), clearance = NonNegative(gm.Config.nav.clearance);
+            float step = NonNegative(gm.Config.enemy.meleeRepositionStep);
+            if (step <= 0 || range <= clearance + 2 * Mover.ArrivalTolerance) return;
+            float radius = building.FootprintRadius + AgentRadius + (range + clearance) * .5f;
+            if (!(radius > 0 && radius < Mathf.PI * body.Radius)) return;
+            Vector3 center = body.transform.InverseTransformPoint(HealthPosition(building)).normalized;
+            Vector3 outward = SurfaceNav.TangentToward(center,Mover.LocalDirection,Vector3.forward);
+            float angle = Mathf.Min(step / radius,Mathf.PI) * Mathf.Rad2Deg;
+            for (int attempt=0; attempt<2; attempt++)
+            {
+                int sign = attempt == 0 ? perimeterSign : -perimeterSign;
+                Vector3 next = center, heading = Quaternion.AngleAxis(sign * angle,center) * outward;
+                SurfaceNav.Advance(ref next,ref heading,radius,body.Radius);
+                if (!Mover.TrySetClearWaypoint(next)) continue;
+                perimeterSign = sign; repositioning = true;
+                return;
             }
         }
 

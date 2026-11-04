@@ -6,6 +6,18 @@ namespace ProjectMeteor
     /// <summary>천체 지표, double 월드 좌표와 축소한 지도 좌표 사이의 순수 기하.</summary>
     public static class MapMath
     {
+        // Body-local forward defines the prime meridian. At the poles longitude is conventionally zero.
+        public static Vector2 LatitudeLongitude(Vector3 direction, Vector3 northAxis)
+        {
+            Vector3 north = northAxis.normalized, point = direction.normalized;
+            Vector3 meridian = Vector3.ProjectOnPlane(Vector3.forward, north);
+            if (meridian.sqrMagnitude < 1e-8f) meridian = Vector3.ProjectOnPlane(Vector3.right, north);
+            meridian.Normalize();
+            float x = Vector3.Dot(point, meridian), y = Vector3.Dot(point, Vector3.Cross(north, meridian));
+            float latitude = Mathf.Atan2(Vector3.Dot(point, north), Mathf.Sqrt(x * x + y * y)) * Mathf.Rad2Deg;
+            float longitude = x*x + y*y < 1e-12f ? 0 : Mathf.Atan2(y, x) * Mathf.Rad2Deg;
+            return new Vector2(latitude, longitude);
+        }
         static void RequirePoint(DVec3 point, string parameter)
         {
             if (!CompassMath.Finite(point)) throw new ArgumentException("좌표는 유한해야 합니다", parameter);

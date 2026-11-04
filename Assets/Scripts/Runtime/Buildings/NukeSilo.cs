@@ -13,11 +13,10 @@ namespace ProjectMeteor
         Quaternion leftRest, rightRest;
         bool restCaptured;
         GameObject round;
-        readonly NukeTargeting targeting = new NukeTargeting();
-        NukeAim aim;
+        CelestialBody targetBody;
+        Vector3 targetDirection;
         double reload, warning;
-        float refresh, notice;
-        bool initialized, automatic;
+        float notice;
         static readonly NukeConfig Defaults = new NukeConfig();
 
         public override BuildingKind Kind => BuildingKind.NukeSilo;
@@ -42,39 +41,60 @@ namespace ProjectMeteor
         public NukeState State { get; private set; }
         public float ReloadRemaining => (float)System.Math.Max(0, reload);
         public float WarningRemaining => (float)System.Math.Max(0, warning);
-        public bool Automatic { get { Initialize(); return automatic; } }
         public int LaunchCount { get; private set; }
-        public int CandidateCount => aim.Count;
-        public int CandidateScore => aim.Score;
         public NukeWarhead LastWarhead { get; private set; }
         public Missile FlyingMissile => round != null ? round.GetComponent<Missile>() : null;
 
-        void Start() { Initialize(); EnsureRound(); }
+        void Start() => EnsureRound();
         void Update()
         {
             if (SimulationLoop.IsDriving) return; // 5차 1단계: 시간 배속 중에는 SimulationLoop 가 하위 스텝마다 Tick 을 부른다
             Tick(Time.deltaTime);
         }
 
-        void Initialize()
+        static bool ValidDirection(Vector3 local) => CompassMath.Finite(local) && local.sqrMagnitude > 1e-10f &&
+            SurfaceNav.Finite(local.sqrMagnitude);
+
+        public double FlightSecondsTo(CelestialBody body, Vector3 localDirection)
         {
-            if (initialized) return;
-            initialized = true;
-            automatic = Settings.automaticByDefault;
+            if (body == null || launchSocket == null || !(Settings.missileSpeed > 0f) || !ValidDirection(localDirection))
+                return double.PositiveInfinity;
+            Vector3 stowed = launchSocket.position - launchSocket.forward * Settings.stowDepth;
+            Vector3 exit = transform.position + transform.up * Settings.safeExitHeight;
+            double travel = Vector3.Distance(stowed, exit) + SurfaceFlightPath.Distance(body.transform.InverseTransformPoint(exit),
+                localDirection.normalized * body.Radius, body.Radius + Mathf.Max(0f, Settings.cruiseHeight));
+            return travel / Settings.missileSpeed;
         }
 
-        public void ToggleAutomatic()
+        public bool CanOrderStrike(CelestialBody body, Vector3 localDirection, out string reason)
         {
-            Initialize();
-            automatic = !automatic;
-            if (!automatic && State == NukeState.Warning) CancelWarning();
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.State != GameState.Playing || IsDestroyed || !isActiveAndEnabled) reason = "사일로 사용 불가";
+            else if (body == null || body != gm.Planet || !ValidDirection(localDirection)) reason = "행성 표면 좌표를 선택하세요";
+            else if (State != NukeState.Idle || reload > 0) reason = "경보·발사·재장전 중";
+            else if (!(PowerSatisfaction > 0)) reason = "사일로 전력 부족";
+            else if (launchSocket == null || gm.Catalog == null || gm.Catalog.nukeMissilePrefab == null) reason = "발사할 탄두가 없습니다";
+            else if (!gm.Wallet.CanAfford(new ResourceCost(0, Settings.warheadCost))) reason = "핵탄두 광석 부족";
+            else if (!(FlightSecondsTo(body, localDirection) <= Settings.missileLifetime)) reason = "설정된 탄두 수명 안에 도달할 수 없습니다";
+            else { reason = null; return true; }
+            return false;
+        }
+
+        public bool TryOrderStrike(CelestialBody body, Vector3 localDirection, out string reason)
+        {
+            if (!CanOrderStrike(body, localDirection, out reason)) return false;
+            if (EnsureRound() == null || FlyingMissile == null) { reason = "발사할 탄두가 없습니다"; return false; }
+            targetBody = body;
+            targetDirection = localDirection.normalized;
+            warning = Mathf.Max(0f, Settings.warningSeconds);
+            State = NukeState.Warning;
+            return true;
         }
 
         public void Tick(float dt)
         {
             var gm = GameManager.Instance;
             if (gm == null || gm.State != GameState.Playing || IsDestroyed) return;
-            Initialize();
             dt = Mathf.Max(0, dt);
             notice = Mathf.Max(0, notice - dt);
             reload = System.Math.Max(0, reload - dt * PowerSatisfaction);
@@ -91,8 +111,7 @@ namespace ProjectMeteor
             }
             if (State == NukeState.Warning)
             {
-                if (!automatic || PowerSatisfaction <= 0 ||
-                    !targeting.TrySelect(LaunchSocket.position, Settings, WarningRemaining, out aim))
+                if (PowerSatisfaction <= 0 || targetBody == null)
                 {
                     CancelWarning(); CloseHatches(dt); return;
                 }
@@ -100,7 +119,7 @@ namespace ProjectMeteor
                 SetHatchOpen(Settings.warningSeconds > 0 ? 1 - WarningRemaining / Settings.warningSeconds : 1);
                 if (warning > 0) return;
                 // 경보 동안 사라지거나 자원이 다른 곳에 쓰였을 수 있다. 발사 직전에 다시 검증하고 한 번만 결제한다.
-                if (!targeting.TrySelect(LaunchSocket.position, Settings, 0, out aim)) { CancelWarning(); return; }
+                if (!(FlightSecondsTo(targetBody, targetDirection) <= Settings.missileLifetime)) { CancelWarning(); return; }
                 if (EnsureRound() == null || FlyingMissile == null) { CancelWarning(); return; }
                 if (!gm.Wallet.TrySpend(new ResourceCost(0, Settings.warheadCost))) { NotifyInsufficient(gm); CancelWarning(); return; }
                 Launch();
@@ -108,14 +127,6 @@ namespace ProjectMeteor
             }
             CloseHatches(dt);
             EnsureRound();
-            if (!automatic || round == null || PowerSatisfaction <= 0) return;
-            refresh -= dt;
-            if (refresh > 0) return;
-            refresh = Mathf.Max(.01f, Settings.targetRefreshSeconds);
-            if (!targeting.TrySelect(LaunchSocket.position, Settings, Settings.warningSeconds, out aim)) return;
-            if (!gm.Wallet.CanAfford(new ResourceCost(0, Settings.warheadCost))) { NotifyInsufficient(gm); return; }
-            State = NukeState.Warning;
-            warning = Mathf.Max(0, Settings.warningSeconds);
         }
 
         void Launch()
@@ -126,7 +137,7 @@ namespace ProjectMeteor
             SetHatchOpen(1);
             LaunchCount++;
             reload = Mathf.Max(0, Settings.reloadSeconds);
-            LastWarhead = new NukeWarhead(this, aim);
+            LastWarhead = new NukeWarhead(this, targetBody, targetDirection);
             // 이탈 중에도 천체의 움직임을 따라 발사관과 나란히 이동한다. 안전 이탈 뒤 부모를 뗀다.
             prepared.transform.SetParent(Body != null ? Body.transform : null, true);
             var missile = prepared.GetComponent<Missile>();
@@ -139,7 +150,7 @@ namespace ProjectMeteor
 
         void CancelWarning()
         {
-            State = NukeState.Idle; warning = 0; aim = default; refresh = 0;
+            State = NukeState.Idle; warning = 0; targetBody = null;
         }
 
         void CloseHatches(float dt) => SetHatchOpen(Mathf.MoveTowards(HatchOpen01, 0, Settings.hatchCloseSeconds > 0 ? dt / Settings.hatchCloseSeconds : 1));

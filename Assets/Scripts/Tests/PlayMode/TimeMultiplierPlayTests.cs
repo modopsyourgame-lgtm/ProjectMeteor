@@ -124,7 +124,7 @@ namespace ProjectMeteor.Tests
 
             Assert.AreEqual(3, x64.CountEnds(SimEndKind.ShotDown), "소 · 중 · 대 운석 모두 격추: " + x64.Describe());
             Assert.AreEqual(0, x64.MeteorImpacts, "64배에서도 미사일이 표적을 건너뛰지 않아 운석이 지표에 닿지 않는다");
-            Assert.AreEqual(7, x64.MissileHits, "명중은 필요한 소 1 + 중 2(120 -> 20 -> 0) + 대 4 = 7발과 정확히 같다 (표적이 먼저 죽어 놓친 미사일은 명중이 아니다): " + x64.Describe());
+            Assert.AreEqual(4, x64.MissileHits, "명중은 필요한 소 1 + 중 1 + 대 2(400 → 100 → 0) = 4발과 정확히 같다 (표적이 먼저 죽어 놓친 미사일은 명중이 아니다): " + x64.Describe());
             int checkedHits = 0;
             for (int i = 0; i < x64.Missiles.Count; i++)
             {
@@ -134,7 +134,7 @@ namespace ProjectMeteor.Tests
                 Assert.LessOrEqual(m.ClosestApproach, m.HitRadius, "미사일 " + i + ": 명중한 미사일은 판정 구 안으로 들어왔다 (건너뛰지 않았다)");
                 checkedHits++;
             }
-            Assert.AreEqual(7, checkedHits);
+            Assert.AreEqual(4, checkedHits);
             Assert.AreEqual(t[0].Launchers[0].Launched, x64.Launchers[0].Launched);
             Metric.Log("시간 배속 S2 미사일 발사대 + 레이더 vs 운석 3개: " + x64.Describe() + " / 발사 시각 · 명중 시각 · 최근접 거리 · 명중점이 x1 · x8 · x64 에서 같다 (" + SimCompare.Deviation(t[0], x64) + ")");
         }
@@ -150,9 +150,9 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(MeteorSize.Small, x64.Ends[1].Size);
             Assert.AreEqual(MeteorSize.Medium, x64.Ends[2].Size);
             Assert.AreEqual(MeteorSize.Large, x64.Ends[3].Size);
-            // 1/60초 틱에서 소형(체력 25)은 38틱(37.5 올림)에 죽는다 (LaserPlayTests 와 같은 기준). 대형까지 합쳐 약 14.27초
-            Assert.AreEqual(38 * Dt, x64.Ends[0].Time, 2 * Dt, "첫 격추 시각");
-            Assert.AreEqual(14.2667, x64.Ends[3].Time, 0.2, "마지막(대형) 격추 시각");
+            // 1/60초 틱에서 소형(체력 25)은 17틱(25÷1.5 올림)에 죽는다. 전체 17+17+80+267=381틱, 6.35초
+            Assert.AreEqual(17 * Dt, x64.Ends[0].Time, 2 * Dt, "첫 격추 시각");
+            Assert.AreEqual(6.35, x64.Ends[3].Time, 0.2, "마지막(대형) 격추 시각");
             Assert.That(x64.TotalLaserDamage, Is.InRange(569.0, 574.0), "누적 피해 = 체력 합 570 + 틱마다의 초과분");
             Assert.AreEqual(x1.TotalLaserDamage, x64.TotalLaserDamage);
             Assert.AreEqual(x1.DebrisCount, x64.DebrisCount, "격추한 운석마다 파편");
@@ -426,10 +426,10 @@ namespace ProjectMeteor.Tests
 
             Assert.AreEqual(4, fine.CountEnds(SimEndKind.ShotDown));
             Assert.AreEqual(4, coarse.CountEnds(SimEndKind.ShotDown), "느리지만 결국 다 죽는다: " + coarse.Describe());
-            Assert.AreEqual(64f / 60f, coarse.Ends[0].Time, 1e-4, "소형이 첫 틱(1.0667초)에야 죽는다 (잘게 나누면 38틱 = 0.6333초)");
+            Assert.AreEqual(64f / 60f, coarse.Ends[0].Time, 1e-4, "소형이 첫 틱(1.0667초)에야 죽는다 (잘게 나누면 17틱 = 0.2833초)");
             Assert.Greater(coarse.Ends[0].Time, fine.Ends[0].Time * 1.5, "레이저 격추가 늦다");
             Assert.Greater(coarse.Ends[3].Time, fine.Ends[3].Time + 0.5, "마지막 격추도 늦다");
-            // 틱마다 42.7 피해를 한꺼번에 주니 죽는 틱의 초과분이 낭비된다: 잘게는 약 571, 거친 것은 15틱 x 42.67 = 640
+            // 거친 틱은 96 피해씩 입혀 마지막 타격의 초과분이 늘어난다
             Assert.Greater(coarse.TotalLaserDamage, fine.TotalLaserDamage + 40.0, "초과 피해(낭비)가 늘었다");
             Metric.Log("시간 배속 음성 대조군(레이저): 첫 격추 거친 " + Grid(coarse.Ends[0].Time) + "초 / 잘게 " + Grid(fine.Ends[0].Time) + "초, 마지막 격추 " + Grid(coarse.Ends[3].Time) + "초 / " + Grid(fine.Ends[3].Time) + "초, 누적 피해 " + coarse.TotalLaserDamage.ToString("F1", CultureInfo.InvariantCulture) + " / " + fine.TotalLaserDamage.ToString("F1", CultureInfo.InvariantCulture));
         }
@@ -1111,7 +1111,7 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(t.Turrets[i].Shots, t.Turrets[i].ShotTimes.Count, "포탑 " + i + ": 프레임 표본이 모든 발사를 적었다");
             }
             Assert.Greater(t.Turrets[1].Shots, 60, "마당 포탑은 죽지 않는 표적에 초당 12발씩 약 11초 (조준 지연과 발사 간격 올림을 넉넉히 빼고): " + why);
-            Assert.Greater(t.TotalLaserDamage, 200.0, "레이저는 초당 40 의 피해를 계속 준다: " + why);
+            Assert.Greater(t.TotalLaserDamage, 200.0, "레이저는 초당 90 의 피해를 계속 준다: " + why);
             Assert.GreaterOrEqual(t.Launchers[0].Launched, 3, "발사대는 3초마다 쏜다 (약 4발): " + why);
             int launcherHits = t.Missiles.FindAll(m => m.HadTarget && m.Outcome == MissileOutcome.Hit).Count;
             Assert.GreaterOrEqual(launcherHits, 2, "발사대 미사일이 죽지 않는 표적에 명중했다: " + why);
