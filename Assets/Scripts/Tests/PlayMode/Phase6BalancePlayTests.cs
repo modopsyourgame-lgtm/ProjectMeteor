@@ -44,7 +44,7 @@ namespace ProjectMeteor.Tests
             gm.Dev.LockForAutomation();
             Assert.IsFalse(gm.Dev.Available); Assert.IsFalse(gm.Dev.FlightEnabled); Assert.IsFalse(gm.Dev.InfiniteResourcesEnabled);
             Assert.IsFalse(gm.Dev.TrySetFlight(true)); Assert.IsFalse(gm.Dev.TrySetInfiniteResources(true));
-            Assert.AreEqual(36, gm.Config.schemaVersion, "new default remeasurement; historical pre-price R2 CSV and source remain archived");
+            Assert.AreEqual(37, gm.Config.schemaVersion, "new default remeasurement; historical pre-price R2 CSV and source remain archived");
             Assert.AreEqual(new ResourceCost(250, 434), gm.Wallet.Balance);
             Assert.AreEqual(new ResourceCost(217, 651), gm.Buildings.CostOf(BuildingKind.Turret));
             Assert.AreEqual(30, gm.Inventory.StorageCount); Assert.AreEqual(9, gm.Inventory.HotbarCount);
@@ -90,7 +90,7 @@ namespace ProjectMeteor.Tests
             yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(GameSceneDecor.GameScenePath, new LoadSceneParameters(LoadSceneMode.Single));
             yield return null;
             gm = GameManager.Instance; GameInput.Source = input; gm.Dev.LockForAutomation(); gm.CursorLockEnabled = false;
-            Assert.AreEqual(36, gm.Config.schemaVersion); Assert.AreEqual(new ResourceCost(250, 434), gm.Wallet.Balance);
+            Assert.AreEqual(37, gm.Config.schemaVersion); Assert.AreEqual(new ResourceCost(250, 434), gm.Wallet.Balance);
             Assert.AreEqual(30, gm.Inventory.StorageCount); Assert.AreEqual(9, gm.Inventory.HotbarCount);
             Assert.IsTrue(gm.Waves.Running && gm.Enemies.Running && gm.Invasions.Running && gm.Resources.isActiveAndEnabled);
             string configBefore = JsonUtility.ToJson(gm.Config);
@@ -220,6 +220,79 @@ namespace ProjectMeteor.Tests
             }
             Assert.Less(frames, 10000); Assert.AreEqual(totalGameSeconds, elapsed, "binary boundary budgets are consumed exactly, without a permissive time tolerance");
             return frames;
+        }
+
+        [TestCase(1739.99999998976, 1740, 1800, 1, 1800, .0625f)]
+        [TestCase(1740d, 1740, 1800, 1, 1800, .0625f)]
+        [TestCase(1740.46875, 1740, 1800, 1, 1800, .0625f)]
+        [TestCase(359.9999999451, 360, 1800, 1, 420, .0625f)]
+        [TestCase(1739.96875, 1740, 1800, 0, 1740, .00390625f)]
+        [TestCase(1799.96875, 1800, 1800, 0, 1800, .00390625f)]
+        [TestCase(1799.99999995, 1800, 1800, 0, 1800, 0f)]
+        public void DueMinuteAtTickEntryIsRecordedOnceBeforePlanningTheNextActualFrame(double now,
+            int previousMinuteBoundary, int deadline, int expectedRows, int expectedNext, float expectedCapture)
+        {
+            int next = previousMinuteBoundary, rows = 0;
+            void Record(int minute)
+            {
+                Assert.AreEqual(previousMinuteBoundary / 60, minute);
+                rows++;
+            }
+            bool needsFrame = Phase6HarvestBot.TryPlanInputFrame(now, deadline, ref next, 8, 1f / 16, Record, out float capture);
+            Assert.AreEqual(expectedRows, rows); Assert.AreEqual(expectedNext, next);
+            Assert.AreEqual(expectedCapture, capture); Assert.AreEqual(expectedCapture > 0f, needsFrame);
+            if (!needsFrame) return; // The 1800-second deadline uses the pre-existing one-microsecond finish test.
+            Assert.AreEqual(true, Phase6HarvestBot.TryPlanInputFrame(now, deadline, ref next, 8, 1f / 16, Record, out float again));
+            Assert.AreEqual(expectedRows, rows); Assert.AreEqual(capture, again);
+            SimStepPlan plan = SimStepPlans.Compute(capture, 8, 1f / 60, 128, false);
+            Assert.AreEqual(0f, plan.DroppedSeconds);
+            Assert.AreEqual(capture * 8, plan.SimulatedSeconds);
+            Assert.LessOrEqual(plan.StepSeconds, 1f / 60 + 1e-7f);
+            Assert.LessOrEqual(now + plan.SimulatedSeconds, deadline);
+        }
+
+        [UnityTest]
+        public IEnumerator CaptureClock_MinuteRemainderProbeAndCorrectedBinaryFrame_ReadBackTheUnityClock()
+        {
+            // This probe creates no GameManager or simulated world. Preserve the exact native capture clock.
+            var previous = Time.captureDeltaTimeRational;
+            float oldScale = Time.timeScale;
+            try
+            {
+                Time.timeScale = 1;
+                const double before = 1739.99999998976;
+                float oldRequest = Phase6HarvestBot.CaptureWithinBoundary(1f / 16, 1740 - before, 8);
+                Assert.That(oldRequest, Is.GreaterThan(0f).And.LessThan(2e-9f));
+                Time.captureDeltaTime = oldRequest;
+                float oldReadback = Time.captureDeltaTime;
+                var oldNative = Time.captureDeltaTimeRational;
+                long oldTicks = oldNative.Count;
+                yield return null;
+                float oldFrame = Time.deltaTime;
+                Time.captureDeltaTime = 0;
+                float zeroReadback = Time.captureDeltaTime;
+                long zeroTicks = Time.captureDeltaTimeRational.Count;
+                Assert.AreEqual(0f, zeroReadback); Assert.AreEqual(0L, zeroTicks);
+                yield return null;
+                float freeFrame = Time.deltaTime;
+                int next = 1740, writtenMinute = -1;
+                Assert.IsTrue(Phase6HarvestBot.TryPlanInputFrame(before, 1800, ref next, 8,
+                    1f / 16, minute => writtenMinute = minute, out float selected));
+                Assert.AreEqual(29, writtenMinute); Assert.AreEqual(1800, next);
+                Time.captureDeltaTime = selected;
+                float fixedReadback = Time.captureDeltaTime;
+                long fixedTicks = Time.captureDeltaTimeRational.Count;
+                yield return null;
+                float fixedFrame = Time.deltaTime;
+                Metric.Log(FormattableString.Invariant($"[P8CAPTURE] source=R3_reconstructed before={before:R} oldRequest={oldRequest:R} oldReadback={oldReadback:R} oldTicks={oldTicks} rate={oldNative.Ticks.Numerator}/{oldNative.Ticks.Denominator} oldFrame={oldFrame:R} zeroReadback={zeroReadback:R} zeroTicks={zeroTicks} freeFrame={freeFrame:R} corrected={selected:R} correctedReadback={fixedReadback:R} correctedTicks={fixedTicks} correctedFrame={fixedFrame:R}"));
+                Assert.Greater(freeFrame, 0f); Assert.Greater(fixedTicks, 0L);
+                Assert.AreEqual(1f / 16, selected); Assert.AreEqual(selected, fixedReadback);
+                Assert.AreEqual(selected, fixedFrame);
+                SimStepPlan plan = SimStepPlans.Compute(fixedFrame, 8, 1f / 60, 128, false);
+                Assert.AreEqual(.5f, plan.SimulatedSeconds); Assert.AreEqual(0f, plan.DroppedSeconds);
+                Assert.LessOrEqual(plan.StepSeconds, 1f / 60 + 1e-7f);
+            }
+            finally { Time.captureDeltaTimeRational = previous; Time.timeScale = oldScale; }
         }
 
         [Test]

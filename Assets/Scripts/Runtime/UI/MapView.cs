@@ -15,7 +15,7 @@ namespace ProjectMeteor
         sealed class BodyRow { public CelestialBody Body; public Transform Visual; public LineRenderer Orbit; public Vector3[] Points; public RectTransform Badge; }
         sealed class Pin
         {
-            public int Id; public Building Building; public Transform Anchor; public RectTransform Icon; public Text Label, ListLabel;
+            public int Id; public Building Building; public Nest Nest; public Transform Anchor; public RectTransform Icon; public Text Label, ListLabel;
             public string Prefix; public int LastDistance = int.MinValue; public bool Seen;
         }
         readonly GameManager gm;
@@ -23,6 +23,7 @@ namespace ProjectMeteor
         readonly MapConfig cfg;
         readonly List<BodyRow> bodies = new List<BodyRow>();
         readonly List<Pin> users = new List<Pin>(), buildings = new List<Pin>();
+        readonly List<Pin> nests = new List<Pin>();
         readonly RectTransform veil, listContent;
         readonly RawImage image;
         readonly Text hint;
@@ -56,6 +57,12 @@ namespace ProjectMeteor
         public Transform BodyVisual(CelestialBody body) { for (int i = 0; i < bodies.Count; i++) if (bodies[i].Body == body) return bodies[i].Visual; return null; }
         public Transform MarkerVisual(int id) { for (int i = 0; i < users.Count; i++) if (users[i].Id == id) return users[i].Anchor; return null; }
         public RectTransform MarkerIcon(int id) { for (int i = 0; i < users.Count; i++) if (users[i].Id == id) return users[i].Icon; return null; }
+        public RectTransform NestIcon(Nest nest)
+        {
+            if (nest == null) return null;
+            for (int i = 0; i < nests.Count; i++) if (nests[i].Nest == nest) return nests[i].Icon;
+            return null;
+        }
         public Transform BuildingVisual(Building building) { for (int i = 0; i < buildings.Count; i++) if (buildings[i].Building == building) return buildings[i].Anchor; return null; }
         public Text MarkerListLabel(int id) { for (int i = 0; i < users.Count; i++) if (users[i].Id == id) return users[i].ListLabel; return null; }
 
@@ -286,6 +293,7 @@ namespace ProjectMeteor
                 pin.ListLabel.gameObject.SetActive(true); pin.ListLabel.rectTransform.anchoredPosition = new Vector2(0, -i * cfg.padding * 2);
             }
             listContent.sizeDelta = new Vector2(cfg.listWidth, entries.Count * cfg.padding * 2);
+            RefreshNests(observer, origin, unit);
             for (int i = 0; i < users.Count; i++) if (!users[i].Seen) { ShowPin(users[i], false); users[i].ListLabel.gameObject.SetActive(false); }
             for (int i = 0; i < buildings.Count; i++) buildings[i].Seen = false;
             for (int i = 0; i < Building.All.Count; i++)
@@ -308,6 +316,33 @@ namespace ProjectMeteor
         bool Visible(CelestialBody body, Vector3 point)
         {
             Transform model = BodyVisual(body); return model != null && Vector3.Dot(-Camera.transform.forward, point - model.position) >= 0;
+        }
+        void RefreshNests(MapObserver observer, DVec3 origin, double unit)
+        {
+            int count = 0;
+            var found = Nest.Discovered;
+            for (int i = 0; i < found.Count; i++)
+            {
+                Nest nest = found[i];
+                if (nest.Body != gm.Planet) continue;
+                if (count == nests.Count)
+                {
+                    Pin created = CreatePin("Discovered nest", UiKit.Warn, false);
+                    created.Prefix = "둥지 ";
+                    nests.Add(created);
+                }
+                Pin pin = nests[count++];
+                pin.Nest = nest;
+                pin.Anchor.position = MapMath.ToMap(MapMath.SurfacePoint(nest.Body.CenterExact,
+                    nest.Body.transform.rotation, nest.Body.Radius, nest.LocalDirection), origin, Quaternion.identity, unit);
+                Distance(pin, MapController.DistanceTo(observer, nest.Body, nest.LocalDirection));
+                ShowPin(pin, Visible(nest.Body, pin.Anchor.position));
+            }
+            for (int i = count; i < nests.Count; i++)
+            {
+                nests[i].Nest = null;
+                if (nests[i].Icon.gameObject.activeSelf) nests[i].Icon.gameObject.SetActive(false);
+            }
         }
         void Distance(Pin pin, double distance)
         {

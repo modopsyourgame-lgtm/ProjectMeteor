@@ -28,6 +28,8 @@ MonoBehaviour:
   nukeMissilePrefab: {fileID: 7604972779560962506, guid: f91e9a06c43d41a4e975e470a3882382, type: 3}
   nukeSiren: {fileID: 8300000, guid: 4f5481871a642a24f8b85fec71ee9996, type: 3}
   nukeExplosion: {fileID: 8300000, guid: ccccd06c8abba38439770ba3e9c44fd4, type: 3}
+  pistolHit: {fileID: 8300000, guid: ab1db715e92855043bb098db1c7040ad, type: 3}
+  pistolKill: {fileID: 8300000, guid: 7ebbfc823f31bcf41a9671dbd314cca5, type: 3}
   nukeCloudMaterial: {fileID: 2100000, guid: 04c715c3c8923e84ba7ce3a22afd1e18, type: 2}
   radarPrefab: {fileID: 8511871117679454932, guid: a09fa1bbb7b47be42bfd1b8aec1ec772, type: 3}
   impactMarkerPrefab: {fileID: 3888625314277765662, guid: c14d0becbf280c54bbb69e64fd7c674e, type: 3}

@@ -87,6 +87,37 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
+        public void BuiltNestKeepsItsFootprintAndHitVolumeAndShowsARaisedMound()
+        {
+            var config = AssetDatabase.LoadAssetAtPath<GameConfig>("Assets/Settings/GameConfig.asset");
+            var catalog = AssetDatabase.LoadAssetAtPath<PrefabCatalog>("Assets/Settings/PrefabCatalog.asset");
+            Transform root = catalog.nestPrefab.transform;
+            float radius = config.nest.footprintRadius;
+            SphereCollider hit = root.GetComponent<SphereCollider>();
+            Assert.AreEqual(radius, hit.radius);
+            Assert.AreEqual(Vector3.up * (radius * .5f), hit.center);
+            Assert.AreEqual(1, root.GetComponentsInChildren<Collider>().Length);
+            float top = 0, furthestSquared = 0;
+            foreach (MeshFilter mesh in root.GetComponentsInChildren<MeshFilter>())
+            {
+                foreach (Vector3 vertex in mesh.sharedMesh.vertices)
+                {
+                    Vector3 local = root.InverseTransformPoint(mesh.transform.TransformPoint(vertex));
+                    top = Mathf.Max(top, local.y);
+                    furthestSquared = Mathf.Max(furthestSquared, local.x * local.x + local.z * local.z);
+                }
+            }
+            Assert.Greater(top, radius, "taller than the old 3m oval");
+            Assert.LessOrEqual(top, hit.center.y + radius);
+            Assert.LessOrEqual(furthestSquared, radius * radius);
+            Color shell = root.Find("Base").GetComponent<MeshRenderer>().sharedMaterial.GetColor("_BaseColor");
+            Color entrance = root.Find("Entrance").GetComponent<MeshRenderer>().sharedMaterial.GetColor("_BaseColor");
+            Assert.Greater(shell.b, shell.r);
+            Assert.Greater(shell.r, shell.g);
+            Assert.Less(entrance.maxColorComponent, shell.maxColorComponent);
+        }
+
+        [Test]
         public void BuiltAssetsContainEveryActorAndExplicitStartupFlags()
         {
             GameConfig c = AssetDatabase.LoadAssetAtPath<GameConfig>("Assets/Settings/GameConfig.asset");

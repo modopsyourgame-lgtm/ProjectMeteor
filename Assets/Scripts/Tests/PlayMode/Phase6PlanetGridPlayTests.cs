@@ -29,7 +29,7 @@ namespace ProjectMeteor.Tests
 
         void Create()
         {
-            world = TestWorld.Create(terrain: true);
+            world = TestWorld.Create(c => c.devTools.showPlanetGrid = true, terrain: true);
             world.Planet.RotationSpeedDeg = 0;
             GameInput.Source = new FakeInput(); world.Gm.Dev.LockForAutomation();
             camera = world.CreateCamera();
@@ -183,6 +183,57 @@ namespace ProjectMeteor.Tests
             Assert.AreSame(custom, surface.RuntimeMaterial.GetTexture("_EmissionMap"));
             AssertRgb(new Color(.7f, .8f, 1.2f), surface.RuntimeMaterial.GetColor("_EmissionColor"));
             Assert.AreEqual(builds, surface.GridMaskBuildCount); Assert.AreSame(custom, source.GetTexture("_EmissionMap"));
+        }
+
+        [Test]
+        public void DefaultGridIsOffAndSettingsButtonTogglesBothLayersWithoutEditingTheAsset()
+        {
+            world = TestWorld.Create(terrain: true);
+            surface = world.Planet.Surface;
+            surface.RefreshGridVisuals();
+            Material runtime = surface.RuntimeMaterial;
+            Assert.IsFalse(world.Config.devTools.showPlanetGrid);
+            Assert.IsFalse(world.Gm.Dev.PlanetGridEnabled);
+            Assert.IsNull(surface.GridMask, "the default view does not allocate the development texture");
+            AssertRgb(Color.black, runtime.GetColor("_EmissionColor"));
+            Assert.IsFalse(runtime.IsKeywordEnabled("_DETAIL_MULX2"));
+            Assert.IsTrue(surface.SourceMaterial.IsKeywordEnabled("_DETAIL_MULX2"));
+
+            SettingsMenu menu = world.Gm.Settings;
+            menu.Open();
+            Assert.IsTrue(menu.PlanetGridButton.isActiveAndEnabled);
+            menu.PlanetGridButton.onClick.Invoke();
+            AssertRgb(new Color(.04f, .136f, .16f), runtime.GetColor("_EmissionColor"));
+            Assert.IsTrue(runtime.IsKeywordEnabled("_DETAIL_MULX2"));
+            Texture2D mask = surface.GridMask;
+            Assert.IsNotNull(mask);
+            menu.PlanetGridButton.onClick.Invoke();
+            AssertRgb(Color.black, runtime.GetColor("_EmissionColor"));
+            Assert.IsFalse(runtime.IsKeywordEnabled("_DETAIL_MULX2"));
+            Assert.AreSame(mask, surface.GridMask);
+            Assert.IsFalse(world.Config.devTools.showPlanetGrid, "the button only changes this running game");
+            menu.Close();
+
+            world.Config.devTools.enabled = false;
+            world.Gm.Dev.SetPlanetGrid(true);
+            menu.Open();
+            Assert.IsFalse(menu.PlanetGridButton.gameObject.activeInHierarchy);
+            Assert.IsFalse(world.Gm.Dev.PlanetGridEnabled);
+            menu.Close();
+        }
+
+        [Test]
+        public void TurningOffTheGridPreservesAuthoredDetailEvenAlongsideTheStockEmission()
+        {
+            Create();
+            var uniqueDetail = new Texture2D(2, 2) { name = "Custom surface grain" };
+            owned.Add(uniqueDetail);
+            source.SetTexture("_DetailAlbedoMap", uniqueDetail);
+            surface.Configure(world.Planet.Radius, Config, source);
+            world.Gm.Dev.SetPlanetGrid(false);
+            Assert.IsTrue(surface.RuntimeMaterial.IsKeywordEnabled("_DETAIL_MULX2"));
+            Assert.AreSame(uniqueDetail, surface.RuntimeMaterial.GetTexture("_DetailAlbedoMap"));
+            AssertRgb(Color.black, surface.RuntimeMaterial.GetColor("_EmissionColor"));
         }
 
         [Test]

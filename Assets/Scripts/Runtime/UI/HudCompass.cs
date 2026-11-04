@@ -37,6 +37,7 @@ namespace ProjectMeteor
         readonly Text headingLabel;
         readonly Target headquarters;
         readonly List<Target> markers = new List<Target>();
+        readonly List<Target> nestTargets = new List<Target>();
         readonly List<Target> visible = new List<Target>();
         readonly List<Tick> ticks = new List<Tick>();
         readonly List<Rect> occupied = new List<Rect>();
@@ -51,6 +52,7 @@ namespace ProjectMeteor
         public RectTransform TickRow { get; }
         public RectTransform IconRow { get; }
         public RectTransform DistanceRow { get; }
+        public RectTransform NestRow { get; }
         public string HeadingText => headingLabel != null ? headingLabel.text : string.Empty;
         public Text HeadingLabel => headingLabel;
         public float HeadingDegrees { get; private set; }
@@ -68,7 +70,7 @@ namespace ProjectMeteor
             gm = manager; canvas = canvasRoot.GetComponent<Canvas>();
             root = UiKit.Panel(canvasRoot, "Compass", HudLayout.Compass(Config), UiKit.PanelColor);
             root.gameObject.AddComponent<RectMask2D>();
-            TickRow=Row("Numbers"); IconRow=Row("Icons"); DistanceRow=Row("Distances");
+            TickRow=Row("Numbers"); IconRow=Row("Icons"); DistanceRow=Row("Distances"); NestRow=Row("Nests");
             headingLabel = Label("Heading", Config.compassFontSize, UiKit.Accent,TickRow);
             headquarters = MakeTarget("Headquarters", "HQ", UiKit.Good);
             SetActive(root, false);
@@ -83,7 +85,7 @@ namespace ProjectMeteor
             rect.anchoredPosition = Vector2.zero;
             return result;
         }
-        Target MakeTarget(string name, string prefix, Color color)
+        Target MakeTarget(string name, string prefix, Color color, RectTransform iconParent = null)
         {
             var target = new Target { Prefix = prefix };
             if(name=="Headquarters")
@@ -91,7 +93,7 @@ namespace ProjectMeteor
                 target.Icon=UiKit.Rect(IconRow,name+"Icon",Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.zero);
                 for(int i=0;i<headquartersBorders.Length;i++) headquartersBorders[i]=UiKit.Panel(target.Icon,"Border"+i,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.zero,color);
             }
-            else target.Icon = UiKit.Panel(IconRow, name + "Icon", Vector2.one * .5f, Vector2.one * .5f, Vector2.zero, Vector2.zero, color);
+            else target.Icon = UiKit.Panel(iconParent != null ? iconParent : IconRow, name + "Icon", Vector2.one * .5f, Vector2.one * .5f, Vector2.zero, Vector2.zero, color);
             target.Label = Label(name + "Distance", Config.compassMarkerFontSize, color,DistanceRow);
             target.Badge = Label(name + "Group", Config.compassMarkerFontSize, color,DistanceRow);
             SetActive(target.Icon, false); SetActive(target.Label.rectTransform, false); SetActive(target.Badge.rectTransform, false);
@@ -104,7 +106,7 @@ namespace ProjectMeteor
         static float Positive(float value, float fallback) => CompassMath.Finite(value) && value > 0f ? value : fallback;
         static float Nonnegative(float value, float fallback) => CompassMath.Finite(value) && value >= 0f ? value : fallback;
 
-        bool Layout()
+        bool Layout(bool showNests)
         {
             MapConfig config = Config;
             float nextWidth = Positive(config.compassWidth, defaults.compassWidth);
@@ -116,7 +118,10 @@ namespace ProjectMeteor
             float nextTickHeight=Mathf.Max(Positive(config.compassTickRowHeight,defaults.compassTickRowHeight),headingLabel.preferredHeight);
             float nextIconHeight=Mathf.Max(Positive(config.compassIconRowHeight,defaults.compassIconRowHeight),nextIconSize);
             float nextDistanceHeight=Mathf.Max(Positive(config.compassDistanceRowHeight,defaults.compassDistanceRowHeight),headquarters.Label.preferredHeight);
-            float nextHeight=Mathf.Max(Nonnegative(config.compassHeight,defaults.compassHeight),nextTickHeight+nextIconHeight+nextDistanceHeight+nextGap*2);
+            float nextBorder = Mathf.Min(nextIconSize * .5f, Positive(config.compassHqBorderPixels, defaults.compassHqBorderPixels));
+            float nextDot = Mathf.Max(.001f, nextIconSize - nextBorder * 2);
+            float nestHeight = showNests ? nextDot + nextGap : 0;
+            float nextHeight=Mathf.Max(Nonnegative(config.compassHeight,defaults.compassHeight),nextTickHeight+nextIconHeight+nextDistanceHeight+nextGap*2+nestHeight);
             float scale = canvas != null ? canvas.scaleFactor : 1f;
             bool changed = nextWidth != width || nextHeight != height || nextIconSize != iconSize || nextGap != gap
                 || nextFont != fontKey || nextMarkerFont != markerFontKey || scale != scaleKey
@@ -124,14 +129,17 @@ namespace ProjectMeteor
             width = nextWidth; height = nextHeight; fontKey = nextFont; markerFontKey = nextMarkerFont; scaleKey = scale;
             iconSize = nextIconSize; gap = nextGap;
             tickHeight=nextTickHeight; iconHeight=nextIconHeight; distanceHeight=nextDistanceHeight;
-            float border=Mathf.Min(iconSize*.5f,Positive(config.compassHqBorderPixels,defaults.compassHqBorderPixels));
-            dotSize=Mathf.Max(.001f,iconSize-border*2);
+            float border=nextBorder;
+            dotSize=nextDot;
             fov = Mathf.Min(360f, Positive(config.compassFovDegrees, defaults.compassFovDegrees));
             root.anchoredPosition = new Vector2(0, -Nonnegative(config.compassTop, defaults.compassTop));
             root.sizeDelta = new Vector2(width, height);
             TickRow.anchoredPosition=Vector2.zero; TickRow.sizeDelta=new Vector2(width,tickHeight);
             IconRow.anchoredPosition=new Vector2(0,-tickHeight-gap); IconRow.sizeDelta=new Vector2(width,iconHeight);
-            DistanceRow.anchoredPosition=new Vector2(0,-tickHeight-iconHeight-gap*2); DistanceRow.sizeDelta=new Vector2(width,distanceHeight);
+            NestRow.anchoredPosition = new Vector2(0, -tickHeight-iconHeight-gap*2);
+            NestRow.sizeDelta = new Vector2(width, dotSize);
+            SetActive(NestRow, showNests);
+            DistanceRow.anchoredPosition=new Vector2(0,-tickHeight-iconHeight-gap*2-nestHeight); DistanceRow.sizeDelta=new Vector2(width,distanceHeight);
             headquartersBorders[0].sizeDelta=headquartersBorders[1].sizeDelta=new Vector2(iconSize,border);
             headquartersBorders[0].anchoredPosition=new Vector2(0,(iconSize-border)*.5f);
             headquartersBorders[1].anchoredPosition=new Vector2(0,-(iconSize-border)*.5f);
@@ -205,7 +213,7 @@ namespace ProjectMeteor
             target.Meters = meters; target.Visible = true;
             target.Icon.sizeDelta = Vector2.one * (target==headquarters?iconSize:dotSize);
             target.Icon.anchoredPosition = new Vector2(target.X, 0);
-            SetActive(target.Icon, true);
+            if (target.Icon.parent != NestRow) SetActive(target.Icon, true);
             double rounded = Math.Round(meters);
             if (rounded != target.RoundedMeters)
             {
@@ -336,11 +344,21 @@ namespace ProjectMeteor
             }
             SetActive(headquarters.Label.rectTransform, headquarters.Visible && headquarters.WantLabel);
             SetActive(headquarters.Badge.rectTransform, headquarters.Visible && headquarters.WantBadge);
-            for (int i = 0; i < markers.Count; i++)
+            for (int i = 0; i < visible.Count; i++)
             {
-                Target target = markers[i];
+                Target target = visible[i];
                 SetActive(target.Label.rectTransform, target.Visible && target.WantLabel);
                 SetActive(target.Badge.rectTransform, target.Visible && target.WantBadge);
+            }
+            // 한 방위에 겹친 둥지 점은 하나만 그린다. 원래 개수는 거리 줄의 묶음에 포함된다.
+            float lastNestX = float.NegativeInfinity;
+            for (int i = 0; i < visible.Count; i++)
+            {
+                Target item = visible[i];
+                if (item.Icon.parent != NestRow) continue;
+                bool separate = item.X >= lastNestX + dotSize + gap;
+                SetActive(item.Icon, separate);
+                if (separate) lastNestX = item.X;
             }
             occupied.Clear();
             headingLabel.rectTransform.sizeDelta=new Vector2(headingWidth,tickHeight);
@@ -366,7 +384,7 @@ namespace ProjectMeteor
             { SetActive(root, false); return; }
             if (!CompassMath.TryUnit(observer.Position - observer.FrameBody.CenterExact, out DVec3 radial)) { SetActive(root, false); return; }
             SetActive(root, true);
-            bool dirty = Layout();
+            bool dirty = Layout(Nest.Discovered.Count > 0);
             Vector3 up = radial.ToVector3(), axis = gm.Planet.Axis;
             if (CompassMath.TryHeading(up, observer.Forward, axis, out float heading)) { HeadingDegrees = heading; hasHeading = true; }
             else if (!hasHeading && gm.Player != null && CompassMath.TryHeading(up, gm.Player.transform.forward, axis, out heading))
@@ -405,6 +423,17 @@ namespace ProjectMeteor
                 UpdateTarget(target, observer, up, axis, marker.Body, marker.LocalDirection, dirty);
                 if (target.Visible) visible.Add(target);
             }
+            int used = 0;
+            for (int i = 0; i < Nest.Discovered.Count; i++)
+            {
+                Nest nest = Nest.Discovered[i];
+                if (nest.Body != gm.Planet) continue;
+                if (used == nestTargets.Count) nestTargets.Add(MakeTarget("Nest" + used, "둥지", UiKit.Warn, NestRow));
+                Target target = nestTargets[used++];
+                UpdateTarget(target, observer, up, axis, nest.Body, nest.LocalDirection, dirty);
+                if (target.Visible) visible.Add(target);
+            }
+            for (int i = used; i < nestTargets.Count; i++) Hide(nestTargets[i]);
             ArrangeLabels();
             // 새 tick/marker가 생겨도 본부의 실제 아이콘·라벨은 항상 위에 그린다.
             if(headquarters.Icon.GetSiblingIndex()!=IconRow.childCount-1) headquarters.Icon.SetAsLastSibling();

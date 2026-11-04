@@ -34,6 +34,9 @@ namespace ProjectMeteor
         /// </summary>
         public static bool IsAvailableFor(bool settingEnabled) => CompiledIn && settingEnabled;
 
+        public static bool PlanetGridEnabledFor(bool toolsEnabled, bool requested)
+            => requested && IsAvailableFor(toolsEnabled);
+
         /// <summary>Actual game time consumed this frame, including the simulation cap.</summary>
         public static float GameplayDeltaTime(float realDt)
         {

@@ -10,11 +10,33 @@ namespace ProjectMeteor
     public sealed class HudCanvasScaler : CanvasScaler
     {
         Canvas owner;
+        System.Action afterMetricsChange;
+        bool hasMetrics;
+        float lastScale;
+        Rect lastPixelRect;
+        Vector2 lastDisplaySize;
+        Camera lastCamera;
+        RenderMode lastMode;
+
+        // A single owner, local to this HUD. The base class owns the global pre-render subscription.
+        internal void BindRenderMetrics(System.Action listener)
+        {
+            afterMetricsChange = listener;
+            hasMetrics = false;
+            lastCamera = null;
+        }
 
         protected override void OnEnable()
         {
             owner = GetComponent<Canvas>();
             base.OnEnable();
+        }
+
+        protected override void OnDisable()
+        {
+            hasMetrics = false;
+            lastCamera = null;
+            base.OnDisable();
         }
 
         protected override void HandleScaleWithScreenSize()
@@ -28,6 +50,20 @@ namespace ProjectMeteor
             }
             matchWidthOrHeight = HudLayout.MatchForScreen(size.x, size.y);
             base.HandleScaleWithScreenSize();
+
+            // At this point preWillRenderCanvases has selected the real target's scale. UGUI
+            // builds its text meshes later, during willRenderCanvases. Update both text metrics
+            // and geometry in that interval, including a camera/target switch within one frame.
+            if (afterMetricsChange == null || !owner.isActiveAndEnabled) return;
+            float scale = owner.scaleFactor;
+            Rect pixelRect = owner.pixelRect;
+            RenderMode mode = owner.renderMode;
+            Camera camera = mode == RenderMode.ScreenSpaceCamera ? owner.worldCamera : null;
+            if (hasMetrics && scale == lastScale && pixelRect == lastPixelRect && size == lastDisplaySize &&
+                mode == lastMode && camera == lastCamera) return;
+            hasMetrics = true;
+            lastScale = scale; lastPixelRect = pixelRect; lastDisplaySize = size; lastMode = mode; lastCamera = camera;
+            afterMetricsChange();
         }
     }
 }

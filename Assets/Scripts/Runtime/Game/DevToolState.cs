@@ -5,11 +5,27 @@ namespace ProjectMeteor
     {
         readonly GameManager gm;
         bool flight, infinite, automationLocked;
+        bool? gridOverride;
         public DevToolState(GameManager owner) { gm = owner; }
         public bool Available => gm != null && DevTools.IsAvailable(gm.Config) && !automationLocked;
         public bool FlightEnabled => Available && flight && gm.Player != null && !gm.Player.IsRiding
             && (gm.PlayerHealth == null || !gm.PlayerHealth.IsDead);
         public bool InfiniteResourcesEnabled => Available && infinite;
+        // A visual preference. Economic and movement cheats stay locked during automated captures.
+        public bool PlanetGridEnabled
+        {
+            get
+            {
+                var settings = gm.Config.devTools;
+                return settings != null && DevTools.PlanetGridEnabledFor(settings.enabled, gridOverride ?? settings.showPlanetGrid);
+            }
+        }
+        public void SetPlanetGrid(bool visible)
+        {
+            if (!DevTools.IsAvailable(gm.Config)) return;
+            gridOverride = visible;
+            gm.Planet?.Surface?.RefreshGridVisuals();
+        }
         public bool TrySetFlight(bool value)
         {
             if (!value) { flight = false; return true; }

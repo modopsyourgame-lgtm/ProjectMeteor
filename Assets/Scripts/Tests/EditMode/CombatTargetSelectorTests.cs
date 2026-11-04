@@ -9,6 +9,7 @@ namespace ProjectMeteor.Tests
         sealed class Candidate : ICombatTarget
         {
             public CombatTargetKind Kind { get; set; }
+            public float Health => IsAlive ? 1f : 0f;
             public Vector3 TargetPosition { get; set; }
             public float SecondsToImpact { get; set; } = float.PositiveInfinity;
             public bool IsAlive { get; set; } = true;

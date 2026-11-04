@@ -25,6 +25,7 @@ namespace ProjectMeteor
         public GameObject nukeSiloPrefab;
         public GameObject nukeMissilePrefab;
         public AudioClip nukeSiren, nukeExplosion;
+        public AudioClip pistolHit, pistolKill;
         public Material nukeCloudMaterial;
         [Tooltip("2차 5단계 레이더. 건물마다 프리팹을 분리해 둔다 (임시 기본 도형 조합 + 연두/황록 발광)")]
         public GameObject radarPrefab;

@@ -15,23 +15,23 @@ namespace ProjectMeteor
         {
             if (NukeEffects.Instance != null) NukeEffects.Instance.Burst(center);
         }
-        public static void Tracer(Vector3 from, Vector3 to)
+        public static void Tracer(Vector3 from, Vector3 to, Transform body = null)
         {
             if (SimulationLoop.CosmeticFxMuted) return; // 5차 1단계: 시간 배속 중 마지막이 아닌 하위 스텝
-            if (FxRunner.Instance != null) FxRunner.Instance.Tracer(from, to);
+            if (FxRunner.Instance != null) FxRunner.Instance.Tracer(from, to, body);
         }
 
-        public static void Spark(Vector3 point)
+        public static void Spark(Vector3 point, Transform body = null)
         {
             if (SimulationLoop.CosmeticFxMuted) return; // 5차 1단계: 시간 배속 중 마지막이 아닌 하위 스텝
-            if (FxRunner.Instance != null) FxRunner.Instance.Spark(point);
+            if (FxRunner.Instance != null) FxRunner.Instance.Spark(point, body);
         }
 
         /// <summary>방어 포탑의 더 굵고 오래 남는 예광과 총구 소켓을 따라가는 섬광. 권총 예광과 분리된 연출 설정을 쓴다.</summary>
-        public static void DefenseShot(Vector3 from, Vector3 to, Transform muzzle = null)
+        public static void DefenseShot(Vector3 from, Vector3 to, Transform muzzle = null, Transform body = null)
         {
             if (SimulationLoop.CosmeticFxMuted) return; // 5차 1단계: 시간 배속 중 마지막이 아닌 하위 스텝
-            if (FxRunner.Instance != null) FxRunner.Instance.DefenseShot(from, to, muzzle);
+            if (FxRunner.Instance != null) FxRunner.Instance.DefenseShot(from, to, muzzle, body);
         }
 
         /// <summary>운석이 공중에서 격추된 위치에 퍼지는 불꽃. 피해와 파편 생성은 Meteor 의 기존 규칙 그대로다.</summary>
@@ -66,6 +66,7 @@ namespace ProjectMeteor
             public Color EmissionColor;
             public ParticleSystem Particles;
             public Transform Follow;
+            public Vector3 LocalFrom, LocalTo;
         }
 
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -103,27 +104,33 @@ namespace ProjectMeteor
             if (Instance == this) Instance = null;
         }
 
-        public void Tracer(Vector3 from, Vector3 to)
+        public void Tracer(Vector3 from, Vector3 to, Transform body = null)
         {
-            EmitTracer(from, to, cfg.fx.tracerSeconds, cfg.fx.tracerWidth);
+            EmitTracer(from, to, cfg.fx.tracerSeconds, cfg.fx.tracerWidth, body);
         }
 
-        void EmitTracer(Vector3 from, Vector3 to, float seconds, float width)
+        void EmitTracer(Vector3 from, Vector3 to, float seconds, float width, Transform body)
         {
             if (catalog == null || catalog.tracerMaterial == null) return;
             Item it = tracerPool.Count > 0 ? tracerPool.Pop() : CreateTracer();
             it.Life = it.Total = Mathf.Max(0.01f, seconds);
             it.Line.widthMultiplier = width;
+            it.Follow = body;
+            if (body != null)
+            {
+                it.LocalFrom = body.InverseTransformPoint(from);
+                it.LocalTo = body.InverseTransformPoint(to);
+            }
             it.Line.SetPosition(0, from);
             it.Line.SetPosition(1, to);
             it.Go.SetActive(true);
             active.Add(it);
         }
 
-        public void DefenseShot(Vector3 from, Vector3 to, Transform muzzle = null)
+        public void DefenseShot(Vector3 from, Vector3 to, Transform muzzle = null, Transform body = null)
         {
             FxConfig f = cfg.fx;
-            EmitTracer(from, to, f.defenseTracerSeconds, f.defenseTracerWidth);
+            EmitTracer(from, to, f.defenseTracerSeconds, f.defenseTracerWidth, body);
             if (particleMaterial == null) return;
             Item it = flashPool.Count > 0 ? flashPool.Pop() : CreateParticles(Kind.MuzzleFlash, "MuzzleFlash", true);
             Vector3 direction = to - from;
@@ -207,12 +214,14 @@ namespace ProjectMeteor
             return new Item { Kind = kind, Go = go, Particles = ps };
         }
 
-        public void Spark(Vector3 point)
+        public void Spark(Vector3 point, Transform body = null)
         {
             if (catalog == null || catalog.sparkMaterial == null) return;
             Item it = sparkPool.Count > 0 ? sparkPool.Pop() : CreateSpark();
             it.Life = it.Total = Mathf.Max(0.01f, cfg.fx.sparkSeconds);
             it.Size = cfg.fx.sparkSize;
+            it.Follow = body;
+            if (body != null) it.LocalTo = body.InverseTransformPoint(point);
             it.Go.transform.position = point;
             it.Go.transform.localScale = Vector3.one * it.Size;
             it.Go.SetActive(true);
@@ -276,7 +285,18 @@ namespace ProjectMeteor
                     active.RemoveAt(i);
                     continue;
                 }
-                if (it.Follow != null) it.Go.transform.SetPositionAndRotation(it.Follow.position, it.Follow.rotation);
+                if (it.Follow != null)
+                {
+                    if (it.Kind == Kind.Tracer)
+                    {
+                        it.Line.SetPosition(0, it.Follow.TransformPoint(it.LocalFrom));
+                        it.Line.SetPosition(1, it.Follow.TransformPoint(it.LocalTo));
+                    }
+                    else if (it.Kind == Kind.Spark)
+                        it.Go.transform.position = it.Follow.TransformPoint(it.LocalTo);
+                    else
+                        it.Go.transform.SetPositionAndRotation(it.Follow.position, it.Follow.rotation);
+                }
                 it.Life -= dt;
                 if (it.Life <= 0f)
                 {
@@ -306,6 +326,7 @@ namespace ProjectMeteor
 
         void Recycle(Item it)
         {
+            it.Follow = null;
             switch (it.Kind)
             {
                 case Kind.Tracer:
@@ -319,7 +340,6 @@ namespace ProjectMeteor
                 case Kind.MuzzleFlash:
                 case Kind.MeteorBurst:
                     it.Particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-                    it.Follow = null;
                     it.Go.SetActive(false);
                     (it.Kind == Kind.MuzzleFlash ? flashPool : burstPool).Push(it);
                     break;

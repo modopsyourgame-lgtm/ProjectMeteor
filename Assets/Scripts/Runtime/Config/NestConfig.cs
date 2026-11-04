@@ -13,16 +13,32 @@ namespace ProjectMeteor
         public NestRingConfig(float distance, int count) { this.distance = distance; this.count = count; }
     }
 
+    /// <summary>프리팹 외형. 위치와 도형 크기는 둥지 점유 반경에 대한 비율이다.</summary>
+    [Serializable]
+    public sealed class NestAppearanceConfig
+    {
+        public Color moundColor = new Color(.17f, .065f, .26f);
+        public Color entranceColor = new Color(.025f, .012f, .035f);
+        public float baseHeight = .45f, moundHeight = .8f, crownHeight = 1.13f;
+        public Vector3 baseScale = new Vector3(1.95f, .9f, 1.95f);
+        public Vector3 moundScale = new Vector3(1.5f, .78f, 1.5f);
+        public Vector3 crownScale = new Vector3(.9f, .68f, .9f);
+        public Vector3 entrancePosition = new Vector3(0, .33f, .9f);
+        public Vector3 entranceScale = new Vector3(.60f, .60f, .18f);
+    }
+
     [Serializable]
     public sealed class NestConfig
     {
         public int seed = 20261031, count = 317, oreReward = 30, placementAttempts = 4096;
         public float minHeadquartersDistance = 1200f, minSpacing = 500f, hitPoints = 300f, footprintRadius = 3f;
+        [Tooltip("플레이어 또는 탑승 우주선에서 둥지 바닥 중심까지의 직선 발견 거리(m)")] [Min(0)] public float discoveryRange = 200f;
         public float spawnRing = 6f, firstSpawnDelay = 1f, stageSeconds = 180f;
         public float[] spawnIntervals = { 180f, 180f, 180f, 180f };
         public int[] groupSizes = { 2, 2, 2, 2 };
         public int[] populationCaps = { 2, 6, 12, 20 };
         public int spawnAttempts = 32;
+        public NestAppearanceConfig appearance = new NestAppearanceConfig();
 
         // ── 7차 3단계: 거리 고리 배치 ────────────────────────────────────────────────
         // 둥지를 본부 기준 거리 고리로 의도적으로 놓는다 (6차까지는 구 전체에 해시로 흩뿌려 317개를 만들었고, '첫 무리 3~5분'은 StableId 316이 HQ에서 1215m에 떨어진 배치 우연이었다).

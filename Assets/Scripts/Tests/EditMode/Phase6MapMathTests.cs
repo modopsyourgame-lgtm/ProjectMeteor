@@ -170,7 +170,7 @@ namespace ProjectMeteor.Tests
             {
                 Assert.AreEqual(32, GameConfigMigrations.Steps[31].Version, "inventory keeps its released migration");
                 Assert.AreEqual(33, GameConfigMigrations.Steps[32].Version);
-                Assert.AreEqual(36, GameConfigMigrations.LatestVersion);
+                Assert.AreEqual(37, GameConfigMigrations.LatestVersion);
                 var m = config.map;
                 Assert.AreEqual(1100, m.panelWidth); Assert.AreEqual(760, m.panelHeight); Assert.AreEqual(200, m.listWidth);
                 Assert.AreEqual(16, m.padding); Assert.AreEqual(1024, m.renderTextureSize); Assert.AreEqual(30, m.mapLayer);
@@ -178,7 +178,7 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(.25f, m.dragDegreesPerPixel); Assert.AreEqual(5, m.dragThresholdPixels); Assert.AreEqual(12, m.markerPickPixels);
                 Assert.AreEqual(12, m.iconSize); Assert.AreEqual(96, m.orbitSegments); Assert.AreEqual(640, m.compassWidth);
                 Assert.AreEqual(20, m.mapLabelHeight);
-                Assert.AreEqual(20, m.compassHeight); Assert.AreEqual(2, m.compassTop); Assert.AreEqual(16, m.compassFontSize);
+                Assert.AreEqual(20, m.compassHeight); Assert.AreEqual(12, m.compassTop); Assert.AreEqual(16, m.compassFontSize);
                 Assert.AreEqual(13, m.compassMarkerFontSize); Assert.AreEqual(180, m.compassFovDegrees); Assert.AreEqual(30, m.compassTickDegrees);
                 Assert.AreEqual(.001f, m.compassRearSeamDegrees); Assert.AreEqual(1f, MapConfig.MaxCompassRearSeamDegrees);
                 Assert.AreEqual(20, m.compassTickRowHeight); Assert.AreEqual(12, m.compassIconRowHeight);

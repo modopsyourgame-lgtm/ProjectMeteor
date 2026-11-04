@@ -45,14 +45,20 @@ namespace ProjectMeteor.EditorTools
                 }
                 catalog.enemyPrefabs[i] = Save(actor, names[i]);
             }
-            Material nestMaterial = MakeMaterial("Enemy_Nest", new Color(.38f,.25f,.12f));
+            NestAppearanceConfig appearance = config.nest.appearance;
+            Material nestMaterial = MakeMaterial("Enemy_Nest", appearance.moundColor);
+            Material nestEntrance = MakeMaterial("Enemy_NestEntrance", appearance.entranceColor);
             var nest = new GameObject("Enemy_Nest");
             nest.AddComponent<Nest>();
             var nestHit = nest.AddComponent<SphereCollider>();
             nestHit.radius = config.nest.footprintRadius;
             nestHit.center = Vector3.up * config.nest.footprintRadius * .5f;
-            Prims.Create("Body", Prims.Sphere, nestMaterial, nest.transform, nestHit.center,
-                new Vector3(2, 1, 2) * config.nest.footprintRadius);
+            // A stepped mound and a dark entrance stay inside the existing three-metre footprint.
+            float radius = nestHit.radius;
+            Prims.Create("Base", Prims.Sphere, nestMaterial, nest.transform, Vector3.up * (appearance.baseHeight * radius), appearance.baseScale * radius);
+            Prims.Create("Mound", Prims.Sphere, nestMaterial, nest.transform, Vector3.up * (appearance.moundHeight * radius), appearance.moundScale * radius);
+            Prims.Create("Crown", Prims.Sphere, nestMaterial, nest.transform, Vector3.up * (appearance.crownHeight * radius), appearance.crownScale * radius);
+            Prims.Create("Entrance", Prims.Sphere, nestEntrance, nest.transform, appearance.entrancePosition * radius, appearance.entranceScale * radius);
             catalog.nestPrefab = Save(nest, "Enemy_Nest");
 
             Material shipMaterial = MakeMaterial("Invasion_Ship", new Color(.32f,.12f,.18f));

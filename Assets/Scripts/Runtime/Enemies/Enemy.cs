@@ -136,7 +136,7 @@ namespace ProjectMeteor
             while (attackRemaining <= 0 && gm.State == GameState.Playing && IsPresent && Valid(target) && WithinAttackRange(target))
             {
                 AttackCount++;
-                if (!Melee) Fx.Tracer(TargetPosition, HealthPosition(target));
+                if (!Melee) Fx.Tracer(TargetPosition, HealthPosition(target), body.transform);
                 Action<EnemyAttackTrace> handler = AttackTrace;
                 if (handler == null)
                 {

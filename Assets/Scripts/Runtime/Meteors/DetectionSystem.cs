@@ -118,6 +118,7 @@ namespace ProjectMeteor
             shipCache.Clear(); // capacity is retained; destroyed actors are not held after this refresh.
             Prepare();
             RefreshCount++;
+            DiscoverNests();
 
             detected.Clear();
             List<Meteor> active = Meteor.Active;
@@ -167,6 +168,46 @@ namespace ProjectMeteor
                 ShipEvaluationCount++;
             }
             return value.Detected;
+        }
+
+        /// <summary>작동 중인 같은 천체의 레이더가 표면 좌표를 덮는가. 구역 경계는 포함한다.</summary>
+        public bool HasPoweredRadarCoverage(CelestialBody body, Vector3 localDirection)
+        {
+            if (gm == null || body == null || !(localDirection.sqrMagnitude > 0)) return false;
+            Prepare();
+            return CoversSurface(body, Normalize(localDirection), DetectionMath.CosOfZone(cfg.radar.zoneRadius, body.Radius));
+        }
+
+        bool CoversSurface(CelestialBody body, Vector3d point, double cosine)
+        {
+            for (int i = 0; i < bodyRadars.Count; i++)
+            {
+                BodyRadarSnapshot radar = bodyRadars[i];
+                if (radar.Body != body || !(radar.Efficiency > 0)) continue;
+                Vector3d r = radar.Direction;
+                if (DetectionMath.InZoneByDot(point.X * r.X + point.Y * r.Y + point.Z * r.Z, cosine)) return true;
+            }
+            return false;
+        }
+
+        void DiscoverNests()
+        {
+            if (Nest.Active.Count == Nest.Discovered.Count || gm.State != GameState.Playing || gm.Planet == null) return;
+            Planet planet = gm.Planet;
+            bool hasObserver = gm.TryGetMapObserver(out MapObserver observer);
+            Vector3 localObserver = hasObserver ? planet.transform.InverseTransformDirection((observer.Position - planet.CenterExact).ToVector3()) : default;
+            float range = Mathf.Max(0, cfg.nest.discoveryRange);
+            bool scanRadar = bodyRadars.Count > 0;
+            double cosine = scanRadar ? DetectionMath.CosOfZone(cfg.radar.zoneRadius, planet.Radius) : 0;
+            for (int i = 0; i < Nest.Active.Count; i++)
+            {
+                Nest nest = Nest.Active[i];
+                if (nest.IsDiscovered || nest.Body != planet) continue;
+                Vector3 local = nest.LocalDirection;
+                // 3D 거리에 비행 고도도 들어간다. 발견 기록은 이 둥지가 살아 있는 동안 유지한다.
+                if ((hasObserver && (local * planet.Radius - localObserver).sqrMagnitude <= range * range) ||
+                    (scanRadar && CoversSurface(planet, Normalize(local), cosine))) nest.Discover();
+            }
         }
 
         public float DetectionAltitudeFor(InvasionShip ship)

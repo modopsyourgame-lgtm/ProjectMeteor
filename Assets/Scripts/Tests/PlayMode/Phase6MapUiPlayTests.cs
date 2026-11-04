@@ -16,6 +16,59 @@ using Object = UnityEngine.Object;
 
 namespace ProjectMeteor.Tests
 {
+    // The sceneLoaded callback installs this before Start. Capture the first native main-camera
+    // frame with the real Game HUD, before the test coroutine can refresh or rearrange it.
+    [DefaultExecutionOrder(130)]
+    public sealed class Phase8FirstHealthFrameProbe : MonoBehaviour
+    {
+        public HudView Hud;
+        public Camera Main;
+        public RenderTexture Destination;
+        public int StartedFrame { get; private set; } = -1;
+        public int FirstFrame { get; private set; } = -1;
+        public bool ReadyAtStart { get; private set; }
+
+        public static void LogGeometry(string when, HudView hud, Camera cam)
+        {
+            Canvas canvas = hud.Canvas;
+            Text life = canvas.transform.Find("TopCenter/LifeText").GetComponent<Text>();
+            var bar = (RectTransform)canvas.transform.Find("TopCenter/LifeBarBg");
+            Mesh mesh = life.canvasRenderer.GetMesh();
+            string bounds = mesh != null ? mesh.bounds.min.ToString("F3") + ".." + mesh.bounds.max.ToString("F3") + "/v" + mesh.vertexCount : "none";
+            Metric.Log($"[P8DIAG] Game {when} frame={Time.frameCount} mode={canvas.renderMode} camera={cam.pixelWidth}x{cam.pixelHeight} rt={(cam.targetTexture != null ? cam.targetTexture.name : "screen")} display={canvas.renderingDisplaySize:F3} canvas={canvas.pixelRect:F3} scale={canvas.scaleFactor:G9} ppu={life.pixelsPerUnit:G9} preferred={life.preferredWidth:G9} textX={life.rectTransform.anchoredPosition.x:G9} textW={life.rectTransform.rect.width:G9} barX={bar.anchoredPosition.x:G9} barW={bar.rect.width:G9} mesh={bounds}");
+        }
+
+        void Start()
+        {
+            StartedFrame = Time.frameCount;
+            Text life = Hud.Canvas.transform.Find("TopCenter/LifeText").GetComponent<Text>();
+            var bar = (RectTransform)Hud.Canvas.transform.Find("TopCenter/LifeBarBg");
+            ReadyAtStart = life.text.Length > 0 && life.preferredWidth > 0 &&
+                bar.anchoredPosition.x > life.rectTransform.anchoredPosition.x + life.preferredWidth;
+            LogGeometry("Start/preAttach", Hud, Main);
+            Hud.AttachToCamera(Main);
+            LogGeometry("Start/postAttach", Hud, Main);
+            Canvas.preWillRenderCanvases += AfterScaler;
+            RenderPipelineManager.endCameraRendering += OnRendered;
+        }
+        void AfterScaler()
+        {
+            if (FirstFrame < 0) LogGeometry("preWill/afterScaler", Hud, Main);
+        }
+        void OnRendered(ScriptableRenderContext context, Camera rendered)
+        {
+            if (rendered != Main || FirstFrame >= 0) return;
+            LogGeometry("endCameraRendering", Hud, Main);
+            Graphics.Blit(Main.targetTexture, Destination);
+            FirstFrame = Time.frameCount;
+        }
+        void OnDisable()
+        {
+            Canvas.preWillRenderCanvases -= AfterScaler;
+            RenderPipelineManager.endCameraRendering -= OnRendered;
+        }
+    }
+
     // The controller refreshes orbit.enabled at Late25. Apply this test-only visibility control after
     // that refresh and before both native camera rendering and the existing explicit main-camera probe.
     [DefaultExecutionOrder(100)]
@@ -216,19 +269,19 @@ namespace ProjectMeteor.Tests
                     +" canvasRect="+canvas.rect+" compassRect="+hud.Compass.Rect.rect+" compassLocalPosition="+hud.Compass.Rect.localPosition.ToString("R")
                     +" compassAnchored="+hud.Compass.Rect.anchoredPosition+" compassLocalScale="+hud.Compass.Rect.localScale
                     +" worldRoundTrip="+WorldCanvasRectDiagnostic(hud.Compass.Rect,canvas).ToString("F7")+" actualLocalTRS="+compass.ToString("F7"));
-                Assert.AreEqual(canvas.rect.width*.5f,compass.center.x,.1f); Assert.AreEqual(2,compass.yMin,.1f); Assert.AreEqual(52,compass.height,.1f);
+                Assert.AreEqual(canvas.rect.width*.5f,compass.center.x,.1f); Assert.AreEqual(12,compass.yMin,.1f); Assert.AreEqual(52,compass.height,.1f);
                 Rect health=CanvasRect(Panel("TopCenter"),canvas);
-                Assert.AreEqual(62,health.yMin,.1f); Assert.AreEqual(60,health.height,.1f);
+                Assert.AreEqual(72,health.yMin,.1f); Assert.AreEqual(38,health.height,.1f);
                 Vector2 originalCompassPosition=hud.Compass.Rect.anchoredPosition;
                 try
                 {
                     hud.Compass.Rect.anchoredPosition=originalCompassPosition+Vector2.down*.25f;
                     Rect displaced=CanvasRect(hud.Compass.Rect,canvas);
                     Assert.AreEqual(.25f,displaced.yMin-compass.yMin,.001f,"positive control: read the real moved RectTransform");
-                    Assert.Greater(Math.Abs(displaced.yMin-2f),.1f,"a quarter canvas pixel displacement violates the unchanged .1 criterion");
+                    Assert.Greater(Math.Abs(displaced.yMin-12f),.1f,"a quarter canvas pixel displacement violates the unchanged .1 criterion");
                 }
                 finally { hud.Compass.Rect.anchoredPosition=originalCompassPosition; }
-                Assert.AreEqual(2,CanvasRect(hud.Compass.Rect,canvas).yMin,.1f,"the real compass position is restored");
+                Assert.AreEqual(12,CanvasRect(hud.Compass.Rect,canvas).yMin,.1f,"the real compass position is restored");
                 foreach (string name in new[] { "TopLeft","TopCenter","TopRight","Vitals","Compass","Hotbar" }) Assert.IsTrue(Panel(name).gameObject.activeInHierarchy,name);
                 foreach (string name in new[] { "Status","ShipPanel","Crosshair","Target","BuildMenu","Prompt","Toast","DetectionMarkers" }) Assert.IsFalse(Panel(name).gameObject.activeInHierarchy,name);
                 Rect viewport = CanvasRect(gm.MapUi.View.ViewportRect,canvas);
@@ -565,10 +618,23 @@ namespace ProjectMeteor.Tests
             Action refresh=()=> { gm.MapUi.RefreshNow(); hud.Compass.Refresh(); };
             for(int i=0;i<20;i++) refresh();
             int headingWrites=hud.Compass.HeadingWriteCount, distanceWrites=gm.MapUi.View.DistanceWriteCount;
-            object keep=null;
-            long positive=HudAllocationPlayTests.MeasureBytes(1,()=> { for(int i=0;i<200;i++) keep=new byte[1024]; });
-            Assert.GreaterOrEqual(positive,150L*1024,"the exact same heap probe detects known allocations"); GC.KeepAlive(keep);
-            Assert.AreEqual(0L,HudAllocationPlayTests.MeasureMinBytes(5000,refresh),"stable open map and compass cache");
+            // PrimeHeap covers small size classes. Prime the 1KB class separately, as in the
+            // grid/DevHUD probes, and keep both sets live outside the unchanged measured window.
+            HudAllocationPlayTests.MeasureBytes(1,()=> { });
+            byte[][] priming=HudAllocationPlayTests.PrimeKnownArrayClass(out int prefillGc,out long prefillBytes);
+            var retained=new byte[200][];
+            int beforeGc=GC.CollectionCount(0);
+            long positive=HudAllocationPlayTests.MeasureBytes(1,()=>
+            {
+                for(int i=0;i<retained.Length;i++) retained[i]=new byte[1024];
+            },prime:false);
+            int positiveGc=GC.CollectionCount(0)-beforeGc;
+            Metric.Log($"[P8MAP_ALLOC] prefill={priming.Length}x1024 growth={prefillBytes}B gc={prefillGc}, sample=200x1024 growth={positive}B gc={positiveGc}");
+            Assert.GreaterOrEqual(positive,150L*1024,"the exact same heap probe detects known allocations");
+            GC.KeepAlive(priming); GC.KeepAlive(retained);
+            long steadyBytes=HudAllocationPlayTests.MeasureMinBytes(5000,refresh);
+            Assert.AreEqual(0L,steadyBytes,"stable open map and compass cache");
+            Metric.Log($"[P8MAP_ALLOC] 5000 warmed map and compass refreshes: {steadyBytes}B");
             Assert.AreEqual(headingWrites,hud.Compass.HeadingWriteCount); Assert.AreEqual(distanceWrites,gm.MapUi.View.DistanceWriteCount);
         }
 
@@ -701,6 +767,190 @@ namespace ProjectMeteor.Tests
             Assert.Fail("Actual scene capture requires the Unity Editor test runner."); yield break;
 #endif
         }
+        [UnityTest]
+        public IEnumerator Phase8_PlanetLifeTextAndBar_FirstGameFrameAndSynchronousDamageRender()
+        {
+#if UNITY_EDITOR
+            Assert.AreNotEqual(GraphicsDeviceType.Null,SystemInfo.graphicsDeviceType);
+            var size=new Vector2Int(1280,720);
+            Phase8FirstHealthFrameProbe first=null;
+            void PrepareFirstFrame(Scene scene,LoadSceneMode mode)
+            {
+                if (scene.path!=GameSceneDecor.GameScenePath) return;
+                gm=GameManager.Instance; hud=Object.FindFirstObjectByType<HudView>(); camera=gm.MainCamera;
+                automaticTarget=new RenderTexture(size.x,size.y,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+                target=new RenderTexture(size.x,size.y,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+                automaticTarget.Create(); target.Create(); camera.targetTexture=automaticTarget;
+                probeObject=new GameObject("First Game health frame");
+                first=probeObject.AddComponent<Phase8FirstHealthFrameProbe>();
+                first.Hud=hud; first.Main=camera; first.Destination=target;
+            }
+            SceneManager.sceneLoaded+=PrepareFirstFrame;
+            try
+            {
+                yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(GameSceneDecor.GameScenePath,new LoadSceneParameters(LoadSceneMode.Single));
+                Assert.IsNotNull(first);
+                for (int i=0; i<10 && first.FirstFrame<0; i++) yield return null;
+                Assert.GreaterOrEqual(first.StartedFrame,0);
+                Assert.GreaterOrEqual(first.FirstFrame,first.StartedFrame,"native endCameraRendering copied the first real Game HUD frame");
+                Assert.IsTrue(first.ReadyAtStart,"the nonempty life string and bar already fit after HudView.Start, before its first Update");
+                Text life=Panel("TopCenter").Find("LifeText").GetComponent<Text>();
+                var bar=(RectTransform)Panel("TopCenter").Find("LifeBarBg");
+                float before=bar.anchoredPosition.x;
+                CheckHealthPixels(life,bar,size,ReadAndSave("p8s2_planet_life_first_frame_1280x720"));
+                gm.Planet.ApplyDamage(800); hud.RefreshNow();
+                StringAssert.Contains("200 / 1000",life.text);
+                Assert.Less(bar.anchoredPosition.x,before,"the shorter value repositions the bar in this call, before another LateUpdate");
+                Canvas.ForceUpdateCanvases();
+                RenderPipeline.SubmitRenderRequest(camera,new UnityEngine.Rendering.Universal.UniversalRenderPipeline.SingleCameraRequest {destination=target});
+                CheckHealthPixels(life,bar,size,ReadPixels());
+                RenderHealthAfterTargetChange(life,bar,new Vector2Int(1920,1080));
+                // Restore 720p within this same game frame; neither transition gets another LateUpdate.
+                Canvas.ForceUpdateCanvases();
+                RenderPipeline.SubmitRenderRequest(camera,new UnityEngine.Rendering.Universal.UniversalRenderPipeline.SingleCameraRequest {destination=target});
+                CheckHealthPixels(life,bar,size,ReadPixels());
+            }
+            finally { SceneManager.sceneLoaded-=PrepareFirstFrame; }
+#else
+            Assert.Fail("Actual scene capture requires the Unity Editor test runner."); yield break;
+#endif
+        }
+
+        void RenderHealthAfterTargetChange(Text life,RectTransform bar,Vector2Int size)
+        {
+            RenderTexture previousCamera=camera.targetTexture, previousRead=target;
+            var mainTarget=new RenderTexture(size.x,size.y,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+            var capture=new RenderTexture(size.x,size.y,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+            try
+            {
+                mainTarget.Create(); capture.Create(); camera.targetTexture=mainTarget; target=capture;
+                Canvas.ForceUpdateCanvases();
+                RenderPipeline.SubmitRenderRequest(camera,new UnityEngine.Rendering.Universal.UniversalRenderPipeline.SingleCameraRequest {destination=capture});
+                Assert.AreEqual(1f,hud.Canvas.scaleFactor,.001f,"1920x1080 is the reference resolution");
+                CheckHealthPixels(life,bar,size,ReadPixels());
+            }
+            finally
+            {
+                camera.targetTexture=previousCamera; target=previousRead;
+                if(RenderTexture.active==mainTarget || RenderTexture.active==capture) RenderTexture.active=null;
+                Object.DestroyImmediate(mainTarget); Object.DestroyImmediate(capture);
+            }
+        }
+
+        void CheckHealthPixels(Text life,RectTransform bar,Vector2Int size,Color32[] pixels)
+        {
+            Rect text=PixelRect(life.rectTransform,size),barPixels=PixelRect(bar,size);
+            // Use the font's independent preferred width, not the assigned rectangle (which was
+            // only one unit wide in the old synchronous render although the text overflowed it).
+            text.width=life.preferredWidth*size.x/((RectTransform)hud.Canvas.transform).rect.width;
+            Phase8FirstHealthFrameProbe.LogGeometry("preAssert",hud,camera);
+            Assert.Greater(text.width,100); Assert.Less(text.xMax,barPixels.xMin);
+            int textInk=0,fillOverText=0,barFill=0;
+            for (int y=Mathf.CeilToInt(text.yMin); y<Mathf.FloorToInt(text.yMax); y++)
+                for (int x=Mathf.CeilToInt(text.xMin); x<Mathf.FloorToInt(text.xMax); x++)
+                {
+                    Color32 p=pixels[y*size.x+x];
+                    if (p.r>125 && p.g>125 && p.b>125 && Mathf.Max(p.r,p.g,p.b)-Mathf.Min(p.r,p.g,p.b)<45) textInk++;
+                    if (IsHealthColor(p)) fillOverText++;
+                }
+            for (int y=Mathf.CeilToInt(barPixels.yMin); y<Mathf.FloorToInt(barPixels.yMax); y++)
+                for (int x=Mathf.CeilToInt(barPixels.xMin); x<Mathf.FloorToInt(barPixels.xMax); x++)
+                    if (IsHealthColor(pixels[y*size.x+x])) barFill++;
+            Assert.Greater(textInk,20,"positive control: real life text ink"); Assert.Greater(barFill,20,"positive control: real colored bar");
+            Assert.AreEqual(0,fillOverText,"colored HP fill must not cover a glyph");
+            Metric.Log("[P8LIFE] textInk="+textInk+" fill="+barFill+" fillInText="+fillOverText+" gapPx="+(barPixels.xMin-text.xMax));
+        }
+
+        static bool IsHealthColor(Color32 p) => (p.g>145 && p.g-p.r>50 && p.g-p.b>24)
+            || (p.r>145 && p.r-p.b>65 && p.g-p.b>30);
+
+        [UnityTest]
+        public IEnumerator Phase8_DiscoveredNestsAndNumericGlyphs_DoNotClipOrOverlap_AtFiveScreenSizes()
+        {
+#if UNITY_EDITOR
+            Assert.AreNotEqual(GraphicsDeviceType.Null,SystemInfo.graphicsDeviceType);
+            GameSceneDecor.UseConfig(c => c.planet.maxLife = 10000000f);
+            yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(GameSceneDecor.GameScenePath,new LoadSceneParameters(LoadSceneMode.Single));
+            yield return null; yield return null;
+            gm=GameManager.Instance; GameSceneDecor.StopCombat(gm); gm.Planet.RotationSpeedDeg=0;
+            input=new FakeInput(); GameInput.Source=input; gm.CursorLockEnabled=false;
+            camera=gm.MainCamera; hud=Object.FindFirstObjectByType<HudView>();
+            gm.Player.enabled=false; gm.Player.GetComponent<PlayerCameraRig>().enabled=false;
+            AddDenseCompassMarkers(9,out _);
+            List<Nest> nests=new List<Nest>();
+            for(int i=1;i<gm.MapMarkers.Entries.Count;i++)
+            {
+                MapMarker pin=gm.MapMarkers.Entries[i];
+                nests.Add(Nest.Spawn(gm,gm.Planet,pin.LocalDirection,i));
+            }
+            Nest remote=Nest.Spawn(gm,gm.Planet,-gm.MapMarkers.Entries[0].LocalDirection,89);
+            gm.Detection.Refresh(); Assert.AreEqual(8,Nest.Discovered.Count); Assert.IsFalse(remote.IsDiscovered);
+            gm.MapUi.Open(); gm.MapUi.RefreshNow();
+            Assert.IsNull(gm.MapUi.View.NestIcon(remote));
+            foreach(Nest nest in nests) Assert.IsNotNull(gm.MapUi.View.NestIcon(nest));
+            Assert.AreEqual(9,gm.MapMarkers.Entries.Count,"discovery does not consume a user pin");
+            foreach(Vector2Int size in new[] {new Vector2Int(1280,720),new Vector2Int(1920,1080),new Vector2Int(2560,1440),new Vector2Int(2560,1080),new Vector2Int(3440,1440)})
+            {
+                SetTargets(size.x,size.y); gm.MapUi.Close(); yield return null; yield return null;
+                AssertCompassInternals();
+                RectTransform canvas=(RectTransform)hud.Canvas.transform;
+                Rect compass=CanvasRect(hud.Compass.Rect,canvas);
+                Rect hp=CanvasRect(Panel("TopCenter"),canvas);
+                Assert.AreEqual(12,compass.yMin,.1f);
+                Assert.AreEqual(gm.Config.map.compassHealthGap,hp.yMin-compass.yMax,.1f);
+                Assert.Less(hp.yMax,CanvasRect(Panel("Status"),canvas).yMin);
+                Text life=Panel("TopCenter").Find("LifeText").GetComponent<Text>();
+                Rect lifeText=CanvasRect(life.rectTransform,canvas),bar=CanvasRect((RectTransform)Panel("TopCenter").Find("LifeBarBg"),canvas);
+                StringAssert.Contains("10000000",life.text); Assert.AreEqual(24,life.fontSize);
+                Assert.LessOrEqual(life.preferredWidth,lifeText.width+.1f); Assert.Less(lifeText.xMax,bar.xMin);
+                Assert.LessOrEqual(bar.xMax,hp.xMax); Assert.AreEqual(gm.Config.map.planetHealthBarHeight,bar.height,.1f);
+                Image[] dots=hud.Compass.NestRow.GetComponentsInChildren<Image>();
+                Assert.AreEqual(2,dots.Length,"eight coincident left/right directions collapse to two visible nest icons");
+                float left=Mathf.Min(dots[0].rectTransform.anchoredPosition.x,dots[1].rectTransform.anchoredPosition.x);
+                float right=Mathf.Max(dots[0].rectTransform.anchoredPosition.x,dots[1].rectTransform.anchoredPosition.x);
+                float limit=(gm.Config.map.compassWidth-gm.Config.map.iconSize)*.5f;
+                Assert.AreEqual(-limit,left,.1f); Assert.AreEqual(limit,right,.1f);
+                foreach(Image dot in dots) foreach(Image mark in hud.Compass.IconRow.GetComponentsInChildren<Image>())
+                    Assert.IsFalse(HudLayout.Overlaps(CanvasRect(dot.rectTransform,canvas),CanvasRect(mark.rectTransform,canvas)));
+                string suffix=size.x+"x"+size.y;
+                Color32[] masked=ReadAndSave("p8s2_compass_nests_"+suffix);
+                RectMask2D mask=hud.Compass.Rect.GetComponent<RectMask2D>(); mask.enabled=false;
+                yield return null; yield return null;
+                Color32[] exposed=ReadPixels();
+                Text[] numbers=hud.Compass.TickRow.GetComponentsInChildren<Text>();
+                foreach(Text t in numbers) t.enabled=false;
+                yield return null; yield return null; Color32[] hidden=ReadPixels();
+                int ink=0,clipped=0,topClearance=size.y;
+                Rect band=PixelRect(hud.Compass.TickRow,size);
+                for(int y=Mathf.Max(0,Mathf.FloorToInt(band.yMin));y<size.y;y++)
+                for(int x=Mathf.Max(0,Mathf.FloorToInt(band.xMin));x<Mathf.Min(size.x,Mathf.CeilToInt(band.xMax));x++)
+                {
+                    int p=y*size.x+x;
+                    if(PixelDifference(exposed[p],hidden[p])<=35) continue;
+                    ink++; topClearance=Math.Min(topClearance,size.y-1-y);
+                    if(PixelDifference(masked[p],exposed[p])>35) clipped++;
+                }
+                foreach(Text t in numbers) t.enabled=true;
+                mask.enabled=true;
+                Assert.Greater(ink,0,"positive control: actual rendered numeric glyphs disappear when hidden");
+                Assert.GreaterOrEqual(topClearance,Mathf.FloorToInt(gm.Config.map.compassTop*size.y/canvas.rect.height));
+                Assert.AreEqual(0,clipped,"restoring the compass mask must retain every reference glyph pixel");
+                Metric.Log("[P8COMPASS] "+suffix+" ink="+ink+" clipped="+clipped+" topPx="+topClearance+" nestDots="+dots.Length);
+                if(size.x==1920)
+                {
+                    gm.MapUi.Open(); yield return null; yield return null;
+                    Assert.IsTrue(gm.MapUi.View.NestIcon(nests[0]).gameObject.activeInHierarchy);
+                    ReadAndSave("p8s2_map_discovered_nests_"+suffix);
+                }
+            }
+            gm.MapUi.Open(); nests[0].TakeDamage(nests[0].Health); gm.MapUi.RefreshNow();
+            Assert.IsNull(gm.MapUi.View.NestIcon(nests[0])); Assert.AreEqual(9,gm.MapMarkers.Entries.Count);
+#else
+            Assert.Fail("Actual game capture requires the Editor runner."); yield break;
+#endif
+        }
+        static int PixelDifference(Color32 a,Color32 b) => Math.Abs(a.r-b.r)+Math.Abs(a.g-b.g)+Math.Abs(a.b-b.b);
+
         Rect PixelRect(RectTransform rect,Vector2Int resolution)
         {
             RectTransform canvas=(RectTransform)hud.Canvas.transform; Rect result=CanvasRect(rect,canvas);

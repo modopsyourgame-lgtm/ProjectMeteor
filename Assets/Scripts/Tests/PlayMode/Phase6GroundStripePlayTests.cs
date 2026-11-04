@@ -173,6 +173,8 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(gm.Resources.isActiveAndEnabled); Assert.IsTrue(gm.Config.resources.enabled);
             GameSceneDecor.StopCombat(gm); // preserve the actual HQ/forest; these are deliberately frozen diagnostic views
             gm.Dev.LockForAutomation(); Assert.IsFalse(gm.Dev.FlightEnabled); Assert.IsFalse(gm.Dev.InfiniteResourcesEnabled);
+            gm.Dev.SetPlanetGrid(true); // retain the original legacy-versus-configured grid measurements
+            Assert.IsTrue(gm.Dev.PlanetGridEnabled);
             player = gm.Player; camera = gm.MainCamera; hud = Object.FindFirstObjectByType<HudView>();
             Assert.IsNotNull(player); Assert.IsNotNull(camera); Assert.IsNotNull(hud);
             oldFov = camera.fieldOfView; oldFar = camera.farClipPlane;
@@ -327,6 +329,18 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(0, GroundDifference(after, afterRestored, out int afterRestoreChanged),
                 "restoring configured emission reproduces the identical after image and rules out moving-scene noise");
             Assert.AreEqual(0, afterRestoreChanged);
+            gm.Dev.SetPlanetGrid(false); yield return Settle();
+            Color32[] cleanGround = SaveAndRead("p8s2_ground_default_canvas_off");
+            Assert.IsFalse(ground.IsKeywordEnabled("_DETAIL_MULX2"));
+            Assert.AreEqual(Color.black, ground.GetColor("_EmissionColor"));
+            Assert.Greater(GroundDifference(afterOff, cleanGround, out int detailPixels), 0,
+                "the small dark detail tiles are a second visible grid even with emission already black");
+            Assert.Greater(detailPixels, 0);
+            gm.Dev.SetPlanetGrid(true); yield return Settle();
+            Color32[] developerGround = SaveAndRead("p8s2_ground_development_canvas_off");
+            Assert.AreEqual(0, GroundDifference(after, developerGround, out int restorePixels));
+            Assert.AreEqual(0, restorePixels);
+            Metric.Log($"P8 controlled grid: detail-only changed ground pixels={detailPixels}, emission-only={metrics.residualChangedPixels}, restored={restorePixels}");
             metrics.maskedGroundPixels = measurements[0].groundPixels;
             metrics.greenForestPixels = CountGreen(before);
             Assert.Greater(metrics.greenForestPixels, 100, "the saved image contains real illuminated forest colors, beyond only draw counters");

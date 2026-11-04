@@ -10,6 +10,7 @@ namespace ProjectMeteor
         GameManager gm;
         Canvas canvas;
         Text flashLabel, shakeLabel;
+        Text planetGridLabel;
         float previousTimeScale;
         CursorLockMode previousLock;
         bool previousVisible;
@@ -19,6 +20,7 @@ namespace ProjectMeteor
         public Slider ShakeSlider { get; private set; }
         public Canvas Canvas => canvas;
         public Button CloseButton { get; private set; }
+        public Button PlanetGridButton { get; private set; }
         public void Init(GameManager manager, string prefix = EffectPreferences.DefaultPrefix)
         {
             gm = manager; Preferences = new EffectPreferences(gm.Config.accessibility, prefix);
@@ -78,6 +80,11 @@ namespace ProjectMeteor
             ShakeSlider.SetValueWithoutNotify(Preferences.Shake * 100);
             flashLabel.text = "섬광 세기  " + Mathf.RoundToInt(Preferences.Flash * 100) + "%";
             shakeLabel.text = "화면 진동 세기  " + Mathf.RoundToInt(Preferences.Shake * 100) + "%";
+            if (PlanetGridButton != null)
+            {
+                PlanetGridButton.gameObject.SetActive(DevTools.IsAvailable(gm.Config));
+                planetGridLabel.text = gm.Dev.PlanetGridEnabled ? "개발 도구 · 행성 격자   켜짐" : "개발 도구 · 행성 격자   꺼짐";
+            }
         }
         void BuildUi()
         {
@@ -88,7 +95,8 @@ namespace ProjectMeteor
             scaler.referenceResolution = new Vector2(1920, 1080); scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight; scaler.matchWidthOrHeight = .5f;
             var veil = UiKit.Panel(canvas.transform, "Veil", Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, new Color(0, 0, 0, .7f));
             veil.anchorMax = Vector2.one; veil.offsetMax = Vector2.zero; veil.GetComponent<Image>().raycastTarget = true;
-            var panel = UiKit.Panel(canvas.transform, "Settings", Vector2.one * .5f, Vector2.one * .5f, Vector2.zero, new Vector2(680, 340), new Color(.02f, .05f, .09f, .98f));
+            float height = DevTools.CompiledIn ? 400 : 340;
+            var panel = UiKit.Panel(canvas.transform, "Settings", Vector2.one * .5f, Vector2.one * .5f, Vector2.zero, new Vector2(680, height), new Color(.02f, .05f, .09f, .98f));
             UiKit.Label(panel, "Title", 30, TextAnchor.MiddleLeft, UiKit.Accent, 30, 16, 620, 44).text = "설정";
             flashLabel = UiKit.Label(panel, "FlashLabel", 22, TextAnchor.MiddleLeft, UiKit.TextMain, 30, 78, 260, 40);
             shakeLabel = UiKit.Label(panel, "ShakeLabel", 22, TextAnchor.MiddleLeft, UiKit.TextMain, 30, 144, 260, 40);
@@ -97,6 +105,17 @@ namespace ProjectMeteor
             FlashSlider.onValueChanged.AddListener(v => SetStrengths(v / 100, Preferences.Shake));
             ShakeSlider.onValueChanged.AddListener(v => SetStrengths(Preferences.Flash, v / 100));
             UiKit.Label(panel, "Hint", 18, TextAnchor.MiddleLeft, UiKit.Dim, 30, 210, 620, 32).text = "0%는 효과 끄기 · 변경 사항 자동 저장";
+            if (DevTools.CompiledIn)
+            {
+                var grid = UiKit.Panel(panel, "DevelopmentPlanetGrid", new Vector2(0, 1), new Vector2(0, 1),
+                    new Vector2(30, -254), new Vector2(620, 44), new Color(.12f, .28f, .35f, 1));
+                var background = grid.GetComponent<Image>();
+                background.raycastTarget = true;
+                PlanetGridButton = grid.gameObject.AddComponent<Button>();
+                PlanetGridButton.targetGraphic = background;
+                planetGridLabel = UiKit.Label(grid, "State", 22, TextAnchor.MiddleCenter, Color.white, 0, 0, 620, 44);
+                PlanetGridButton.onClick.AddListener(() => { gm.Dev.SetPlanetGrid(!gm.Dev.PlanetGridEnabled); Refresh(); });
+            }
             var close = UiKit.Panel(panel, "Close", new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, 22), new Vector2(220, 48), new Color(.12f, .28f, .35f, 1));
             close.GetComponent<Image>().raycastTarget = true;
             CloseButton = close.gameObject.AddComponent<Button>(); CloseButton.targetGraphic = close.GetComponent<Image>();

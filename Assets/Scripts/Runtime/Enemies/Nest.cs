@@ -8,6 +8,9 @@ namespace ProjectMeteor
     public sealed class Nest : MonoBehaviour, ICombatTarget
     {
         public static readonly List<Nest> Active = new List<Nest>();
+        static readonly List<Nest> discovered = new List<Nest>();
+        public static IReadOnlyList<Nest> Discovered => discovered;
+        public bool IsDiscovered { get; private set; }
         public static int Version { get; private set; }
         GameManager gm;
         CelestialBody body;
@@ -41,7 +44,7 @@ namespace ProjectMeteor
         public float SecondsToImpact => float.PositiveInfinity;
         internal GameManager Manager => gm;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { Active.Clear(); Version = 0; }
+        static void ResetStatics() { Active.Clear(); discovered.Clear(); Version = 0; }
 
         public static Nest Spawn(GameManager gm, CelestialBody body, Vector3 localDirection, int stableId)
         {
@@ -54,7 +57,7 @@ namespace ProjectMeteor
         }
         public void Configure(GameManager manager, CelestialBody celestialBody, Vector3 localDirection, int stableId)
         {
-            Remove(); gm = manager; body = celestialBody; StableId = stableId;
+            Remove(); IsDiscovered = false; gm = manager; body = celestialBody; StableId = stableId;
             configured = gm != null && body is Planet; ended = !configured;
             if (!configured) return;
             LocalDirection = SurfaceNav.Unit(localDirection);
@@ -67,8 +70,24 @@ namespace ProjectMeteor
         }
         void OnEnable() { if (configured && !ended) Add(); }
         void OnDisable() => Remove();
-        void Add() { if (!Active.Contains(this)) { Active.Add(this); unchecked { Version++; } } }
-        void Remove() { if (Active.Remove(this)) unchecked { Version++; } }
+        void Add()
+        {
+            if (Active.Contains(this)) return;
+            Active.Add(this);
+            if (IsDiscovered) discovered.Add(this);
+            unchecked { Version++; }
+        }
+        void Remove()
+        {
+            if (IsDiscovered) discovered.Remove(this);
+            if (Active.Remove(this)) unchecked { Version++; }
+        }
+        internal void Discover()
+        {
+            if (IsDiscovered || !IsPresent) return;
+            IsDiscovered = true;
+            discovered.Add(this);
+        }
         public void TakeDamage(float amount)
         {
             if (!IsAlive || !(amount > 0) || !SurfaceNav.Finite(amount)) return;

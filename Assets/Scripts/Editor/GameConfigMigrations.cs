@@ -266,6 +266,15 @@ namespace ProjectMeteor.EditorTools
                 for (int i = 1; i < c.meteors.Length && i < defaults.Length; i++)
                     if (c.meteors[i] != null && c.meteors[i].minimumGameSeconds == 0) c.meteors[i].minimumGameSeconds = defaults[i].minimumGameSeconds;
             }),
+            new Step(37, "8차 2단계: 나침반 상단 여백, 개발 격자, 둥지 발견 및 명중 표시", c =>
+            {
+                if (c.map == null) c.map = new MapConfig();
+                else if (c.map.compassTop == 2f) c.map.compassTop = new MapConfig().compassTop;
+                if (c.devTools == null) c.devTools = new DevToolsConfig();
+                if (c.nest == null) c.nest = new NestConfig();
+                if (c.nest.appearance == null) c.nest.appearance = new NestAppearanceConfig();
+                if (c.shotFeedback == null) c.shotFeedback = new ShotFeedbackConfig();
+            }),
         };
 
         static bool SameValues<T>(T[] actual, T[] expected)

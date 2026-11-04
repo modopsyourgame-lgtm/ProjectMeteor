@@ -19,7 +19,7 @@ namespace ProjectMeteor
         [Min(3)] public int orbitSegments = 96;
         [Min(0)] public float orbitLinePixels = 1f;
         [Min(1)] public float compassWidth = 640f, compassHeight = 20f;
-        [Min(0)] public float compassTop = 2f;
+        [Min(0)] public float compassTop = 12f;
         [Min(1)] public int compassFontSize = 16, compassMarkerFontSize = 13;
         [Range(1, 360)] public float compassFovDegrees = 180f;
         [Range(0, MaxCompassRearSeamDegrees)] public float compassRearSeamDegrees = .001f;

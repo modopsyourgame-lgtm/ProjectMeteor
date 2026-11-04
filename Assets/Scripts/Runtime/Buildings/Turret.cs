@@ -143,8 +143,9 @@ namespace ProjectMeteor
             }
             if (!TargetSelector.HasLineOfFire(target, origin, transform)) return false;
             ShotsFired++;
-            Fx.DefenseShot(origin, end, muzzle);
-            Fx.Spark(aimPoint);
+            Transform bodyFrame = Body != null ? Body.transform : null;
+            Fx.DefenseShot(origin, end, muzzle, bodyFrame);
+            Fx.Spark(aimPoint, bodyFrame);
             target.TakeDamage(cfg.damage);
             return true;
         }

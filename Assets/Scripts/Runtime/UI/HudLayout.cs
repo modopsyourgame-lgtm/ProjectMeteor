@@ -87,7 +87,7 @@ namespace ProjectMeteor
         public static UiBox Compass(MapConfig c) => new UiBox(.5f,1f,.5f,1f,0,-c.compassTop,c.compassWidth,CompassHeight(c));
         public static UiBox PlanetHealth(MapConfig c) => new UiBox(.5f,1f,.5f,1f,0,
             -(c.compassTop+CompassHeight(c)+c.compassHealthGap),640,
-            2*c.planetHealthPadding+c.planetHealthTextHeight+c.planetHealthBarHeight+c.planetHealthRowGap);
+            2*c.planetHealthPadding+Mathf.Max(c.planetHealthTextHeight,c.planetHealthBarHeight));
 
         /// <summary>
         /// 조준 건물 정보 패널 (십자선 오른쪽). 3차 3단계: 모든 건물에 '전선 연결 n/m' 줄이 하나 더 생겨 한 줄(글자 21에서 약 28px)씩 커졌다 -

@@ -42,6 +42,7 @@ namespace ProjectMeteor
         public MissileLauncherConfig missileLauncher = new MissileLauncherConfig();
         public NukeConfig nuke = new NukeConfig();
         public NukeFxConfig nukeFx = new NukeFxConfig();
+        public ShotFeedbackConfig shotFeedback = new ShotFeedbackConfig();
         public AccessibilityConfig accessibility = new AccessibilityConfig();
         public LaserConfig laser = new LaserConfig();
         public DefenseRangeConfig defenseRange = new DefenseRangeConfig();
@@ -573,6 +574,8 @@ namespace ProjectMeteor
         [Tooltip("시간 배속 단계 (] 키가 다음 단계, [ 키가 이전 단계). 첫 값은 1 이어야 한다")] public int[] timeMultipliers = { 1, 2, 4, 8, 16, 32, 64 };
         [Tooltip("하위 스텝 최대 길이 (게임 초). 1/60 = 1배속 60fps 한 프레임과 같은 스텝. 배속 스텝은 이 길이 이하로 잘게 나뉜다")] [Min(0.001f)] public float maxSubstepSeconds = 1f / 60f;
         [Tooltip("렌더 프레임 하나에서 돌리는 하위 스텝 상한. 넘으면 남은 시간은 버리고(밀리지 않는다) 실제 배속이 낮아진다 - HUD 에 실제 배속이 표시된다")] [Min(1)] public int maxStepsPerFrame = 128;
+        [Tooltip("개발용 지표 격자 초기 표시. F10 설정에서 이번 판 동안 바꿀 수 있다. 출시 구성에서는 항상 꺼진다.")]
+        public bool showPlanetGrid;
     }
 
     /// <summary>

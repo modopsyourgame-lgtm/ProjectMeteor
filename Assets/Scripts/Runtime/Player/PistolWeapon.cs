@@ -13,8 +13,12 @@ namespace ProjectMeteor
         PlayerController player;
         GatheringController gathering;
         float cooldown;
+        AudioSource feedbackAudio;
+        double markerUntil;
 
         public int ShotsFired { get; private set; }
+        public bool MarkerVisible => Time.unscaledTimeAsDouble < markerUntil;
+        public bool LastHitKilled { get; private set; }
 
         void Awake()
         {
@@ -55,13 +59,43 @@ namespace ProjectMeteor
 
             bool hit = Hitscan.Cast(ray, cfg.range, transform, out RaycastHit h);
             Vector3 end = hit ? h.point : ray.origin + ray.direction * cfg.range;
-            Fx.Tracer(TracerStart(ray), end);
+            Transform bodyFrame = player != null && player.CurrentBody != null ? player.CurrentBody.transform : null;
+            Fx.Tracer(TracerStart(ray), end, bodyFrame);
 
             if (!hit) return false;
-            Fx.Spark(h.point);
+            Fx.Spark(h.point, bodyFrame);
             IDamageable target = h.collider.GetComponentInParent<IDamageable>();
-            if (target != null && target.IsAlive) target.TakeDamage(cfg.damage);
+            if (target != null && target.IsAlive)
+            {
+                ICombatTarget combat = target as ICombatTarget;
+                float before = combat != null ? combat.Health : 0f;
+                target.TakeDamage(cfg.damage);
+                if (combat != null && combat.Health < before)
+                    ShowHit(gm, combat, !combat.IsAlive);
+            }
             return true;
+        }
+
+        void ShowHit(GameManager gm, ICombatTarget target, bool killed)
+        {
+            ShotFeedbackConfig feedback = gm.Config.shotFeedback;
+            LastHitKilled = killed;
+            markerUntil = Time.unscaledTimeAsDouble + Mathf.Max(0f, killed ? feedback.killSeconds : feedback.hitSeconds);
+            AudioClip clip = gm.Catalog != null ? (killed ? gm.Catalog.pistolKill : gm.Catalog.pistolHit) : null;
+            if (clip != null)
+            {
+                if (feedbackAudio == null)
+                {
+                    feedbackAudio = gameObject.AddComponent<AudioSource>();
+                    feedbackAudio.playOnAwake = false;
+                    feedbackAudio.spatialBlend = 0f;
+                }
+                feedbackAudio.clip = clip;
+                feedbackAudio.volume = Mathf.Clamp01(feedback.soundVolume);
+                feedbackAudio.Play();
+            }
+            if (!killed && target is Component actor && actor != null)
+                ShotTargetFlash.Show(actor.gameObject, feedback);
         }
 
         /// <summary>궤적은 권총의 Socket_Muzzle 에서 시작한다 (에셋 연결 5단계). 1인칭에서는 그 권총이 화면 오른쪽 아래(카메라 앞)에 고정돼 있어 예전의 화면 기준 위치와 같다.</summary>

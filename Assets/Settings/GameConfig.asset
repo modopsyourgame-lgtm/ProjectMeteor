@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 36
+  schemaVersion: 37
   planet:
     radius: 6000
     gravity: 22
@@ -230,6 +230,25 @@ MonoBehaviour:
     shockWidth: 6
     shockSegments: 96
     shockColor: {r: 3, g: 1.1, b: 0.3, a: 0.8}
+  shotFeedback:
+    hitSeconds: 0.14
+    killSeconds: 0.24
+    flashSeconds: 0.09
+    hitMarkerColor: {r: 1, g: 1, b: 1, a: 1}
+    killMarkerColor: {r: 1, g: 0.42, b: 0.14, a: 1}
+    flashColor: {r: 1, g: 1, b: 1, a: 1}
+    markerGap: 5
+    markerArmLength: 9
+    markerWidth: 2
+    killDiamondSize: 5
+    markerOutlineColor: {r: 0, g: 0, b: 0, a: 0.85}
+    markerOutlineWidth: 1
+    soundVolume: 0.4
+    sampleRate: 22050
+    hitStartHz: 980
+    hitEndHz: 660
+    killStartHz: 980
+    killEndHz: 1560
   accessibility:
     defaultFlashStrength: 1
     defaultShakeStrength: 1
@@ -548,6 +567,7 @@ MonoBehaviour:
     timeMultipliers: 01000000020000000400000008000000100000002000000040000000
     maxSubstepSeconds: 0.016666668
     maxStepsPerFrame: 128
+    showPlanetGrid: 0
   demolish:
     holdSeconds: 1
     refundRatio: 1
@@ -667,6 +687,7 @@ MonoBehaviour:
     minSpacing: 500
     hitPoints: 300
     footprintRadius: 3
+    discoveryRange: 200
     spawnRing: 6
     firstSpawnDelay: 1
     stageSeconds: 180
@@ -678,6 +699,17 @@ MonoBehaviour:
     groupSizes: 02000000020000000200000002000000
     populationCaps: 02000000060000000c00000014000000
     spawnAttempts: 32
+    appearance:
+      moundColor: {r: 0.17, g: 0.065, b: 0.26, a: 1}
+      entranceColor: {r: 0.025, g: 0.012, b: 0.035, a: 1}
+      baseHeight: 0.45
+      moundHeight: 0.8
+      crownHeight: 1.13
+      baseScale: {x: 1.95, y: 0.9, z: 1.95}
+      moundScale: {x: 1.5, y: 0.78, z: 1.5}
+      crownScale: {x: 0.9, y: 0.68, z: 0.9}
+      entrancePosition: {x: 0, y: 0.33, z: 0.9}
+      entranceScale: {x: 0.6, y: 0.6, z: 0.18}
     rings:
     - distance: 1050
       count: 7
@@ -765,7 +797,7 @@ MonoBehaviour:
     orbitLinePixels: 1
     compassWidth: 640
     compassHeight: 20
-    compassTop: 2
+    compassTop: 12
     compassFontSize: 16
     compassMarkerFontSize: 13
     compassFovDegrees: 180

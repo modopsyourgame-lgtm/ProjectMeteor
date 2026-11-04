@@ -55,6 +55,7 @@ namespace ProjectMeteor.EditorTools
             PrefabFactory.Populate(catalog, mats, gameConfig);
             CombatPrefabs.Populate(catalog, gameConfig);
             NukeAudioAssets.Build(gameConfig, catalog);
+            ShotAudioAssets.Build(gameConfig.shotFeedback, catalog);
 
             AssetDatabase.SaveAssets(); // 씬을 만들기 전에 에셋을 디스크에 확정한다.
             BuildScene();

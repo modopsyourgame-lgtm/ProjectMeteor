@@ -31,10 +31,10 @@ namespace ProjectMeteor.Tests
             {
                 map.compassHeight=stored; Rect compass=HudLayout.Compass(map).ToRect(canvas);
                 Assert.AreEqual(stored,map.compassHeight); Assert.AreEqual(52,compass.height,1e-4f);
-                Assert.AreEqual(2,compass.yMin,1e-4f); Assert.AreEqual(54,compass.yMax,1e-4f);
+                Assert.AreEqual(12,compass.yMin,1e-4f); Assert.AreEqual(64,compass.yMax,1e-4f);
                 Rect health=HudLayout.PlanetHealth(map).ToRect(canvas);
-                Assert.AreEqual(62,health.yMin,1e-4f); Assert.AreEqual(60,health.height,1e-4f);
-                Assert.AreEqual(122,health.yMax,1e-4f);
+                Assert.AreEqual(72,health.yMin,1e-4f); Assert.AreEqual(38,health.height,1e-4f);
+                Assert.AreEqual(110,health.yMax,1e-4f);
                 Assert.AreEqual(30,map.planetHealthTextHeight); Assert.AreEqual(20,map.planetHealthBarHeight);
                 Assert.Less(health.yMax,HudLayout.Status(new HudConfig(),HudLayout.StatusFixedRows).ToRect(canvas).yMin);
             }

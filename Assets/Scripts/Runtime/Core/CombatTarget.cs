@@ -7,6 +7,7 @@ namespace ProjectMeteor
     public interface ICombatTarget : ITargetCandidate, IDamageable
     {
         CombatTargetKind Kind { get; }
+        float Health { get; }
         float HitRadius { get; }
         Vector3 Velocity { get; }
         bool IsPresent { get; }

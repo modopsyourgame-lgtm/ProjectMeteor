@@ -54,12 +54,17 @@ namespace ProjectMeteor
         PlayerInteractor interactor;
         PlayerCameraRig rig;
         GatheringController gathering;
+        PistolWeapon pistol;
+        HudShotMarker shotMarker;
 
         Canvas canvas;
+        HudCanvasScaler hudScaler;
         Text resourceText, powerText, waveText, lifeText, cameraText, targetText, promptText, toastText, menuText;
         Text gameOverTitle, gameOverBody;
         RectTransform lifeFill;
         RectTransform lifePanel, lifeBarBackground;
+        string measuredLifeText;
+        float measuredLifeWidth, measuredLifeScale;
         Image lifeFillImage;
         GameObject gameOverPanel, menuPanel, targetPanel, crosshair;
         RectTransform targetPanelRect;
@@ -285,10 +290,10 @@ namespace ProjectMeteor
             canvas = go.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 10;
-            var scaler = go.AddComponent<HudCanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = HudLayout.ReferenceResolution;
-            scaler.matchWidthOrHeight = HudLayout.MatchWidthOrHeight;
+            hudScaler = go.AddComponent<HudCanvasScaler>();
+            hudScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            hudScaler.referenceResolution = HudLayout.ReferenceResolution;
+            hudScaler.matchWidthOrHeight = HudLayout.MatchWidthOrHeight;
             Transform root = go.transform;
 
             // 탐지 운석 마커 층: 화면 전체를 덮는 빈 사각형. 다른 패널보다 먼저 만들어 패널 뒤에 그려진다. 마커는 뷰포트 비율 앵커로 놓는다.
@@ -307,8 +312,8 @@ namespace ProjectMeteor
             MapConfig mapLayout=gm.Config.map;
             RectTransform tc = UiKit.Panel(root, "TopCenter", HudLayout.PlanetHealth(mapLayout), UiKit.PanelColor);
             lifePanel=tc;
-            lifeText = UiKit.Label(tc, "LifeText", 24, TextAnchor.UpperCenter, UiKit.TextMain, 0, mapLayout.planetHealthPadding, 640, mapLayout.planetHealthTextHeight);
-            RectTransform barBg = UiKit.Panel(tc, "LifeBarBg", new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -(mapLayout.planetHealthPadding+mapLayout.planetHealthTextHeight+mapLayout.planetHealthRowGap)), new Vector2(592, mapLayout.planetHealthBarHeight), new Color(0f, 0f, 0f, 0.55f));
+            lifeText = UiKit.Label(tc, "LifeText", 24, TextAnchor.MiddleLeft, UiKit.TextMain, mapLayout.planetHealthPadding, mapLayout.planetHealthPadding, tc.rect.width, mapLayout.planetHealthTextHeight);
+            RectTransform barBg = UiKit.Panel(tc, "LifeBarBg", new Vector2(0, 1), new Vector2(0, 1), Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0.55f));
             lifeBarBackground=barBg;
             RectTransform fill = UiKit.Panel(barBg, "LifeBarFill", new Vector2(0, 0), new Vector2(0, 0), Vector2.zero, Vector2.zero, UiKit.Good);
             fill.anchorMin = new Vector2(0, 0);
@@ -340,6 +345,7 @@ namespace ProjectMeteor
             UiKit.Panel(cross, "CrossR", new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f), new Vector2(6, 0), new Vector2(10, 2), crossColor);
             UiKit.Panel(cross, "CrossU", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0f), new Vector2(0, 6), new Vector2(2, 10), crossColor);
             UiKit.Panel(cross, "CrossD", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 1f), new Vector2(0, -6), new Vector2(2, 10), crossColor);
+            shotMarker = new HudShotMarker(cross, gm.Config.shotFeedback);
 
             // 길게 누르기 진행 막대 (십자선 아래, 철거 X 길게 누르기 - 5차 1단계). 평소에는 꺼져 있고 라벨은 하단 안내 줄에 뜬다
             holdBar = new HudHoldBar(root);
@@ -394,6 +400,8 @@ namespace ProjectMeteor
             gm.InventoryUi?.AttachToHud(canvas);
             RegisterInventoryPanels();
             gameOverPanel.transform.SetAsLastSibling();
+            RefreshPlanetLife();
+            hudScaler.BindRenderMetrics(OnCanvasMetricsChanged);
             // 플레이어 스모크 시험(Tools/unity-smoke.ps1)이 읽는 한 줄: 지도 · 가방 · 게임오버 패널까지 모두 만들어졌는가.
             // 플레이어 로그 전용이다: 에디터 시험 중에는 'LogAssert.NoUnexpectedReceived' 로 예상 못 한 로그를 막아 둔 것이 있어 에디터에서는 남기지 않는다.
             if (!Application.isEditor)
@@ -422,6 +430,7 @@ namespace ProjectMeteor
                 interactor = gm.Player.GetComponent<PlayerInteractor>();
                 rig = gm.Player.GetComponent<PlayerCameraRig>();
                 gathering = gm.Player.GetComponent<GatheringController>();
+                pistol = gm.Player.GetComponent<PistolWeapon>();
             }
 
             // 우주선을 조종하는 동안(3차 2단계)에는 십자선 · 조준 건물 정보 · 건설 메뉴 · 상호작용 안내가 숨고 우주선 계기 패널이 켜진다
@@ -432,6 +441,7 @@ namespace ProjectMeteor
             bool mapOpen = gm.MapUi != null && gm.MapUi.IsOpen;
             bool hideAim = piloting || dead || inventoryOpen || mapOpen;
             if (crosshair.activeSelf == hideAim) crosshair.SetActive(!hideAim);
+            shotMarker.Refresh(pistol, gm.Config.shotFeedback);
 
             RefreshTopBars();
             status.Refresh(ship);
@@ -498,12 +508,55 @@ namespace ProjectMeteor
             MapConfig c=gm.Config.map;
             float compassHeight=compass!=null&&compass.Rect!=null?compass.Rect.rect.height:HudLayout.CompassHeight(c);
             UiBox box=HudLayout.PlanetHealth(c);
-            lifePanel.anchoredPosition=new Vector2(0,-(c.compassTop+compassHeight+c.compassHealthGap));
-            lifePanel.sizeDelta=box.Size;
-            lifeText.rectTransform.anchoredPosition=new Vector2(0,-c.planetHealthPadding);
-            lifeText.rectTransform.sizeDelta=new Vector2(box.Size.x,c.planetHealthTextHeight);
-            lifeBarBackground.anchoredPosition=new Vector2(24,-(c.planetHealthPadding+c.planetHealthTextHeight+c.planetHealthRowGap));
-            lifeBarBackground.sizeDelta=new Vector2(592,c.planetHealthBarHeight);
+            FitHealthRect(lifePanel,new Vector2(0,-(c.compassTop+compassHeight+c.compassHealthGap)),box.Size);
+            float innerWidth = Mathf.Max(2, box.Size.x - 2 * c.planetHealthPadding - c.planetHealthRowGap);
+            if (measuredLifeText != lifeText.text || measuredLifeScale != lifeText.pixelsPerUnit || !(measuredLifeWidth > 0))
+            {
+                measuredLifeWidth = Mathf.Ceil(lifeText.preferredWidth);
+                if (measuredLifeWidth > 0)
+                {
+                    measuredLifeText = lifeText.text;
+                    measuredLifeScale = lifeText.pixelsPerUnit;
+                }
+            }
+            // Before the dynamic font provides metrics, reserve one em per glyph and retry next time.
+            float width = measuredLifeWidth > 0 ? measuredLifeWidth : lifeText.text.Length * lifeText.fontSize;
+            float textWidth = Mathf.Clamp(width, 1, innerWidth - 1);
+            FitHealthRect(lifeText.rectTransform,new Vector2(c.planetHealthPadding,-(box.Size.y-c.planetHealthTextHeight)*.5f),
+                new Vector2(textWidth,c.planetHealthTextHeight));
+            FitHealthRect(lifeBarBackground,new Vector2(c.planetHealthPadding+textWidth+c.planetHealthRowGap,-(box.Size.y-c.planetHealthBarHeight)*.5f),
+                new Vector2(innerWidth-textWidth,c.planetHealthBarHeight));
+        }
+
+        static void FitHealthRect(RectTransform rect,Vector2 position,Vector2 size)
+        {
+            if (rect.anchoredPosition != position) rect.anchoredPosition = position;
+            if (rect.sizeDelta != size) rect.sizeDelta = size;
+        }
+
+        void OnCanvasMetricsChanged()
+        {
+            if (lifeText == null) return;
+            // A new target can keep the same canvas-unit rect while changing native-font PPU.
+            // UGUI caches measurement and visible vertices in two independent text generators.
+            lifeText.cachedTextGeneratorForLayout.Invalidate();
+            lifeText.cachedTextGenerator.Invalidate();
+            lifeText.SetVerticesDirty();
+            measuredLifeWidth = 0;
+            RefreshHealthLayout();
+        }
+
+        void RefreshPlanetLife()
+        {
+            Planet planet = gm.Planet;
+            if (planet == null || (planet.Life == lastLife && planet.MaxLife == lastMaxLife)) return;
+            lastLife = planet.Life; lastMaxLife = planet.MaxLife;
+            float ratio = planet.LifeRatio;
+            lifeText.text = "행성 생명력  " + lastLife.ToString("0", Inv) + " / " + lastMaxLife.ToString("0", Inv)
+                + "  (" + (ratio * 100f).ToString("0", Inv) + "%)";
+            lifeFill.anchorMax = new Vector2(Mathf.Max(0.0001f, ratio), 1f);
+            lifeFillImage.color = Color.Lerp(UiKit.Warn, UiKit.Good, ratio);
+            RefreshHealthLayout();
         }
 
         /// <summary>탐지 마커 갱신 한 번 (LateUpdate 가 프레임마다 부른다. 테스트가 같은 프레임에 직접 불러 마커 상태나 할당을 잴 수도 있다).</summary>
@@ -516,7 +569,13 @@ namespace ProjectMeteor
             RefreshDetectionMarkers();
         }
 
-        void OnDestroy() => compass?.Dispose();
+        void OnEnable() { if (hudScaler != null) hudScaler.BindRenderMetrics(OnCanvasMetricsChanged); }
+        void OnDisable() { if (hudScaler != null) hudScaler.BindRenderMetrics(null); }
+        void OnDestroy()
+        {
+            if (hudScaler != null) hudScaler.BindRenderMetrics(null);
+            compass?.Dispose();
+        }
 
         void RefreshTopBars()
         {
@@ -551,18 +610,7 @@ namespace ProjectMeteor
                 PowerWriteCount++;
             }
 
-            Planet planet = gm.Planet;
-            float life = planet.Life, maxLife = planet.MaxLife;
-            if (life != lastLife || maxLife != lastMaxLife)
-            {
-                lastLife = life;
-                lastMaxLife = maxLife;
-                float ratio = planet.LifeRatio;
-                lifeText.text = "행성 생명력  " + life.ToString("0", Inv) + " / " + maxLife.ToString("0", Inv)
-                    + "  (" + (ratio * 100f).ToString("0", Inv) + "%)";
-                lifeFill.anchorMax = new Vector2(Mathf.Max(0.0001f, ratio), 1f);
-                lifeFillImage.color = Color.Lerp(UiKit.Warn, UiKit.Good, ratio);
-            }
+            RefreshPlanetLife();
 
             RefreshWavePanel();
 

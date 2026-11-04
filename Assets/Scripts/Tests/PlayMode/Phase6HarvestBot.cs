@@ -55,6 +55,7 @@ namespace ProjectMeteor.Tests
         readonly bool fastDefense;
         readonly HarvestPolicy policy;
         readonly Action frameObserver;
+        readonly Action<int> writeMinute;
         readonly string artifact;
         ResourceCost wantedBalance, collectionStart;
         double collectionStarted;
@@ -85,6 +86,7 @@ namespace ProjectMeteor.Tests
         {
             gm = manager; input = source; player = gm.Player; body = gm.Planet;
             deadline = endTime; fastDefense = defenseProfile; frameObserver = observeFrame; artifact = artifactName; policy = harvestPolicy;
+            writeMinute = WriteMinute;
             rig = player.GetComponent<PlayerCameraRig>(); gather = player.GetComponent<GatheringController>();
             initial = previous = gm.Wallet.Balance; observedStats = gm.Stats.ResourcesCollected;
             deaths = gm.Stats.PlayerDeaths; respawns = gm.Stats.PlayerRespawns;
@@ -535,6 +537,33 @@ namespace ProjectMeteor.Tests
             return (float)Math.Max(0, selectedCapture);
         }
 
+        static void RecordReachedMinutes(double playTime, double endTime, ref int next, Action<int> record)
+        {
+            while (next < endTime && playTime + .000001 >= next)
+            {
+                int minute = next / 60;
+                next += 60;
+                record(minute);
+            }
+        }
+
+        void WriteMinute(int minute) { Record(minute); Save(); }
+
+        // Nested Unity coroutines can render a frame between two calls to Tick. Record a minute
+        // already reached at the actual clock reading before budgeting the next input frame.
+        internal static bool TryPlanInputFrame(double playTime, double endTime, ref int next, int multiplier,
+            float requested, Action<int> record, out float frameCapture)
+        {
+            RecordReachedMinutes(playTime, endTime, ref next, record);
+            if (playTime >= endTime - .000001)
+            {
+                frameCapture = 0;
+                return false;
+            }
+            frameCapture = CaptureWithinBoundary(requested, Math.Min(endTime, next) - playTime, multiplier);
+            return true;
+        }
+
         IEnumerator Tick()
         {
             if (Finished) yield break;
@@ -547,8 +576,13 @@ namespace ProjectMeteor.Tests
                 int next = Mathf.Clamp(gm.Sim.MultiplierIndex + Math.Sign(input.TimeScaleStepPressed), 0, ladder.Length - 1);
                 budgetMultiplier = Math.Max(budgetMultiplier, ladder[next]);
             }
-            double boundary = Math.Min(deadline, nextMinute);
-            Time.captureDeltaTime = CaptureWithinBoundary(capture, boundary - gm.PlayTime, budgetMultiplier);
+            if (!TryPlanInputFrame(gm.PlayTime, deadline, ref nextMinute, budgetMultiplier, capture, writeMinute, out float selectedCapture))
+                yield break;
+            Time.captureDeltaTime = selectedCapture;
+            float encodedCapture = Time.captureDeltaTime;
+            if (!(encodedCapture > 0f))
+                throw new InvalidOperationException(FormattableString.Invariant(
+                    $"Capture clock disabled before tick: now={gm.PlayTime:R}, next={nextMinute}, deadline={deadline:R}, requested={selectedCapture:R}"));
             int beforeFrame = Time.frameCount; double beforeTime = gm.PlayTime; bool wasDead = gm.PlayerHealth.IsDead; Vector3 before = LocalPlayer();
             yield return null;
             frames++; engineFrames += Time.frameCount - beforeFrame; lastDelta = gm.PlayTime - beforeTime;
@@ -556,13 +590,18 @@ namespace ProjectMeteor.Tests
             else walked += Arc(before, LocalPlayer());
             if (gm.Stats.PlayerDeaths != deaths) { deaths = gm.Stats.PlayerDeaths; Note("death", "count=" + deaths); ClearActions(); acceptingReceipt = false; }
             if (gm.Stats.PlayerRespawns != respawns) { respawns = gm.Stats.PlayerRespawns; Note("respawn", "count=" + respawns); }
-            if (gm.Sim.DrivesThisFrame && (Math.Abs(gm.Sim.EffectiveMultiplier - gm.Sim.Multiplier) > .0001 || gm.Sim.LastStepSeconds > 1f / 60 + 1e-7f)) Fail("simulation_time_was_capped");
+            if (gm.Sim.DrivesThisFrame && (Math.Abs(gm.Sim.EffectiveMultiplier - gm.Sim.Multiplier) > .0001 || gm.Sim.LastStepSeconds > 1f / 60 + 1e-7f))
+            {
+                Note("capture_frame_detail", FormattableString.Invariant(
+                    $"before={beforeTime:R};after={gm.PlayTime:R};requested={selectedCapture:R};readback={encodedCapture:R};unscaled={Time.unscaledDeltaTime:R};h={gm.Sim.LastStepSeconds:R}"));
+                Fail("simulation_time_was_capped");
+            }
             if (gm.Dev.FlightEnabled || gm.Dev.InfiniteResourcesEnabled) Fail("developer_bypass_became_enabled");
             if (gm.Inventory.StorageCount != 30 || gm.Inventory.HotbarCount != 9) Fail("inventory_capacity_changed");
             if (initial + credits - debits != gm.Wallet.Balance) Fail("wallet_ledger_mismatch");
             if (acceptingReceipt && gm.Stats.ResourcesCollected != observedStats) Fail("stats_changed_without_matching_wallet_receipt");
             observedStats = gm.Stats.ResourcesCollected;
-            while (nextMinute < deadline && gm.PlayTime + .000001 >= nextMinute) { Record(nextMinute / 60); nextMinute += 60; Save(); }
+            RecordReachedMinutes(gm.PlayTime, deadline, ref nextMinute, writeMinute);
             if (gm.PlayTime > deadline + .0001) Fail("measurement_overshot_deadline");
             ObserveAffordability(); frameObserver?.Invoke();
         }

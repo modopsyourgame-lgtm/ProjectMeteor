@@ -72,6 +72,17 @@ namespace ProjectMeteor.Tests
             Assert.IsFalse(IsAvailableFor(releaseTools, true), "release configuration: a setting that asks for dev tools must still get none");
             Assert.IsFalse(IsAvailableFor(releaseTools, false));
 
+            foreach (Type tools in new[] { devTools, releaseTools })
+            {
+                MethodInfo grid = tools.GetMethod("PlanetGridEnabledFor");
+                Assert.IsNotNull(grid);
+                foreach (bool enabled in new[] { false, true })
+                foreach (bool requested in new[] { false, true })
+                    Assert.AreEqual(tools == devTools && enabled && requested,
+                        grid.Invoke(null, new object[] { enabled, requested }),
+                        $"compiled planet grid: development={tools == devTools}, master={enabled}, request={requested}");
+            }
+
             // The time-scale driver itself. In release its per-frame Update and the bodies of BeginFrame / RunFrame / Step / the two static probes are compiled out.
             Type releaseLoop = release.GetType("ProjectMeteor.SimulationLoop", true), devLoop = dev.GetType("ProjectMeteor.SimulationLoop", true);
             Assert.IsNotNull(devLoop.GetMethod("Update", Any), "development configuration: SimulationLoop.Update (the driver) exists");

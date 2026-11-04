@@ -162,6 +162,11 @@ namespace ProjectMeteor.Tests
             yield return SettleForest();
             yield return VerifiedShot("p5s8_native_nest", false, false,
                 new Subject("nest", nest, 100), new Subject("native", native, 15));
+            Vector3 entranceDirection = gm.Planet.transform.InverseTransformDirection(nest.transform.forward);
+            PlaceView(nestDirection, entranceDirection * 12f + nestDirection * 4.5f, nestDirection * 2f, 55);
+            var entrance = nest.transform.Find("Entrance").GetComponent<Renderer>();
+            yield return VerifiedShot("p8s2_nest_entrance", false, false,
+                new Subject("entrance", new[] { entrance }, 100));
             Assert.IsTrue(native.IsPresent); Assert.IsTrue(nest.IsPresent);
             native.Despawn(); nest.Despawn();
 

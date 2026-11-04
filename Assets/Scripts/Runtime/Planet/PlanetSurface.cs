@@ -62,6 +62,8 @@ namespace ProjectMeteor
         static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
         static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
         static readonly int EmissionMapId = Shader.PropertyToID("_EmissionMap");
+        static readonly int DetailMapId = Shader.PropertyToID("_DetailAlbedoMap");
+        const string DetailKeyword = "_DETAIL_MULX2";
 
         [SerializeField, Tooltip("지표 재질 (PrefabCatalog.planetMaterial). 런타임에는 복사본을 쓰고 큐브 면 크기에 맞춰 타일링을 정한다")]
         Material material;
@@ -76,6 +78,8 @@ namespace ProjectMeteor
         Color gridSourceEmission;
         int gridAnisoLevel;
         bool gridManaged, gridKeysValid;
+        bool detailManaged;
+        bool? lastGridVisibility;
         float gridRadius, gridSpacing, gridWidth, gridMultiplier;
         ChunkStreamer streamer = new ChunkStreamer();
         readonly Dictionary<ChunkId, Chunk> chunks = new Dictionary<ChunkId, Chunk>();
@@ -332,12 +336,14 @@ namespace ProjectMeteor
             ApplyTiling(runtimeMaterial, radius, cfg);
             Texture sourceMap = source != null && source.HasProperty(EmissionMapId) ? source.GetTexture(EmissionMapId) : null;
             gridManaged = sourceMap != null && sourceMap.name == "PlanetFaceGrid" && source.HasProperty(EmissionColorId);
+            Texture detailMap = source.HasProperty(DetailMapId) ? source.GetTexture(DetailMapId) : null;
+            detailManaged = detailMap != null && detailMap.name == "PlanetDetail" && source.IsKeywordEnabled(DetailKeyword);
             if (gridManaged)
             {
                 gridSourceEmission = source.GetColor(EmissionColorId);
                 gridAnisoLevel = sourceMap.anisoLevel;
-                ApplyConfiguredGrid(false);
             }
+            ApplyConfiguredGrid(false);
         }
 
         /// <summary>설정된 마스크/원본 발광색×배율을 명시적으로 다시 바인드한다. 같은 키에서는 텍스처를 다시 만들지 않는다.</summary>
@@ -350,11 +356,26 @@ namespace ProjectMeteor
 
         void ApplyConfiguredGrid(bool reapply)
         {
-            if (!gridManaged || runtimeMaterial == null || cfg == null) return;
+            if ((!gridManaged && !detailManaged) || runtimeMaterial == null || cfg == null) return;
+            GameManager gm = GameManager.Instance;
+            bool visible = gm != null && gm.Dev != null && gm.Dev.PlanetGridEnabled;
+            bool visibilityChanged = lastGridVisibility != visible;
+            lastGridVisibility = visible;
+            if (detailManaged && visibilityChanged)
+            {
+                if (visible) runtimeMaterial.EnableKeyword(DetailKeyword);
+                else runtimeMaterial.DisableKeyword(DetailKeyword);
+            }
+            if (!gridManaged) return;
+            if (!visible)
+            {
+                if (visibilityChanged || reapply) runtimeMaterial.SetColor(EmissionColorId, Color.black);
+                return;
+            }
             bool maskChanged = !gridKeysValid || !gridRadius.Equals(radius) || !gridSpacing.Equals(cfg.gridSpacingMeters)
                 || !gridWidth.Equals(cfg.gridLineWidthMeters) || gridMask == null;
             bool strengthChanged = !gridKeysValid || !gridMultiplier.Equals(cfg.gridEmissionMultiplier);
-            if (!maskChanged && !strengthChanged && !reapply) return;
+            if (!maskChanged && !strengthChanged && !visibilityChanged && !reapply) return;
             if (maskChanged)
             {
                 Texture2D previous = gridMask;
@@ -480,6 +501,8 @@ namespace ProjectMeteor
             if (gridMask != null) DestroyUnityObject(gridMask);
             gridMask = null;
             gridManaged = gridKeysValid = false;
+            detailManaged = false;
+            lastGridVisibility = null;
         }
 
         static void DestroyUnityObject(Object o)
