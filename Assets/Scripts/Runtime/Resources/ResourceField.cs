@@ -47,6 +47,27 @@ namespace ProjectMeteor
         {
             public ResourceNode[] Nodes;
             public LinkedListNode<CellKey> Order;
+            public TreeIndex Trees;
+        }
+        // 9차 1단계: 직사 무기의 나무 가림 검사용 색인. 셀의 나무(Wood) 노드마다 상자 경계구의 중심과 제곱 반지름(ResourceMath.RayMayHitNode 와 같은 식)을
+        // 미리 구해 두고, 셀 전체를 감싸는 구도 하나 둔다. 선분이 구를 못 만나면 셀을 통째로 건너뛴다 (건너뛴 노드는 RayHitsNode 도 false 였다).
+        sealed class TreeIndex
+        {
+            public int[] Slots;
+            public Vector3[] Centers;
+            public float[] BoundSqr;
+            public Vector3 SphereCenter;
+            public float SphereRadius;
+        }
+        // 선분 이웃 셀 목록의 캐시 칸. 방어 시설마다 선분의 중심이 달라 한 칸짜리 캐시는 매번 깨졌다.
+        sealed class TreeSlot
+        {
+            public CelestialBody Body;
+            public int Depth, Epoch, Count;
+            public Vector3 Center;
+            public double Cap, CosCap, SinCap;
+            public Geometry[] Cells = new Geometry[0];
+            public long Used;
         }
         sealed class LoadedCell
         {
@@ -107,6 +128,10 @@ namespace ProjectMeteor
         public int CachedCellCount => geometry.Count;
         /// <summary>지금까지 '노드가 지워졌는가' 검사가 원판 하나와 견준 횟수의 누계 (진단 · 시험용: 셀 색인이 원판 수에 비례하지 않는지 본다)</summary>
         public long ClearedDiscChecks { get; private set; }
+        /// <summary>나무 가림 검사를 한 횟수 (진단 · 시험용)</summary>
+        public long TreeSegmentChecks { get; private set; }
+        /// <summary>선분 이웃 셀 목록을 새로 만든 횟수 (진단 · 시험용: 방어 시설 여럿이 번갈아 물어도 칸을 다시 쓰는지 본다)</summary>
+        public int TreeSlotBuilds { get; private set; }
         /// <summary>이 천체에 등록된 지워진 원판 수 (둥지 · 건물 · 낙하 구역)</summary>
         public int ClearedDiscCount(CelestialBody body) => body != null && bodies.TryGetValue(body,out BodyData data) ? data.Cleared.Count : 0;
 
@@ -118,6 +143,7 @@ namespace ProjectMeteor
             gm=manager; cfg=gm.Config.resources;
             if (byDistance==null) byDistance=CompareWanted;
             bodies.Clear(); geometry.Clear(); lru.Clear(); loaded.Clear();
+            unchecked { treeEpoch++; }
             wanted.Clear(); wantedSet.Clear(); hasSelection=false; viewBody=null;
             loadedGeometryCount=0; loadedNodeCount=0; countsDirty=false;
             BuiltLastFrame=0; RetiredLastFrame=0; TotalBuilt=0; TotalRetired=0;
@@ -268,9 +294,15 @@ namespace ProjectMeteor
                 if (key.Body.Fixed==null) key.Body.Fixed=GenerateAsteroid(key.Body);
                 return key.Body.Fixed;
             }
+            return ReadGeometryEntry(key).Nodes;
+        }
+
+        /// <summary>행성(소행성이 아닌 천체)의 셀 지오메트리 항목. 오래된 순서(LRU)와 용량 규칙은 ReadGeometry 와 같다.</summary>
+        Geometry ReadGeometryEntry(CellKey key)
+        {
             if (geometry.TryGetValue(key,out Geometry entry))
             {
-                lru.Remove(entry.Order); lru.AddLast(entry.Order); return entry.Nodes;
+                lru.Remove(entry.Order); lru.AddLast(entry.Order); return entry;
             }
             ResourceMath.GenerateCell(cfg,key.Body.Body.Radius,key.Cell,generationScratch);
             ResourceNode[] nodes=generationScratch.ToArray();
@@ -281,7 +313,7 @@ namespace ProjectMeteor
             {
                 CellKey oldest=lru.First.Value; lru.RemoveFirst(); geometry.Remove(oldest);
             }
-            return nodes;
+            return entry;
         }
 
         ResourceNode[] GenerateAsteroid(BodyData body)
@@ -504,32 +536,145 @@ namespace ProjectMeteor
             double extra = Math.Sqrt(2) * Math.Max(.1f, cfg.treeRadius);
             Vector3 center = (start + end).normalized;
             double required = (arc * .5 + extra) / body.Radius;
-            double spare = treeRayCap - required;
-            if (treeRayBody != body || treeRayDepth != cfg.cellDepth || spare < 0 ||
-                SurfaceNav.ArcDistance(center,treeRayCenter,1f) >= spare)
-            {
-                // Reuse a conservative neighborhood while nearby turrets, the rotating body and their targets move.
-                treeRayBody = body; treeRayDepth = cfg.cellDepth; treeRayCenter = center;
-                treeRayCap = Math.Min(Math.PI, required + 1.0 / (1 << Mathf.Clamp(cfg.cellDepth, 0, 10)));
-                ResourceMath.CellsInCap(center,treeRayCap,cfg.cellDepth,treeRayCells);
-            }
+            TreeSegmentChecks++;
             BodyData data = Data(body);
-            for (int c = 0; c < treeRayCells.Count; c++)
+            TreeSlot slot = FindTreeSlot(body, center, required) ?? BuildTreeSlot(body, data, center, required);
+            float radius = body.Radius;
+            for (int c = 0; c < slot.Count; c++)
             {
-                ResourceNode[] nodes = ReadGeometry(new CellKey(data,treeRayCells[c]));
-                for (int i = 0; i < nodes.Length; i++)
+                Geometry entry = slot.Cells[c];
+                TreeIndex trees = entry.Trees ?? BuildTreeIndex(entry, radius);
+                int[] slots = trees.Slots;
+                if (slots.Length == 0) continue;
+                // 셀 전체를 감싸는 구와 선분이 만나지 않으면 이 셀의 노드는 하나도 맞지 않는다.
+                if (SegmentSphereSqr(a, direction, distance, trees.SphereCenter) > trees.SphereRadius * trees.SphereRadius) continue;
+                Vector3[] centers = trees.Centers; float[] bounds = trees.BoundSqr;
+                ResourceNode[] nodes = entry.Nodes;
+                for (int k = 0; k < slots.Length; k++)
                 {
-                    ResourceNode node = nodes[i];
-                    if (node.Kind == ResourceKind.Wood && RayHitsNode(a,direction,distance,body,node,out _) && Available(data,node)) return true;
+                    // ResourceMath.RayMayHitNode 와 같은 보수적 거름. 여유를 조금 더 둬서 이 거름이 먼저 버린 노드는 RayHitsNode 도 반드시 false 다.
+                    if (SegmentSphereSqr(a, direction, distance, centers[k]) > bounds[k] * 1.001f + .01f) continue;
+                    ResourceNode node = nodes[slots[k]];
+                    if (RayHitsNode(a, direction, distance, body, node, out _) && Available(data, node)) return true;
                 }
             }
             return false;
         }
+
+        /// <summary>
+        /// 위 검사의 원본 구현(색인 · 캐시 없이 큰 이웃의 모든 셀 · 모든 노드를 훑는다). 결과의 기준으로 시험이 색인판과 견준다.
+        /// </summary>
+        public bool TreeBlocksSegmentReference(CelestialBody body, Vector3 from, Vector3 to)
+        {
+            if (!Operational || body != gm.Planet || body == null) return false;
+            Vector3 a = body.transform.InverseTransformPoint(from), b = body.transform.InverseTransformPoint(to);
+            Vector3 delta = b - a;
+            float distance = delta.magnitude;
+            if (!(distance > 0)) return false;
+            Vector3 direction = delta / distance;
+            Vector3 start = a.normalized, end = b.normalized;
+            double arc = SurfaceNav.ArcDistance(start, end, body.Radius);
+            double extra = Math.Sqrt(2) * Math.Max(.1f, cfg.treeRadius);
+            Vector3 center = (start + end).normalized;
+            double required = (arc * .5 + extra) / body.Radius;
+            var cells = new List<ChunkId>();
+            ResourceMath.CellsInCap(center, Math.Min(Math.PI, required + 4.0 / (1 << Mathf.Clamp(cfg.cellDepth, 0, 10))), cfg.cellDepth, cells);
+            BodyData data = Data(body);
+            for (int c = 0; c < cells.Count; c++)
+            {
+                ResourceNode[] nodes = ReadGeometry(new CellKey(data, cells[c]));
+                for (int i = 0; i < nodes.Length; i++)
+                {
+                    ResourceNode node = nodes[i];
+                    if (node.Kind == ResourceKind.Wood && RayHitsNode(a, direction, distance, body, node, out _) && Available(data, node)) return true;
+                }
+            }
+            return false;
+        }
+
+        // 선분(a에서 direction 방향으로 limit 만큼)과 점 center 의 거리 제곱. ResourceMath.RayMayHitNode 와 같은 식이다.
+        static float SegmentSphereSqr(Vector3 a, Vector3 direction, float limit, Vector3 center)
+        {
+            float tx = center.x - a.x, ty = center.y - a.y, tz = center.z - a.z;
+            float along = tx * direction.x + ty * direction.y + tz * direction.z;
+            if (along < 0f) along = 0f; else if (along > limit) along = limit;
+            float rx = tx - direction.x * along, ry = ty - direction.y * along, rz = tz - direction.z * along;
+            return rx * rx + ry * ry + rz * rz;
+        }
+
+        const int TreeSlotCount = 64;
+        // 선분 이웃은 필요한 반경에 이만큼(m, 지표 호 길이)을 더해 캐시한다. 같은 시설이 다른 표적을 볼 때 같은 칸을 다시 쓴다.
+        const double TreeSlotMarginMeters = 120.0;
+        readonly TreeSlot[] treeSlots = new TreeSlot[TreeSlotCount];
+        int treeEpoch;
+        long treeUse;
         readonly List<ChunkId> treeRayCells = new List<ChunkId>();
-        CelestialBody treeRayBody;
-        Vector3 treeRayCenter;
-        double treeRayCap;
-        int treeRayDepth;
+
+        // 선분 이웃을 이미 담고 있는 칸: 캐시한 원(중심 C, 반경 cap)이 필요한 원(중심 center, 반경 required)을 통째로 감싸면 된다.
+        TreeSlot FindTreeSlot(CelestialBody body, Vector3 center, double required)
+        {
+            int depth = cfg.cellDepth;
+            // 각도 판정을 내적으로 한다(삼각 함수는 호출당 두 번). 부동소수점 오차만큼 required 를 조금 키워 보수적으로 쓴다.
+            double r = required + 1e-4;
+            double cosR = Math.Cos(r), sinR = Math.Sin(r);
+            for (int i = 0; i < treeSlots.Length; i++)
+            {
+                TreeSlot s = treeSlots[i];
+                if (s == null || s.Count == 0 || s.Body != body || s.Depth != depth || s.Epoch != treeEpoch || s.Cap <= r) continue;
+                double dot = center.x * s.Center.x + center.y * s.Center.y + center.z * s.Center.z;
+                if (dot > s.CosCap * cosR + s.SinCap * sinR) { s.Used = ++treeUse; return s; }
+            }
+            return null;
+        }
+
+        TreeSlot BuildTreeSlot(CelestialBody body, BodyData data, Vector3 center, double required)
+        {
+            int depth = cfg.cellDepth;
+            double cap = Math.Min(Math.PI, required + TreeSlotMarginMeters / body.Radius);
+            TreeSlotBuilds++;
+            ResourceMath.CellsInCap(center, cap, depth, treeRayCells);
+            TreeSlot slot = null;
+            for (int i = 0; i < treeSlots.Length; i++)
+            {
+                if (treeSlots[i] == null) { slot = treeSlots[i] = new TreeSlot(); break; }
+                if (slot == null || treeSlots[i].Used < slot.Used) slot = treeSlots[i];
+            }
+            if (slot.Cells.Length < treeRayCells.Count) slot.Cells = new Geometry[Mathf.Max(treeRayCells.Count, slot.Cells.Length * 2)];
+            slot.Count = 0; // 채우는 도중 지오메트리 생성이 예외를 내도 반쯤 찬 칸을 쓰지 않는다
+            for (int c = 0; c < treeRayCells.Count; c++) slot.Cells[c] = ReadGeometryEntry(new CellKey(data, treeRayCells[c]));
+            slot.Count = treeRayCells.Count;
+            slot.Body = body; slot.Depth = depth; slot.Epoch = treeEpoch;
+            slot.Center = center; slot.Cap = cap; slot.CosCap = Math.Cos(cap); slot.SinCap = Math.Sin(cap);
+            slot.Used = ++treeUse;
+            return slot;
+        }
+
+        static TreeIndex BuildTreeIndex(Geometry entry, float bodyRadius)
+        {
+            ResourceNode[] nodes = entry.Nodes;
+            int count = 0;
+            for (int i = 0; i < nodes.Length; i++) if (nodes[i].Kind == ResourceKind.Wood) count++;
+            var trees = new TreeIndex { Slots = new int[count], Centers = new Vector3[count], BoundSqr = new float[count] };
+            Vector3 sum = Vector3.zero; int k = 0;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                ResourceNode node = nodes[i];
+                if (node.Kind != ResourceKind.Wood) continue;
+                Vector3 c = node.LocalDirection * (bodyRadius + node.Height * .5f);
+                trees.Slots[k] = i; trees.Centers[k] = c;
+                trees.BoundSqr[k] = (2f * node.Radius * node.Radius + node.Height * node.Height * .25f) * 1.02f + 1e-4f;
+                sum += c; k++;
+            }
+            if (count > 0)
+            {
+                trees.SphereCenter = sum / count;
+                float reach = 0f;
+                for (int j = 0; j < count; j++) reach = Mathf.Max(reach, (trees.Centers[j] - trees.SphereCenter).magnitude + Mathf.Sqrt(trees.BoundSqr[j] * 1.001f + .01f));
+                trees.SphereRadius = reach + .05f;
+            }
+            entry.Trees = trees;
+            return trees;
+        }
 
         static bool RayHitsNode(Vector3 origin, Vector3 direction, float limit, CelestialBody body, ResourceNode node, out float distance)
         {
