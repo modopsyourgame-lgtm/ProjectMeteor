@@ -35,7 +35,8 @@ namespace ProjectMeteor
         [Tooltip("플레이어 또는 탑승 우주선에서 둥지 바닥 중심까지의 직선 발견 거리(m)")] [Min(0)] public float discoveryRange = 200f;
         public float spawnRing = 6f, firstSpawnDelay = 1f, stageSeconds = 180f;
         public float[] spawnIntervals = { 180f, 180f, 180f, 180f };
-        public int[] groupSizes = { 2, 2, 2, 2 };
+        // Per nest, per deadline. A first-stage global budget of two therefore uses two approaches.
+        public int[] groupSizes = { 1, 2, 2, 2 };
         public int[] populationCaps = { 2, 6, 12, 20 };
         public int spawnAttempts = 32;
         public NestAppearanceConfig appearance = new NestAppearanceConfig();

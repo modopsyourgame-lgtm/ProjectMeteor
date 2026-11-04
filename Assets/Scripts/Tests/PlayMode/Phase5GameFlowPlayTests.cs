@@ -32,7 +32,8 @@ namespace ProjectMeteor.Tests
         float previousCapture;
         bool settingsSaved;
         Vector3 home, homeForward, homeRight, startingPosition;
-        ResourceCost initial, previousBalance;
+        ResourceCost initial, previousBalance, deathLoss;
+        int lastPaidDeath;
         int creditWood, creditOre, debitWood, debitOre, nextMinute = 5;
         int repairs, pickupPresses, walkedFrames;
         double walkedMeters, minimumWalkMeters;
@@ -49,6 +50,7 @@ namespace ProjectMeteor.Tests
             home = homeForward = homeRight = startingPosition = Vector3.zero;
             initial = previousBalance = ResourceCost.Zero;
             creditWood = creditOre = debitWood = debitOre = repairs = pickupPresses = walkedFrames = 0;
+            deathLoss = ResourceCost.Zero; lastPaidDeath = 0;
             nextMinute = 5; walkedMeters = minimumWalkMeters = 0;
             placed.Clear(); rows.Clear();
         }
@@ -107,7 +109,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(4, Building.All.Count); Assert.AreEqual(3, gm.Power.Links.Count);
             Assert.AreEqual(new ResourceCost(651, 1736), gm.Buildings.CostOf(BuildingKind.Extractor) + gm.Buildings.CostOf(BuildingKind.Turret) + gm.Buildings.CostOf(BuildingKind.Turret));
             int savedWireWood = 0; foreach (PowerNetwork.Link link in gm.Power.Links) savedWireWood += link.Cost;
-            Assert.AreEqual(new ResourceCost(initial.Wood + creditWood - 651 - savedWireWood, initial.Ore + creditOre - 1736), gm.Wallet.Balance,
+            Assert.AreEqual(new ResourceCost(initial.Wood + creditWood - 651 - savedWireWood, initial.Ore + creditOre - 1736) - deathLoss, gm.Wallet.Balance,
                 "new price ledger includes every real harvest and each actual paid anchor");
             for (int i = 1; i < placed.Count; i++) Assert.AreEqual(1, placed[i].PowerSatisfaction, 1e-6);
             Assert.AreEqual(50, gm.Headquarters.Grid.Production, .001); Assert.AreEqual(24, gm.Headquarters.Grid.Consumption, .001);
@@ -227,7 +229,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(3, Building.All.Count); Assert.AreEqual(2, gm.Power.Links.Count);
             Assert.AreEqual(new ResourceCost(434, 1085), gm.Buildings.CostOf(BuildingKind.Extractor) + gm.Buildings.CostOf(BuildingKind.Turret));
             int wireWood = 0; foreach (PowerNetwork.Link link in gm.Power.Links) wireWood += link.Cost;
-            Assert.AreEqual(new ResourceCost(initial.Wood + creditWood - 434 - wireWood, initial.Ore + creditOre - 1085), gm.Wallet.Balance);
+            Assert.AreEqual(new ResourceCost(initial.Wood + creditWood - 434 - wireWood, initial.Ore + creditOre - 1085) - deathLoss, gm.Wallet.Balance);
             Assert.AreEqual(1, placed[1].PowerSatisfaction, 1e-6);
             Assert.AreEqual(50, gm.Headquarters.Grid.Production, .001); Assert.AreEqual(12, gm.Headquarters.Grid.Consumption, .001);
             Assert.AreEqual(0, player.GetComponent<PistolWeapon>().ShotsFired);
@@ -264,7 +266,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(1, Building.All.Count); Assert.AreEqual(ringNests, Nest.Active.Count);
             Assert.AreEqual(new ResourceCost(250, 434), gm.Wallet.Balance);
             Assert.AreEqual(seed == 0 ? 0 : 20240131 + seed, gm.Config.wave.randomSeed, "seed 0 retains the actual nondeterministic default meteor seed; other seeds fix it");
-            Assert.AreEqual(39, gm.Config.schemaVersion);
+            Assert.AreEqual(40, gm.Config.schemaVersion);
             Assert.AreEqual(600f, gm.Config.invasion.firstInvasionSeconds);
             Assert.AreEqual(120f, gm.Config.invasion.checkInterval);
             Assert.AreEqual(30, gm.Inventory.StorageCount); Assert.AreEqual(9, gm.Inventory.HotbarCount);
@@ -345,7 +347,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(new ResourceCost(1194, 3472), gm.Buildings.CostOf(BuildingKind.Extractor)
                 + gm.Buildings.CostOf(BuildingKind.Turret) + gm.Buildings.CostOf(BuildingKind.Turret)
                 + gm.Buildings.CostOf(BuildingKind.Radar) + gm.Buildings.CostOf(BuildingKind.MissileLauncher));
-            Assert.AreEqual(new ResourceCost(initial.Wood + creditWood - 1194 - allWireWood, initial.Ore + creditOre - 3472), gm.Wallet.Balance,
+            Assert.AreEqual(new ResourceCost(initial.Wood + creditWood - 1194 - allWireWood, initial.Ore + creditOre - 3472) - deathLoss, gm.Wallet.Balance,
                 "all five paid buildings and five wires are paid from the initial kit plus actual earned resources");
             Assert.AreEqual(48, gm.Headquarters.Grid.Consumption, .001);
             Assert.AreEqual(20 + 30 * gm.Planet.Life / gm.Planet.MaxLife, gm.Headquarters.Grid.Production, .001);
@@ -505,6 +507,14 @@ namespace ProjectMeteor.Tests
             int wood = balance.Wood - previousBalance.Wood, ore = balance.Ore - previousBalance.Ore;
             if (wood > 0) creditWood += wood; else debitWood -= wood;
             if (ore > 0) creditOre += ore; else debitOre -= ore;
+            if (gm.PlayerHealth.IsDead && (wood < 0 || ore < 0))
+            {
+                Assert.Greater(gm.Stats.PlayerDeaths, lastPaidDeath, "one inventory loss per death");
+                var expected = HealthMath.DeathLoss(previousBalance, gm.Config.health.deathResourceLossRatio);
+                Assert.AreEqual(new ResourceCost(-wood, -ore), expected, "loss must match the pre-death inventory");
+                lastPaidDeath = gm.Stats.PlayerDeaths;
+                deathLoss += expected;
+            }
             previousBalance = balance;
         }
         void CheckLedger()

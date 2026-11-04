@@ -141,7 +141,7 @@ namespace ProjectMeteor.Tests
         }
 
         [UnityTest, Timeout(180000)]
-        public IEnumerator ActualDefaultWorld_SelectsTheClosestNestForBothUnitsOfTheFirstBudget()
+        public IEnumerator ActualDefaultWorld_SplitsTheFirstBudgetBetweenTheTwoClosestNests()
         {
 #if UNITY_EDITOR
             // Pause before construction: this verifies the actual default geometry and first deadline,
@@ -159,7 +159,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(ringTotal, Nest.Active.Count);
             Assert.AreEqual(1, gm.Config.nest.firstSpawnDelay); Assert.AreEqual(180, gm.Config.nest.stageSeconds);
             CollectionAssert.AreEqual(new[] { 180f, 180f, 180f, 180f }, gm.Config.nest.spawnIntervals);
-            CollectionAssert.AreEqual(new[] { 2, 2, 2, 2 }, gm.Config.nest.groupSizes);
+            CollectionAssert.AreEqual(new[] { 1, 2, 2, 2 }, gm.Config.nest.groupSizes);
             CollectionAssert.AreEqual(new[] { 2, 6, 12, 20 }, gm.Config.nest.populationCaps);
             Assert.AreEqual(0, gm.Stats.NativeEnemiesSpawned, "no game time ran during scene construction");
             Vector3 hq = gm.Planet.transform.InverseTransformPoint(gm.Headquarters.transform.position);
@@ -169,26 +169,30 @@ namespace ProjectMeteor.Tests
                 int distance = Arc(hq, a.LocalDirection, gm.Planet.Radius).CompareTo(Arc(hq, b.LocalDirection, gm.Planet.Radius));
                 return distance != 0 ? distance : a.StableId.CompareTo(b.StableId);
             });
-            int closest = ordered[0].StableId;
+            int closest = ordered[0].StableId, second = ordered[1].StableId;
+            Assert.Less(second, firstRing);
+            Assert.AreNotEqual(closest, second);
             Assert.Less(closest, firstRing, "the closest nest belongs to the first (nearest) ring");
             var records = new List<NativeSpawnTrace>(); gm.Enemies.Trace = records.Add;
             try { gm.Enemies.SimStep(gm.Config.nest.firstSpawnDelay); }
             finally { gm.Enemies.Trace -= records.Add; }
-            CollectionAssert.AreEqual(new[] { closest, closest }, BornIds(records));
+            CollectionAssert.AreEqual(new[] { closest, second }, BornIds(records));
             CollectionAssert.AreEqual(Ids(ordered), CompletedIds(records));
             Assert.AreEqual(2, Enemy.Active.Count); Assert.AreEqual(2, gm.Stats.NativeEnemiesSpawned);
             var completed = records.FindAll(r => r.Stage == NativeSpawnTraceStage.DeadlineCompleted);
-            Assert.AreEqual(ringTotal, completed.Count); Assert.AreEqual(2, completed[0].Counts.Spawned);
-            for (int i = 1; i < completed.Count; i++)
+            Assert.AreEqual(ringTotal, completed.Count);
+            for (int i = 0; i < completed.Count; i++)
             {
-                Assert.AreEqual(0, completed[i].Counts.Spawned);
-                Assert.AreEqual(2, completed[i].Counts.NativeDenied);
-                Assert.AreEqual(NativeSpawnOutcomes.NativeCap, completed[i].Outcomes);
+                bool selected = i < 2;
+                Assert.AreEqual(1, completed[i].Counts.Requested);
+                Assert.AreEqual(selected ? 1 : 0, completed[i].Counts.Spawned);
+                Assert.AreEqual(selected ? 0 : 1, completed[i].Counts.NativeDenied);
+                Assert.AreEqual(selected ? NativeSpawnOutcomes.Spawned : NativeSpawnOutcomes.NativeCap, completed[i].Outcomes);
                 Assert.AreEqual(181, completed[i].NextDueSeconds);
             }
             Metric.Log("[P6NATIVEPRIORITY] actual defaults nests" + ringTotal + " closest=" + ordered[0].StableId
                 + " hqArc=" + Arc(hq, ordered[0].LocalDirection, gm.Planet.Radius)
-                + " firstDue1 births" + closest + "/" + closest + " globalCount2; no travel-time claim");
+                + " firstDue1 births" + closest + "/" + second + " globalCount2; no travel-time claim");
 #else
             Assert.Fail("This actual default-scene selection regression requires Editor scene loading.");
             yield break;

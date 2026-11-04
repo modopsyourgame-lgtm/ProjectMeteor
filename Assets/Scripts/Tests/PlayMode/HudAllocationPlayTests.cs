@@ -105,16 +105,21 @@ namespace ProjectMeteor.Tests
         /// body 를 count 번 부르며 힙 사용량 증가를 잰다. 도중에 수집(GC)이 일어나면(증가가 줄거나 수집 횟수가 변함) 그 시도는 버리고 최대 5번 다시 한다.
         /// 5차 1단계: <c>HudTimerPlayTests</c>(웨이브 패널 · 철거 막대)가 같은 측정 도구를 쓰도록 internal 로 열었다 (본문은 그대로).
         /// </summary>
-        internal static long MeasureBytes(int count, Action body, bool prime = true)
+        internal static long MeasureBytes(int count, Action body, bool prime = true,
+            Action beforeAttempt = null, Action afterAttempt = null)
         {
-            if (prime) PrimeHeap();
             for (int attempt = 0; attempt < 5; attempt++)
             {
+                // A collection can leave the same-size slots empty again before a retry.
+                if (prime) PrimeHeap();
+                beforeAttempt?.Invoke();
                 int collections = GC.CollectionCount(0);
                 long before = Used();
                 for (int i = 0; i < count; i++) body();
                 long after = Used();
-                if (GC.CollectionCount(0) == collections && after >= before) return after - before;
+                bool valid = GC.CollectionCount(0) == collections && after >= before;
+                afterAttempt?.Invoke();
+                if (valid) return after - before;
             }
             Assert.Fail("측정 도중 수집이 계속 일어났다");
             return -1;
@@ -549,6 +554,13 @@ namespace ProjectMeteor.Tests
 
         [UnityTest]
         public IEnumerator WhenTheZoneRadiusGrows_OnlyTheFramesWhereTheWholeMeterChangesWriteAString()
+            => CheckZoneGrowth(forceFirstRetry: false);
+
+        [UnityTest]
+        public IEnumerator WhenGcDiscardsTheFirstZoneSample_TheRetryReplaysTheSameSixThousandFrames()
+            => CheckZoneGrowth(forceFirstRetry: true);
+
+        IEnumerator CheckZoneGrowth(bool forceFirstRetry)
         {
             yield return Setup();
             Gm.SetPlayTime(2000.0);
@@ -558,7 +570,6 @@ namespace ProjectMeteor.Tests
             long still = MeasureMinBytes(frames, () => hud.RefreshNow());
             Assert.AreEqual(0L, still, "대조군: 시간이 멈춰 있으면 0바이트");
 
-            int writesBefore = hud.Status.ZoneWriteCount;
             int expectedChanges = 0;
             int previous = (int)Math.Floor(Gm.DropZone.RadiusAt(2000.0) + 0.5);
             for (int i = 1; i <= frames; i++)
@@ -568,18 +579,29 @@ namespace ProjectMeteor.Tests
                 if (meters != previous) expectedChanges++;
                 previous = meters;
             }
-            int step = 0;
+            int attempts = 0, checkedAttempts = 0, writesBefore = 0, writes = 0;
             long grown = MeasureBytes(1, () =>
             {
-                for (int i = 0; i < frames; i++)
+                for (int step = 1; step <= frames; step++)
                 {
-                    step++;
                     Gm.SetPlayTime(2000.0 + step / 60.0);
                     hud.RefreshNow();
                 }
+                if (forceFirstRetry && attempts == 1) GC.Collect();
+            }, beforeAttempt: () =>
+            {
+                Gm.SetPlayTime(2000.0);
+                hud.RefreshNow();
+                writesBefore = hud.Status.ZoneWriteCount;
+                attempts++;
+            }, afterAttempt: () =>
+            {
+                writes = hud.Status.ZoneWriteCount - writesBefore;
+                Assert.AreEqual(expectedChanges, writes, "문자열을 새로 만든 횟수 = 정수 m 이 바뀐 횟수 (6000프레임 중)");
+                checkedAttempts++;
             });
-            int writes = hud.Status.ZoneWriteCount - writesBefore;
-            Assert.AreEqual(expectedChanges, writes, "문자열을 새로 만든 횟수 = 정수 m 이 바뀐 횟수 (6000프레임 중)");
+            Assert.AreEqual(attempts, checkedAttempts);
+            if (forceFirstRetry) Assert.GreaterOrEqual(attempts, 2, "강제 GC가 일어난 첫 시도는 바이트 표본에서 제외하고 같은 구간을 다시 측정");
             Assert.Greater(expectedChanges, 250);
             Assert.Less(expectedChanges, 450);
             Assert.Greater(grown, 0L, "바뀐 프레임에는 문자열을 새로 만들어 힙을 쓴다");

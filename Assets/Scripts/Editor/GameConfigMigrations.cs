@@ -250,7 +250,7 @@ namespace ProjectMeteor.EditorTools
                 if (c.nest.stageSeconds == 900f) c.nest.stageSeconds = nest.stageSeconds;
                 // A custom stage table is one user-authored curve, not independent default cells.
                 if (SameValues(c.nest.spawnIntervals, new[] { 60f, 45f, 30f, 20f })) c.nest.spawnIntervals = nest.spawnIntervals;
-                if (SameValues(c.nest.groupSizes, new[] { 1, 2, 3, 4 })) c.nest.groupSizes = nest.groupSizes;
+                if (SameValues(c.nest.groupSizes, new[] { 1, 2, 3, 4 })) c.nest.groupSizes = new[] { 2, 2, 2, 2 }; // schema 35
                 if (SameValues(c.nest.populationCaps, new[] { 24, 40, 60, 80 })) c.nest.populationCaps = nest.populationCaps;
                 if (c.invasion.firstInvasionSeconds == 900f) c.invasion.firstInvasionSeconds = new InvasionConfig().firstInvasionSeconds;
                 var enemy = new EnemyConfig();
@@ -294,6 +294,11 @@ namespace ProjectMeteor.EditorTools
                 // Unity applies the field initializers to missing serialized members.
                 // An existing group (including explicit zero values) belongs to its owner.
                 if (c.spaceship == null) c.spaceship = new SpaceshipConfig();
+            }),
+            new Step(40, "8차 5단계: 첫 토착 무리를 두 둥지에 분산", c =>
+            {
+                if (c.nest != null && SameValues(c.nest.groupSizes, new[] { 2, 2, 2, 2 }))
+                    c.nest.groupSizes[0] = 1;
             }),
         };
 

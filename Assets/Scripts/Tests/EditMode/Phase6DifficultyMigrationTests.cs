@@ -32,10 +32,10 @@ namespace ProjectMeteor.Tests
 
         static void Golden(GameConfig c)
         {
-            c.schemaVersion = 39;
+            c.schemaVersion = 40;
             c.nest.count = 317; c.nest.firstSpawnDelay = 1; c.nest.stageSeconds = 180;
             c.nest.spawnIntervals = new[] { 180f, 180f, 180f, 180f };
-            c.nest.groupSizes = new[] { 2, 2, 2, 2 }; c.nest.populationCaps = new[] { 2, 6, 12, 20 };
+            c.nest.groupSizes = new[] { 1, 2, 2, 2 }; c.nest.populationCaps = new[] { 2, 6, 12, 20 };
             c.invasion.firstInvasionSeconds = 600;
             MeteorGates(c, 600, 1500);
             float[] hp = { 300, 450, 100, 60 }, damage = { .1f, .12f, .1f, .1f };
@@ -64,7 +64,7 @@ namespace ProjectMeteor.Tests
             if (!custom) Golden(expected);
             else
             {
-                expected.schemaVersion = 39;
+                expected.schemaVersion = 40;
                 expected.enemy.archetypes[0].damage = .1f;
                 expected.enemy.archetypes[1].hitPoints = 450;
                 expected.enemy.archetypes[3].damage = .1f;
@@ -80,8 +80,8 @@ namespace ProjectMeteor.Tests
             try
             {
                 Legacy(c); if (custom) Custom(c); expected = Expected(c, custom);
-                Assert.AreEqual(39, GameConfigMigrations.LatestVersion);
-                Assert.AreEqual(5, GameConfigMigrations.Apply(c));
+                Assert.AreEqual(40, GameConfigMigrations.LatestVersion);
+                Assert.AreEqual(6, GameConfigMigrations.Apply(c));
                 Assert.AreEqual(JsonUtility.ToJson(expected), JsonUtility.ToJson(c));
                 string once = JsonUtility.ToJson(c);
                 Assert.AreEqual(0, GameConfigMigrations.Apply(c)); Assert.AreEqual(once, JsonUtility.ToJson(c));
@@ -96,7 +96,7 @@ namespace ProjectMeteor.Tests
             try
             {
                 Golden(expected);
-                Assert.AreEqual(39, GameConfigMigrations.Apply(c));
+                Assert.AreEqual(40, GameConfigMigrations.Apply(c));
                 Assert.AreEqual(JsonUtility.ToJson(expected), JsonUtility.ToJson(c));
             }
             finally { Object.DestroyImmediate(c); Object.DestroyImmediate(expected); }
@@ -110,7 +110,7 @@ namespace ProjectMeteor.Tests
             {
                 Legacy(c); c.nest.spawnIntervals[1] = 0; c.nest.groupSizes[2] = 0; c.nest.populationCaps[3] = 0;
                 float[] intervals = c.nest.spawnIntervals; int[] groups = c.nest.groupSizes, caps = c.nest.populationCaps;
-                Assert.AreEqual(5, GameConfigMigrations.Apply(c));
+                Assert.AreEqual(6, GameConfigMigrations.Apply(c));
                 Assert.AreSame(intervals, c.nest.spawnIntervals); Assert.AreSame(groups, c.nest.groupSizes); Assert.AreSame(caps, c.nest.populationCaps);
                 CollectionAssert.AreEqual(new[] { 60f, 0f, 30f, 20f }, intervals);
                 CollectionAssert.AreEqual(new[] { 1, 2, 0, 4 }, groups);
@@ -131,7 +131,7 @@ namespace ProjectMeteor.Tests
                 c.nest.groupSizes = shape == 0 ? null : shape == 1 ? new int[0] : shape == 2 ? new[] { 1 } : new[] { 1, 2, 3, 4, 5 };
                 c.nest.populationCaps = shape == 0 ? null : shape == 1 ? new int[0] : shape == 2 ? new[] { 24 } : new[] { 24, 40, 60, 80, 100 };
                 float[] intervals = c.nest.spawnIntervals; int[] groups = c.nest.groupSizes, caps = c.nest.populationCaps;
-                Assert.AreEqual(5, GameConfigMigrations.Apply(c));
+                Assert.AreEqual(6, GameConfigMigrations.Apply(c));
                 Assert.AreSame(intervals, c.nest.spawnIntervals); Assert.AreSame(groups, c.nest.groupSizes); Assert.AreSame(caps, c.nest.populationCaps);
             }
             finally { Object.DestroyImmediate(c); }
@@ -148,12 +148,12 @@ namespace ProjectMeteor.Tests
                 EnemyArchetypeConfig[] entries = c.enemy.archetypes;
                 EnemyArchetypeConfig fallback = c.enemy.Get(EnemyKind.Insect);
                 string fallbackBefore = JsonUtility.ToJson(fallback);
-                Assert.AreEqual(5, GameConfigMigrations.Apply(c));
+                Assert.AreEqual(6, GameConfigMigrations.Apply(c));
                 Assert.AreSame(entries, c.enemy.archetypes); Assert.AreEqual(2, entries.Length); Assert.IsNull(entries[1]);
                 Assert.AreSame(spider, entries[0]); Assert.AreEqual(300, spider.hitPoints); Assert.AreEqual(.1f, spider.damage);
                 Assert.AreEqual(fallbackBefore, JsonUtility.ToJson(fallback));
                 c.schemaVersion = 34; c.enemy.archetypes = null;
-                Assert.AreEqual(5, GameConfigMigrations.Apply(c)); Assert.IsNull(c.enemy.archetypes);
+                Assert.AreEqual(6, GameConfigMigrations.Apply(c)); Assert.IsNull(c.enemy.archetypes);
                 Assert.AreEqual(fallbackBefore, JsonUtility.ToJson(fallback));
             }
             finally { Object.DestroyImmediate(c); }
@@ -167,8 +167,8 @@ namespace ProjectMeteor.Tests
             try
             {
                 Legacy(c); c.schemaVersion = 35;
-                Assert.AreEqual(4, GameConfigMigrations.Apply(c));
-                Assert.AreEqual(39, c.schemaVersion);
+                Assert.AreEqual(5, GameConfigMigrations.Apply(c));
+                Assert.AreEqual(40, c.schemaVersion);
                 Assert.AreEqual(0d, c.meteors[0].minimumGameSeconds, "small meteors have no gate");
                 Assert.AreEqual(600d, c.meteors[1].minimumGameSeconds); Assert.AreEqual(1500d, c.meteors[2].minimumGameSeconds);
                 string once = JsonUtility.ToJson(c);
@@ -177,25 +177,25 @@ namespace ProjectMeteor.Tests
                 // values the user chose survive, also one that happens to equal the new default, and slot 0 is never touched
                 Legacy(c); c.schemaVersion = 35;
                 c.meteors[0].minimumGameSeconds = 45; c.meteors[1].minimumGameSeconds = 90; c.meteors[2].minimumGameSeconds = 1500;
-                Assert.AreEqual(4, GameConfigMigrations.Apply(c));
+                Assert.AreEqual(5, GameConfigMigrations.Apply(c));
                 Assert.AreEqual(45d, c.meteors[0].minimumGameSeconds); Assert.AreEqual(90d, c.meteors[1].minimumGameSeconds); Assert.AreEqual(1500d, c.meteors[2].minimumGameSeconds);
 
                 // already past the meteor migration: a user who set the old "from the start" 0 again keeps it
                 Legacy(c); c.schemaVersion = 36;
-                Assert.AreEqual(3, GameConfigMigrations.Apply(c));
+                Assert.AreEqual(4, GameConfigMigrations.Apply(c));
                 Assert.AreEqual(0d, c.meteors[1].minimumGameSeconds); Assert.AreEqual(0d, c.meteors[2].minimumGameSeconds);
 
                 // odd table shapes never throw: a missing table stays missing, null entries and slots past the three sizes are the user's
                 Legacy(c); c.schemaVersion = 35; c.meteors = null;
-                Assert.AreEqual(4, GameConfigMigrations.Apply(c)); Assert.IsNull(c.meteors);
+                Assert.AreEqual(5, GameConfigMigrations.Apply(c)); Assert.IsNull(c.meteors);
                 Legacy(c); c.schemaVersion = 35;
                 c.meteors = new[] { new MeteorConfig(), null, new MeteorConfig { minimumGameSeconds = 0 }, new MeteorConfig { minimumGameSeconds = 0 } };
                 MeteorConfig extra = c.meteors[3];
-                Assert.AreEqual(4, GameConfigMigrations.Apply(c));
+                Assert.AreEqual(5, GameConfigMigrations.Apply(c));
                 Assert.IsNull(c.meteors[1]); Assert.AreEqual(1500d, c.meteors[2].minimumGameSeconds);
                 Assert.AreSame(extra, c.meteors[3]); Assert.AreEqual(0d, extra.minimumGameSeconds, "slots past the three known sizes are the user's");
                 Legacy(c); c.schemaVersion = 35; c.meteors = new[] { new MeteorConfig() };
-                Assert.AreEqual(4, GameConfigMigrations.Apply(c)); Assert.AreEqual(1, c.meteors.Length);
+                Assert.AreEqual(5, GameConfigMigrations.Apply(c)); Assert.AreEqual(1, c.meteors.Length);
             }
             finally { Object.DestroyImmediate(c); }
         }
@@ -206,12 +206,56 @@ namespace ProjectMeteor.Tests
             GameConfig c = GameConfig.CreateDefault();
             try
             {
-                Legacy(c); Assert.AreEqual(5, GameConfigMigrations.Apply(c));
-                Legacy(c); c.schemaVersion = 39;
+                Legacy(c); Assert.AreEqual(6, GameConfigMigrations.Apply(c));
+                Legacy(c); c.schemaVersion = 40;
                 string selected = JsonUtility.ToJson(c);
                 Assert.AreEqual(0, GameConfigMigrations.Apply(c)); Assert.AreEqual(selected, JsonUtility.ToJson(c));
             }
             finally { Object.DestroyImmediate(c); }
+        }
+
+        [TestCase(2, 2, 2, 2, 1)] // Exact previous default.
+        [TestCase(2, 2, 0, 2, 2)] // An explicit zero in another stage keeps the entire table.
+        [TestCase(5, 2, 2, 2, 5)] // Custom first stage.
+        [TestCase(1, 2, 2, 2, 1)] // Already the new default.
+        public void NativeSchema39_ChangesOnlyTheExactFourStageGroupTable(int first, int second, int third, int fourth, int expectedFirst)
+        {
+            string path = "Assets/Settings/__P8NativeBudget_" + Guid.NewGuid().ToString("N") + ".asset";
+            GameConfig config = GameConfig.CreateDefault(), expected = null;
+            try
+            {
+                config.schemaVersion = 39;
+                config.nest.groupSizes = new[] { first, second, third, fourth };
+                config.nest.populationCaps = new[] { 3, 7, 13, 21 };
+                config.nest.spawnIntervals[2] = 203f;
+                config.enemy.archetypes[0].hitPoints = 351;
+                AssetDatabase.CreateAsset(config, path);
+                EditorUtility.SetDirty(config); AssetDatabase.SaveAssetIfDirty(config);
+                Resources.UnloadAsset(config);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
+                config = AssetDatabase.LoadAssetAtPath<GameConfig>(path);
+                Assert.AreEqual(39, config.schemaVersion);
+                CollectionAssert.AreEqual(new[] { first, second, third, fourth }, config.nest.groupSizes);
+                expected = Object.Instantiate(config);
+                expected.name = config.name;
+                expected.schemaVersion = GameConfigMigrations.LatestVersion;
+                expected.nest.groupSizes[0] = expectedFirst;
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 39, GameConfigMigrations.Apply(config));
+                string golden = JsonUtility.ToJson(expected);
+                Assert.AreEqual(golden, JsonUtility.ToJson(config));
+                EditorUtility.SetDirty(config); AssetDatabase.SaveAssetIfDirty(config);
+                Resources.UnloadAsset(config);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
+                config = AssetDatabase.LoadAssetAtPath<GameConfig>(path);
+                Assert.AreEqual(golden, JsonUtility.ToJson(config));
+                Assert.Zero(GameConfigMigrations.Apply(config));
+                Assert.AreEqual(golden, JsonUtility.ToJson(config));
+            }
+            finally
+            {
+                if (expected != null) Object.DestroyImmediate(expected);
+                AssetDatabase.DeleteAsset(path);
+            }
         }
 
         [TestCase(false)]
@@ -235,13 +279,13 @@ namespace ProjectMeteor.Tests
                 GameConfig imported = AssetDatabase.LoadAssetAtPath<GameConfig>(probePath);
                 Assert.IsNotNull(imported); Assert.IsTrue(EditorUtility.IsPersistent(imported)); Assert.AreEqual(34, imported.schemaVersion);
                 expected = Expected(imported, custom);
-                Assert.AreEqual(5, GameConfigMigrations.Apply(imported));
+                Assert.AreEqual(6, GameConfigMigrations.Apply(imported));
                 Assert.AreEqual(JsonUtility.ToJson(expected), JsonUtility.ToJson(imported));
                 string once = JsonUtility.ToJson(imported);
                 EditorUtility.SetDirty(imported); AssetDatabase.SaveAssetIfDirty(imported); Resources.UnloadAsset(imported);
                 AssetDatabase.ImportAsset(probePath, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
                 imported = AssetDatabase.LoadAssetAtPath<GameConfig>(probePath);
-                Assert.AreEqual(39, imported.schemaVersion); Assert.AreEqual(once, JsonUtility.ToJson(imported));
+                Assert.AreEqual(40, imported.schemaVersion); Assert.AreEqual(once, JsonUtility.ToJson(imported));
                 Assert.AreEqual(0, GameConfigMigrations.Apply(imported)); Assert.AreEqual(once, JsonUtility.ToJson(imported));
             }
             finally
