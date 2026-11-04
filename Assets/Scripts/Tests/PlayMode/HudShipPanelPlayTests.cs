@@ -61,6 +61,11 @@ namespace ProjectMeteor.Tests
         }
 
         /// <summary>같은 입력으로 우주선을 dt 초 간격으로 steps 번 진행한다 (프레임을 지나지 않는다)</summary>
+        public static void TakeOffAndRise(Spaceship ship, int steps)
+        {
+            ship.Step(.05f, new ShipInput { LandingPressed = true, Thrust = Vector3.up });
+            Drive(ship, new ShipInput { Thrust = Vector3.up }, steps - 1);
+        }
         public static void Drive(Spaceship ship, ShipInput input, int steps, float dt = 0.05f)
         {
             for (int i = 0; i < steps; i++) ship.Step(dt, input);
@@ -166,7 +171,7 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(hud.ShipPanelShown, "조종 중에는 켜진다");
             Assert.IsTrue(Panel("ShipPanel").gameObject.activeInHierarchy);
             StringAssert.Contains("속도", hud.ShipPanelContent);
-            StringAssert.Contains("착륙:", hud.ShipPanelContent);
+            StringAssert.Contains("접지:", hud.ShipPanelContent);
 
             Assert.IsTrue(Gm.Ships.Disembark(), "착륙한 우주선에서 하차");
             hud.RefreshNow();
@@ -233,11 +238,11 @@ namespace ProjectMeteor.Tests
 
             Assert.IsTrue(ship.IsLanded, "구성: 착륙해 있다");
             Assert.AreEqual(HudLayout.ShipPanelRows, panel.VisibleRowCount, "착륙해 있으면 하차 줄까지 5줄");
-            Assert.AreEqual("속도  0 m/s", panel.SpeedContent, "착륙해 있으면 속도 0");
+            Assert.AreEqual("속도  0 m/s   체력 500/500", panel.SpeedContent, "착륙 중 속도와 기체 체력");
             Assert.AreSame(Gm.Planet, ship.NearestBody, "구성: 행성 위 건조소에 앉은 우주선의 가장 가까운 천체는 행성");
-            Assert.AreEqual(HudText.ShipAltitude("행성", HudText.Whole(ship.Altitude)), panel.AltitudeContent, "천체 이름 + 정수 고도");
+            Assert.AreEqual(HudText.ShipAltitude("행성", HudText.Whole(ship.Altitude)) + "   유지 끔   [R/F] 상하", panel.AltitudeContent);
             StringAssert.StartsWith("행성  고도 ", panel.AltitudeContent);
-            StringAssert.EndsWith(" m", panel.AltitudeContent);
+            StringAssert.EndsWith(" m   유지 끔   [R/F] 상하", panel.AltitudeContent);
             Assert.AreEqual(ExpectedLanding(ship, sc), panel.LandingContent, "착륙 줄은 우주선의 판정을 따른다");
             Assert.AreEqual(HudShipPanel.LandingColor(ship.Readiness), panel.RowLabel(HudShipPanel.RowLanding).color);
             Assert.AreEqual(HudText.ShipAssist(ship.AssistOn, ship.LevelOn), panel.AssistContent, "보조 장치 줄은 우주선의 켜짐 상태를 따른다");
@@ -251,7 +256,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(panel.AltitudeContent, lines[HudShipPanel.RowAltitude]);
             Assert.AreEqual(panel.LandingContent, lines[HudShipPanel.RowLanding]);
             Assert.AreEqual(panel.AssistContent, lines[HudShipPanel.RowAssist]);
-            Assert.AreEqual("[E] 하차", lines[HudShipPanel.RowDisembark]);
+            Assert.AreEqual("[Space] 이륙   [E] 하차", lines[HudShipPanel.RowDisembark]);
             StringAssert.DoesNotContain("로켓", panel.Content);
 
             // 모양: 우하단, 알림 줄 위, 위쪽 끝 기준 (순수 계산과 같은 숫자)
@@ -324,21 +329,23 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(HudLayout.ShipPanelRows, panel.VisibleRowCount);
             Assert.IsTrue(panel.RowLabel(HudShipPanel.RowDisembark).gameObject.activeSelf, "착륙해 있을 때 하차 줄이 보인다");
 
-            HudShipTestUtil.Drive(ship, new ShipInput { Thrust = Vector3.up }, 8);   // 위로 추력: 이륙
+            HudShipTestUtil.TakeOffAndRise(ship, 8);
             Assert.IsFalse(ship.IsLanded, "구성: 이륙했다 (" + HudShipTestUtil.Describe(ship) + ")");
             hud.RefreshNow();
-            Assert.AreEqual(HudLayout.ShipPanelFixedRows, panel.VisibleRowCount, "날고 있으면 하차 줄이 없는 4줄");
-            Assert.IsFalse(panel.RowLabel(HudShipPanel.RowDisembark).gameObject.activeSelf);
+            Assert.AreEqual(HudLayout.ShipPanelRows, panel.VisibleRowCount, "비행 중에도 Space 명령 줄이 보인다");
+            Assert.IsTrue(panel.RowLabel(HudShipPanel.RowDisembark).gameObject.activeSelf);
+            StringAssert.Contains("[Space]", panel.CommandContent);
             Assert.AreEqual(string.Empty, panel.DisembarkContent);
             StringAssert.DoesNotContain("하차", panel.Content);
-            Assert.AreEqual(height - Cfg.statusRowHeight, panel.Rect.sizeDelta.y, 1e-3f, "한 줄만큼 낮아진다");
+            Assert.AreEqual(height, panel.Rect.sizeDelta.y, 1e-3f, "같은 줄이 하차에서 착륙 명령 안내로 바뀐다");
             Assert.AreEqual(anchored, panel.Rect.anchoredPosition, "위쪽 끝(앵커 위치)은 그대로 - 나머지 줄은 제자리에 머문다");
-            Assert.AreEqual(4, panel.Content.Split('\n').Length);
+            Assert.AreEqual(5, panel.Content.Split('\n').Length);
 
             Assert.Greater(ship.RelativeSpeed, 1f, "구성: 날고 있으면 속도가 있다 (" + HudShipTestUtil.Describe(ship) + ")");
-            Assert.AreEqual(HudText.ShipSpeed(HudText.Whole(ship.RelativeSpeed)), panel.SpeedContent, "속도 줄은 정수 m/s");
-            Assert.AreEqual(HudText.ShipAltitude("행성", HudText.Whole(ship.Altitude)), panel.AltitudeContent, "고도 줄도 정수 m");
-            Metric.Log($"HUD 이륙: 5줄 -> 4줄 (패널 세로 {height:F0} -> {panel.Rect.sizeDelta.y:F0}, 위쪽 끝 {anchored} 그대로), '{panel.SpeedContent}' / '{panel.AltitudeContent}' / '{panel.LandingContent}'");
+            Assert.AreEqual(HudText.ShipSpeed(HudText.Whole(ship.RelativeSpeed)) + "   체력 500/500", panel.SpeedContent);
+            Assert.AreEqual(HudText.ShipAltitude("행성", HudText.Whole(ship.Altitude)) +
+                (ship.IsAltitudeHolding ? "   유지 켬" : "   유지 끔") + "   [R/F] 상하", panel.AltitudeContent);
+            Metric.Log($"HUD 이륙: 높이 {height:F0}, '{panel.SpeedContent}' / '{panel.AltitudeContent}' / '{panel.CommandContent}'");
         }
 
         // ── 착륙 줄: 판정 5가지 ─────────────────────────────────
@@ -360,13 +367,13 @@ namespace ProjectMeteor.Tests
             rows.Add("착륙해 있음 '" + panel.LandingContent + "'");
 
             // 1) 이륙해 낮게 멈춰 뜬다 (위로 짧게 추력 -> 감속 보조가 멈춘다): 수평 · 속도 0 -> 착륙 가능
-            HudShipTestUtil.Drive(ship, new ShipInput { Thrust = Vector3.up }, 3);
+            HudShipTestUtil.TakeOffAndRise(ship, 3);
             HudShipTestUtil.Drive(ship, default(ShipInput), 6);
             hud.RefreshNow();
             Assert.IsFalse(ship.IsLanded, "구성: 이륙했다 (" + HudShipTestUtil.Describe(ship) + ")");
             Assert.AreEqual(LandingReadiness.Ready, ship.Readiness, "구성: 낮게 멈춰 뜨면 착륙 가능 (" + HudShipTestUtil.Describe(ship) + ")");
             AssertLandingRow(ship, "착륙 가능");
-            Assert.AreEqual("착륙: 가능", panel.LandingContent);
+            Assert.AreEqual("접지: 가능", panel.LandingContent);
             Assert.AreEqual(UiKit.Good, panel.RowLabel(HudShipPanel.RowLanding).color, "가능은 초록");
             rows.Add("가능 '" + panel.LandingContent + "'");
 
@@ -375,7 +382,7 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(reached, "구성: 기수를 들면 경사 불가가 된다 (" + HudShipTestUtil.Describe(ship) + ")");
             hud.RefreshNow();
             AssertLandingRow(ship, "경사 불가");
-            StringAssert.StartsWith("착륙: 불가 (경사 ", panel.LandingContent);
+            StringAssert.StartsWith("접지: 불가 (경사 ", panel.LandingContent);
             StringAssert.EndsWith("도 / 최대 " + HudText.Limit(sc.landingMaxTiltDeg) + "도)", panel.LandingContent);
             StringAssert.DoesNotContain("속도", panel.LandingContent, "경사 불가는 속도를 보여 주지 않는다");
             Assert.AreEqual(UiKit.Warn, panel.RowLabel(HudShipPanel.RowLanding).color, "불가는 경고색");
@@ -387,7 +394,7 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(reached, "구성: 기수를 든 채 밀면 경사 · 속도 모두 불가가 된다 (" + HudShipTestUtil.Describe(ship) + ")");
             hud.RefreshNow();
             AssertLandingRow(ship, "경사 · 속도 불가");
-            StringAssert.StartsWith("착륙: 불가 (경사 ", panel.LandingContent);
+            StringAssert.StartsWith("접지: 불가 (경사 ", panel.LandingContent);
             StringAssert.Contains("도 · 속도 ", panel.LandingContent);
             StringAssert.EndsWith(" m/s)", panel.LandingContent);
             StringAssert.DoesNotContain("최대", panel.LandingContent, "둘 다 불가는 한계를 문구에 넣지 않는다");
@@ -400,7 +407,7 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(reached, "구성: 기수를 내리며 밀면 속도 불가가 된다 (" + HudShipTestUtil.Describe(ship) + ")");
             hud.RefreshNow();
             AssertLandingRow(ship, "속도 불가");
-            StringAssert.StartsWith("착륙: 불가 (속도 ", panel.LandingContent);
+            StringAssert.StartsWith("접지: 불가 (속도 ", panel.LandingContent);
             StringAssert.EndsWith(" m/s / 최대 " + HudText.Limit(sc.landingMaxSpeed) + ")", panel.LandingContent);
             StringAssert.DoesNotContain("경사", panel.LandingContent, "속도 불가는 경사를 보여 주지 않는다");
             Assert.AreEqual(UiKit.Warn, panel.RowLabel(HudShipPanel.RowLanding).color);
@@ -412,9 +419,9 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(reached, "구성: 충분히 올라가면 착륙할 만큼 가깝지 않다 (" + HudShipTestUtil.Describe(ship) + ")");
             hud.RefreshNow();
             AssertLandingRow(ship, "멀다");
-            Assert.AreEqual("착륙: -", panel.LandingContent);
+            Assert.AreEqual("접지: -", panel.LandingContent);
             Assert.AreEqual(UiKit.Dim, panel.RowLabel(HudShipPanel.RowLanding).color, "멀다는 흐린 글자");
-            Assert.AreEqual(HudLayout.ShipPanelFixedRows, panel.VisibleRowCount);
+            Assert.AreEqual(HudLayout.ShipPanelRows, panel.VisibleRowCount);
             rows.Add("멀다 '" + panel.LandingContent + "'");
 
             Metric.Log("HUD 착륙 줄(실제 비행): " + string.Join(" -> ", rows));
@@ -455,7 +462,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(writes, panel.TextWriteCount, "그대로이면 50번 갱신해도 문자열을 만들지 않는다");
 
             // 낮게 멈춰 뜬다 (착륙 가능): 경사가 몇 도 달라져도 착륙 줄 글자는 그대로다 (가능 문구에 경사가 없다) -> 다시 만들지 않는다
-            HudShipTestUtil.Drive(ship, new ShipInput { Thrust = Vector3.up }, 3);
+            HudShipTestUtil.TakeOffAndRise(ship, 3);
             HudShipTestUtil.Drive(ship, default(ShipInput), 6);
             hud.RefreshNow();
             Assert.AreEqual(LandingReadiness.Ready, ship.Readiness, "구성: 낮게 멈춰 뜨면 착륙 가능 (" + HudShipTestUtil.Describe(ship) + ")");
@@ -477,7 +484,7 @@ namespace ProjectMeteor.Tests
             ship.Step(0.05f, new ShipInput { Thrust = Vector3.forward });
             hud.RefreshNow();
             Assert.Greater(panel.SpeedWriteCount, speedWrites, "속도가 달라지면 속도 줄을 다시 만든다");
-            Assert.AreEqual(HudText.ShipSpeed(HudText.Whole(ship.RelativeSpeed)), panel.SpeedContent);
+            Assert.AreEqual(HudText.ShipSpeed(HudText.Whole(ship.RelativeSpeed)) + "   체력 500/500", panel.SpeedContent);
             int after = panel.SpeedWriteCount;
             hud.RefreshNow();
             hud.RefreshNow();
@@ -499,6 +506,9 @@ namespace ProjectMeteor.Tests
             // 가장 긴 줄 후보 (경사 · 속도가 세 자리여도): 착륙 줄 셋 + 보조 장치 줄 넷 + 속도 · 고도 줄
             var candidates = new List<string>
             {
+                "속도  1800 m/s   체력 500/500",
+                "소행성 H2  고도 12345 m   유지 켬   [R/F] 상하",
+                "[Space] 이륙   [E] 하차", "[Space] 착륙 불가 · 착륙 공간 부족",
                 HudText.ShipLanding(LandingReadiness.TiltedAndFast, 180, 450, 0, 0),
                 HudText.ShipLanding(LandingReadiness.TooTilted, 180, 0, 25, 0),
                 HudText.ShipLanding(LandingReadiness.TooFast, 0, 450, 0, 10),

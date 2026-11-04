@@ -5,11 +5,11 @@ namespace ProjectMeteor
 {
     /// <summary>
     /// 우주선 계기 패널 (3차 2단계): 우주선을 직접 조종하는 동안에만 화면 우하단에 뜨는 작은 패널 (<see cref="HudView"/> 가 만들고 매 프레임 <see cref="Refresh"/> 한다. 일반 클래스).
-    ///   1줄  속도           "속도  123 m/s"                              가장 가까운 천체의 지표 기준 상대 속도 (정수 m/s)
-    ///   2줄  천체와 고도     "행성  고도 432 m"                           가장 가까운 천체 이름 + 그 지표로부터의 고도 (천체를 모르면 "-")
-    ///   3줄  착륙 가능 여부  "착륙: -"(흐림) / "착륙: 가능"(초록) / "착륙: 불가 (경사 31도 / 최대 25도)" 등(경고색) - 지금 접지하면 어떻게 되는가 (<see cref="LandingReadiness"/>)
+    ///   1줄  지표 기준 상대 속도와 기체 체력
+    ///   2줄  천체, 고도, 고도 유지 상태, 수직 추력 키
+    ///   3줄  현재 자세와 속도의 접지 판정 (<see cref="LandingReadiness"/>)
     ///   4줄  보조 장치       "감속 보조 켜짐 [X]   수평 보정 꺼짐 [H]"
-    ///   5줄  하차 안내       "[E] 하차"                                   착륙해 있을 때만
+    ///   5줄  Space 명령. 착륙 중에는 이륙과 E 하차를, 비행 중에는 자동착륙 가능 여부를 표시한다.
     /// 위치는 알림 줄 위다 (<see cref="HudLayout.ShipPanel(HudConfig, int, float)"/>: 우하단 모서리는 좁은 화면에서 안내 · 알림 줄과 겹친다). 위쪽 끝이 고정이라 하차 줄이 생기고 사라져도 나머지 줄은 제자리에 머문다.
     ///
     /// <b>갱신 규칙</b> (상태 패널 <see cref="HudStatusPanel"/> 과 같다): 줄마다 '화면에 보이는 정수'(m/s · m · 도 · 켜짐/꺼짐)를 키로 들고 키가 바뀐 줄만 문자열을 새로 만든다.
@@ -34,6 +34,8 @@ namespace ProjectMeteor
 
         // 줄별 키 (바뀔 때만 문자열을 만든다)
         int speedKey = int.MinValue;
+        int hpKey = -1, maxHpKey = -1, holdKey = -1, commandKey = -1;
+        string commandBlock;
         int altitudeBodyKey = int.MinValue, altitudeKey = int.MinValue;
         int landingKey = -1, landingTiltKey, landingSpeedKey, landingLimitTiltKey, landingLimitSpeedKey;
         int assistKey = -1;
@@ -57,7 +59,7 @@ namespace ProjectMeteor
         /// <summary>줄 상자 개수 (<see cref="HudLayout.ShipPanelRows"/>)</summary>
         public int RowCapacity => rows.Length;
 
-        /// <summary>지금 보이는 줄 수 (고정 4, 착륙해 있으면 5)</summary>
+        /// <summary>계기 4줄과 현재 상태에 맞는 Space 명령 1줄</summary>
         public int VisibleRowCount => Mathf.Max(0, visibleRows);
 
         /// <summary>지금 패널 가로 (px): 가장 긴 줄의 글자 너비에 맞춘 값, <see cref="HudLayout.ShipPanelWidth"/> ~ <see cref="HudLayout.ShipPanelMaxWidth"/></summary>
@@ -69,7 +71,8 @@ namespace ProjectMeteor
         public string AssistContent => rows[RowAssist].text;
 
         /// <summary>하차 줄의 글자. 줄이 보이지 않으면(날고 있을 때) 빈 문자열</summary>
-        public string DisembarkContent => rows[RowDisembark].gameObject.activeSelf ? rows[RowDisembark].text : string.Empty;
+        public string DisembarkContent => commandKey == 0 ? HudText.ShipDisembark : string.Empty;
+        public string CommandContent => rows[RowDisembark].text;
 
         /// <summary>패널에 보이는 글자 전체 (보이는 줄을 줄바꿈으로 이은 것). 패널이 꺼져 있으면 빈 문자열</summary>
         public string Content
@@ -88,12 +91,13 @@ namespace ProjectMeteor
         }
 
         /// <summary>문자열을 새로 만든 횟수 (관찰용: 내용이 그대로인 프레임에 올라가지 않아야 한다). 줄별 횟수는 아래 속성들, 이 값은 그 합이다. 하차 줄은 고정 문구라 세지 않는다.</summary>
-        public int TextWriteCount => SpeedWriteCount + AltitudeWriteCount + LandingWriteCount + AssistWriteCount;
+        public int TextWriteCount => SpeedWriteCount + AltitudeWriteCount + LandingWriteCount + AssistWriteCount + CommandWriteCount;
 
         public int SpeedWriteCount { get; private set; }
         public int AltitudeWriteCount { get; private set; }
         public int LandingWriteCount { get; private set; }
         public int AssistWriteCount { get; private set; }
+        public int CommandWriteCount { get; private set; }
 
         public HudShipPanel(GameManager manager, Transform canvasRoot)
         {
@@ -111,7 +115,6 @@ namespace ProjectMeteor
                     cfg.statusSidePadding * 0.5f, cfg.statusPadding + i * cfg.statusRowHeight, panelWidth - cfg.statusSidePadding, cfg.statusRowHeight);
             }
             rows[RowDisembark].color = UiKit.Accent;
-            rows[RowDisembark].text = HudText.ShipDisembark;   // 고정 문구: 줄을 켜고 끌 때만 바뀐다
             ApplyVisibleRows(HudLayout.ShipPanelFixedRows);
             root.gameObject.SetActive(false);
         }
@@ -138,7 +141,8 @@ namespace ProjectMeteor
             RefreshAltitude(ship);
             RefreshLanding(ship);
             RefreshAssist(ship);
-            ApplyVisibleRows(ship.IsLanded ? HudLayout.ShipPanelRows : HudLayout.ShipPanelFixedRows);
+            RefreshCommand(ship);
+            ApplyVisibleRows(HudLayout.ShipPanelRows);
             if (widthDirty) FitWidth();
         }
 
@@ -184,9 +188,10 @@ namespace ProjectMeteor
         void RefreshSpeed(Spaceship ship)
         {
             int speed = HudText.Whole(ship.RelativeSpeed);
-            if (speed == speedKey) return;
-            speedKey = speed;
-            SetText(RowSpeed, HudText.ShipSpeed(speed));
+            int hp = Mathf.CeilToInt(ship.HitPoints), maxHp = Mathf.CeilToInt(ship.MaxHitPoints);
+            if (speed == speedKey && hp == hpKey && maxHp == maxHpKey) return;
+            speedKey = speed; hpKey = hp; maxHpKey = maxHp;
+            SetText(RowSpeed, HudText.ShipSpeed(speed) + "   체력 " + hp + "/" + maxHp);
             SpeedWriteCount++;
         }
 
@@ -197,14 +202,29 @@ namespace ProjectMeteor
             CelestialBody body = ship.NearestBody;
             int bodyId = body != null ? body.GetInstanceID() : 0;
             int altitude = body != null ? HudText.Whole(ship.Altitude) : 0;
-            if (bodyId == altitudeBodyKey && altitude == altitudeKey) return;
-            altitudeBodyKey = bodyId;
+            int hold = ship.IsAltitudeHolding ? 1 : 0;
+            if (bodyId == altitudeBodyKey && altitude == altitudeKey && hold == holdKey) return;
+            altitudeBodyKey = bodyId; holdKey = hold;
             altitudeKey = altitude;
-            SetText(RowAltitude, HudText.ShipAltitude(body != null ? body.DisplayName : null, altitude));
+            SetText(RowAltitude, HudText.ShipAltitude(body != null ? body.DisplayName : null, altitude) +
+                (hold == 1 ? "   유지 켬" : "   유지 끔") + "   [R/F] 상하");
             AltitudeWriteCount++;
         }
 
         // ── 3줄: 착륙 가능 여부 ─────────────────────────────────
+
+        void RefreshCommand(Spaceship ship)
+        {
+            int key = ship.IsLanded ? 0 : ship.IsAutoLanding ? 1 : ship.CanStartAutoLanding ? 2 : 3;
+            string reason = key == 3 ? ship.AutoLandingBlockReason : string.Empty;
+            if (key == commandKey && reason == commandBlock) return;
+            commandKey = key; commandBlock = reason;
+            string command = key == 0 ? "[Space] 이륙   " + HudText.ShipDisembark :
+                key == 1 ? "자동 착륙 중" : key == 2 ? "[Space] 자동 착륙" : "[Space] 착륙 불가 · " + reason;
+            SetText(RowDisembark, command);
+            rows[RowDisembark].color = key == 3 ? UiKit.Warn : UiKit.Accent;
+            CommandWriteCount++;
+        }
 
         void RefreshLanding(Spaceship ship)
         {

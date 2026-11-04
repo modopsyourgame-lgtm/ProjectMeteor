@@ -635,6 +635,13 @@ namespace ProjectMeteor
         [Tooltip("수평 자동 보정이 롤을 되돌리는 각속도 (도/초)")] [Min(0f)] public float levelRate = 70f;
 
         // ── 제안값: 착륙 다리 · 착륙 · 튕김 (명세에 없음) ─────────────
+        [Min(0)] public float autoLandMaxAltitude = 100f;
+        [Min(.1f)] public float autoLandDescentSpeed = 4f;
+        [Min(.1f)] public float takeoffHeight = 5f;
+        [Min(.1f)] public float altitudeHoldAcceleration = 80f;
+        [Min(.1f)] public float altitudeHoldResponse = 4f;
+        [Min(.01f)] public float hullRadius = 2f;
+        [Min(.001f)] public float collisionSkin = .05f;
         [Tooltip("착륙 다리를 펼치기 시작하는 고도 (m, 지표 위 우주선 원점). 이보다 낮아지면 다리가 펼쳐진다")] [Min(0f)] public float gearDeployAltitude = 60f;
         [Tooltip("착륙 다리를 접기 시작하는 고도 (m). 이보다 높아지면 다리가 접힌다 (펼치는 고도보다 높게 두어 경계에서 깜박이지 않게 한다)")] [Min(0f)] public float gearRetractAltitude = 85f;
         [Tooltip("착륙 다리가 완전히 펼쳐지거나 접히는 데 걸리는 시간 (초)")] [Min(0.05f)] public float gearFoldSeconds = 1.4f;
@@ -658,6 +665,10 @@ namespace ProjectMeteor
         [Tooltip("배기 효과의 초당 입자 수 최댓값 (추력 100% 일 때, 배기구 하나당). 추력에 비례해 줄어든다")] [Min(0f)] public float exhaustMaxRate = 140f;
         [Tooltip("세계 중심에서 이 거리(m)를 넘으면 우주선이 더 나가지 못한다 (부드러운 경계: 넘어서려는 속도 성분을 없앤다). 좌표 정밀도(float 한 칸)를 지키기 위한 임시 경계다 - 보고서의 '먼 거리 이동' 방안 참고")] [Min(1000f)] public float worldLimit = 40000f;
         public int buildWood = 1085;
+        [Min(1)] public float maxHitPoints = 500f;
+        [Min(0)] public float impactSafeSpeed = 10f, impactDamagePerSpeed = 2f;
+        [Range(0, 1)] public float rebuildRatio = .5f;
+        [Min(0)] public int repairReferenceTotal = 250, repairReferenceWood = 100;
     }
 
     [Serializable]

@@ -253,13 +253,16 @@ namespace ProjectMeteor.Tests
         [Test]
         public void Thrust_PushesAlongTheShipAxes_WithoutGravityFarFromBodies()
         {
+            world.Dispose();
+            world = TestWorld.Create(asteroids: false);
+            world.Planet.RotationSpeedDeg = 0f;
             Spaceship ship = BuildShip(out _, out _);
-            var far = new DVec3(30000.0, 0.0, 0.0);
+            var far = Above(world.Planet, Vector3.up, 20000f);
             var cases = new (string name, ShipInput input, Vector3 axis)[]
             {
                 ("W 앞", Thrust(0f, 0f, 1f), Vector3.forward), ("S 뒤", Thrust(0f, 0f, -1f), Vector3.back),
                 ("D 오른쪽", Thrust(1f, 0f, 0f), Vector3.right), ("A 왼쪽", Thrust(-1f, 0f, 0f), Vector3.left),
-                ("Space 위", Thrust(0f, 1f, 0f), Vector3.up), ("Ctrl 아래", Thrust(0f, -1f, 0f), Vector3.down),
+                ("R 위", Thrust(0f, 1f, 0f), Vector3.up), ("F 아래", Thrust(0f, -1f, 0f), Vector3.down),
             };
             foreach ((string name, ShipInput input, Vector3 axis) in cases)
             {
@@ -272,18 +275,19 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void NearABody_GravityPullsTheShipDown_AndTheDecelAssistHoldsItInPlace_AndTurningItOffLetsItFall()
+        public void NearABody_AltitudeHoldingIsIndependentOfTheDecelAssist_AndManualVerticalThrustStillFeelsGravity()
         {
             Spaceship ship = BuildShip(out _, out _);
             float g = world.Planet.Gravity;
 
-            // 감속 보조 끔: 자유 낙하 (고도 300m, 근처 안)
+            // With only radial thrust active, gravity still contributes exactly g.
             ship.BeginFlight(Above(world.Planet, Vector3.up, 300f), Vector3.zero, Upright(Vector3.up));
             AssistOff(ship);
-            Run(ship, 2f, default);
+            Run(ship, 2f, Thrust(0f, -1f, 0f));
             float fallSpeed = ship.RelativeSpeed;
-            Assert.AreEqual(g * 2f, fallSpeed, g * 2f * 0.03f, "2초 낙하 속도 = g x t (" + g + " x 2)");
-            Assert.AreEqual(300f - 0.5f * g * 4f, ship.Altitude, 1.5f, "낙하 거리 = g t^2 / 2");
+            float accel = g + Cfg.verticalAccel;
+            Assert.AreEqual(Mathf.Min(Cfg.nearMaxSpeed, accel * 2f), fallSpeed, g * 2f * 0.03f, "F + 중력 가속");
+            Assert.AreEqual(300f - 0.5f * accel * 4f, ship.Altitude, 1.5f, "하강 거리 = (추력 + 중력) t² / 2");
             Assert.IsTrue(ship.NearestBody == world.Planet);
 
             // 감속 보조 켬: 입력이 없으면 제자리에 뜬다
@@ -300,7 +304,7 @@ namespace ProjectMeteor.Tests
             Run(ship, 2f, Thrust(0f, 1f, 0f));
             Assert.Greater(ship.Altitude, 300f + 20f, "Space: 올라간다");
             Assert.Greater(Cfg.assistAccel, g, "감속 보조 가속도가 중력보다 커야 뜬다");
-            Metric.Log($"중력 / 감속 보조: 보조 끔 2초 낙하 속도 {fallSpeed:F1} m/s (이론 g x t = {g * 2f:F1}, g={g}), 보조 켬 3초 동안 고도 변화 {hoverDrift:F3}m · 속도 {hoverSpeed:F3} m/s 로 제자리에 뜸, 이어서 Space 2초 -> 고도 {ship.Altitude:F0}m");
+            Metric.Log($"F 하강 2초 {fallSpeed:F1} m/s, 보조 켬 3초 고도 변화 {hoverDrift:F3}m / 속도 {hoverSpeed:F3} m/s, R 상승 2초 고도 {ship.Altitude:F0}m");
         }
 
         /// <summary>앞으로 가속해 seconds 동안 날며 본 가장 빠른 지표 기준 속도 (상한을 한 번도 넘지 않았는지 보려고 매 스텝 잰다)</summary>
@@ -381,15 +385,16 @@ namespace ProjectMeteor.Tests
         // ── 착륙 판정 · 튕김 ────────────────────────────────────
 
         /// <summary>행성 위 지점에서 높이 0.4m, 지표 방향 속도 speed(내려가는 중), 위쪽에서 tiltDeg 만큼 기운 자세로 날아 접지시킨다. 감속 보조는 끈다. 결과가 정해질 때까지 스텝한다.</summary>
-        Spaceship Touch(float speed, float tiltDeg, Vector3? direction = null)
+        Spaceship Touch(float speed, float tiltDeg, bool requestLanding = true)
         {
             Spaceship ship = BuildShip(out _, out _, 80f, -30f);
-            Vector3 dir = (direction ?? TestWorld.Dir(200f, 10f)).normalized;
+            Vector3 dir = TestWorld.Dir(200f, 10f).normalized;
             Quaternion upright = Upright(dir);
             Quaternion tilted = upright * Quaternion.AngleAxis(tiltDeg, Vector3.right);   // 기체 오른쪽 축 둘레로 기수를 기운다 (피치: 수평 자동 보정은 롤만 되돌리므로 접지 경사가 그대로다)
-            ship.BeginFlight(Above(world.Planet, dir, 0.4f), -dir * speed, tilted);
+            ship.BeginFlight(Above(world.Planet, dir, .01f), -dir * speed, tilted);
             FreeFlight(ship);
-            for (int i = 0; i < 40 && ship.LandingCount + ship.BounceCount == 0; i++) ship.Step(Dt, default);
+            for (int i = 0; i < 40 && ship.LandingCount + ship.BounceCount == 0; i++)
+                ship.Step(Dt, new ShipInput { LandingPressed = requestLanding && i == 0 });
             return ship;
         }
 
@@ -418,9 +423,9 @@ namespace ProjectMeteor.Tests
             player.transform.position = ship.BoardSocket.position + ship.transform.right * 2f;
             Assert.IsTrue(Ships.Board(player));
             Vector3 dir = TestWorld.Dir(200f, 10f);
-            ship.BeginFlight(Above(world.Planet, dir, 0.4f), -dir * 6f, Upright(dir) * Quaternion.AngleAxis(20f, Vector3.right));
+            ship.BeginFlight(Above(world.Planet, dir, .01f), -dir * 6f, Upright(dir) * Quaternion.AngleAxis(20f, Vector3.right));
             FreeFlight(ship);
-            for (int i = 0; i < 40 && !ship.IsLanded; i++) Ships.Tick(Dt, default);
+            for (int i = 0; i < 40 && !ship.IsLanded; i++) Ships.Tick(Dt, new ShipInput { LandingPressed = i == 0 });
             Assert.IsTrue(ship.IsLanded, "착륙했다");
             Vector3 up = (ship.transform.position - world.Planet.Center).normalized;
             float tiltAtTouch = Vector3.Angle(ship.transform.up, up);
@@ -435,11 +440,13 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void ALanding_TooFast_Bounces_WithoutDamage_AndTheInputIsLockedBrieflyThenTheShipCanFlyAgain()
+        public void ALanding_TooFast_Bounces_WithImpactDamage_AndTheInputIsLockedBrieflyThenTheShipCanFlyAgain()
         {
             Spaceship ship = Touch(14f, 5f);
             Assert.AreEqual(0, ship.LandingCount, "속도 14 m/s (최대 10): 착륙하지 못한다");
             Assert.AreEqual(1, ship.BounceCount);
+            Assert.Less(ship.HitPoints, ship.MaxHitPoints);
+            Assert.AreEqual(ship.MaxHitPoints - (ship.LastImpactSpeed - Cfg.impactSafeSpeed) * Cfg.impactDamagePerSpeed, ship.HitPoints, .01f);
             Assert.IsFalse(ship.IsLanded);
             Assert.IsNull(ship.LandedBody);
             StringAssert.Contains("속도", ship.LastMessage);
@@ -457,14 +464,14 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(0f, ship.LockRemaining);
             Run(ship, 1f, Thrust(0f, 1f, 0f));
             Assert.Greater(ship.Altitude, 2f, "다시 올라간다");
-            Metric.Log($"착륙 실패(속도): 14 m/s -> 튕김 {ship.BounceCount}회 (위쪽 {Cfg.bounceSpeed} m/s, 입력 잠금 {Cfg.bounceLockSeconds}초), 피해 없음, 튕김 직후 문구 '{bounceMessage}'");
+            Metric.Log($"착륙 실패(속도): 14 m/s -> 튕김 {ship.BounceCount}회, 충돌 {ship.LastImpactSpeed:F2} m/s, HP {ship.HitPoints:F1}, '{bounceMessage}'");
         }
 
         [Test]
         public void ABounceWithTheAssistOff_StillEndsTheInputLock_SoTheShipDoesNotBounceForeverAndThePilotCanClimbAway()
         {
             // 감속 보조를 끄고 수평 보정이 못 고치는 피치 경사로 낮게 튕기면, 체공(2 x 5 / 22 = 0.45초)이 잠금(0.6초)보다 짧아 잠금이 매번 되감겨 영영 풀리지 않던 결함 (독립 검토에서 발견)
-            Spaceship ship = Touch(3f, 40f);
+            Spaceship ship = Touch(3f, 40f, false);
             Assert.IsFalse(ship.AssistOn, "구성: 감속 보조 끔");
             Assert.AreEqual(1, ship.BounceCount, "경사 40도: 튕겼다");
             Assert.Greater(ship.LockRemaining, 0f, "입력이 잠겼다");
@@ -495,10 +502,154 @@ namespace ProjectMeteor.Tests
             Assert.IsFalse(pad.Covers(antipode), "천체 반대편(대척점)은 갑판이 아니다");
         }
 
+        [TestCase(false, 80f)]
+        [TestCase(false, 800f)]
+        [TestCase(true, 60f)]
+        public void AltitudeHold_SixtySecondsOfCoastingAndHorizontalFlight_WithTheAssistOff(bool moon, float altitude)
+        {
+            Spaceship ship = BuildShip(out _, out _);
+            world.Planet.RotationSpeedDeg = .8f;
+            CelestialBody body = moon ? (CelestialBody)world.AsteroidNamed("L1") : world.Planet;
+            Vector3 up = moon ? Vector3.up : Vector3.Cross(world.Planet.Axis, Vector3.forward).normalized;
+            DVec3 start = Above(body, up, altitude);
+            Vector3 initial = altitude < Cfg.nearAltitude ? body.VelocityAt(start) : Vector3.zero;
+            ship.BeginFlight(start, initial, Upright(up));
+            AssistOff(ship);
+            float maxError = 0f, distance = 0f;
+            for (int i = 0; i < 3600; i++)
+            {
+                world.StepFrame(Dt);
+                ship.Step(Dt, i < 1800 ? default : Thrust(0f, 0f, .3f));
+                Assert.AreSame(body, ship.NearestBody);
+                Assert.IsTrue(ship.IsAltitudeHolding);
+                Assert.IsFalse(ship.IsLanded);
+                maxError = Mathf.Max(maxError, Mathf.Abs(ship.Altitude - altitude));
+                if (i >= 1800) distance += ship.RelativeSpeed * Dt;
+            }
+            Assert.Less(maxError, .1f, "60초 중 최대 고도 오차");
+            Assert.Greater(distance, 50f, "제자리 시험 외에 수평 이동도 실제 수행");
+            Metric.Log($"[P8SHIP] altitudeHold body={body.DisplayName} nominal={altitude:F1} duration=60 maxError={maxError:F5} horizontalDistance={distance:F1} assist=off");
+        }
+
+        [Test]
+        public void ReleasingRF_ReacquiresTheNewAltitude_AndSpaceLiftsOffWithoutContinuedThrust()
+        {
+            Spaceship ship = BuildShip(out _, out _);
+            Run(ship, .5f, Thrust(0, 1, 0));
+            Assert.IsTrue(ship.IsLanded);
+            ship.Step(.1f, new ShipInput { LandingPressed = true });
+            Run(ship, 2f, default);
+            Assert.IsFalse(ship.IsLanded);
+            Assert.AreEqual(Cfg.shipyardDeckHeight + Cfg.takeoffHeight, ship.Altitude, .1f);
+            Run(ship, 1.2f, Thrust(0, 1, 0));
+            float raised = ship.Altitude;
+            Assert.Greater(raised, 20f);
+            Run(ship, 5f, default);
+            Assert.AreEqual(raised, ship.Altitude, .1f);
+            Run(ship, .4f, Thrust(0, -1, 0));
+            float lowered = ship.Altitude;
+            Assert.Less(lowered, raised - 3f);
+            Run(ship, 5f, default);
+            Assert.AreEqual(lowered, ship.Altitude, .1f);
+        }
+
+        [TestCase(24.99f, true)]
+        [TestCase(25f, true)]
+        [TestCase(25.01f, false)]
+        public void ARealDeckSlope_IsIndependentFromPilotTilt_AndControlsTheSpaceRequest(float slope, bool permitted)
+        {
+            Spaceship ship = BuildShip(out LaunchPad pad, out _, 0, 90);
+            Vector3 up = world.Planet.UpAt(pad.transform.position);
+            pad.transform.rotation *= Quaternion.AngleAxis(slope, Vector3.right);
+            Quaternion tilted = Upright(up) * Quaternion.AngleAxis(55f, Vector3.right);
+            ship.BeginFlight(Above(world.Planet, up, 12f), Vector3.zero, tilted);
+            Assert.AreEqual(permitted, ship.CanStartAutoLanding);
+            ship.Step(Dt, new ShipInput { LandingPressed = true });
+            Assert.AreEqual(permitted, ship.IsAutoLanding, $"deck slope {slope}°, ship tilt 55°");
+            if (permitted)
+            {
+                Run(ship, 7f, default);
+                Assert.IsTrue(ship.IsLanded);
+                Assert.AreEqual(0, ship.BounceCount);
+                Assert.Less(ship.LastTouchTilt, 1f);
+            }
+            else
+            {
+                StringAssert.Contains("경사", ship.LastMessage);
+                Assert.IsFalse(ship.IsLanded);
+                Run(ship, 2f, default);
+                Assert.AreEqual(12f, ship.Altitude, .1f);
+            }
+        }
+
+        [Test]
+        public void SpaceChecksTheInclusiveHundredMetreLimit_AndRefusesABuildingBelow()
+        {
+            Spaceship ship = BuildShip(out _, out _, 90, 0);
+            foreach (float height in new[] { 99.99f, 100f, 100.01f })
+            {
+                ship.BeginFlight(Above(world.Planet, Vector3.up, height), Vector3.zero, Upright(Vector3.up));
+                ship.Step(Dt, new ShipInput { LandingPressed = true });
+                Assert.AreEqual(height <= 100f, ship.IsAutoLanding);
+                if (height > 100f) StringAssert.Contains("고도", ship.LastMessage);
+            }
+            world.SpawnTurret(Vector3.up);
+            ship.BeginFlight(Above(world.Planet, Vector3.up, 50f), Vector3.zero, Upright(Vector3.up));
+            ship.Step(Dt, new ShipInput { LandingPressed = true });
+            Assert.IsFalse(ship.IsAutoLanding);
+            StringAssert.Contains("공간 부족", ship.LastMessage);
+        }
+
+        [TestCase(false, 6f)]
+        [TestCase(false, 80f)]
+        [TestCase(true, 6f)]
+        [TestCase(true, 80f)]
+        public void TouchWithoutSpace_BouncesOnceAndChargesOnlyTheClosingSpeed(bool moon, float speed)
+        {
+            Spaceship ship = BuildShip(out _, out _);
+            CelestialBody body = moon ? (CelestialBody)world.AsteroidNamed("L1") : world.Planet;
+            DVec3 start = Above(body, Vector3.up, .01f);
+            ship.BeginFlight(start, body.VelocityAt(start) - Vector3.up * speed, Upright(Vector3.up));
+            world.StepFrame(Dt);
+            ship.Step(Dt, default);
+            Assert.IsFalse(ship.IsLanded);
+            Assert.AreEqual(1, ship.BounceCount);
+            Assert.AreSame(body, ship.NearestBody);
+            Assert.AreEqual(speed - Cfg.altitudeHoldAcceleration * Dt, ship.LastImpactSpeed, .1f);
+            float hp = ship.MaxHitPoints - Mathf.Max(0, ship.LastImpactSpeed - Cfg.impactSafeSpeed) * Cfg.impactDamagePerSpeed;
+            Assert.AreEqual(hp, ship.HitPoints, .01f);
+            Run(ship, .25f, default);
+            Assert.AreEqual(hp, ship.HitPoints, .01f);
+            Assert.AreEqual(1, ship.BounceCount);
+            Metric.Log($"[P8SHIP] manualImpact body={body.DisplayName} approach={speed:F1} closing={ship.LastImpactSpeed:F3} HP={hp:F2} contacts={ship.BounceCount}");
+        }
+
+        [TestCase(3.2f, false)]
+        [TestCase(2.2f, true)]
+        public void GlancingAcrossGroundAndABuilding_ChargesOnlyTheFirstContact(float wallFace, bool wallFirst)
+        {
+            Spaceship ship = BuildShip(out _, out _, 100, 0);
+            Turret wall = world.SpawnTurret(Vector3.up);
+            foreach (Collider c in wall.GetComponentsInChildren<Collider>()) c.enabled = false;
+            BoxCollider slab = wall.gameObject.AddComponent<BoxCollider>();
+            slab.center = Vector3.up * 3f;
+            slab.size = new Vector3(1f, 6f, 8f);
+            Vector3 right = wall.transform.right;
+            DVec3 start = DVec3.From(wall.transform.position - right * (wallFace + .5f) + Vector3.up * .2f);
+            ship.BeginFlight(start, right * 100f - Vector3.up * 40f, Upright(Vector3.up));
+            ship.Step(Dt, default);
+            Assert.AreEqual(1, ship.BounceCount);
+            Assert.AreSame(wallFirst ? wall : null, ship.LastImpactBuilding);
+            float expected = wallFirst ? 100f : 40f - Cfg.altitudeHoldAcceleration * Dt;
+            Assert.AreEqual(expected, ship.LastImpactSpeed, 1.1f, "접촉 법선의 접근 속도");
+            float hp = ship.MaxHitPoints - Mathf.Max(0f, ship.LastImpactSpeed - Cfg.impactSafeSpeed) * Cfg.impactDamagePerSpeed;
+            Assert.AreEqual(hp, ship.HitPoints, .01f);
+        }
+
         [Test]
         public void ALanding_TooTilted_Bounces_WithTheTiltInTheMessage()
         {
-            Spaceship ship = Touch(3f, 32f);
+            Spaceship ship = Touch(3f, 32f, false);
             Assert.AreEqual(0, ship.LandingCount, "경사 32도 (최대 25): 착륙하지 못한다");
             Assert.AreEqual(1, ship.BounceCount);
             StringAssert.Contains("경사", ship.LastMessage);
@@ -534,12 +685,14 @@ namespace ProjectMeteor.Tests
             AssistOff(ship);
             Run(ship, 0.02f, default);
             ship.BeginFlight(DVec3.From(pad.transform.position + up * (deck + 0.3f)), -up * 4f, pad.transform.rotation);
-            for (int i = 0; i < 20 && ship.LandingCount == 0; i++) ship.Step(Dt, default);
+            for (int i = 0; i < 20 && ship.LandingCount == 0; i++) ship.Step(Dt, new ShipInput { LandingPressed = i == 0 });
             Assert.AreEqual(1, ship.LandingCount, "갑판 위에서 착륙한다");
             Assert.AreEqual(deck, (ship.transform.position - pad.transform.position).magnitude, 0.02f, "원점이 갑판 높이(" + deck + "m)에 놓인다 (지표 0m 가 아니다)");
 
-            // 이륙: 위로 추력하면 뜬다
+            // R alone cannot take off. Space releases the deck.
             ship.Step(Dt, Thrust(0f, 1f, 0f));
+            Assert.IsTrue(ship.IsLanded);
+            ship.Step(Dt, new ShipInput { LandingPressed = true });
             Assert.IsFalse(ship.IsLanded);
             Assert.IsNull(ship.transform.parent, "이륙하면 부모를 푼다");
             Run(ship, 1f, Thrust(0f, 1f, 0f));
@@ -607,7 +760,7 @@ namespace ProjectMeteor.Tests
             Assert.Greater(Vector3.Distance(worldBefore, ship.transform.position), 600f, "소행성이 약 890m(44.5 m/s x 20초) 움직였다");
             Assert.IsTrue(ship.IsLanded);
             // 이륙하면 그 지점의 소행성 속도를 이어받는다 (지표 기준 정지에서 시작)
-            ship.Step(Dt, Thrust(0f, 1f, 0f));
+            ship.Step(Dt, new ShipInput { LandingPressed = true });
             Assert.IsFalse(ship.IsLanded);
             Assert.Less(Vector3.Distance(ship.Velocity, l1.VelocityAt(ship.Position)), 0.01f, "이륙 직후 월드 속도 = 그 지점의 소행성 속도");
             Assert.Greater(ship.Velocity.magnitude, 30f, "소행성은 초속 수십 m 로 공전한다 (낮은 궤도 44.5 m/s)");
@@ -630,7 +783,7 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
-        public void ALandedShipBlocksNewBuildingsNearIt_ButAFlyingShipDoesNot_AndBuildingsDoNotBlockTheFlight()
+        public void ALandedShipBlocksNewBuildingsNearIt_FlyingReleasesPlacement_ButTheTurretHullStopsFlight()
         {
             Spaceship ship = BuildShip(out _, out _, 150f, 40f);   // 건조소 위의 우주선은 건조소 점유 안에 있다
             Vector3 dir = TestWorld.Dir(250f, -20f);
@@ -651,16 +804,19 @@ namespace ProjectMeteor.Tests
             ship.BeginFlight(Above(world.Planet, dir, 100f), Vector3.zero, Upright(dir));
             Assert.IsFalse(world.Gm.Buildings.ShipBlocks(world.Planet, tooClose, turretRadius), "날고 있는 우주선은 자리를 막지 않는다");
 
-            // 건물을 통과해 날아도 부딪히지 않는다: 포탑 한가운데를 지표 위 2m 로 지나간다 (앞쪽 축으로 추력, 수직은 감속 보조가 받쳐 높이를 지킨다)
+            // Same approach to the turret's collider, now a solid obstacle.
             Turret turret = world.SpawnTurret(dir);
             Quaternion level = Upright(dir);
             Vector3 forward = level * Vector3.forward;
             DVec3 start = DVec3.From(turret.transform.position - forward * 12f + dir * 2f);
             ship.BeginFlight(start, Vector3.zero, level);
-            Run(ship, 1.2f, Thrust(0f, 0f, 1f));
+            for (int i = 0; i < 72 && ship.BounceCount == 0; i++) ship.Step(Dt, Thrust(0f, 0f, 1f));
             float passed = Vector3.Dot(ship.transform.position - turret.transform.position, forward);
-            Assert.Greater(passed, 5f, "포탑을 지나쳐 계속 날았다 (포탑 앞 12m 에서 출발해 약 50m 이동)");
-            Assert.AreEqual(0, ship.BounceCount, "건물과 부딪혀 튕기지 않는다");
+            Assert.Less(passed, 0f, "포탑 중앙으로 뚫고 가지 않는다");
+            Assert.AreEqual(1, ship.BounceCount);
+            Assert.AreSame(turret, ship.LastImpactBuilding);
+            Assert.Greater(ship.LastImpactSpeed, Cfg.impactSafeSpeed);
+            Assert.AreEqual(ship.MaxHitPoints - (ship.LastImpactSpeed - Cfg.impactSafeSpeed) * Cfg.impactDamagePerSpeed, ship.HitPoints, .01f);
             Assert.AreEqual(0, ship.GetComponentsInChildren<Collider>(true).Length, "우주선에는 충돌체가 없다 (조준 · 사격 · 건설 광선을 막지 않는다)");
         }
 

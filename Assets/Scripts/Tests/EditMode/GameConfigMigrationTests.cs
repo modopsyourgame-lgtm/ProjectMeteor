@@ -742,6 +742,8 @@ namespace ProjectMeteor.Tests
             {
                 "forwardAccel", "strafeAccel", "verticalAccel", "boostAccelMultiplier", "assistAccel", "overspeedDecel",
                 "lookSensitivity", "maxTurnRate", "rollRate", "turnResponse", "levelRate",
+                "autoLandMaxAltitude", "autoLandDescentSpeed", "takeoffHeight", "altitudeHoldAcceleration",
+                "altitudeHoldResponse", "hullRadius", "collisionSkin",
                 "gearDeployAltitude", "gearRetractAltitude", "gearFoldSeconds", "gearFoldDegrees", "bounceSpeed", "bounceLockSeconds", "settleSeconds",
                 "shipyardDeckHeight", "footprintRadius",
                 "chaseDistance", "chaseHeight", "chaseFov", "cockpitFov", "cameraFollowRate",

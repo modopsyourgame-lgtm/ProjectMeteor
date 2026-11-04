@@ -43,7 +43,7 @@ namespace ProjectMeteor.Tests
             public string UnityVersion, Device, Processor, GeneratedUtc;
             public string Baseline = "재현 baseline: 수정 후 코드에서 LegacyRefreshPerFrame/LegacyTargetRefresh로 기존 프레임 gate/문자열 생성 경로를 복원. 이전 커밋 독립 실행 수치가 아님.";
             public string Method = "동일 Unity 실행, 각 세계 AB/BA/AB 3쌍, 90 warmup+360 samples, 1280x720 RT, vSync0, targetFPS-1, simulation dt1/120, 프레임=Stopwatch 벽시계, GC=ProfilerRecorder GC Allocated In Frame(에디터/테스트러너 포함)";
-            public string Fixture = "기본: Game씬 건물0/운석0. 부하: PerfCluster.Rows50 9m 격자(직접 배치), 전방3단Lv.1추출기를실제Raycast조준하여정보패널표시, 운석70개 고도2000~2200m+30개3800~5300m, seed20240131; 탐지는 유지하되 사거리 밖에서100개를 보존. 비행: 건조소1/우주선1 실제 탑승, W+Space 입력, 기본 보조/3인칭. 웨이브 타이머는 세 조건 모두 정지.";
+            public string Fixture = "기본: Game씬 건물0/운석0. 부하: PerfCluster.Rows50 9m 격자(직접 배치), 전방3단Lv.1추출기를실제Raycast조준하여정보패널표시, 운석70개 고도2000~2200m+30개3800~5300m, seed20240131; 탐지는 유지하되 사거리 밖에서100개를 보존. 비행: 건조소1/우주선1 실제 탑승, W+R 입력, 기본 보조/3인칭. 웨이브 타이머는 세 조건 모두 정지.";
             public double GcControlOff, GcControlOn, GcControlDelta;
             public List<Run> Runs = new List<Run>();
         }
@@ -265,7 +265,7 @@ namespace ProjectMeteor.Tests
                 Quaternion rotation = Quaternion.LookRotation(c.SpawnForward, c.SpawnUp);
                 c.Ship.BeginFlight(DVec3.From(position), c.SpawnForward * 150f, rotation);
                 c.Input.Move = Vector2.up;
-                c.Input.AscendHeld = true;
+                c.Input.ShipAscendHeld = true;
                 // 실제3인칭 카메라의 보간 상태도 같은 시작점으로 되돌린다.
                 c.Gm.Ships.CockpitView = true;
                 c.Gm.Ships.PlaceCamera(0f);

@@ -14,17 +14,17 @@ namespace ProjectMeteor
 
     /// <summary>
     /// 우주선 본체 (3차 2단계): 아케이드식 6자유도 비행 + 착륙. Rigidbody 를 쓰지 않고 직접 적분한다 (이 프로젝트의 천체는 transform 으로 움직이는 키네마틱이고,
-    /// 천체별 중력 · 25도 / 10m/s 착륙 경계의 결정성 · [Test] 에서 Step 직접 호출이 모두 수동 적분이 쉽다). 충돌체가 없다 - 운석 · 건물과 충돌하지 않고 천체 지표(해석 구)와 건조소 갑판만 땅으로 본다.
+    /// 천체별 중력 · 25도 / 10m/s 착륙 경계의 결정성 · [Test] 에서 Step 직접 호출이 모두 수동 적분이 쉽다). 기체의 선체를 스윕해 건물, 천체 지표와 갑판에 충돌한다.
     ///
     /// 날고 있을 때: 위치는 double(<see cref="Position"/>), 속도 · 자세는 월드 값. 천체 근처(고도 <c>spaceship.nearAltitude</c> 이내)에서는 가장 가까운 천체의 지표를 기준으로 속도를 재고(그 천체의 자전 · 공전 속도를 빼서)
     /// 그 천체의 중력(<c>CelestialBody.Gravity</c>, 천체 중심 방향, 크기 일정)을 받는다 - 감속 보조가 지표 기준으로 멈추므로 자전하는 행성 위에서도 제자리에 뜬다.
-    /// 착륙해 있을 때: 천체의 자식이라 프레임마다 아무것도 계산하지 않아도 자전 · 공전을 정확히 따라간다 (주차 위치 유지). 이륙(위로 추력)하면 부모를 풀고 그 지점의 천체 속도를 이어받는다.
+    /// 착륙해 있을 때는 천체의 자식이라 자전 · 공전을 정확히 따라간다. Space로 이륙하면 그 지점의 천체 속도를 이어받는다. R/F 입력이 없으면 가장 가까운 천체의 고도를 유지한다.
     ///
     /// 한 스텝은 1/60초 이하의 하위 스텝으로 나눠 푼다 (지표 근처 150m/s 에서도 접지 판정이 지표를 뚫고 지나가지 않게).
     /// 먼 거리 이동의 좌표 정밀도: 위치를 double 로 들고 월드 transform 쓰기를 <see cref="WriteTransform"/> 한 곳에 모았다 (나중에 floating origin 을 끼울 자리). 지금은 세계 경계(<c>spaceship.worldLimit</c>)로 float 한 칸(2mm @ 20km)이 커지는 것을 막는다.
     /// 무장: <see cref="WeaponSockets"/>(빈 소켓)의 자식으로 무기를 붙이는 구조다 (이번 단계 범위 아님).
     /// </summary>
-    public sealed class Spaceship : MonoBehaviour
+    public sealed partial class Spaceship : MonoBehaviour
     {
         const float MaxSubstep = 1f / 60f;
         const int MaxSubsteps = 20;   // 한 프레임 0.3초(SpaceshipSystem.MaxFrameSeconds)까지 1/60초 이하로 나눈다
@@ -47,6 +47,17 @@ namespace ProjectMeteor
         Vector3 angularVelocity;      // 도/초, 기체 로컬 축 (x 피치, y 요, z 롤)
         float lockTimer;              // 튕긴 뒤 입력 잠금
         Vector3 lastRelative;         // 마지막 스텝의 지표 기준 상대 속도
+        CelestialBody holdBody;
+        double heldAltitude;
+        DVec3 previousCenter;
+        RaycastHit[] buildingHits = new RaycastHit[16];
+        Collider[] buildingOverlaps = new Collider[16];
+        public bool IsAltitudeHolding { get; private set; }
+        public bool IsAutoLanding { get; private set; }
+        public bool CanStartAutoLanding => !IsLanded && !IsAutoLanding && AutoLandingBlockReason.Length == 0;
+        public string AutoLandingBlockReason { get; private set; } = string.Empty;
+        public float LastImpactSpeed { get; private set; }
+        public Building LastImpactBuilding { get; private set; }
 
         // 착륙 직후 자세 정렬
         bool settling;
@@ -201,6 +212,8 @@ namespace ProjectMeteor
             transform.SetParent(body != null ? body.transform : null, true);
             State = ShipState.Landed;
             LandedBody = body;
+            IsAutoLanding = IsAltitudeHolding = false;
+            holdBody = null;
             position = DVec3.From(worldPosition);
             rotation = worldRotation;
             velocity = body != null ? body.VelocityAt(position) : Vector3.zero;
@@ -229,6 +242,9 @@ namespace ProjectMeteor
             lockTimer = 0f;
             settling = false;
             WriteTransform();
+            IsAutoLanding = IsAltitudeHolding = false;
+            FindDominant(position, out holdBody, out heldAltitude, out _);
+            previousCenter = holdBody != null ? holdBody.CenterExact : default;
             RefreshReadouts(Vector3.zero);
         }
 
@@ -301,7 +317,7 @@ namespace ProjectMeteor
         void StepInternal(float dt, in ShipInput input, float mouseDt, bool distributeMouse)
         {
             EnsureInit();
-            if (!(dt > 0f) || float.IsInfinity(dt)) return;
+            if (IsDestroyed || !(dt > 0f) || float.IsInfinity(dt)) return;
             if (!(mouseDt > 0f) || float.IsInfinity(mouseDt)) mouseDt = 0f;
             if (input.ToggleAssist) AssistOn = !AssistOn;
             if (input.ToggleLevel) LevelOn = !LevelOn;
@@ -314,6 +330,8 @@ namespace ProjectMeteor
             {
                 if (State == ShipState.Landed) StepLanded(h, sub);
                 else StepFlying(h, sub, distributeMouse ? h : i == 0 ? mouseDt : 0f);
+                if (IsDestroyed) return;
+                sub.LandingPressed = false;
             }
 
             // 착륙 다리: 지면 위 고도에 따라 펼치고 접는다
@@ -344,7 +362,7 @@ namespace ProjectMeteor
                 }
             }
 
-            if (input.Thrust.y > 0.1f && lockTimer <= 0f) TakeOff();
+            if (input.LandingPressed && lockTimer <= 0f) TakeOff();
         }
 
         /// <summary>이륙: 부모를 풀고 그 지점의 천체 속도를 이어받아 지표 기준 정지 상태에서 뜬다</summary>
@@ -355,6 +373,12 @@ namespace ProjectMeteor
             rotation = transform.rotation;
             velocity = body != null ? body.VelocityAt(position) : Vector3.zero;
             transform.SetParent(null, true);
+            holdBody = body;
+            if (body != null)
+            {
+                previousCenter = body.CenterExact;
+                heldAltitude = (position - previousCenter).Length - body.Radius + cfg.takeoffHeight;
+            }
             State = ShipState.Flying;
             LandedBody = null;
             angularVelocity = Vector3.zero;
@@ -373,6 +397,35 @@ namespace ProjectMeteor
             bool locked = lockTimer > 0f;
             lockTimer = Mathf.Max(0f, lockTimer - dt);
             ShipInput inp = locked ? default(ShipInput) : input;
+            if (body != holdBody)
+            {
+                holdBody = body;
+                heldAltitude = altitudeD;
+                previousCenter = body != null ? body.CenterExact : default;
+                IsAutoLanding = false;
+            }
+            // The sky has already moved this frame. Integrate tangential flight in the body's
+            // translated frame, so a substep cannot integrate the same orbital displacement twice.
+            DVec3 carried = body != null ? position + (body.CenterExact - previousCenter) : position;
+            if (body != null) previousCenter = body.CenterExact;
+            if (inp.LandingPressed && !IsAutoLanding)
+            {
+                string reason = LandingBlockReason(body, carried);
+                if (reason.Length == 0) IsAutoLanding = true;
+                else SetMessage("자동 착륙 불가: " + reason);
+            }
+            if (IsAutoLanding)
+            {
+                string reason = LandingBlockReason(body, carried);
+                if (reason.Length > 0)
+                {
+                    IsAutoLanding = false;
+                    heldAltitude = altitudeD;
+                    SetMessage("자동 착륙 중단: " + reason);
+                }
+            }
+            IsAltitudeHolding = body != null && !IsAutoLanding && !locked && Mathf.Abs(inp.Thrust.y) < .00001f;
+            if (IsAutoLanding) inp = default;
 
             // 회전: 마우스(피치 · 요)와 Q / E(롤)로 원하는 각속도를 정하고 반응 속도만큼 따라간다 (관성)
             Vector3 rotationDegrees = Vector3.zero;
@@ -404,46 +457,84 @@ namespace ProjectMeteor
             float boostAccel = inp.Boost ? cfg.boostAccelMultiplier : 1f;
             Vector3 localAccel = new Vector3(inp.Thrust.x * cfg.strafeAccel, inp.Thrust.y * cfg.verticalAccel, inp.Thrust.z * cfg.forwardAccel) * boostAccel;
             relative += rotation * (localAccel * dt);
-            if (near) relative += -up * (body.Gravity * dt);
+            if (near && !IsAltitudeHolding && !IsAutoLanding && !locked) relative += -up * (body.Gravity * dt);
             if (AssistOn || locked)   // 튕긴 직후 입력이 잠긴 동안에는 감속 보조를 꺼 두었어도 적용한다: 튕기고 멈춘다 (추력이 없으므로 모든 축이 지표 기준 0 으로 줄어 제자리에 뜬다)
             {
                 Quaternion inverse = Quaternion.Inverse(rotation);
                 relative = rotation * SpaceshipMath.ApplyAssist(inverse * relative, inp.Thrust, cfg.assistAccel, dt);
             }
+            Vector3 centerSpeed = body != null ? body.VelocityAt(body.CenterExact) : Vector3.zero;
+            bool controlled = IsAltitudeHolding || IsAutoLanding;
+            DVec3 start = controlled ? carried : position;
+            double startRadius = body != null ? (start - body.CenterExact).Length : 0;
+            if (controlled)
+            {
+                up = ((start - body.CenterExact) * (1.0 / System.Math.Max(1e-9, startRadius))).ToVector3();
+                float radial = Vector3.Dot(velocity - centerSpeed, up);
+                Vector3 tangent = Vector3.ProjectOnPlane(relative + frameVelocity - centerSpeed, up);
+                float wanted;
+                if (IsAutoLanding)
+                {
+                    Vector3 drift = Vector3.ProjectOnPlane(frameVelocity - centerSpeed, up);
+                    tangent = Vector3.MoveTowards(tangent, drift, cfg.assistAccel * dt);
+                    rotation = Quaternion.RotateTowards(rotation, SphereMath.SurfaceRotation(up, rotation * Vector3.forward), cfg.levelRate * dt);
+                    bool aligned = SpaceshipMath.Tilt(rotation * Vector3.up, up) <= Mathf.Max(.001f, cfg.levelRate * dt);
+                    wanted = aligned && (tangent - drift).magnitude <= cfg.collisionSkin ? -Mathf.Min(cfg.autoLandDescentSpeed, cfg.landingMaxSpeed) : 0f;
+                }
+                else wanted = (float)(heldAltitude - (startRadius - body.Radius)) * cfg.altitudeHoldResponse;
+                radial = Mathf.MoveTowards(radial, wanted, cfg.altitudeHoldAcceleration * dt);
+                relative = tangent + up * radial + centerSpeed - frameVelocity;
+            }
             relative = SpaceshipMath.LimitSpeed(relative, speedBefore, SpaceshipMath.MaxSpeed(altitude, cfg, inp.Boost), cfg.overspeedDecel, dt);
             ThrustLevel = locked ? 0f : Mathf.Clamp01(inp.Thrust.magnitude);
 
             velocity = relative + frameVelocity;
-            position = position + DVec3.From(velocity) * dt;
+            position = start + DVec3.From(controlled ? velocity - centerSpeed : velocity) * dt;
+            if (controlled)
+            {
+                // Keep the radial component, but integrate tangent motion along the spherical shell.
+                DVec3 offset = position - body.CenterExact;
+                double newRadius = startRadius + Vector3.Dot(velocity - centerSpeed, up) * (double)dt;
+                position = body.CenterExact + offset * (newRadius / System.Math.Max(1e-9, offset.Length));
+                // Adjacent normals can differ by less than a tenth of a degree for thousands
+                // of ticks. Transport the tangent directly, retaining those small turns.
+                DVec3 previousUp = (start - body.CenterExact).Normalized;
+                DVec3 nextUp = offset.Normalized;
+                DVec3 untransported = DVec3.From(velocity - centerSpeed);
+                double radialSpeed = DVec3.Dot(untransported, previousUp);
+                DVec3 tangent = untransported - previousUp * radialSpeed;
+                double denominator = 1.0 + DVec3.Dot(previousUp, nextUp);
+                if (denominator > 1e-12)
+                    tangent -= (previousUp + nextUp) * (DVec3.Dot(tangent, nextUp) / denominator);
+                velocity = centerSpeed + (tangent + nextUp * radialSpeed).ToVector3();
+                Vector3 nextFrame = near ? body.VelocityAt(position) : Vector3.zero;
+                velocity = nextFrame + Vector3.ClampMagnitude(velocity - nextFrame, relative.magnitude);
+            }
+            else if (body != null) heldAltitude = (position - body.CenterExact).Length - body.Radius;
             ClampToWorld();
 
-            // 접지: 지표(해석 구) 또는 건조소 갑판에 닿았고 내려가는 중이거나 멈춰 있으면 판정한다 (이륙 중 위로 올라가는 동안은 판정하지 않는다)
-            FindDominant(position, out CelestialBody ground, out double groundAltitudeD, out Vector3 groundUp);
+            // Clip at the first ground/deck hit before sweeping for buildings along the remaining
+            // segment. A wall past the ground must not replace an earlier, slower ground impact.
+            CelestialBody ground = ClipAtGround(start, out LaunchPad deck);
+            if (HitBuilding(start, position, up)) return;
             if (ground != null)
             {
-                float groundHeight = GroundHeight(ground, position.ToVector3());
-                Vector3 groundFrame = SpaceshipMath.IsNear((float)groundAltitudeD, cfg) ? ground.VelocityAt(position) : Vector3.zero;
-                Vector3 groundRelative = velocity - groundFrame;
-                if ((float)groundAltitudeD <= groundHeight && Vector3.Dot(groundRelative, groundUp) <= 0.05f)
-                {
-                    TouchDown(ground, groundUp, groundHeight, groundFrame, groundRelative);
-                    lastRelative = groundRelative;
-                    return;
-                }
-                lastRelative = groundRelative;
+                Vector3 groundFrame = ground.VelocityAt(position);
+                Vector3 radial = (position - ground.CenterExact).Normalized.ToVector3();
+                float height = deck != null ? (float)((position - ground.CenterExact).Length - ground.Radius) : 0f;
+                TouchDown(ground, radial, height, groundFrame, velocity - groundFrame, deck);
+                return;
             }
-            else
-            {
-                lastRelative = velocity;
-            }
+            FindDominant(position, out CelestialBody nextBody, out double nextAltitude, out _);
+            lastRelative = nextBody && SpaceshipMath.IsNear((float)nextAltitude, cfg) ? velocity - nextBody.VelocityAt(position) : velocity;
             WriteTransform();
         }
 
         /// <summary>
-        /// 접지: 경사 <c>landingMaxTiltDeg</c> 이하 · 속도 <c>landingMaxSpeed</c> 이하(경계 포함)면 착륙하고, 아니면 지표 위쪽으로 튕겨 오르며 입력이 잠깐 잠긴다 (피해 없음).
+        /// 자동 착륙으로 접지하면 경사와 상대 속도를 검사한다. 수동 접지나 기준 초과는 충돌면의 접근 속도로 충격 피해를 계산하고 튕긴다.
         /// 지면 높이(해석 구 0 / 건조소 갑판)에 정확히 맞춰 놓는다.
         /// </summary>
-        void TouchDown(CelestialBody body, Vector3 up, float groundHeight, Vector3 frameVelocity, Vector3 relative)
+        void TouchDown(CelestialBody body, Vector3 up, float groundHeight, Vector3 frameVelocity, Vector3 relative, LaunchPad deck)
         {
             float tilt = SpaceshipMath.Tilt(rotation * Vector3.up, up);
             float speed = relative.magnitude;
@@ -458,7 +549,7 @@ namespace ProjectMeteor
             DVec3 dir = length > 1e-9 ? d * (1.0 / length) : DVec3.From(up);
             position = center + dir * ((double)body.Radius + groundHeight);
 
-            if (result == LandingReadiness.Ready)
+            if (IsAutoLanding && result == LandingReadiness.Ready)
             {
                 Land(body, up, frameVelocity);
                 return;
@@ -466,12 +557,7 @@ namespace ProjectMeteor
 
             // 튕김. 이미 잠겨 있으면 남은 시간을 되감지 않는다: 낮게 튀어 오른 체공(2 x 5 / 22 = 0.45초)이 잠금(0.6초)보다 짧아서, 잠금이 풀리기 전에 다시 접지할 때마다 0.6초로 되감겨
             // 기운 자세를 고치지 못한 채 영영 튕기던 결함 (독립 검토에서 발견)
-            velocity = up * cfg.bounceSpeed + frameVelocity;
-            angularVelocity = Vector3.zero;
-            if (lockTimer <= 0f) lockTimer = cfg.bounceLockSeconds;
-            BounceCount++;
-            SetMessage(BounceText(result, tilt, speed));
-            WriteTransform();
+            Bounce(body, deck, deck ? deck.transform.up : up, frameVelocity, relative, result == LandingReadiness.Ready ? "지표 충돌: 자동 착륙에는 Space" : BounceText(result, tilt, speed));
         }
 
         void Land(CelestialBody body, Vector3 up, Vector3 frameVelocity)
@@ -480,6 +566,7 @@ namespace ProjectMeteor
             transform.SetParent(body.transform, true);
             State = ShipState.Landed;
             LandedBody = body;
+            IsAutoLanding = IsAltitudeHolding = false;
             velocity = frameVelocity;
             angularVelocity = Vector3.zero;
             ThrustLevel = 0f;
@@ -492,6 +579,141 @@ namespace ProjectMeteor
             settling = true;
 
             SetMessage(LandingText(body, LastTouchTilt, LastTouchSpeed));
+        }
+
+        void Bounce(CelestialBody body, Building building, Vector3 normal, Vector3 frame, Vector3 relative, string message)
+        {
+            LastImpactSpeed = Mathf.Max(0f, -Vector3.Dot(relative, normal));
+            LastImpactBuilding = building;
+            IsAutoLanding = IsAltitudeHolding = false;
+            position += DVec3.From(normal) * cfg.collisionSkin;
+            velocity = frame + normal * cfg.bounceSpeed;
+            angularVelocity = Vector3.zero;
+            lastRelative = velocity - frame;
+            if (body != null) heldAltitude = (position - body.CenterExact).Length - body.Radius;
+            BounceCount++;
+            SetMessage(message);
+            WriteTransform();
+            if (lockTimer <= 0f)
+            {
+                lockTimer = cfg.bounceLockSeconds;
+                ApplyImpact(LastImpactSpeed);
+            }
+        }
+
+        // Sweep the hull without registering it as a collider in pistol/build-tool raycasts.
+        bool HitBuilding(DVec3 start, DVec3 end, Vector3 up)
+        {
+            if (Building.All.Count == 0) return false;
+            Vector3 from = start.ToVector3(), offset = up * cfg.hullRadius;
+            Vector3 origin = from + offset, travel = (end - start).ToVector3();
+            float length = travel.magnitude;
+            if (length < 1e-7f) return false;
+            Vector3 direction = travel / length;
+            Physics.SyncTransforms();
+            int n;
+            while ((n = Physics.OverlapSphereNonAlloc(origin, cfg.hullRadius, buildingOverlaps, ~0, QueryTriggerInteraction.Ignore)) == buildingOverlaps.Length)
+                System.Array.Resize(ref buildingOverlaps, n * 2);
+            for (int i = 0; i < n; i++)
+            {
+                Collider c = buildingOverlaps[i];
+                Building b = FlightObstacle(c, from);
+                if (b == null) continue;
+                Vector3 away = origin - c.ClosestPoint(origin);
+                if (away.sqrMagnitude <= 1e-8f)
+                {
+                    // ClosestPoint is the query point inside a solid. Recover the entry face.
+                    float back = c.bounds.size.magnitude + cfg.hullRadius;
+                    if (!c.Raycast(new Ray(origin - direction * back, direction), out RaycastHit face, back * 2f)) continue;
+                    away = face.normal;
+                    position = DVec3.From(face.point + away * cfg.hullRadius - offset);
+                }
+                else
+                {
+                    float distance = away.magnitude;
+                    away /= distance;
+                    if (Vector3.Dot(direction, away) >= 0f) continue;
+                    position = start + DVec3.From(away) * Mathf.Max(0f, cfg.hullRadius - distance);
+                }
+                BuildingImpact(b, away);
+                return true;
+            }
+            while ((n = Physics.SphereCastNonAlloc(origin, cfg.hullRadius, direction, buildingHits, length, ~0, QueryTriggerInteraction.Ignore)) == buildingHits.Length)
+                System.Array.Resize(ref buildingHits, n * 2);
+            float first = float.PositiveInfinity;
+            Vector3 normal = default;
+            Building obstacle = null;
+            for (int i = 0; i < n; i++)
+            {
+                RaycastHit hit = buildingHits[i];
+                if (hit.distance >= first || Vector3.Dot(direction, hit.normal) >= 0f) continue;
+                Building b = FlightObstacle(hit.collider, from + direction * hit.distance);
+                if (!b) continue;
+                first = hit.distance;
+                normal = hit.normal;
+                obstacle = b;
+            }
+            if (!obstacle) return false;
+            position = start + DVec3.From(direction) * first;
+            BuildingImpact(obstacle, normal);
+            return true;
+        }
+
+        Building FlightObstacle(Collider collider, Vector3 pivot)
+        {
+            Building b = collider.GetComponentInParent<Building>();
+            if (!b || b.IsDestroyed) return null;
+            // The deck's exact landing plane handles the top face from above. Keep its side solid.
+            if (b is LaunchPad pad && pad.Covers(pivot) && pad.transform.InverseTransformPoint(pivot).y >= cfg.shipyardDeckHeight - cfg.collisionSkin) return null;
+            return b;
+        }
+
+        void BuildingImpact(Building b, Vector3 normal)
+        {
+            Vector3 frame = b.Body != null ? b.Body.VelocityAt(position) : Vector3.zero;
+            Bounce(b.Body, b, normal, frame, velocity - frame, "건물 충돌");
+        }
+
+        CelestialBody ClipAtGround(DVec3 start, out LaunchPad deck)
+        {
+            deck = null;
+            CelestialBody ground = null;
+            DVec3 travel = position - start;
+            double length = travel.Length;
+            if (length < 1e-9) return null;
+            double first = length;
+            DVec3 dir = travel * (1 / length);
+            for (int i = 0; i < CelestialBody.All.Count; i++)
+            {
+                CelestialBody body = CelestialBody.All[i];
+                DVec3 from = start - body.CenterExact;
+                double toward = -DVec3.Dot(from, dir);
+                if (toward <= 0) continue;
+                double dist = (from + dir * toward).Length;
+                if (dist > body.Radius) continue;
+                double hit = System.Math.Max(0, toward - System.Math.Sqrt(body.Radius * (double)body.Radius - dist * dist));
+                if (hit > first) continue;
+                first = hit;
+                ground = body;
+            }
+            for (int i = 0; i < LaunchPad.Pads.Count; i++)
+            {
+                LaunchPad pad = LaunchPad.Pads[i];
+                if (!pad || pad.IsDestroyed || !pad.Body) continue;
+                DVec3 normal = DVec3.From(pad.transform.up);
+                double closing = -DVec3.Dot(normal, dir);
+                if (closing <= 0) continue;
+                DVec3 deckPoint = DVec3.From(pad.transform.position) + normal * cfg.shipyardDeckHeight;
+                double hit = DVec3.Dot(start - deckPoint, normal) / closing;
+                if (hit < -cfg.collisionSkin || hit > first) continue;
+                hit = System.Math.Max(0, hit);
+                if (!pad.Covers((start + dir * hit).ToVector3())) continue;
+                first = hit;
+                ground = pad.Body;
+                deck = pad;
+            }
+            if (ground) position = start + dir * first;
+            return ground;
         }
 
         void SetMessage(string message)
@@ -549,19 +771,44 @@ namespace ProjectMeteor
 
         /// <summary>
         /// 그 위치의 지면 높이 (m, 천체 지표 위): 건조소 갑판 위(가로 · 세로 범위 안)면 갑판 높이(<c>spaceship.shipyardDeckHeight</c>), 아니면 0.
-        /// 건조소 갑판만 지표 말고 땅으로 본다 - 다른 건물과는 충돌하지 않는다.
+        /// 다른 건물은 착륙장이 될 수 없고 선체 스윕에서 충돌한다.
         /// </summary>
-        float GroundHeight(CelestialBody body, Vector3 worldPoint)
+        float GroundHeight(CelestialBody body, Vector3 worldPoint) => Ground(body, worldPoint, out _);
+
+        float Ground(CelestialBody body, Vector3 worldPoint, out LaunchPad deck)
         {
+            deck = null;
             if (body == null) return 0f;
+            Vector3 radial = body.UpAt(worldPoint);
+            Vector3 surface = body.Center + radial * body.Radius;
             IReadOnlyList<LaunchPad> pads = LaunchPad.Pads;
             for (int i = 0; i < pads.Count; i++)
             {
                 LaunchPad pad = pads[i];
                 if (pad == null || pad.IsDestroyed || pad.Body != body) continue;
-                if (pad.Covers(worldPoint)) return cfg.shipyardDeckHeight;
+                if (!pad.Covers(surface)) continue;
+                Vector3 normal = pad.transform.up;
+                float alignment = Vector3.Dot(normal, radial);
+                if (alignment <= .001f) continue;
+                float height = Vector3.Dot(pad.transform.position + normal * cfg.shipyardDeckHeight - surface, normal) / alignment;
+                if (!pad.Covers(surface + radial * height)) continue;
+                deck = pad;
+                return Mathf.Max(0f, height);
             }
             return 0f;
+        }
+
+        string LandingBlockReason(CelestialBody body, DVec3 point)
+        {
+            if (!body) return "천체 없음";
+            Vector3 world = point.ToVector3();
+            float height = Ground(body, world, out LaunchPad deck);
+            if ((point - body.CenterExact).Length - body.Radius - height > cfg.autoLandMaxAltitude) return "고도 초과";
+            Vector3 up = body.UpAt(world);
+            if (deck && Vector3.Angle(deck.transform.up, up) > cfg.landingMaxTiltDeg + .0001f) return "경사 초과";
+            Vector3 site = body.Center + up * (body.Radius + height);
+            if (gm != null && gm.Buildings != null && gm.Buildings.Blocker(body, site, cfg.footprintRadius, deck) != null) return "착륙 공간 부족";
+            return string.Empty;
         }
 
         /// <summary>세계 중심에서 worldLimit 를 넘으려는 위치와 속도를 막는다 (좌표 정밀도를 지키는 부드러운 경계)</summary>
@@ -587,6 +834,7 @@ namespace ProjectMeteor
             TiltDeg = body != null ? SpaceshipMath.Tilt(q * Vector3.up, up) : 0f;
             RelativeSpeed = State == ShipState.Landed ? 0f : relative.magnitude;
             float aboveGround = Altitude - GroundHeight(body, point.ToVector3());
+            AutoLandingBlockReason = State == ShipState.Landed ? string.Empty : LandingBlockReason(body, point);
             Readiness = State == ShipState.Landed || aboveGround >= cfg.gearDeployAltitude
                 ? LandingReadiness.Away
                 : SpaceshipMath.Evaluate(TiltDeg, RelativeSpeed, cfg);

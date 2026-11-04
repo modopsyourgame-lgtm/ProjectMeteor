@@ -8,8 +8,9 @@ namespace ProjectMeteor
     /// </summary>
     public struct ShipInput
     {
-        /// <summary>추력 축 (각 -1~1): x = 오른쪽(D) + / 왼쪽(A) -, y = 위(Space) + / 아래(Ctrl) -, z = 앞(W) + / 뒤(S) -</summary>
+        /// <summary>추력 축 (각 -1~1): D/A, R/F, W/S.</summary>
         public Vector3 Thrust;
+        public bool LandingPressed;
 
         /// <summary>이번 스텝에 마우스로 돌리려는 각도 (도): x = 요(오른쪽 +), y = 피치(기수를 위로 들면 +)</summary>
         public Vector2 LookDegrees;

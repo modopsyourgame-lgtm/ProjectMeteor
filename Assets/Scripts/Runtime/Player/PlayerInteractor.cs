@@ -22,6 +22,8 @@ namespace ProjectMeteor
 
         /// <summary>십자선이 가리키는 건물(사거리 안). 없으면 null.</summary>
         public Building AimedBuilding { get; private set; }
+        public Spaceship AimedShipForRepair { get; private set; }
+        readonly ShipRepairSight repairSight = new ShipRepairSight();
 
         public int NearbyDebrisCount { get; private set; }
         public int NearbyDebrisAmount { get; private set; }
@@ -55,6 +57,7 @@ namespace ProjectMeteor
             demolishHold.Cancel();
             demolishTarget = null;
             AimedBuilding = null;
+            AimedShipForRepair = null;
             NearbyDebrisCount = NearbyDebrisAmount = 0;
             NearbyDebrisResources = ResourceCost.Zero;
         }
@@ -65,7 +68,7 @@ namespace ProjectMeteor
             if (gm == null || rig == null || rig.Cam == null) return;
             if (health != null && health.IsDead) { CancelActions(); return; }
 
-            AimedBuilding = FindAimedBuilding(gm.Config.player.interactRange);
+            RefreshAim();
             CountNearbyDebris(gm.Config.player.pickupRadius);
 
             bool riding = player != null && player.IsRiding;
@@ -89,6 +92,7 @@ namespace ProjectMeteor
         {
             GameManager gm = GameManager.Instance;
             if (gm == null || !gm.PlayerControlActive || (player != null && player.IsRiding) || (health != null && health.IsDead)) return false;
+            if (AimedShipForRepair != null) return gm.Ships.TryRepair(AimedShipForRepair);
             bool repaired = gm.Buildings.TryRepair(AimedBuilding, out string message);
             gm.Toast(message);
             return repaired;
@@ -202,10 +206,21 @@ namespace ProjectMeteor
             return "포탑 조준 기준: " + TargetSelector.Label(mode);
         }
 
-        Building FindAimedBuilding(float range)
+        public void RefreshAim()
         {
-            if (!Hitscan.Cast(rig.AimRay, range, transform, out RaycastHit h)) return null;
-            return h.collider.GetComponentInParent<Building>();
+            GameManager gm = GameManager.Instance;
+            if (gm == null || rig == null) return;
+            float range = gm.Config.player.interactRange;
+            Ray ray = rig.AimRay;
+            bool hit = Hitscan.Cast(ray, range, transform, out RaycastHit h);
+            AimedBuilding = hit ? h.collider.GetComponentInParent<Building>() : null;
+            Spaceship ship = gm.Ships.Ship;
+            float limit = hit ? h.distance : range;
+            AimedShipForRepair = !gm.Ships.IsPiloting && repairSight.Hits(ship, ray, limit) ? ship : null;
+            // Resource instances have no colliders. Pay for their picking query only when a hull
+            // surface is actually under the crosshair, and let a hull in front of a resource win.
+            if (AimedShipForRepair != null && gm.Resources != null && gm.Resources.TryPick(ray, limit, out ResourceHit node)
+                && !repairSight.Hits(ship, ray, node.Distance)) AimedShipForRepair = null;
         }
 
         void CountNearbyDebris(float radius)

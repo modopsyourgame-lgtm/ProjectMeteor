@@ -81,25 +81,25 @@ namespace ProjectMeteor.Tests
         [Test]
         public void TheLandingLine_HasAFormForEveryReadiness()
         {
-            Assert.AreEqual("착륙: -", HudText.ShipLanding(LandingReadiness.Away, 0, 0, 0, 0), "착륙할 만큼 가깝지 않다");
-            Assert.AreEqual("착륙: 가능", HudText.ShipLanding(LandingReadiness.Ready, 0, 0, 0, 0));
-            Assert.AreEqual("착륙: 불가 (경사 31도 / 최대 25도)", HudText.ShipLanding(LandingReadiness.TooTilted, 31, 0, 25, 0), "명세 예시 그대로");
-            Assert.AreEqual("착륙: 불가 (속도 14 m/s / 최대 10)", HudText.ShipLanding(LandingReadiness.TooFast, 0, 14, 0, 10), "명세 예시 그대로");
-            Assert.AreEqual("착륙: 불가 (경사 31도 · 속도 14 m/s)", HudText.ShipLanding(LandingReadiness.TiltedAndFast, 31, 14, 0, 0), "명세 예시 그대로");
+            Assert.AreEqual("접지: -", HudText.ShipLanding(LandingReadiness.Away, 0, 0, 0, 0), "착륙할 만큼 가깝지 않다");
+            Assert.AreEqual("접지: 가능", HudText.ShipLanding(LandingReadiness.Ready, 0, 0, 0, 0));
+            Assert.AreEqual("접지: 불가 (경사 31도 / 최대 25도)", HudText.ShipLanding(LandingReadiness.TooTilted, 31, 0, 25, 0), "명세 예시 그대로");
+            Assert.AreEqual("접지: 불가 (속도 14 m/s / 최대 10)", HudText.ShipLanding(LandingReadiness.TooFast, 0, 14, 0, 10), "명세 예시 그대로");
+            Assert.AreEqual("접지: 불가 (경사 31도 · 속도 14 m/s)", HudText.ShipLanding(LandingReadiness.TiltedAndFast, 31, 14, 0, 0), "명세 예시 그대로");
 
             // 문구에 쓰이지 않는 숫자는 무시한다
-            Assert.AreEqual("착륙: -", HudText.ShipLanding(LandingReadiness.Away, 90, 500, 25, 10));
-            Assert.AreEqual("착륙: 가능", HudText.ShipLanding(LandingReadiness.Ready, 12, 3, 25, 10));
-            Assert.AreEqual("착륙: 불가 (경사 31도 / 최대 25도)", HudText.ShipLanding(LandingReadiness.TooTilted, 31, 99, 25, 99), "경사 불가는 속도를 보여 주지 않는다");
-            Assert.AreEqual("착륙: 불가 (속도 14 m/s / 최대 10)", HudText.ShipLanding(LandingReadiness.TooFast, 99, 14, 99, 10), "속도 불가는 경사를 보여 주지 않는다");
-            Assert.AreEqual("착륙: -", HudText.ShipLanding((LandingReadiness)99, 1, 2, 3, 4), "알 수 없는 값은 멀다와 같다");
+            Assert.AreEqual("접지: -", HudText.ShipLanding(LandingReadiness.Away, 90, 500, 25, 10));
+            Assert.AreEqual("접지: 가능", HudText.ShipLanding(LandingReadiness.Ready, 12, 3, 25, 10));
+            Assert.AreEqual("접지: 불가 (경사 31도 / 최대 25도)", HudText.ShipLanding(LandingReadiness.TooTilted, 31, 99, 25, 99), "경사 불가는 속도를 보여 주지 않는다");
+            Assert.AreEqual("접지: 불가 (속도 14 m/s / 최대 10)", HudText.ShipLanding(LandingReadiness.TooFast, 99, 14, 99, 10), "속도 불가는 경사를 보여 주지 않는다");
+            Assert.AreEqual("접지: -", HudText.ShipLanding((LandingReadiness)99, 1, 2, 3, 4), "알 수 없는 값은 멀다와 같다");
 
-            // 5가지가 서로 다른 문구고 모두 '착륙: ' 로 시작한다
+            // 5가지가 서로 다른 문구고 모두 '접지: ' 로 시작한다
             var seen = new System.Collections.Generic.HashSet<string>();
             foreach (LandingReadiness readiness in Enum.GetValues(typeof(LandingReadiness)))
             {
                 string text = HudText.ShipLanding(readiness, 31, 14, 25, 10);
-                StringAssert.StartsWith("착륙: ", text, readiness.ToString());
+                StringAssert.StartsWith("접지: ", text, readiness.ToString());
                 Assert.IsTrue(seen.Add(text), readiness + " 의 문구가 다른 값과 같다: " + text);
             }
             Assert.AreEqual(5, seen.Count);
@@ -142,18 +142,18 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(10f, c.landingMaxSpeed, "기본 한계 10 m/s");
 
             // 경계 값은 가능 (이하), 바로 위부터 불가
-            Assert.AreEqual("착륙: 가능", LandingLine(25f, 10f, c));
-            Assert.AreEqual("착륙: 불가 (경사 26도 / 최대 25도)", LandingLine(25.0001f, 10f, c), "경사 한계 바로 위");
-            Assert.AreEqual("착륙: 불가 (속도 11 m/s / 최대 10)", LandingLine(25f, 10.0001f, c), "속도 한계 바로 위");
-            Assert.AreEqual("착륙: 불가 (경사 31도 · 속도 14 m/s)", LandingLine(31f, 14f, c), "둘 다 넘음 - 명세 예시");
-            Assert.AreEqual("착륙: 불가 (경사 31도 / 최대 25도)", LandingLine(31f, 3f, c));
-            Assert.AreEqual("착륙: 불가 (속도 14 m/s / 최대 10)", LandingLine(5f, 14f, c));
-            Assert.AreEqual("착륙: 가능", LandingLine(0f, 0f, c), "수평으로 멈춰 있다");
+            Assert.AreEqual("접지: 가능", LandingLine(25f, 10f, c));
+            Assert.AreEqual("접지: 불가 (경사 26도 / 최대 25도)", LandingLine(25.0001f, 10f, c), "경사 한계 바로 위");
+            Assert.AreEqual("접지: 불가 (속도 11 m/s / 최대 10)", LandingLine(25f, 10.0001f, c), "속도 한계 바로 위");
+            Assert.AreEqual("접지: 불가 (경사 31도 · 속도 14 m/s)", LandingLine(31f, 14f, c), "둘 다 넘음 - 명세 예시");
+            Assert.AreEqual("접지: 불가 (경사 31도 / 최대 25도)", LandingLine(31f, 3f, c));
+            Assert.AreEqual("접지: 불가 (속도 14 m/s / 최대 10)", LandingLine(5f, 14f, c));
+            Assert.AreEqual("접지: 가능", LandingLine(0f, 0f, c), "수평으로 멈춰 있다");
 
             // 설정을 바꾸면 한계가 따라간다
             var strict = new SpaceshipConfig { landingMaxTiltDeg = 10f, landingMaxSpeed = 4f };
-            Assert.AreEqual("착륙: 불가 (경사 12도 / 최대 10도)", LandingLine(12f, 2f, strict));
-            Assert.AreEqual("착륙: 불가 (속도 6 m/s / 최대 4)", LandingLine(3f, 6f, strict));
+            Assert.AreEqual("접지: 불가 (경사 12도 / 최대 10도)", LandingLine(12f, 2f, strict));
+            Assert.AreEqual("접지: 불가 (속도 6 m/s / 최대 4)", LandingLine(3f, 6f, strict));
 
             // 격자로 쓸어 본다: 불가일 때 보이는 넘은 숫자는 언제나 보이는 한계보다 크고 실제 값과 1 미만 차이이며, 가능일 때는 숫자가 없다
             int cells = 0;

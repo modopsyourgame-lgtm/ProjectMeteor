@@ -33,6 +33,20 @@ namespace ProjectMeteor.Tests
                 void State(params Key[] keys) { InputSystem.QueueStateEvent(keyboard, new KeyboardState(keys)); InputSystem.Update(); }
                 State();
                 Assert.IsFalse(GameInput.FlightTogglePressed); Assert.IsFalse(GameInput.InfiniteResourcesTogglePressed);
+                State(Key.R);
+                Assert.IsTrue(GameInput.ShipAscendHeld && GameInput.RepairPressed);
+                Assert.IsFalse(GameInput.AscendHeld || GameInput.ShipLandingPressed || GameInput.ShipDescendHeld);
+                State(Key.R);
+                Assert.IsTrue(GameInput.ShipAscendHeld); Assert.IsFalse(GameInput.RepairPressed);
+                State(Key.F);
+                Assert.IsTrue(GameInput.ShipDescendHeld); Assert.IsFalse(GameInput.DescendHeld || GameInput.ShipAscendHeld);
+                State(Key.Space);
+                Assert.IsTrue(GameInput.JumpPressed && GameInput.AscendHeld && GameInput.ShipLandingPressed);
+                Assert.IsFalse(GameInput.ShipAscendHeld || GameInput.ShipDescendHeld);
+                State(Key.Space);
+                Assert.IsTrue(GameInput.AscendHeld); Assert.IsFalse(GameInput.ShipLandingPressed || GameInput.JumpPressed);
+                State(Key.LeftCtrl);
+                Assert.IsTrue(GameInput.DescendHeld); Assert.IsFalse(GameInput.ShipDescendHeld);
                 State(Key.F5);
                 Assert.IsTrue(keyboard.wasUpdatedThisFrame, "the fixture advances the actual player input frame, rather than Editor-only state");
                 Assert.IsTrue(GameInput.FlightTogglePressed); Assert.IsFalse(GameInput.InfiniteResourcesTogglePressed);

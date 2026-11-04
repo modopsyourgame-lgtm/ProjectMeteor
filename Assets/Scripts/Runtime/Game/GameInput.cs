@@ -25,8 +25,11 @@ namespace ProjectMeteor
         float Scroll { get; }           // 마우스 휠
 
         // 우주선 조종 (3차 2단계). 이동은 Move(WASD) 와 마우스 Look 을 그대로 쓰고, 아래는 우주선에만 쓰는 키다.
-        bool AscendHeld { get; }            // Space (누르고 있는 동안): 위로 추력
-        bool DescendHeld { get; }           // 왼쪽 Ctrl (누르고 있는 동안): 아래로 추력
+        bool AscendHeld { get; }            // F5 개발 비행: Space / Ctrl
+        bool DescendHeld { get; }
+        bool ShipAscendHeld { get; }        // 우주선 수직 추력: R / F
+        bool ShipDescendHeld { get; }
+        bool ShipLandingPressed { get; }   // 우주선 이륙 / 자동 착륙: Space 누른 프레임
         bool BoostHeld { get; }             // 왼쪽 Shift (누르고 있는 동안): 부스트
         bool RollLeftHeld { get; }          // Q (누르고 있는 동안): 왼쪽으로 롤
         bool RollRightHeld { get; }         // E (누르고 있는 동안): 오른쪽으로 롤 (E 를 누른 프레임은 InteractPressed 이기도 하다 - 착륙 상태에서는 하차)
@@ -108,6 +111,9 @@ namespace ProjectMeteor
         public static float Scroll => Source.Scroll;
         public static bool AscendHeld => Source.AscendHeld;
         public static bool DescendHeld => Source.DescendHeld;
+        public static bool ShipAscendHeld => Source.ShipAscendHeld;
+        public static bool ShipDescendHeld => Source.ShipDescendHeld;
+        public static bool ShipLandingPressed => Source.ShipLandingPressed;
         public static bool BoostHeld => Source.BoostHeld;
         public static bool RollLeftHeld => Source.RollLeftHeld;
         public static bool RollRightHeld => Source.RollRightHeld;
@@ -168,6 +174,9 @@ namespace ProjectMeteor
 
         public bool AscendHeld => Keyboard.current != null && Keyboard.current.spaceKey.isPressed;
         public bool DescendHeld => Keyboard.current != null && Keyboard.current.leftCtrlKey.isPressed;
+        public bool ShipAscendHeld => Keyboard.current != null && Keyboard.current.rKey.isPressed;
+        public bool ShipDescendHeld => Keyboard.current != null && Keyboard.current.fKey.isPressed;
+        public bool ShipLandingPressed => JumpPressed;
         public bool BoostHeld => Keyboard.current != null && Keyboard.current.leftShiftKey.isPressed;
         public bool RollLeftHeld => Keyboard.current != null && Keyboard.current.qKey.isPressed;
         public bool RollRightHeld => Keyboard.current != null && Keyboard.current.eKey.isPressed;

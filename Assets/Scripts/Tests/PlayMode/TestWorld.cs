@@ -30,6 +30,9 @@ namespace ProjectMeteor.Tests
         // 우주선 조종 (3차 2단계). 누르고 있는 동안(Held) 켜 두는 값과 한 프레임만 켜는 값(Pressed)이 있고, 끄는 것은 호출한 쪽이다 (위의 Pressed 들과 같다).
         public bool AscendHeld { get; set; }
         public bool DescendHeld { get; set; }
+        public bool ShipAscendHeld { get; set; }
+        public bool ShipDescendHeld { get; set; }
+        public bool ShipLandingPressed { get; set; }
         public bool BoostHeld { get; set; }
         public bool RollLeftHeld { get; set; }
         public bool RollRightHeld { get; set; }

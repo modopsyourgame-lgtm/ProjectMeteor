@@ -323,7 +323,7 @@ namespace ProjectMeteor.Tests
             // 지표에서 계속 쓸 수 있다: 탑승해서 이륙한다
             player.transform.position = ship.BoardSocket.position + ship.transform.right * 2f;
             Assert.IsTrue(Ships.Board(player));
-            for (int i = 0; i < 60; i++) Ships.Tick(Dt, new ShipInput { Thrust = new Vector3(0f, 1f, 0f) });
+            for (int i = 0; i < 60; i++) Ships.Tick(Dt, new ShipInput { LandingPressed = i == 0, Thrust = new Vector3(0f, 1f, 0f) });
             Assert.IsFalse(ship.IsLanded, "이륙했다");
             Assert.Greater(ship.Altitude, 5f);
         }

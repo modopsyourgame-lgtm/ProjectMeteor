@@ -1394,18 +1394,28 @@ namespace ProjectMeteor.Tests
 
                 // ── 41) 탑승해서 이륙한다 (Space): 추적 시점, 이륙 직후 고도 수십 m (다리 펼침) ──
                 Assert.IsTrue(gm.Ships.Board(player), "탑승");
-                input.AscendHeld = true;
+                input.ShipLandingPressed = true;
+                yield return null;
+                input.ShipLandingPressed = false;
+                input.ShipAscendHeld = true;
                 yield return new WaitForSeconds(1.2f);
-                input.AscendHeld = false;   // 감속 보조가 속도를 지표 기준으로 0 으로 줄여 제자리에 뜬다
+                input.ShipAscendHeld = false;   // 감속 보조가 속도를 지표 기준으로 0 으로 줄여 제자리에 뜬다
                 yield return new WaitForSeconds(1.0f);
                 Assert.IsTrue(gm.Ships.IsPiloting);
                 Assert.IsFalse(ship.IsLanded, "이륙했다");
                 Assert.IsTrue(hud.ShipPanelShown, "조종 중에는 계기 패널이 켜진다");
                 Metric.Log($"우주선 컷 41: 이륙 직후 고도 {ship.Altitude:F0}m, 속도 {ship.RelativeSpeed:F1} m/s, 다리 펼침 {ship.GearDeploy:F2}, 계기 패널 '{hud.ShipPanelContent.Replace("\n", " / ")}'");
                 yield return Shot(cam, "41_takeoff_chase");
+                ship.ApplyImpact(60);
+                hud.RefreshNow();
+                Assert.AreEqual(400, ship.HitPoints); Assert.IsTrue(ship.IsAltitudeHolding);
+                StringAssert.Contains("체력 400/500", hud.ShipPanelContent);
+                StringAssert.Contains("유지 켬", hud.ShipPanelContent);
+                StringAssert.Contains("[Space]", hud.ShipPanelContent);
+                yield return Shot(cam, "p8s4_ship_damaged_altitude_hold");
 
                 // ── 42) 위 + 앞으로 추력 (Space + W): 배기가 최대, 고도가 85m 를 넘으면 다리가 접힌다 ──
-                input.AscendHeld = true;
+                input.ShipAscendHeld = true;
                 input.Move = new Vector2(0f, 1f);
                 yield return new WaitForSeconds(2.2f);
                 Assert.Greater(ship.ThrustLevel, 0.5f, "추력 중");
@@ -1413,7 +1423,7 @@ namespace ProjectMeteor.Tests
                 yield return Shot(cam, "42_flight_thrust_chase");
 
                 // ── 43) 조종석 1인칭 (V) ──
-                input.AscendHeld = false;
+                input.ShipAscendHeld = false;
                 input.Move = Vector2.zero;
                 gm.Ships.CockpitView = true;
                 yield return new WaitForSeconds(1.0f);

@@ -210,26 +210,26 @@ namespace ProjectMeteor
 
         /// <summary>
         /// 착륙 줄 (지금 접지하면 어떻게 되는가, <see cref="LandingReadiness"/> 별). 입력은 <see cref="ShipLandingNumbers"/> 가 구한 화면에 보이는 정수다.
-        ///   Away          "착륙: -"                                   착륙할 만큼 가깝지 않다 (흐린 글자)
-        ///   Ready         "착륙: 가능"                                (초록)
-        ///   TooTilted     "착륙: 불가 (경사 31도 / 최대 25도)"          (경고색)
-        ///   TooFast       "착륙: 불가 (속도 14 m/s / 최대 10)"          (경고색)
-        ///   TiltedAndFast "착륙: 불가 (경사 31도 · 속도 14 m/s)"        (경고색)
+        ///   Away          "접지: -"                                   착륙할 만큼 가깝지 않다 (흐린 글자)
+        ///   Ready         "접지: 가능"                                (초록)
+        ///   TooTilted     "접지: 불가 (경사 31도 / 최대 25도)"          (경고색)
+        ///   TooFast       "접지: 불가 (속도 14 m/s / 최대 10)"          (경고색)
+        ///   TiltedAndFast "접지: 불가 (경사 31도 · 속도 14 m/s)"        (경고색)
         /// </summary>
         public static string ShipLanding(LandingReadiness readiness, int tiltDeg, int speed, int maxTiltDeg, int maxSpeed)
         {
             switch (readiness)
             {
                 case LandingReadiness.Ready:
-                    return "착륙: 가능";
+                    return "접지: 가능";
                 case LandingReadiness.TooTilted:
-                    return "착륙: 불가 (경사 " + tiltDeg.ToString(Inv) + "도 / 최대 " + maxTiltDeg.ToString(Inv) + "도)";
+                    return "접지: 불가 (경사 " + tiltDeg.ToString(Inv) + "도 / 최대 " + maxTiltDeg.ToString(Inv) + "도)";
                 case LandingReadiness.TooFast:
-                    return "착륙: 불가 (속도 " + speed.ToString(Inv) + " m/s / 최대 " + maxSpeed.ToString(Inv) + ")";
+                    return "접지: 불가 (속도 " + speed.ToString(Inv) + " m/s / 최대 " + maxSpeed.ToString(Inv) + ")";
                 case LandingReadiness.TiltedAndFast:
-                    return "착륙: 불가 (경사 " + tiltDeg.ToString(Inv) + "도 · 속도 " + speed.ToString(Inv) + " m/s)";
+                    return "접지: 불가 (경사 " + tiltDeg.ToString(Inv) + "도 · 속도 " + speed.ToString(Inv) + " m/s)";
                 default:
-                    return "착륙: -";
+                    return "접지: -";
             }
         }
 

@@ -102,7 +102,7 @@ namespace ProjectMeteor
         int lastGameOverWave = -1, lastGameOverShot = -1, lastGameOverImpacts = -1, lastGameOverDestroyed = -1;
         int lastGameOverReason = -1;
         bool lastGameOverCanRestart;
-        Building repairPromptTarget;
+        UnityEngine.Object repairPromptTarget;
         ResourceCost repairPromptCost = new ResourceCost(-1, -1);
         bool repairPromptAffordable, repairPromptDemolishable;
         string repairPrompt = string.Empty;
@@ -1366,7 +1366,19 @@ namespace ProjectMeteor
                 // 5차 1단계: X 를 길게 누르는 중(철거)이면 진행 라벨이 다른 안내보다 먼저다 - 지금 하고 있는 동작이라 탑승 · 건조 · 줍기 안내보다 중요하다
                 prompt = holdBar.Label;
             }
-            else if (gm.PlayerControlActive && aimed != null && aimed.IsAlive && aimed.IsDamaged)
+            else if (gm.PlayerControlActive && interactor != null && interactor.AimedShipForRepair != null && interactor.AimedShipForRepair.IsDamaged)
+            {
+                Spaceship ship = interactor.AimedShipForRepair;
+                ResourceCost cost = ships.RepairCost;
+                bool affordable = gm.Wallet.CanAfford(cost);
+                if (ship != repairPromptTarget || cost != repairPromptCost || affordable != repairPromptAffordable)
+                {
+                    repairPromptTarget = ship; repairPromptCost = cost; repairPromptAffordable = affordable;
+                    repairPrompt = "우주선  " + HudText.RepairHint(cost, affordable, false, warnHex);
+                }
+                prompt = repairPrompt;
+            }
+            else if (gm.PlayerControlActive && aimed != null && (interactor == null || interactor.AimedShipForRepair == null) && aimed.IsAlive && aimed.IsDamaged)
             {
                 ResourceCost cost = gm.Buildings.RepairCostOf(aimed);
                 bool affordable = gm.Wallet.CanAfford(cost);
@@ -1389,7 +1401,7 @@ namespace ProjectMeteor
                 // E 키는 건조소를 바라보고 있을 때 건조 / 호출이 우선이다 (파편 줍기보다)
                 if (!ships.Exists)
                 {
-                    ResourceCost cost = ships.BuildCost;
+                    ResourceCost cost = ships.BuildPrice;
                     int affordable = gm.Wallet.CanAfford(cost) ? 1 : 0;
                     if (cost != shipyardPromptCost || affordable != shipyardPromptAffordable)
                     {

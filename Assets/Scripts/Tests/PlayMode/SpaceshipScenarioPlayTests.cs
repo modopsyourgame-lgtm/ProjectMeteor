@@ -129,7 +129,7 @@ namespace ProjectMeteor.Tests
         }
 
         /// <summary>목표가 움직이는 동안 자동 조종사로 몰고, done 이 참이 되면 끝낸다. timeoutSeconds 안에 끝나지 않으면 현재 상태와 함께 시험을 실패시킨다.</summary>
-        void Fly(Autopilot pilot, string phase, System.Func<Goal> goal, float maxSpeed, System.Func<bool> done, float timeoutSeconds)
+        void Fly(Autopilot pilot, string phase, System.Func<Goal> goal, float maxSpeed, System.Func<bool> done, float timeoutSeconds, bool landing = false)
         {
             int limit = Mathf.RoundToInt(timeoutSeconds / Dt);
             Spaceship ship = Ships.Ship;
@@ -139,6 +139,10 @@ namespace ProjectMeteor.Tests
                 world.StepFrame(Dt);
                 Goal g = goal();
                 ShipInput input = pilot.Step(ship, g, maxSpeed, Dt);
+                if (i == 0 && ship.IsLanded) input.LandingPressed = true;
+                if (landing && !ship.IsAutoLanding && ship.CanStartAutoLanding && pilot.Distance < 8f
+                    && Vector3.ProjectOnPlane((g.Position - ship.Position).ToVector3(), g.Up).magnitude < 1f)
+                    input.LandingPressed = true;
                 Ships.Tick(Dt, input);
                 if (done())
                 {
@@ -180,7 +184,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(0f, ship.GearDeploy, 1e-3f, "높이 120m(> 85m): 착륙 다리는 접혀 있다");
 
             // ② 내려와 착륙한다 (목표를 지표 0.4m 아래에 두어 접지가 일어나게 한다. 접근 속도 상한 6 m/s)
-            Fly(pilot, "② 소행성 착륙", () => OnAsteroid(asteroid, siteLocalUp, -0.4f), 6f, () => ship.IsLanded, 60f);
+            Fly(pilot, "② 소행성 착륙", () => OnAsteroid(asteroid, siteLocalUp, -0.4f), 6f, () => ship.IsLanded, 60f, landing: true);
             Assert.AreEqual(1, ship.LandingCount, "착륙 성공 1회");
             Assert.AreEqual(0, ship.BounceCount, "튕기지 않았다");
             Assert.AreSame(asteroid, ship.LandedBody);
@@ -224,7 +228,7 @@ namespace ProjectMeteor.Tests
             Assert.AreSame(planet, ship.NearestBody, "도착했을 때 가장 가까운 천체는 행성");
 
             // ⑥ 건조소 갑판에 착륙한다 (갑판 높이 1.1m 보다 0.4m 낮은 곳을 목표로)
-            Fly(pilot, "⑥ 건조소 착륙", () => OverPad(pad, Cfg.shipyardDeckHeight - 0.4f), 6f, () => ship.IsLanded, 60f);
+            Fly(pilot, "⑥ 건조소 착륙", () => OverPad(pad, Cfg.shipyardDeckHeight - 0.4f), 6f, () => ship.IsLanded, 60f, landing: true);
             Assert.AreEqual(2, ship.LandingCount, "착륙 성공 2회 (소행성 + 건조소)");
             Assert.AreEqual(0, ship.BounceCount, "한 번도 튕기지 않았다");
             Assert.AreSame(planet, ship.LandedBody);

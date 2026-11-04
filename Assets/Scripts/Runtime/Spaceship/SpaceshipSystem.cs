@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System;
 using UnityEngine;
 
 namespace ProjectMeteor
@@ -29,6 +30,8 @@ namespace ProjectMeteor
         bool cockpitView;
         int consumedFrame = -1;
         int seenMessageSerial;
+        ResourceCost? firstBuildPrice;
+        bool rebuildRequired;
         Vector3 chaseOffset;
         Quaternion chaseRotation = Quaternion.identity;
         bool chaseValid;
@@ -67,6 +70,37 @@ namespace ProjectMeteor
             }
         }
 
+        public ResourceCost BuildPrice
+        {
+            get
+            {
+                if (!rebuildRequired || !firstBuildPrice.HasValue) return BuildCost;
+                ResourceCost basis = firstBuildPrice.Value;
+                float ratio = gm.Config.spaceship.rebuildRatio;
+                ratio = SurfaceNav.Finite(ratio) ? Mathf.Clamp01(ratio) : .5f;
+                if (ratio == 0f) return ResourceCost.Zero;
+                decimal fraction = (decimal)ratio;
+                int Part(int amount) => amount > 0 ? Math.Max(1, (int)decimal.Ceiling(amount * fraction)) : 0;
+                return new ResourceCost(Part(basis.Wood), Part(basis.Ore));
+            }
+        }
+
+        public ResourceCost RepairCost
+        {
+            get
+            {
+                if (gm == null || !exists || ship == null || !ship.IsDamaged) return ResourceCost.Zero;
+                SpaceshipConfig c = gm.Config.spaceship;
+                ResourceCost basis = firstBuildPrice ?? BuildCost;
+                ResourceCost reference = ResourceCost.FromTotal(c.repairReferenceTotal, c.repairReferenceWood);
+                int scale = gm.Config.derivedPrices != null ? gm.Config.derivedPrices.scaleTwentieths : 20;
+                if (PriceScaleMath.Scale(reference, scale) == basis) basis = reference;
+                else scale = 20; // an explicitly customized ship price is already expressed in final units
+                return PriceScaleMath.Scale(HealthMath.RepairCostForHealth(basis, ship.HitPoints, ship.MaxHitPoints,
+                    gm.Config.health.repairRatio), scale);
+            }
+        }
+
         /// <summary>마지막 건조 · 호출 · 탑승 시도가 실패한 이유 (알림 문구와 같다). 성공하면 빈 문자열</summary>
         public string LastMessage { get; private set; } = string.Empty;
 
@@ -83,7 +117,8 @@ namespace ProjectMeteor
         public bool CanBoard(PlayerController player, out float distance)
         {
             distance = float.MaxValue;
-            if (gm == null || gm.State != GameState.Playing || !exists || ship == null || piloting || player == null || player.IsRiding) return false;
+            if (gm == null || gm.State != GameState.Playing || !exists || ship == null || ship.IsDestroyed || piloting || player == null || player.IsRiding
+                || gm.PlayerHealth != null && gm.PlayerHealth.IsDead) return false;
             Transform socket = ship.BoardSocket;
             if (socket == null) return false;
             distance = Vector3.Distance(player.transform.position, socket.position);
@@ -117,24 +152,27 @@ namespace ProjectMeteor
         {
             LastMessage = string.Empty;
             if (gm == null || gm.State != GameState.Playing || pad == null || pad.IsDestroyed || pad.Body == null) return false;
-            if (player == null || player.IsRiding || piloting) return false;
+            if (player == null || player.IsRiding || piloting || gm.PlayerHealth != null && gm.PlayerHealth.IsDead) return false;
 
             if (!exists)
             {
-                ResourceCost cost = BuildCost;
+                ResourceCost cost = BuildPrice;
                 GameObject prefab = gm.Catalog != null ? gm.Catalog.spaceshipPrefab : null;
                 if (prefab == null) return Fail("우주선 프리팹이 없습니다");
-                if (!gm.Wallet.TrySpend(cost)) return Fail("자원이 부족합니다 (우주선 건조 비용 " + cost + ")");
+                if (!gm.Wallet.TrySpend(cost, out ResourceCost paid)) return Fail("자원이 부족합니다 (우주선 건조 비용 " + cost + ")");
 
                 GameObject go = Instantiate(prefab);
                 go.name = "Spaceship";
                 ship = go.GetComponent<Spaceship>();
                 if (ship == null) ship = go.AddComponent<Spaceship>();
                 exists = true;
+                bool rebuilt = rebuildRequired;
+                if (!firstBuildPrice.HasValue) firstBuildPrice = cost;
+                rebuildRequired = false;
                 seenMessageSerial = ship.MessageSerial;
                 PlaceOnShipyard(pad);
                 BuildCount++;
-                gm.Toast("우주선을 건조했습니다 (-" + cost + ")  우주선 옆 5m 안에서 E 로 탑승");
+                gm.Toast((rebuilt ? "우주선을 재건조했습니다 (-" : "우주선을 건조했습니다 (-") + paid + ")  우주선 옆 5m 안에서 E 로 탑승");
                 return true;
             }
 
@@ -160,6 +198,41 @@ namespace ProjectMeteor
         {
             Vector3 position = pad.transform.position + pad.transform.up * gm.Config.spaceship.shipyardDeckHeight;
             ship.PlaceLanded(pad.Body, position, pad.transform.rotation);
+        }
+
+        public bool TryRepair(Spaceship target)
+        {
+            string error = null;
+            if (gm == null || gm.State != GameState.Playing || !exists || target == null || target != ship || target.IsDestroyed)
+                error = "수리할 우주선이 없습니다";
+            else if (piloting || gm.PlayerHealth != null && gm.PlayerHealth.IsDead)
+                error = "우주선에서 내려 수리하세요";
+            else if (!target.IsDamaged) error = "손상되지 않은 우주선입니다";
+            else
+            {
+                ResourceCost cost = RepairCost;
+                if (gm.Wallet.TrySpend(cost, out ResourceCost paid))
+                {
+                    target.RestoreHitPoints(); LastMessage = string.Empty;
+                    gm.Toast("우주선 수리 (-" + paid + ")");
+                    return true;
+                }
+                error = "자원이 부족합니다 (필요 " + cost + ")";
+            }
+            LastMessage = error;
+            if (gm != null) gm.Toast(error);
+            return false;
+        }
+
+        internal void NotifyDestroyed(Spaceship lost)
+        {
+            if (!exists || lost != ship) return;
+            PlayerHealth rider = pilot != null ? pilot.GetComponent<PlayerHealth>() : null;
+            Cancel(); // restore walking controls, avatar and camera before dispatching the existing death flow
+            exists = false; ship = null; rebuildRequired = true;
+            consumedFrame = Time.frameCount;
+            if (rider != null) rider.TakeEnvironmentalDamage(rider.HitPoints);
+            gm.Toast("우주선이 파괴됐습니다. 건조소에서 재건조하세요");
         }
 
         /// <summary>
@@ -277,13 +350,7 @@ namespace ProjectMeteor
 
             bool live = gm.PlayerControlActive;
             if (firstStep && live && GameInput.CameraTogglePressed) cockpitView = !cockpitView;
-            ShipInput input = live ? ReadInput() : default(ShipInput);
-            if (!firstStep)
-            {
-                input.LookDegrees = Vector2.zero;
-                input.ToggleAssist = false;
-                input.ToggleLevel = false;
-            }
+            ShipInput input = live ? ReadInput(firstStep) : default(ShipInput);
             Tick(h, input, firstStep ? mouseSeconds : 0f);
 
             // 착륙해 있을 때의 E = 하차 (날고 있을 때의 E 는 오른쪽 롤이다)
@@ -302,6 +369,7 @@ namespace ProjectMeteor
             if (!piloting || ship == null) return;
             if (legacy) ship.Step(dt, input);
             else ship.Step(dt, input, mouseDt);
+            if (!exists || ship == null) return; // a lethal contact can retire the ship during this step
             if (ship.MessageSerial != seenMessageSerial)
             {
                 seenMessageSerial = ship.MessageSerial;
@@ -311,19 +379,20 @@ namespace ProjectMeteor
         }
 
         /// <summary>실제 키보드 · 마우스 -> 조종 입력</summary>
-        ShipInput ReadInput()
+        ShipInput ReadInput(bool firstStep)
         {
             SpaceshipConfig c = gm.Config.spaceship;
             Vector2 move = GameInput.Move;
-            Vector2 look = GameInput.Look * c.lookSensitivity;
+            Vector2 look = firstStep ? GameInput.Look * c.lookSensitivity : Vector2.zero;
             return new ShipInput
             {
-                Thrust = new Vector3(move.x, (GameInput.AscendHeld ? 1f : 0f) - (GameInput.DescendHeld ? 1f : 0f), move.y),
+                Thrust = new Vector3(move.x, (GameInput.ShipAscendHeld ? 1f : 0f) - (GameInput.ShipDescendHeld ? 1f : 0f), move.y),
+                LandingPressed = firstStep && GameInput.ShipLandingPressed,
                 LookDegrees = look,
                 Roll = (GameInput.RollRightHeld ? 1f : 0f) - (GameInput.RollLeftHeld ? 1f : 0f),
                 Boost = GameInput.BoostHeld,
-                ToggleAssist = GameInput.AssistTogglePressed,
-                ToggleLevel = GameInput.LevelTogglePressed,
+                ToggleAssist = firstStep && GameInput.AssistTogglePressed,
+                ToggleLevel = firstStep && GameInput.LevelTogglePressed,
             };
         }
 

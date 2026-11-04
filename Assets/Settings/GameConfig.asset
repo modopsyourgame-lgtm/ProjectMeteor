@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 38
+  schemaVersion: 39
   planet:
     radius: 6000
     gravity: 22
@@ -349,6 +349,13 @@ MonoBehaviour:
     rollRate: 100
     turnResponse: 9
     levelRate: 70
+    autoLandMaxAltitude: 100
+    autoLandDescentSpeed: 4
+    takeoffHeight: 5
+    altitudeHoldAcceleration: 80
+    altitudeHoldResponse: 4
+    hullRadius: 2
+    collisionSkin: 0.05
     gearDeployAltitude: 60
     gearRetractAltitude: 85
     gearFoldSeconds: 1.4
@@ -366,6 +373,12 @@ MonoBehaviour:
     exhaustMaxRate: 140
     worldLimit: 40000
     buildWood: 1085
+    maxHitPoints: 500
+    impactSafeSpeed: 10
+    impactDamagePerSpeed: 2
+    rebuildRatio: 0.5
+    repairReferenceTotal: 250
+    repairReferenceWood: 100
   transmission:
     maxDistance: 15000
     antennaHeight: 6

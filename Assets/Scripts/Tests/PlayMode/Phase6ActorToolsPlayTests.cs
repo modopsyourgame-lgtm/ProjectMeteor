@@ -353,19 +353,25 @@ namespace ProjectMeteor.Tests
                 Quaternion expected = start * Quaternion.AngleAxis((float)degrees, Vector3.forward);
                 Assert.Less(RotationAngle(expected, ship.transform.rotation), .12, "키보드 롤은 실제 게임 스텝을 모두 쓴다: x" + multiplier);
 
-                // 별도 직선 비행으로 추력/가속의 게임 시간과 정상 속도 상한을 검사한다.
+                // With altitude hold on, fixed world-forward thrust projects onto the local
+                // tangent as a*cos(angle). Compare the measured chord with an independent
+                // scalar integration on the sphere for exactly 30 * multiplier game ticks.
                 ship.BeginFlight(ship.Position, Vector3.zero, start);
                 DVec3 position = ship.Position;
                 input.Move = Vector2.up;
                 yield return Frames(30);
                 input.Move = Vector2.zero;
-                double speed = 0, distance = 0;
+                double radius = (position - world.Planet.CenterExact).Length;
+                double speed = 0, angle = 0;
                 for (int i = 0; i < 30 * multiplier; i++)
                 {
-                    speed = Math.Min(world.Config.spaceship.farMaxSpeed, speed + world.Config.spaceship.forwardAccel * Dt);
-                    distance += speed * Dt;
+                    speed = Math.Min(world.Config.spaceship.farMaxSpeed, speed + world.Config.spaceship.forwardAccel * Math.Cos(angle) * Dt);
+                    angle += Math.Atan(speed * Dt / radius);
                 }
+                double distance = 2 * radius * Math.Sin(angle / 2);
+                Metric.Log($"[P8SHIP] x{multiplier} fixed-heading expectedChord={distance:F6} measuredChord={(ship.Position-position).Length:F6} expectedSpeed={speed:F6} measuredSpeed={ship.Velocity.magnitude:F6}");
                 Assert.AreEqual(distance, (ship.Position - position).Length, .1, "추력도 배속을 정확히 한 번 적용한다");
+                Assert.AreEqual(radius, (ship.Position - world.Planet.CenterExact).Length, .01);
                 Assert.AreEqual(speed, ship.Velocity.magnitude, .05);
                 bool assist = ship.AssistOn, level = ship.LevelOn, cockpit = world.Gm.Ships.CockpitView;
                 input.AssistTogglePressed = input.LevelTogglePressed = input.CameraTogglePressed = true;

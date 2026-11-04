@@ -317,10 +317,10 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(statusWritesBefore, hud.Status.TextWriteCount, "상태 패널 문자열을 새로 만든 횟수도 0");
 
             // ⑤ 조종 중, 날고 있음 (같은 프레임이면 속도 · 고도가 그대로)
-            ship.Step(0.1f, new ShipInput { Thrust = Vector3.up });
+            ship.Step(0.1f, new ShipInput { LandingPressed = true, Thrust = Vector3.up });
             Assert.IsFalse(ship.IsLanded, "구성: 이륙했다");
             Warm();
-            Assert.AreEqual(HudLayout.ShipPanelFixedRows, hud.ShipPanel.VisibleRowCount, "구성: 날고 있으면 하차 줄이 없다");
+            Assert.AreEqual(HudLayout.ShipPanelRows, hud.ShipPanel.VisibleRowCount, "비행 중에는 마지막 줄에 Space 착륙 명령을 표시한다");
             long flight = MeasureMinBytes(Iterations, RefreshBoth);
             Assert.AreEqual(0L, flight, "조종 중(날고 있음)에도 같은 프레임 안에서는 할당 0바이트");
             Gm.Ships.Cancel();

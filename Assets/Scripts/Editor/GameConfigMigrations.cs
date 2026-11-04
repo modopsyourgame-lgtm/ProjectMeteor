@@ -289,6 +289,12 @@ namespace ProjectMeteor.EditorTools
                 else if (c.nuke.missileLifetime == 30f) c.nuke.missileLifetime = 180f;
                 if (c.radiation == null) c.radiation = new RadiationConfig();
             }),
+            new Step(39, "8차 4단계: 우주선 고도 유지·자동 착륙·체력과 재건조", c =>
+            {
+                // Unity applies the field initializers to missing serialized members.
+                // An existing group (including explicit zero values) belongs to its owner.
+                if (c.spaceship == null) c.spaceship = new SpaceshipConfig();
+            }),
         };
 
         static bool SameValues<T>(T[] actual, T[] expected)
