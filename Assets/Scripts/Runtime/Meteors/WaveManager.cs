@@ -198,13 +198,20 @@ namespace ProjectMeteor
         /// 목표를 돌린 월드 방향, 지표 위 spawnAltitude 높이에서 생성한다. 자전 속도가 0 이면 보정은 없다.
         /// </summary>
         public Meteor SpawnMeteorToTarget(MeteorSize size, Vector3 localTarget)
+            => SpawnMeteorToTarget(size, localTarget, null, cfg.wave.spawnAltitude);
+
+        /// <summary>
+        /// 위와 같되 이 운석 하나만 custom 설정(샌드박스가 지름 · 체력 · 낙하 속도를 바꾼 복제본)을 쓰고 생성 고도를 altitude(m, 지표 위)로 한다.
+        /// custom 이 null 이고 altitude 가 wave.spawnAltitude 면 위 동작과 완전히 같다.
+        /// </summary>
+        public Meteor SpawnMeteorToTarget(MeteorSize size, Vector3 localTarget, MeteorConfig custom, float altitude)
         {
             Planet planet = gm.Planet;
-            MeteorConfig ms = cfg.GetMeteor(size);
-            float fallSeconds = DropZoneMath.FallSeconds(cfg.wave.spawnAltitude, ms.visualRadius, ms.fallSpeed);
+            MeteorConfig ms = custom ?? cfg.GetMeteor(size);
+            float fallSeconds = DropZoneMath.FallSeconds(altitude, ms.visualRadius, ms.fallSpeed);
             float spinRate = planet.IsDead ? 0f : planet.RotationSpeedDeg; // 죽은 행성은 더 돌지 않는다
             Vector3 worldDirection = DropZoneMath.SpawnDirection(localTarget, planet.Axis, planet.SpinDegrees, spinRate, fallSeconds);
-            Meteor meteor = SpawnMeteor(size, worldDirection);
+            Meteor meteor = SpawnMeteorAt(size, planet.Center + worldDirection.normalized * (planet.Radius + altitude), custom);
             if (meteor != null) meteor.SetPredictedImpact(localTarget);
             return meteor;
         }
@@ -216,7 +223,10 @@ namespace ProjectMeteor
             return SpawnMeteorAt(size, position);
         }
 
-        public Meteor SpawnMeteorAt(MeteorSize size, Vector3 worldPosition)
+        public Meteor SpawnMeteorAt(MeteorSize size, Vector3 worldPosition) => SpawnMeteorAt(size, worldPosition, null);
+
+        /// <summary>위와 같되 custom 이 있으면 이 운석 하나만 그 설정을 쓴다 (샌드박스 소환).</summary>
+        public Meteor SpawnMeteorAt(MeteorSize size, Vector3 worldPosition, MeteorConfig custom)
         {
             GameObject prefab = gm.Catalog != null ? gm.Catalog.GetMeteorPrefab(size) : null;
             if (prefab == null)
@@ -228,7 +238,7 @@ namespace ProjectMeteor
             GameObject go = Instantiate(prefab, worldPosition, Random.rotation);
             go.name = prefab.name;
             var meteor = go.GetComponent<Meteor>();
-            meteor.Init(size, gm);
+            meteor.Init(size, gm, custom);
             gm.Stats.MeteorsSpawned++;
             return meteor;
         }

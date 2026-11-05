@@ -19,13 +19,17 @@ namespace ProjectMeteor
         double phaseRemaining;
         int robots, drones;
         bool registered, configured;
+        // 9차 2단계 샌드박스 소환분: 선체 체력, 내려놓는 병력의 공격력 (null = 설정 값). Configure 가 비운다.
+        float? hullOverride, troopDamageOverride;
         readonly List<NavObstacle> obstacles = new List<NavObstacle>();
 
+        /// <summary>샌드박스(F7)가 만든 우주선. 이 우주선이 내려놓은 병력도 같은 표식을 이어받는다.</summary>
+        public bool SandboxSpawned { get; internal set; }
         public CelestialBody Body => body;
         public Vector3 LandingLocalDirection => localDirection;
         public float AltitudeMeters => altitude;
         public float Health => health;
-        public float MaxHealth => cfg != null ? Mathf.Max(1, cfg.hitPoints) : 1;
+        public float MaxHealth => cfg != null ? Mathf.Max(1, hullOverride ?? cfg.hitPoints) : 1;
         public float FootprintRadius => cfg != null ? Mathf.Max(0, cfg.footprintRadius) : 0;
         public float HitRadius => cfg != null ? Mathf.Max(0, cfg.hitRadius) : 0;
         public Vector3 TargetPosition => transform.TransformPoint(Vector3.up * (cfg != null ? cfg.bodyHeight * .5f : 0));
@@ -65,6 +69,7 @@ namespace ProjectMeteor
             gm = manager; body = targetBody; cfg = manager.Config.invasion;
             localDirection = SurfaceNav.Unit(direction); altitude = Mathf.Max(0, cfg.startAltitude);
             robots = Math.Max(0, robotCount); drones = Math.Max(0, droneCount);
+            hullOverride = troopDamageOverride = null; SandboxSpawned = false;
             health = MaxHealth; State = InvasionShipState.Descending; phaseRemaining = 0;
             DeployedCount = 0; SuppressedCount = 0; LandingAborted = false; configured = true;
             transform.SetParent(body.transform, false);
@@ -169,6 +174,13 @@ namespace ProjectMeteor
             previousPosition = currentPosition;
         }
 
+        /// <summary>이 우주선 하나만의 선체 체력과 내려놓는 병력의 공격력을 정한다(샌드박스 소환분, null = 설정 값).</summary>
+        internal void ApplyOverrides(float? hullPoints, float? troopDamage)
+        {
+            hullOverride = hullPoints; troopDamageOverride = troopDamage;
+            health = MaxHealth;
+        }
+
         void DeployOne()
         {
             EnemyKind kind = robots > 0 ? EnemyKind.Robot : EnemyKind.Drone;
@@ -184,7 +196,11 @@ namespace ProjectMeteor
                 gm.Navigation.QueryObstacles(body, direction, gm.Config.nav.agentRadius + gm.Config.nav.clearance, obstacles);
                 if (!SurfaceNav.ClearArc(direction, direction, body.Radius, gm.Config.nav.agentRadius, gm.Config.nav.clearance, obstacles)) continue;
                 Enemy enemy = Enemy.Spawn(gm, kind, body, direction);
-                if (enemy != null) { spawned = true; DeployedCount++; gm.Stats.InvasionTroopsDeployed++; }
+                if (enemy != null)
+                {
+                    spawned = true; DeployedCount++; gm.Stats.InvasionTroopsDeployed++;
+                    if (SandboxSpawned) { enemy.ApplyOverrides(null, troopDamageOverride); enemy.SandboxSpawned = true; }
+                }
                 break;
             }
             if (!spawned) SuppressedCount++;

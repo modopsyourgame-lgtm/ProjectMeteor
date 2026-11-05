@@ -94,6 +94,15 @@ namespace ProjectMeteor.Tests
                 Assert.Greater(devSize, 4 * releaseSize, "development " + method + " carries the real body (" + devSize + " vs " + releaseSize + " bytes of IL)");
             }
 
+            // 9차 2단계 샌드박스(F7): 패널의 입력 처리 · 열기 · 줄 세운 운석 생성은 출시에서 빈 몸통이다 (GameManager 는 개발 도구가 컴파일됐을 때만 패널 컴포넌트를 만든다). 개발 구성에는 진짜 몸통이 있다 (양성 대조).
+            Type releasePanel = release.GetType("ProjectMeteor.SandboxPanel", true), devPanel = dev.GetType("ProjectMeteor.SandboxPanel", true);
+            foreach (string method in new[] { "HandleInput", "Open", "LateUpdate" })
+            {
+                int releaseSize = IlSize(releasePanel, method), devSize = IlSize(devPanel, method);
+                Assert.Less(releaseSize, 16, "release SandboxPanel." + method + " body is a stub (" + releaseSize + " bytes of IL)");
+                Assert.Greater(devSize, 4 * releaseSize, "development SandboxPanel." + method + " carries the real body (" + devSize + " vs " + releaseSize + " bytes of IL)");
+            }
+
             Metric.Log("[P6RELEASE] actual StandaloneWindows64 scripts compiled twice (options=None and options=DevelopmentBuild) and loaded as separate runtime assemblies; "
                 + "DevTools.CompiledIn/IsAvailableFor(true) release=false/false development=true/true; SimulationLoop.Update absent in release, present in development; "
                 + "BeginFrame/RunFrame/Step/Register/IsDriving/CosmeticFxMuted bodies are stubs in release; this is script compilation, the launched player is Tools/unity-smoke.ps1");

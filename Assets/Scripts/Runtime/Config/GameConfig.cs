@@ -273,6 +273,9 @@ namespace ProjectMeteor
         // -1 marks a missing field in an older serialized meteor; migration 34 initializes it.
         [Tooltip("시간 곡선 끝의 생성 가중치 배율. 0은 후반 생성 중단")] [Min(0f)] public float lateWeightMultiplier = -1f;
 
+        /// <summary>얕은 복제본(필드가 문자열 · 숫자뿐이라 충분). 9차 2단계 샌드박스가 운석 하나만의 지름 · 체력 · 피해 반경 · 낙하 속도를 바꿀 때 설정 자체를 건드리지 않으려고 쓴다.</summary>
+        public MeteorConfig Clone() => (MeteorConfig)MemberwiseClone();
+
         public double EventWeight(double gameAge, double rampSeconds)
         {
             if (!(spawnWeight > 0f) || float.IsInfinity(spawnWeight)) return 0;

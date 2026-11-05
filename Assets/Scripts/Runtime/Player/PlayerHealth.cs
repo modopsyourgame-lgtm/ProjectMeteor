@@ -89,6 +89,9 @@ namespace ProjectMeteor
             EnsureHitPoints();
             if (!initialized || gm.State != GameState.Playing || IsDead || player == null || (player.IsRiding && !affectsPilot)
                 || !(amount > 0) || float.IsInfinity(amount)) return;
+            // 9차 2단계: 샌드박스의 플레이어 무적. 적 공격 · 방사능 · 우주선 파괴 때 탑승자 피해가 모두 이 한 입구를 지난다.
+            // 피해 통계 · 사망 · 부활 경로를 통째로 건너뛴다 (적은 계속 무적 플레이어를 표적으로 삼는다). 본부 · 행성 체력은 막지 않는다.
+            if (gm.Dev != null && gm.Dev.PlayerInvincible) return;
             float before = hitPoints;
             hitPoints -= Mathf.Min(hitPoints, amount);
             // 요청값이 아니라 실제로 줄어든 HP를 더한다. 건물과 같은 기준이다

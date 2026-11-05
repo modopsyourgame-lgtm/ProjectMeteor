@@ -333,7 +333,7 @@ namespace ProjectMeteor
             // 좌하단: 카메라 모드
             RectTransform bl = UiKit.Panel(root, "BottomLeft", HudLayout.BottomLeft, UiKit.PanelColor);
             cameraText = UiKit.Label(bl, "Camera", 22, TextAnchor.MiddleLeft, UiKit.TextMain, 16, 0, 300, 32);
-            UiKit.Label(bl, "SettingsHint", 13, TextAnchor.MiddleLeft, UiKit.Dim, 16, 31, 300, 18).text = "[I] 가방  [F10] 설정";
+            UiKit.Label(bl, "SettingsHint", 13, TextAnchor.MiddleLeft, UiKit.Dim, 16, 31, 300, 18).text = DevTools.CompiledIn ? "[I] 가방  [F10] 설정  [F7] 개발" : "[I] 가방  [F10] 설정";
             vitals = new HudVitalsPanel(gm, root);
 
             // 십자선 (우주선을 조종하는 동안은 숨는다)
@@ -1345,9 +1345,9 @@ namespace ProjectMeteor
             PlayerController player = gm.Player;
             var aimedPad = interactor != null ? interactor.AimedBuilding as LaunchPad : null;
             Building aimed = interactor != null ? interactor.AimedBuilding : null;
-            if (gm.InventoryUi != null && gm.InventoryUi.IsOpen)
+            if (gm.InventoryUi != null && gm.InventoryUi.IsOpen || gm.SandboxUi != null && (gm.SandboxUi.IsOpen || gm.SandboxUi.IsSuspendedForMap))
             {
-                prompt = string.Empty;
+                prompt = string.Empty; // 가방 · 샌드박스(9차)가 열려 있으면 '클릭하면 재개' 안내를 띄우지 않는다
             }
             else if (gm.PlayerHealth != null && gm.PlayerHealth.IsDead)
             {

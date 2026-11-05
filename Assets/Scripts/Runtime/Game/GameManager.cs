@@ -93,7 +93,8 @@ namespace ProjectMeteor
         public MapMarkers MapMarkers { get; private set; }
         public MapController MapUi { get; private set; }
         public bool ToolActionBlocked => InventoryUi != null && InventoryUi.BlocksToolAction
-            || MapUi != null && MapUi.BlocksToolAction;
+            || MapUi != null && MapUi.BlocksToolAction
+            || SandboxUi != null && SandboxUi.BlocksToolAction;
         public PowerNetwork Power { get; private set; }
         public BuildingService Buildings { get; private set; }
         /// <summary>전선 규칙 서비스 (3차 3단계): 길이 · 연결 수 · 비용 판정, 지불 · 환불, 빈 땅 클릭 자동 기둥, 우클릭 철거 선택</summary>
@@ -179,6 +180,10 @@ namespace ProjectMeteor
         /// </summary>
         public bool ModalOpen { get; set; }
         public SettingsMenu Settings { get; private set; }
+        /// <summary>9차 2단계 샌드박스(F7)의 소환 로직. 모든 진입점이 <c>Dev.Available</c> 을 먼저 본다(출시 빌드 · 설정 끔 · 자동 측정 잠금이면 거부).</summary>
+        public SandboxSpawner Sandbox { get; private set; }
+        /// <summary>샌드박스 패널. 개발 도구가 컴파일된 빌드에서만 만든다(출시 빌드는 null).</summary>
+        public SandboxPanel SandboxUi { get; private set; }
         string settingsPrefix = EffectPreferences.DefaultPrefix;
 
         /// <summary>플레이어 조작이 살아 있는가: 입력 장치가 살아 있고(<see cref="InputLive"/>) 모달 패널이 열려 있지 않을 때.</summary>
@@ -266,6 +271,12 @@ namespace ProjectMeteor
             MapMarkers = new MapMarkers(config.map.maxUserMarkers);
             MapUi = gameObject.AddComponent<MapController>();
             MapUi.Init(this);
+            Sandbox = new SandboxSpawner(this);
+            if (DevTools.CompiledIn)
+            {
+                SandboxUi = gameObject.AddComponent<SandboxPanel>();
+                SandboxUi.Init(this);
+            }
 
             if (catalog != null && catalog.starMaterial != null && config.fx.starCount > 0)
             {
@@ -459,6 +470,7 @@ namespace ProjectMeteor
             Waves.Running = false;
             InventoryUi?.Close();
             if (MapUi != null) MapUi.Close();
+            SandboxUi?.Close();
             if (Ships != null) Ships.Cancel(); // 조종 중이었다면 정리한다 (플레이어를 우주선에서 내려 둔다)
             UnlockCursor();
             StateChanged?.Invoke(State);
@@ -474,8 +486,10 @@ namespace ProjectMeteor
             {
                 InventoryUi?.Close();
                 if (MapUi != null) MapUi.Close();
+                SandboxUi?.Close();
             }
             if (Settings != null && Settings.HandleInput()) return;
+            if (SandboxUi != null && SandboxUi.HandleInput()) return; // 우선순위 F10 > F7 > M > I
             if (MapUi != null && MapUi.HandleInput()) return;
             if (InventoryUi != null && InventoryUi.HandleInput()) return;
 

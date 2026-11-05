@@ -19,13 +19,18 @@ namespace ProjectMeteor
         bool holdingContact, repositioning;
         double contactSeconds;
         int perimeterSign;
+        // 9차 2단계 샌드박스: 소환분 하나만의 체력 · 공격력 값 (null = 종류별 설정 값). Configure 가 비운다.
+        float? hitPointsOverride, damageOverride;
 
+        /// <summary>샌드박스(F7)가 만든 개체. '소환물 모두 지우기'가 이 표식으로 자연 생성분과 가른다 (인스턴스 필드: 정적 목록은 시험 사이에 샌다).</summary>
+        public bool SandboxSpawned { get; internal set; }
         public EnemyKind Archetype { get; private set; }
         public CelestialBody Body => body;
         public SurfaceMover Mover { get; private set; }
         public IHealthTarget Target => target;
         public float Health => ended ? 0 : Mathf.Min(health, MaxHealth);
-        public float MaxHealth => Positive(Settings.hitPoints);
+        public float MaxHealth => Positive(hitPointsOverride ?? Settings.hitPoints);
+        float AttackDamage => damageOverride ?? Settings.damage;
         public int AttackCount { get; private set; }
         public Action<EnemyAttackTrace> AttackTrace { get; set; }
         public bool IsAlive => configured && !ended && Health > 0;
@@ -73,6 +78,7 @@ namespace ProjectMeteor
             gm = manager; body = celestialBody; Archetype = (EnemyKind)Mathf.Clamp((int)kind, 0, 3);
             configured = gm != null && body != null; ended = !configured;
             if (!configured) return;
+            hitPointsOverride = damageOverride = null; SandboxSpawned = false;
             health = MaxHealth; AttackCount = 0; target = null; retargetRemaining = 0; attackRemaining = 0; velocity = Vector3.zero;
             ResetContact();
             hitCollider = GetComponent<Collider>();
@@ -83,6 +89,16 @@ namespace ProjectMeteor
             previousPosition = TargetPosition;
             if (isActiveAndEnabled) { Active.Add(this); Register(); }
             if (Melee) gm.Stats.NativeEnemiesSpawned++; else gm.Stats.InvaderEnemiesSpawned++;
+        }
+
+        /// <summary>
+        /// 이 개체 하나만의 체력 · 공격력을 정한다(샌드박스 소환분, null = 설정 값). 체력은 새 최대치로 가득 채운다.
+        /// Spawn 직후 같은 프레임에 부르면 스텝이 끼지 않는다.
+        /// </summary>
+        internal void ApplyOverrides(float? hitPoints, float? damage)
+        {
+            hitPointsOverride = hitPoints; damageOverride = damage;
+            health = MaxHealth;
         }
 
         void OnEnable() { if (configured && !ended && !Active.Contains(this)) Active.Add(this); Register(); }
@@ -150,7 +166,7 @@ namespace ProjectMeteor
                 Action<EnemyAttackTrace> handler = AttackTrace;
                 if (handler == null)
                 {
-                    target.TakeHit(NonNegative(Settings.damage));
+                    target.TakeHit(NonNegative(AttackDamage));
                     attackRemaining += interval;
                 }
                 else
@@ -158,7 +174,7 @@ namespace ProjectMeteor
                     IHealthTarget attacked = target;
                     GameState stateBefore = gm.State;
                     bool beforeKnown = TryTraceHitPoints(attacked, out float before);
-                    float requested = NonNegative(Settings.damage);
+                    float requested = NonNegative(AttackDamage);
                     attacked.TakeHit(requested);
                     bool afterKnown = TryTraceHitPoints(attacked, out float after);
                     attackRemaining += interval;

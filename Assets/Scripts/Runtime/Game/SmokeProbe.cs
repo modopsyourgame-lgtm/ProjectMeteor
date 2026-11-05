@@ -20,7 +20,7 @@ namespace ProjectMeteor
         static int errors, exceptions;
         float startReal, nextReport = Period;
         int speedIndex = 3;
-        bool speedTried, speedApplied;
+        bool speedTried, speedApplied, sandboxTried;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Bootstrap()
@@ -44,6 +44,28 @@ namespace ProjectMeteor
             Debug.Log("[SMOKE] begin speedIndex=" + speed + " build=" + (Debug.isDebugBuild ? "development" : "release"));
         }
 
+        /// <summary>
+        /// 9차 2단계: 샌드박스(F7) 패널이 실제 플레이어에서 만들어지고 열리는지, 소환 로직이 도는지 한 번 해 본다. 출시 빌드는 패널이 없고 소환도 막혀 모두 False/0 이어야 한다
+        /// (컴파일 조건이 실제 플레이어에서 일한다는 대조). 개발 빌드는 패널을 열었다 바로 닫고, 거미 한 마리를 내 앞 20m 에 놓았다 바로 지운다.
+        /// </summary>
+        static void ProbeSandbox(GameManager gm)
+        {
+            SandboxPanel panel = gm.SandboxUi;
+            bool ui = panel != null, opened = false;
+            int spawned = 0, cleared = 0;
+            if (ui)
+            {
+                opened = panel.Open() && panel.IsOpen && panel.Canvas != null;
+                panel.Close();
+            }
+            if (gm.Sandbox != null && gm.Sandbox.TryResolveSpot(SandboxPlace.Ahead, 20f, out SandboxSpot spot, out _))
+            {
+                spawned = gm.Sandbox.SpawnActors(SandboxActor.Spider, 1, spot, null, null).Count;
+                cleared = gm.Sandbox.ClearSpawned();
+            }
+            Debug.Log("[SMOKE] sandbox ui=" + ui + " opened=" + opened + " spawned=" + spawned + " cleared=" + cleared);
+        }
+
         static void Count(string condition, string stackTrace, LogType type)
         {
             if (type == LogType.Exception) Interlocked.Increment(ref exceptions);
@@ -61,6 +83,11 @@ namespace ProjectMeteor
             }
 
             float elapsed = Time.realtimeSinceStartup - startReal;
+            if (!sandboxTried && gm != null && gm.Sim != null && gm.Player != null && elapsed > 5f)
+            {
+                sandboxTried = true;
+                ProbeSandbox(gm);
+            }
             if (elapsed < nextReport) return;
             nextReport += Period;
             Debug.Log("[SMOKE] real=" + elapsed.ToString("F1", CultureInfo.InvariantCulture) + " playTime=" + (gm != null ? gm.PlayTime : 0.0).ToString("F1", CultureInfo.InvariantCulture)

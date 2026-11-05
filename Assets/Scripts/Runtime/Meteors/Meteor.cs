@@ -75,6 +75,8 @@ namespace ProjectMeteor
 
         public MeteorSize Size { get; private set; }
         public MeteorConfig Settings { get; private set; }
+        /// <summary>샌드박스(F7)가 만든 운석. '소환물 모두 지우기'가 이 표식으로 웨이브 운석과 가른다 (인스턴스 필드: 정적 목록은 시험 사이에 샌다).</summary>
+        public bool SandboxSpawned { get; internal set; }
         public float Health { get; private set; }
         public bool IsAlive { get; private set; }
 
@@ -206,11 +208,16 @@ namespace ProjectMeteor
             DetectionEpoch = -1; // 낙하 지점이 정해졌다 -> 탐지 고도를 다시 계산한다
         }
 
-        public void Init(MeteorSize size, GameManager gm)
+        public void Init(MeteorSize size, GameManager gm) => Init(size, gm, null);
+
+        /// <summary>
+        /// custom 이 있으면 이 운석 하나만 그 값을 쓴다(샌드박스가 복제본의 지름 · 체력 · 피해 반경 · 낙하 속도를 바꾼 것). 설정 자체는 건드리지 않는다.
+        /// </summary>
+        public void Init(MeteorSize size, GameManager gm, MeteorConfig custom)
         {
             Size = size;
             config = gm.Config;
-            Settings = config.GetMeteor(size);
+            Settings = custom ?? config.GetMeteor(size);
             planet = gm.Planet;
             detection = gm.Detection;
             Health = Settings.health;
@@ -386,6 +393,15 @@ namespace ProjectMeteor
         public void Vaporize()
         {
             if (IsAlive) ShootDown(false);
+        }
+
+        /// <summary>샌드박스의 '소환물 모두 지우기': 통계 · 파편 · 종료 알림(<see cref="Ended"/>) 없이 조용히 없앤다. 격추(Vaporize)와 달리 격추 수를 올리지 않는다.</summary>
+        internal void Discard()
+        {
+            if (!IsAlive) return;
+            IsAlive = false;
+            Active.Remove(this);
+            Destroy(gameObject);
         }
 
         void ShootDown(bool fragments = true)

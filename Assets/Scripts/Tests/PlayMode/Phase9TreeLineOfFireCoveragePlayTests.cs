@@ -206,8 +206,9 @@ namespace ProjectMeteor.Tests
             Line(fresh, 5f, out Vector3 freshFrom, out Vector3 freshTo);
             field.TreeBlocksSegment(world.Planet, freshFrom, freshTo);
             Assert.AreEqual(65, field.TreeSlotBuilds, "새 곳이라 칸 하나가 교체됐다 (가장 오래 안 쓴 0번 칸)");
+            // 이 단언이 칸 꼬리 비우기를 잡는다 (큰 이웃을 담았던 칸이 작은 이웃으로 바뀌면 쓰는 셀 수와 붙잡은 셀 수가 같아야 한다).
+            // 2차 검토 지적: 바로 아래 있던 'Used < bigCells + 63 * 40' 은 어떤 경우에도 실패하지 않는 단언이라 지웠다.
             Assert.AreEqual(field.TreeSlotCellsUsed, field.TreeSlotCellsHeld, "칸이 쓰는 셀 수만 붙잡는다 (큰 이웃이 남긴 꼬리를 비운다)");
-            Assert.Less(field.TreeSlotCellsUsed, bigCells + 63 * 40, "교체된 칸은 큰 이웃의 셀을 놓았다");
             // Configure 는 새 설정 객체로 호출하면 칸의 참조를 모두 놓는다
             world.Gm.Config.resources = JsonUtility.FromJson<ResourceConfig>(JsonUtility.ToJson(world.Gm.Config.resources));
             field.Configure(world.Gm);

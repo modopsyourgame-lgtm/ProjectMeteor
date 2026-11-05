@@ -26,6 +26,53 @@ namespace ProjectMeteor
         public Vector3 StrikeDirection { get; private set; }
         public string StrikeInfo { get; private set; }
 
+        // 9차 2단계: 샌드박스(F7)가 소환 위치를 고르게 하는 한 점 선택 모드. 핵 선택 모드(StrikeMode)와 서로 배타다(시작할 때 끄고, 선택 중에는 켜지 못한다).
+        Action<CelestialBody, Vector3> pickCallback;
+        Action pickCancelled;
+        public const string PickHelp = "소환 위치를 클릭하세요 · 우클릭 / Esc / M: 취소";
+        public bool IsPicking => pickCallback != null;
+
+        /// <summary>
+        /// 지도를 열고 한 점을 고르게 한다. 지도 위를 클릭하면 onPicked(천체, 천체 로컬 방향)를 부르고 지도를 닫는다.
+        /// 우클릭 · Esc · M · F10 · 게임 오버로 지도가 닫히면 onCancelled 를 부른다. 지도를 열 수 없거나 이미 열려 있으면 false (아무것도 부르지 않는다).
+        /// </summary>
+        public bool BeginPick(Action<CelestialBody, Vector3> onPicked, Action onCancelled)
+        {
+            if (onPicked == null || pickCallback != null || IsOpen) return false;
+            Open();
+            if (!IsOpen) return false;
+            ResetStrike(MapStrikeMode.Off);
+            pickCallback = onPicked; pickCancelled = onCancelled;
+            view?.ShowNotice(PickHelp, 3600f);
+            RefreshNow();
+            return true;
+        }
+
+        /// <summary>선택 모드에서 고른 점을 처리한다(지도 클릭이 부르고 시험도 부른다): 지도를 닫은 뒤 선택 콜백을 부른다.</summary>
+        public bool ChoosePoint(CelestialBody body, Vector3 local)
+        {
+            if (pickCallback == null || body == null) return false;
+            Action<CelestialBody, Vector3> callback = pickCallback;
+            ClearPick();
+            Close();
+            callback(body, local.normalized);
+            return true;
+        }
+
+        void ClearPick()
+        {
+            pickCallback = null; pickCancelled = null;
+            view?.ShowNotice(string.Empty, 0f);
+        }
+
+        void CancelPick()
+        {
+            if (pickCallback == null) return;
+            Action cancelled = pickCancelled;
+            ClearPick();
+            cancelled?.Invoke();
+        }
+
         void ResetStrike(MapStrikeMode mode)
         {
             StrikeMode = mode;
@@ -36,7 +83,7 @@ namespace ProjectMeteor
         }
         public void ToggleStrike()
         {
-            if (!IsOpen) return;
+            if (!IsOpen || IsPicking) return;
             gm.ConsumeUiInput();
             ResetStrike(StrikeMode == MapStrikeMode.Off ? MapStrikeMode.Pick : MapStrikeMode.Off);
             RefreshNow();
@@ -131,6 +178,7 @@ namespace ProjectMeteor
             if (Available && previousLock == CursorLockMode.Locked) gm.LockCursor();
             else if (Available) { gm.CursorControl.LockState = previousLock; gm.CursorControl.Visible = previousVisible; }
             else gm.UnlockCursor();
+            CancelPick(); // 샌드박스 위치 선택 중에 닫혔다면 취소 콜백(패널이 돌아온다). 지도가 완전히 닫힌 뒤에 부른다.
         }
         public void AttachToHud(Canvas canvas)
         {
@@ -178,6 +226,7 @@ namespace ProjectMeteor
                 return false;
             }
             gm.ConsumeUiInput(); releaseRequired = true;
+            if (pickCallback != null) return ChoosePoint(body, local);
             if (StrikeMode != MapStrikeMode.Off) return PickStrike(body, local);
             bool result = gm.MapMarkers.TryAdd(body, local, out _, out int evicted);
             // 7차 5단계: 상한(기본 50)이면 가장 오래된 표식이 지워졌다고 지도 안내 줄에 알린다 (지도가 열려 있으면 HUD 알림 칸은 숨는다)
@@ -188,6 +237,7 @@ namespace ProjectMeteor
         {
             if (!IsOpen || view == null) return false;
             gm.ConsumeUiInput(); releaseRequired |= GameInput.FireHeld;
+            if (IsPicking) { Close(); return true; } // 샌드박스 위치 선택 중 우클릭: 선택을 취소하고 지도를 닫는다
             if (StrikeMode != MapStrikeMode.Off)
             { ResetStrike(MapStrikeMode.Off); RefreshNow(); return true; }
             bool result = view.DeleteNearest(screenPoint); RefreshNow(); return result;

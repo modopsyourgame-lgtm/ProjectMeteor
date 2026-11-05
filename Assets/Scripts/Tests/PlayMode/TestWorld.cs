@@ -47,6 +47,7 @@ namespace ProjectMeteor.Tests
         public bool InfiniteResourcesTogglePressed { get; set; }
         public bool InventoryPressed { get; set; }
         public bool ShiftHeld { get; set; }
+        public bool SandboxTogglePressed { get; set; }
     }
 
     /// <summary>

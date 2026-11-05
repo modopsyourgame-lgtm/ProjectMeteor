@@ -16,6 +16,8 @@
     errors     every [SMOKE] line has errors=0 exceptions=0, and the log has no *Exception line
     speed      the same command line goes to both variants: release must stay at multiplier 1 (applied=False, game time ~ real time),
                dev must apply the requested multiplier (applied=True, game time clearly faster than real time) - the positive control
+    sandbox    [SMOKE] sandbox line (9th phase F7 panel): release has no panel and refuses everything (ui=False opened=False spawned=0 cleared=0);
+               dev builds the panel, opens and closes it, spawns one spider ahead of the player and clears it (ui=True opened=True spawned=1 cleared=1)
   Exit code: 0 = every requested variant passed, 1 = a check failed, 2 = could not run (Unity busy, build failed, ...).
 
   The player build rewrites some tracked files (Meteor_URP.asset, DefaultVolumeProfile.asset,
@@ -130,6 +132,14 @@ function Test-PlayerLog([string]$name, [string]$logPath, $run) {
         else { $speedOk = $last.Applied -eq "False" -and $last.Mult -eq 1 -and $ratio -ge 0.5 -and $ratio -le 1.5 }
     }
     Add-Check $checks "speed" $speedOk ("{0}; last interval game/real = {1}" -f $(if ($speedLine) { $speedLine } else { "no [SMOKE] speed line" }), [math]::Round($ratio, 2))
+
+    $sandboxLine = $lines | Where-Object { $_ -match '^\[SMOKE\] sandbox ' } | Select-Object -First 1
+    $sandboxOk = $false
+    if ($sandboxLine) {
+        if ($name -eq "dev") { $sandboxOk = $sandboxLine -match 'ui=True opened=True spawned=1 cleared=1' }
+        else { $sandboxOk = $sandboxLine -match 'ui=False opened=False spawned=0 cleared=0' }
+    }
+    Add-Check $checks "sandbox" $sandboxOk $(if ($sandboxLine) { $sandboxLine } else { "no [SMOKE] sandbox line" })
     return $checks
 }
 

@@ -15,13 +15,16 @@ namespace ProjectMeteor
         GameManager gm;
         CelestialBody body;
         float health;
+        float? hitPointsOverride;   // 9차 2단계 샌드박스 소환분의 체력 (null = 설정 값). Configure 가 비운다.
         bool configured, ended;
         Collider hitCollider;
+        /// <summary>샌드박스(F7)가 만든 둥지(번식 스케줄에 등록되지 않는 표적 둥지). '소환물 모두 지우기'가 이 표식으로 자연 둥지와 가른다.</summary>
+        public bool SandboxSpawned { get; internal set; }
         public int StableId { get; private set; }
         public CelestialBody Body => body;
         public Vector3 LocalDirection { get; private set; }
         public float FootprintRadius => gm != null ? NonNegative(gm.Config.nest.footprintRadius) : 0;
-        public float MaxHealth => gm != null ? Mathf.Max(SurfaceNav.PositionEpsilon, NonNegative(gm.Config.nest.hitPoints)) : 0;
+        public float MaxHealth => gm != null ? Mathf.Max(SurfaceNav.PositionEpsilon, NonNegative(hitPointsOverride ?? gm.Config.nest.hitPoints)) : 0;
         public float Health => ended ? 0 : Mathf.Min(health, MaxHealth);
         public bool IsAlive => configured && !ended && Health > 0;
         public bool IsPresent => IsAlive && isActiveAndEnabled;
@@ -58,6 +61,7 @@ namespace ProjectMeteor
         public void Configure(GameManager manager, CelestialBody celestialBody, Vector3 localDirection, int stableId)
         {
             Remove(); IsDiscovered = false; gm = manager; body = celestialBody; StableId = stableId;
+            hitPointsOverride = null; SandboxSpawned = false;
             configured = gm != null && body is Planet; ended = !configured;
             if (!configured) return;
             LocalDirection = SurfaceNav.Unit(localDirection);
@@ -67,6 +71,12 @@ namespace ProjectMeteor
             hitCollider = GetComponent<Collider>(); health = MaxHealth;
             if (isActiveAndEnabled) Add();
             if (gm.Resources != null) gm.Resources.ClearDisc(body, transform.position, FootprintRadius);
+        }
+        /// <summary>이 둥지 하나만의 체력을 정한다(샌드박스 소환분, null = 설정 값). 새 최대치로 가득 채운다.</summary>
+        internal void ApplyOverrides(float? hitPoints)
+        {
+            hitPointsOverride = hitPoints;
+            health = MaxHealth;
         }
         void OnEnable() { if (configured && !ended) Add(); }
         void OnDisable() => Remove();
