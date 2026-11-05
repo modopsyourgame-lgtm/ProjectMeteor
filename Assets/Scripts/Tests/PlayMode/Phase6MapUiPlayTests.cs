@@ -157,7 +157,7 @@ namespace ProjectMeteor.Tests
                 }
             }
         }
-        IEnumerator Setup(bool bareEvents = false)
+        IEnumerator Setup(bool bareEvents = false, bool terrain = false)
         {
             if (bareEvents)
             {
@@ -166,7 +166,7 @@ namespace ProjectMeteor.Tests
                 Assert.IsNull(externalEvents.GetComponent<BaseInputModule>());
             }
             // 7차 5단계: 사용자 표식 개수 상한(기본 50)이 생겼다. 이 클래스의 밀집 표식 시험은 표식을 100개 이상 일부러 놓고 모두 남는지 보므로 상한을 올린 세계에서 돈다(시험이 보려는 것은 그대로).
-            world = TestWorld.Create(c => c.map.maxUserMarkers = 200, withPlayer: true, asteroids: true, withHeadquarters: true);
+            world = TestWorld.Create(c => c.map.maxUserMarkers = 200, withPlayer: true, asteroids: true, withHeadquarters: true, terrain: terrain);
             gm = world.Gm; gm.Planet.RotationSpeedDeg = 0;
             if (listenerObject != null) listenerObject.transform.SetParent(gm.transform, false);
             input = new FakeInput(); GameInput.Source = input; gm.CursorLockEnabled = false; gm.CursorControl = new FakeCursor();

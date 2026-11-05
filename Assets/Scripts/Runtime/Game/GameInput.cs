@@ -46,6 +46,7 @@ namespace ProjectMeteor
         bool ShiftHeld { get; } // 왼쪽/오른쪽 Shift: 반대 보관 영역으로 빠르게 이동
         bool MapPressed { get; } // M: 시간은 계속되는 3D 지도
         bool SandboxTogglePressed { get; } // F7 (누른 프레임): 9차 개발 도구 샌드박스 패널 (개발 도구가 컴파일된 빌드에서만 읽는다. FakeInput 도 같이 고친다)
+        bool SatelliteLaunchPressed { get; } // G (누른 프레임): 9차 3단계 우주선 건조소를 바라보며 위성 발사 (FakeInput 도 같이 고친다)
     }
 
     public static class GameInput
@@ -129,6 +130,7 @@ namespace ProjectMeteor
         public static bool ShiftHeld => Source.ShiftHeld;
         public static bool MapPressed => Source.MapPressed;
         public static bool SandboxTogglePressed => Source.SandboxTogglePressed;
+        public static bool SatelliteLaunchPressed => Source.SatelliteLaunchPressed;
     }
 
     /// <summary>Input System 패키지로 키보드/마우스를 직접 읽는다. (장치가 없으면 전부 0/false)</summary>
@@ -195,5 +197,6 @@ namespace ProjectMeteor
         public bool MapPressed => Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame;
         // 출시 빌드에서는 DevTools.CompiledIn 이 false 라 키를 읽지도 않는다
         public bool SandboxTogglePressed => DevTools.CompiledIn && Keyboard.current != null && Keyboard.current.f7Key.wasPressedThisFrame;
+        public bool SatelliteLaunchPressed => Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame;
     }
 }

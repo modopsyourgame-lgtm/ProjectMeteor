@@ -24,18 +24,23 @@ namespace ProjectMeteor
         public bool Focused { get; private set; }
         public string Value { get; private set; } = string.Empty;
         public int MaxLength { get; set; } = 10;
+        /// <summary>true 면 부호(+ -)와 쉼표(소수점으로 읽는다)도 받는다 (9차 3단계: 지도의 위도 · 경도 입력 칸). 기본은 숫자와 소수점만.</summary>
+        public bool AllowSign { get; set; }
         /// <summary>값이 바뀔 때(입력 · 지우기)</summary>
         public event Action Changed;
+        /// <summary>칸이 선택된 채 Enter 를 눌렀을 때 (선택은 이 뒤에 풀린다)</summary>
+        public event Action Submitted;
 
-        public static SandboxField Create(Transform parent, string name, float x, float y, float width, float height, string hint)
+        public static SandboxField Create(Transform parent, string name, float x, float y, float width, float height, string hint, int fontSize = 22)
         {
             RectTransform rt = UiKit.Panel(parent, name, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x, -y), new Vector2(width, height), IdleColor);
             var field = rt.gameObject.AddComponent<SandboxField>();
             field.background = rt.GetComponent<Image>();
             field.background.raycastTarget = true;
-            field.valueLabel = UiKit.Label(rt, "Value", 22, TextAnchor.MiddleLeft, Color.white, 10, 0, width - 20, height);
+            float pad = fontSize >= 20 ? 10f : 6f;
+            field.valueLabel = UiKit.Label(rt, "Value", fontSize, TextAnchor.MiddleLeft, Color.white, pad, 0, width - 2 * pad, height);
             field.valueLabel.supportRichText = false;
-            field.hintLabel = UiKit.Label(rt, "Hint", 20, TextAnchor.MiddleLeft, UiKit.Dim, 10, 0, width - 20, height);
+            field.hintLabel = UiKit.Label(rt, "Hint", Mathf.Max(10, fontSize - 2), TextAnchor.MiddleLeft, UiKit.Dim, pad, 0, width - 2 * pad, height);
             field.hintLabel.supportRichText = false;
             field.hintLabel.text = hint ?? string.Empty;
             field.Refresh();
@@ -51,10 +56,11 @@ namespace ProjectMeteor
             Refresh();
         }
 
-        /// <summary>문자 하나를 넣는다. 숫자와 소수점만 받고 길이 한계(기본 10)를 넘으면 무시한다. 시험도 이 길을 쓴다.</summary>
+        /// <summary>문자 하나를 넣는다. 숫자와 소수점(<see cref="AllowSign"/> 이면 + - , 도)만 받고 길이 한계(기본 10)를 넘으면 무시한다. 시험도 이 길을 쓴다.</summary>
         public void Type(char c)
         {
-            if (!((c >= '0' && c <= '9') || c == '.') || Value.Length >= MaxLength) return;
+            bool allowed = (c >= '0' && c <= '9') || c == '.' || AllowSign && (c == '-' || c == '+' || c == ',');
+            if (!allowed || Value.Length >= MaxLength) return;
             Value += c;
             Refresh();
             Changed?.Invoke();
@@ -71,6 +77,12 @@ namespace ProjectMeteor
         public void Focus()
         {
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(gameObject);
+        }
+
+        /// <summary>이 칸의 포커스를 푼다 (다른 것이 선택돼 있으면 건드리지 않는다)</summary>
+        public void Unfocus()
+        {
+            if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject == gameObject) EventSystem.current.SetSelectedGameObject(null);
         }
 
         public void OnPointerClick(PointerEventData eventData) => Focus();
@@ -94,6 +106,8 @@ namespace ProjectMeteor
         {
             Unsubscribe();
             Focused = false;
+            // 선택 상태가 EventSystem 에 남아 있으면 창을 다시 열었을 때 같은 칸을 눌러도 선택 이벤트가 오지 않는다
+            if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject == gameObject) EventSystem.current.SetSelectedGameObject(null);
         }
 
         void Subscribe()
@@ -134,6 +148,7 @@ namespace ProjectMeteor
                 else if (!keyboard.backspaceKey.isPressed) backspaceNext = -1f;
                 if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
                 {
+                    Submitted?.Invoke();
                     if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
                     return;
                 }

@@ -18,6 +18,8 @@
                dev must apply the requested multiplier (applied=True, game time clearly faster than real time) - the positive control
     sandbox    [SMOKE] sandbox line (9th phase F7 panel): release has no panel and refuses everything (ui=False opened=False spawned=0 cleared=0);
                dev builds the panel, opens and closes it, spawns one spider ahead of the player and clears it (ui=True opened=True spawned=1 cleared=1)
+    satellite  [SMOKE] satellite line (9th phase 3rd stage): both variants must have the satellite prefab in the catalog and the system built, the launch cost equal to the spaceship build cost, the map openable and a bad coordinate rejected
+               (prefab=True system=True max=3 cost=True map=True coordinates=True)
   Exit code: 0 = every requested variant passed, 1 = a check failed, 2 = could not run (Unity busy, build failed, ...).
 
   The player build rewrites some tracked files (Meteor_URP.asset, DefaultVolumeProfile.asset,
@@ -140,6 +142,10 @@ function Test-PlayerLog([string]$name, [string]$logPath, $run) {
         else { $sandboxOk = $sandboxLine -match 'ui=False opened=False spawned=0 cleared=0' }
     }
     Add-Check $checks "sandbox" $sandboxOk $(if ($sandboxLine) { $sandboxLine } else { "no [SMOKE] sandbox line" })
+    $satelliteLine = $lines | Where-Object { $_ -match '^\[SMOKE\] satellite ' } | Select-Object -First 1
+    $satelliteOk = $false
+    if ($satelliteLine) { $satelliteOk = $satelliteLine -match 'prefab=True system=True max=3 cost=True map=True coordinates=True' }
+    Add-Check $checks "satellite" $satelliteOk $(if ($satelliteLine) { $satelliteLine } else { "no [SMOKE] satellite line" })
     return $checks
 }
 

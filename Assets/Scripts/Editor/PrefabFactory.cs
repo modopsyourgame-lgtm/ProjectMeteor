@@ -44,6 +44,7 @@ namespace ProjectMeteor.EditorTools
             // 2차 8단계의 발사대 -> 3차 2단계의 우주선 건조소 (건물마다 프리팹 분리, 콜라이더는 갑판만) + 손으로 조종하는 우주선 (프리팹 1종, 건물이 아니다. 콜라이더 없음)
             catalog.launchPadPrefab = Save(ArtPrefabs.BuildLaunchPad(config.spaceship.shipyardDeckHeight), "LaunchPad");
             catalog.spaceshipPrefab = Save(ArtPrefabs.BuildSpaceship(m), "Spaceship");
+            catalog.satellitePrefab = Save(SatellitePrefabs.Build(m, config.satellite), "Satellite");   // 9차 3단계: 임시 기본 도형 위성
 
             // 2차 9단계: 송신기 · 수신기 (건물마다 프리팹 분리) + 연결선 재질
             catalog.transmitterPrefab = Save(ArtPrefabs.BuildTransmitter(), "Transmitter");

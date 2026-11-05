@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 40
+  schemaVersion: 41
   planet:
     radius: 6000
     gravity: 22
@@ -379,6 +379,33 @@ MonoBehaviour:
     rebuildRatio: 0.5
     repairReferenceTotal: 250
     repairReferenceWood: 100
+  satellite:
+    maxCount: 3
+    buildCost: 2713
+    buildWood: 1085
+    footprintRadius: 1500
+    orbits:
+    - altitude: 4000
+      periodSeconds: 1260
+      inclinationDeg: 80
+      ascendingNodeDeg: 0
+      startAngleDeg: 0
+    - altitude: 4000
+      periodSeconds: 1260
+      inclinationDeg: 55
+      ascendingNodeDeg: 120
+      startAngleDeg: 120
+    - altitude: 4000
+      periodSeconds: 1260
+      inclinationDeg: 30
+      ascendingNodeDeg: 240
+      startAngleDeg: 240
+    viewFovDegrees: 50
+    minFovDegrees: 8
+    maxFovDegrees: 60
+    zoomRatioPerStep: 0.8
+    panLimit: 1500
+    visualScale: 3
   transmission:
     maxDistance: 15000
     antennaHeight: 6
@@ -821,6 +848,10 @@ MonoBehaviour:
     strikePreviewHeight: 148
     radiationLinePixels: 3
     radiationColor: {r: 0.64, g: 1, b: 0.12, a: 1}
+    targetMarkerSize: 22
+    targetGhostAlpha: 0.45
+    strikeInputHeight: 28
+    strikeSmallButtonHeight: 32
     compassWidth: 640
     compassHeight: 20
     compassTop: 12

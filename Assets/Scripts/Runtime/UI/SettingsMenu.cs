@@ -10,7 +10,7 @@ namespace ProjectMeteor
         GameManager gm;
         Canvas canvas;
         Text flashLabel, shakeLabel;
-        Text planetGridLabel;
+        Text planetGridLabel, mapRotationLabel;
         float previousTimeScale;
         CursorLockMode previousLock;
         bool previousVisible;
@@ -21,6 +21,9 @@ namespace ProjectMeteor
         public Canvas Canvas => canvas;
         public Button CloseButton { get; private set; }
         public Button PlanetGridButton { get; private set; }
+        /// <summary>9차 3단계: 지도 끌기 회전 방향을 예전 쪽으로 되돌리는 토글 (출시 빌드에도 있고 PlayerPrefs 에 저장된다)</summary>
+        public Button MapRotationButton { get; private set; }
+        public const string MapRotationOffText = "지도 회전 반전   꺼짐", MapRotationOnText = "지도 회전 반전   켜짐";
         public void Init(GameManager manager, string prefix = EffectPreferences.DefaultPrefix)
         {
             gm = manager; Preferences = new EffectPreferences(gm.Config.accessibility, prefix);
@@ -80,6 +83,7 @@ namespace ProjectMeteor
             ShakeSlider.SetValueWithoutNotify(Preferences.Shake * 100);
             flashLabel.text = "섬광 세기  " + Mathf.RoundToInt(Preferences.Flash * 100) + "%";
             shakeLabel.text = "화면 진동 세기  " + Mathf.RoundToInt(Preferences.Shake * 100) + "%";
+            if (mapRotationLabel != null) mapRotationLabel.text = Preferences.MapRotationInverted ? MapRotationOnText : MapRotationOffText;
             if (PlanetGridButton != null)
             {
                 PlanetGridButton.gameObject.SetActive(DevTools.IsAvailable(gm.Config));
@@ -95,7 +99,7 @@ namespace ProjectMeteor
             scaler.referenceResolution = new Vector2(1920, 1080); scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight; scaler.matchWidthOrHeight = .5f;
             var veil = UiKit.Panel(canvas.transform, "Veil", Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, new Color(0, 0, 0, .7f));
             veil.anchorMax = Vector2.one; veil.offsetMax = Vector2.zero; veil.GetComponent<Image>().raycastTarget = true;
-            float height = DevTools.CompiledIn ? 400 : 340;
+            float height = DevTools.CompiledIn ? 454 : 390;
             var panel = UiKit.Panel(canvas.transform, "Settings", Vector2.one * .5f, Vector2.one * .5f, Vector2.zero, new Vector2(680, height), new Color(.02f, .05f, .09f, .98f));
             UiKit.Label(panel, "Title", 30, TextAnchor.MiddleLeft, UiKit.Accent, 30, 16, 620, 44).text = "설정";
             flashLabel = UiKit.Label(panel, "FlashLabel", 22, TextAnchor.MiddleLeft, UiKit.TextMain, 30, 78, 260, 40);
@@ -105,10 +109,19 @@ namespace ProjectMeteor
             FlashSlider.onValueChanged.AddListener(v => SetStrengths(v / 100, Preferences.Shake));
             ShakeSlider.onValueChanged.AddListener(v => SetStrengths(Preferences.Flash, v / 100));
             UiKit.Label(panel, "Hint", 18, TextAnchor.MiddleLeft, UiKit.Dim, 30, 210, 620, 32).text = "0%는 효과 끄기 · 변경 사항 자동 저장";
+            // 9차 3단계: 지도 끌기 회전 방향 반전 (기본 꺼짐 = 잡고 끄는 방향). 출시 빌드에도 보이고 저장된다.
+            var rotation = UiKit.Panel(panel, "MapRotationInverted", new Vector2(0, 1), new Vector2(0, 1),
+                new Vector2(30, -254), new Vector2(620, 44), new Color(.12f, .28f, .35f, 1));
+            var rotationBackground = rotation.GetComponent<Image>();
+            rotationBackground.raycastTarget = true;
+            MapRotationButton = rotation.gameObject.AddComponent<Button>();
+            MapRotationButton.targetGraphic = rotationBackground;
+            mapRotationLabel = UiKit.Label(rotation, "State", 22, TextAnchor.MiddleCenter, Color.white, 0, 0, 620, 44);
+            MapRotationButton.onClick.AddListener(() => { Preferences.SetMapRotationInverted(!Preferences.MapRotationInverted); Refresh(); });
             if (DevTools.CompiledIn)
             {
                 var grid = UiKit.Panel(panel, "DevelopmentPlanetGrid", new Vector2(0, 1), new Vector2(0, 1),
-                    new Vector2(30, -254), new Vector2(620, 44), new Color(.12f, .28f, .35f, 1));
+                    new Vector2(30, -308), new Vector2(620, 44), new Color(.12f, .28f, .35f, 1));
                 var background = grid.GetComponent<Image>();
                 background.raycastTarget = true;
                 PlanetGridButton = grid.gameObject.AddComponent<Button>();

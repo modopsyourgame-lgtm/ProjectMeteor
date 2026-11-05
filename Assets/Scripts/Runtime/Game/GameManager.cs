@@ -117,6 +117,8 @@ namespace ProjectMeteor
         public DefenseRangeView DefenseRanges { get; private set; }
         /// <summary>우주선 시스템 (3차 2단계, 실행 순서 -40): 건조소 E 로 건조 · 호출, 탑승 · 하차, 조종 입력, 카메라, 정리. 로켓 시스템(2차 8단계)을 대신한다</summary>
         public SpaceshipSystem Ships { get; private set; }
+        /// <summary>9차 3단계: 위성 발사 · 관리 (건조소를 바라보고 G). 위성은 핵 목표 지정을 돕는 파괴되지 않는 관측 위성이다</summary>
+        public SatelliteSystem Satellites { get; private set; }
         /// <summary>송전탑 근접 연결선 표시 (2차 6단계): 연결된 건물/송전탑 사이의 가는 발광 선. 간선 구성이 바뀔 때만 다시 놓는다</summary>
         public PylonLinkView PylonLinks { get; private set; }
         /// <summary>송신기-수신기 연결 평가와 짝짓기 (2차 9단계, 실행 순서 3): 짝지어진 쌍의 연결 상태를 매 프레임 두 안테나의 지금 월드 위치로 평가하고, 연결된 쌍이 바뀔 때만 전력망을 다시 푼다</summary>
@@ -306,6 +308,8 @@ namespace ProjectMeteor
             DefenseRanges = gameObject.AddComponent<DefenseRangeView>();
             DefenseRanges.Init(this);
             Ships.Init(this);
+            Satellites = gameObject.AddComponent<SatelliteSystem>();
+            Satellites.Init(this);
             Sim = gameObject.AddComponent<SimulationLoop>();
             Navigation = new SurfaceNavigation(this);
             Sim.Init(this);

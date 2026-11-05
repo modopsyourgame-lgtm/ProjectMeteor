@@ -37,6 +37,8 @@ namespace ProjectMeteor
         public GameObject launchPadPrefab;
         [Tooltip("3차 2단계 우주선 (Spaceship 컴포넌트, 아트 모델 Spaceship). 건조소에서 E 로 건조할 때 만든다 (1대). 건물이 아니다")]
         public GameObject spaceshipPrefab;
+        [Tooltip("9차 3단계 위성 (Satellite 컴포넌트, 임시 기본 도형 조합: 본체 + 태양 전지판 2장 + 안테나). 건조소에서 G 로 발사할 때 만든다 (최대 3기). 건물이 아니고 충돌체가 없다")]
+        public GameObject satellitePrefab;
         [Tooltip("2차 9단계 송신기. 건물마다 프리팹을 분리해 둔다 (임시 기본 도형 조합 + 레몬색 발광: 받침 + 상자 + 가는 기둥 + 가로 날개 + 꼭대기 구)")]
         public GameObject transmitterPrefab;
         [Tooltip("2차 9단계 수신기. 건물마다 프리팹을 분리해 둔다 (임시 기본 도형 조합 + 장밋빛 발광: 받침 + 기둥 + 위를 향한 납작한 원판 + 구 3개)")]

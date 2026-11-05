@@ -31,6 +31,12 @@ namespace ProjectMeteor
         readonly HudConfig cfg;
         readonly RectTransform root;
         readonly Text[] rows;
+        // 9차 3단계: 현재 천체 줄(0번) 오른쪽 끝에 같은 줄로 놓이는 플레이어 위도 · 경도 상자 (행성이 아니면 천체 이름). 새 줄 · 새 패널이 아니라 기존 줄 구조를 건드리지 않는다.
+        readonly Text coordinates;
+        float coordinatesWidth;
+        bool coordinatesShown, coordinatesHas, coordinatesNamed;
+        int coordinatesLatitude, coordinatesLongitude;
+        CelestialBody coordinatesBody;
 
         // 줄별 키 (바뀔 때만 문자열을 만든다)
         bool locationValid;
@@ -73,6 +79,13 @@ namespace ProjectMeteor
         public int VisibleRowCount => Mathf.Max(0, visibleRows);
 
         public string LocationContent => rows[RowLocation].text;
+
+        /// <summary>위도 · 경도 상자의 글자: 행성 위면 "위도 12.34°  경도 -56.78°", 다른 천체면 그 이름. 보이지 않을 때도 마지막 글자가 남아 있다.</summary>
+        public string CoordinatesContent => coordinates.text;
+        public bool CoordinatesShown => coordinatesShown;
+        public Text CoordinatesLabel => coordinates;
+        /// <summary>위도 · 경도 상자의 문자열을 새로 만든 횟수 (관찰용: 표시 단위 0.01도가 바뀔 때만 올라간다). 현재 천체 줄의 쓰기 횟수(<see cref="LocationWriteCount"/>)와 따로 센다.</summary>
+        public int CoordinateWriteCount { get; private set; }
         public string ZoneContent => rows[RowZone].text;
         public string DetectionContent => rows[RowDetection].text;
 
@@ -121,6 +134,9 @@ namespace ProjectMeteor
                     cfg.statusSidePadding * 0.5f, cfg.statusPadding + i * cfg.statusRowHeight, panelWidth - cfg.statusSidePadding, cfg.statusRowHeight);
                 rows[i].gameObject.SetActive(i < HudLayout.StatusFixedRows);
             }
+            coordinates = UiKit.Label(root, "StatusCoordinates", cfg.statusFontSize, TextAnchor.MiddleRight, UiKit.Accent,
+                cfg.statusSidePadding * 0.5f, cfg.statusPadding + RowLocation * cfg.statusRowHeight, panelWidth - cfg.statusSidePadding, cfg.statusRowHeight);
+            coordinates.gameObject.SetActive(false);
             ApplyVisibleRows(HudLayout.StatusFixedRows);
         }
 
@@ -133,10 +149,12 @@ namespace ProjectMeteor
             {
                 lastScale = scale;
                 for (int i = 0; i < rows.Length; i++) rowWidth[i] = rows[i].preferredWidth;
+                if (coordinatesShown) coordinatesWidth = coordinates.preferredWidth;
                 widthDirty = true;
             }
 
             RefreshLocation(pilotedShip);
+            RefreshCoordinates();
             RefreshZone();
             RefreshDetection();
             RefreshShields();
@@ -157,12 +175,72 @@ namespace ProjectMeteor
         {
             widthDirty = false;
             float widest = 0f;
-            for (int i = 0; i < visibleRows && i < rows.Length; i++) widest = Mathf.Max(widest, rowWidth[i]);
+            for (int i = 0; i < visibleRows && i < rows.Length; i++)
+            {
+                float needed = rowWidth[i];
+                // 0번 줄은 오른쪽 끝에 위도 · 경도 상자가 같이 앉는다: 두 글자와 그 사이 간격(좌우 여백 값)이 한 줄에 들어가야 한다
+                if (i == RowLocation && coordinatesShown) needed += coordinatesWidth + cfg.statusSidePadding;
+                widest = Mathf.Max(widest, needed);
+            }
             float width = HudLayout.StatusWidth(cfg, widest);
             if (Mathf.Abs(width - panelWidth) < 0.5f) return;
             panelWidth = width;
             root.sizeDelta = new Vector2(panelWidth, HudLayout.StatusHeight(cfg, visibleRows));
             for (int i = 0; i < rows.Length; i++) ((RectTransform)rows[i].transform).sizeDelta = new Vector2(panelWidth - cfg.statusSidePadding, cfg.statusRowHeight);
+            ((RectTransform)coordinates.transform).sizeDelta = new Vector2(panelWidth - cfg.statusSidePadding, cfg.statusRowHeight);
+        }
+
+        // ── 현재 천체 줄 오른쪽: 플레이어 위도 · 경도 (9차 3단계) ───────────────
+
+        /// <summary>
+        /// 플레이어(조종 중이면 우주선)가 행성 위에 있으면 위도 · 경도(핵 목표 미리보기와 같은 기준: <see cref="MapMath.LatitudeLongitude"/>), 다른 천체면 그 천체 이름, 플레이어가 없으면(죽음 · 게임 끝) 숨는다.
+        /// 화면에 보이는 100분의 1 도 정수가 바뀔 때만 문자열을 만든다 - 반올림 경계에서 깜박이지 않게 0.6 단위 히스테리시스(<see cref="HudText.StableCentiDegrees"/>)를 쓴다.
+        /// </summary>
+        void RefreshCoordinates()
+        {
+            Planet planet = gm.Planet;
+            bool show = false, onPlanet = false;
+            float latitude = 0f, longitude = 0f;
+            CelestialBody frame = null;
+            if (gm.TryGetMapObserver(out MapObserver observer) && observer.FrameBody != null)
+            {
+                show = true; frame = observer.FrameBody;
+                onPlanet = planet != null && frame == planet && CoordinateMath.TryBodyCoordinates(observer.Position, planet.CenterExact, planet.transform.rotation, planet.Axis, out latitude, out longitude);
+            }
+            if (!show)
+            {
+                if (coordinatesShown)
+                {
+                    coordinates.gameObject.SetActive(false);
+                    coordinatesShown = false; coordinatesHas = false; coordinatesBody = null; coordinatesWidth = 0f; widthDirty = true;
+                }
+                return;
+            }
+            if (onPlanet)
+            {
+                bool reuse = coordinatesHas && !coordinatesNamed;
+                int la = HudText.StableCentiDegrees(latitude, reuse, coordinatesLatitude, false);
+                int lo = HudText.StableCentiDegrees(longitude, reuse, coordinatesLongitude, true);
+                if (reuse && coordinatesShown && la == coordinatesLatitude && lo == coordinatesLongitude) return;
+                coordinatesHas = true; coordinatesNamed = false; coordinatesLatitude = la; coordinatesLongitude = lo;
+                WriteCoordinates(HudText.Coordinates(la, lo), UiKit.Accent);
+            }
+            else
+            {
+                if (coordinatesHas && coordinatesNamed && coordinatesShown && coordinatesBody == frame) return;
+                coordinatesHas = true; coordinatesNamed = true; coordinatesBody = frame;
+                WriteCoordinates(string.IsNullOrEmpty(frame.DisplayName) ? HudText.NoBodyName : frame.DisplayName, UiKit.Dim);
+            }
+        }
+
+        void WriteCoordinates(string text, Color color)
+        {
+            coordinates.text = text;
+            coordinates.color = color;
+            coordinatesWidth = coordinates.preferredWidth;
+            if (!coordinatesShown) { coordinates.gameObject.SetActive(true); coordinatesShown = true; }
+            widthDirty = true;
+            CoordinateWriteCount++;
         }
 
         // ── 1줄: 현재 있는 천체 ─────────────────────────────────

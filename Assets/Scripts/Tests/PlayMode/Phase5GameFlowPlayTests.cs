@@ -266,7 +266,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(1, Building.All.Count); Assert.AreEqual(ringNests, Nest.Active.Count);
             Assert.AreEqual(new ResourceCost(250, 434), gm.Wallet.Balance);
             Assert.AreEqual(seed == 0 ? 0 : 20240131 + seed, gm.Config.wave.randomSeed, "seed 0 retains the actual nondeterministic default meteor seed; other seeds fix it");
-            Assert.AreEqual(40, gm.Config.schemaVersion);
+            Assert.AreEqual(41, gm.Config.schemaVersion);
             Assert.AreEqual(600f, gm.Config.invasion.firstInvasionSeconds);
             Assert.AreEqual(120f, gm.Config.invasion.checkInterval);
             Assert.AreEqual(30, gm.Inventory.StorageCount); Assert.AreEqual(9, gm.Inventory.HotbarCount);

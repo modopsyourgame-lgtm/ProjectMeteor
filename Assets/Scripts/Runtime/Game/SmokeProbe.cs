@@ -20,7 +20,7 @@ namespace ProjectMeteor
         static int errors, exceptions;
         float startReal, nextReport = Period;
         int speedIndex = 3;
-        bool speedTried, speedApplied, sandboxTried;
+        bool speedTried, speedApplied, sandboxTried, satelliteTried;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Bootstrap()
@@ -66,6 +66,29 @@ namespace ProjectMeteor
             Debug.Log("[SMOKE] sandbox ui=" + ui + " opened=" + opened + " spawned=" + spawned + " cleared=" + cleared);
         }
 
+        /// <summary>
+        /// 9차 3단계: 위성과 좌표 입력이 실제 플레이어에서 살아 있는지 한 번 해 본다. 핵심은 카탈로그의 위성 프리팹이 빌드에 실렸는가(prefab)와 위성 시스템이 만들어졌는가(system) -
+        /// 위성 발사 비용이 우주선 건조 비용과 같은가(cost), 지도를 열고 목표 지정에서 잘못된 좌표를 거부하는가(coordinates)도 본다. 출시 · 개발 빌드 모두 같은 값이어야 한다 (위성은 개발 도구가 아니다).
+        /// </summary>
+        static void ProbeSatellite(GameManager gm)
+        {
+            bool prefab = gm.Catalog != null && gm.Catalog.satellitePrefab != null;
+            bool system = gm.Satellites != null;
+            int max = system ? gm.Satellites.MaxCount : 0;
+            bool cost = system && gm.Ships != null && gm.Satellites.LaunchCost == gm.Ships.BuildCost;
+            bool mapOpened = false, coordinatesRejected = false;
+            if (gm.MapUi != null && !gm.MapUi.Failed)
+            {
+                gm.MapUi.Open(); mapOpened = gm.MapUi.IsOpen;
+                if (mapOpened)
+                {
+                    gm.MapUi.ToggleStrike();
+                    coordinatesRejected = !gm.MapUi.SubmitCoordinates("abc", "0") && gm.MapUi.StrikeInfo == CoordinateMath.LatitudeRangeMessage;
+                    gm.MapUi.Close();
+                }
+            }
+            Debug.Log("[SMOKE] satellite prefab=" + prefab + " system=" + system + " max=" + max + " cost=" + cost + " map=" + mapOpened + " coordinates=" + coordinatesRejected);
+        }
         static void Count(string condition, string stackTrace, LogType type)
         {
             if (type == LogType.Exception) Interlocked.Increment(ref exceptions);
@@ -87,6 +110,11 @@ namespace ProjectMeteor
             {
                 sandboxTried = true;
                 ProbeSandbox(gm);
+            }
+            if (!satelliteTried && gm != null && gm.Sim != null && gm.Player != null && elapsed > 7f)
+            {
+                satelliteTried = true;
+                ProbeSatellite(gm);
             }
             if (elapsed < nextReport) return;
             nextReport += Period;

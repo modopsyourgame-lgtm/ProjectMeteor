@@ -59,7 +59,9 @@ namespace ProjectMeteor
 
         Canvas canvas;
         HudCanvasScaler hudScaler;
-        Text resourceText, powerText, waveText, lifeText, cameraText, targetText, promptText, toastText, menuText;
+        Text resourceText, powerText, waveText, lifeText, cameraText, targetText, promptText, toastText, menuText, satelliteHint;
+        int satelliteHintCount = -1, satelliteHintMax = -1, satelliteHintAffordable = -1;
+        ResourceCost satelliteHintCost;
         Text gameOverTitle, gameOverBody;
         RectTransform lifeFill;
         RectTransform lifePanel, lifeBarBackground;
@@ -356,6 +358,9 @@ namespace ProjectMeteor
             targetPanel = tp.gameObject;
             targetPanelRect = tp;
             targetText = UiKit.Label(tp, "TargetText", 21, TextAnchor.UpperLeft, UiKit.TextMain, 16, 10, 440, 118);
+            // 9차 3단계: 우주선 건조소를 바라볼 때만 켜지는 위성 발사 안내 줄 (건조소 패널의 기존 글자 TargetText 는 그대로 두고 따로 둔다)
+            satelliteHint = UiKit.Label(tp, "SatelliteHint", 19, TextAnchor.UpperLeft, UiKit.Accent, 16, 92, 440, 56);
+            satelliteHint.gameObject.SetActive(false);
 
             // 하단 중앙: 상호작용 안내 / 알림
             UiBox promptBox = HudLayout.Prompt, toastBox = HudLayout.Toast;
@@ -681,6 +686,7 @@ namespace ProjectMeteor
             Building b = interactor != null && !piloting ? interactor.AimedBuilding : null; // 조종 중에는 조준 건물 정보를 가린다 (십자선도 숨는다)
             if (targetPanel.activeSelf != (b != null)) targetPanel.SetActive(b != null);
             if (b == null) return;
+            RefreshSatelliteHint(b);
 
             PowerGrid g = b.Grid;
             if (!legacyTargetRefresh)
@@ -826,6 +832,33 @@ namespace ProjectMeteor
                 return;
             }
             targetText.text = title + hp + "\n" + grid + "\n" + wires;
+        }
+
+        /// <summary>건조소 조준 패널의 위성 발사 안내 글자 (보이지 않으면 빈 문자열)</summary>
+        public string SatelliteHintContent => satelliteHint != null && satelliteHint.gameObject.activeInHierarchy ? satelliteHint.text : string.Empty;
+
+        /// <summary>
+        /// 위성 발사 안내 (9차 3단계, 순수 함수): 최대 전에는 "[G] 위성 발사 (n/3)  비용 ..." (자원이 모자라면 비용이 경고색), 최대면 "위성 3/3기 발사됨 (최대)".
+        /// </summary>
+        public static string SatelliteHintText(int count, int max, ResourceCost cost, bool affordable, string warningHex)
+        {
+            if (count >= max) return "위성 " + count + "/" + max + "기 발사됨 (최대)";
+            string price = affordable ? cost.ToString() : "<color=#" + warningHex + ">" + cost + "</color>";
+            return "[G] 위성 발사 (" + count + "/" + max + ")  비용 " + price;
+        }
+
+        /// <summary>건조소를 바라볼 때만 안내 줄을 켠다. 개수 · 한도 · 비용 · 살 수 있는지가 바뀔 때만 글자를 다시 만든다.</summary>
+        void RefreshSatelliteHint(Building b)
+        {
+            SatelliteSystem satellites = gm.Satellites;
+            bool show = b is LaunchPad && !b.IsDestroyed && satellites != null && satellites.MaxCount > 0;
+            if (satelliteHint.gameObject.activeSelf != show) satelliteHint.gameObject.SetActive(show);
+            if (!show) return;
+            int count = satellites.Count, max = satellites.MaxCount, affordable = gm.Wallet.CanAfford(satellites.LaunchCost) ? 1 : 0;
+            ResourceCost cost = satellites.LaunchCost;
+            if (count == satelliteHintCount && max == satelliteHintMax && affordable == satelliteHintAffordable && cost == satelliteHintCost) return;
+            satelliteHintCount = count; satelliteHintMax = max; satelliteHintAffordable = affordable; satelliteHintCost = cost;
+            satelliteHint.text = SatelliteHintText(count, max, cost, affordable == 1, warnHex);
         }
 
         // 표시하지 않는 값은 키에 넣지 않는다. 이름이 문자열을 생성하는 추출기(DisplayName)도 여기서는 종류 · 레벨만 읽는다.

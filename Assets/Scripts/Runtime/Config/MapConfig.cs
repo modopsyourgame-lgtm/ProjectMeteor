@@ -20,6 +20,10 @@ namespace ProjectMeteor
         [Min(0)] public float orbitLinePixels = 1f;
         [Min(1)] public float strikeButtonHeight = 40f, strikePreviewHeight = 148f, radiationLinePixels = 3f;
         public Color radiationColor = new Color(.64f, 1f, .12f);
+        [Tooltip("핵 목표 마커 한 변 (px, 9차 3단계). 다른 핀(iconSize 12)보다 크게 둬서 겹쳐도 읽힌다")] [Min(1)] public float targetMarkerSize = 22f;
+        [Tooltip("목표가 지구 뒷면일 때 마커의 투명도 (0~1)")] [Range(0f, 1f)] public float targetGhostAlpha = .45f;
+        [Tooltip("핵 조준 패널의 좌표 입력 칸 높이 (px)")] [Min(1)] public float strikeInputHeight = 28f;
+        [Tooltip("핵 조준 패널의 작은 버튼(좌표 미리보기 · 위성 · 지구본) 높이 (px)")] [Min(1)] public float strikeSmallButtonHeight = 32f;
         [Min(1)] public float compassWidth = 640f, compassHeight = 20f;
         [Min(0)] public float compassTop = 12f;
         [Min(1)] public int compassFontSize = 16, compassMarkerFontSize = 13;

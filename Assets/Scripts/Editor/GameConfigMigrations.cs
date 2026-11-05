@@ -300,6 +300,12 @@ namespace ProjectMeteor.EditorTools
                 if (c.nest != null && SameValues(c.nest.groupSizes, new[] { 2, 2, 2, 2 }))
                     c.nest.groupSizes[0] = 1;
             }),
+            new Step(41, "9차 3단계: 위성(satellite 그룹: 비용 2713/1085 · 최대 3기 · 궤도 3개 · 반경 1,500m) + 지도 핵 조준 입력 칸 · 목표 마커 크기", c =>
+            {
+                // 새 그룹은 필드 초기값으로 만든다. 이미 있는 그룹(사용자가 값을 둔 것 포함)은 그대로 둔다.
+                if (c.satellite == null) c.satellite = new SatelliteConfig();
+                if (c.map == null) c.map = new MapConfig();   // 새 필드(targetMarkerSize · targetGhostAlpha · strikeInputHeight · strikeSmallButtonHeight)는 필드 초기값이 채운다
+            }),
         };
 
         static bool SameValues<T>(T[] actual, T[] expected)

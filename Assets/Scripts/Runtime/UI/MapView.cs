@@ -37,6 +37,9 @@ namespace ProjectMeteor
         readonly MapStrikePanel strikePanel;
         readonly MapRadiationLayer radiation;
         readonly Pin targetPin;
+        Image targetCenter;
+        bool targetFront = true;
+        const string TargetLabelFront = "핵 목표", TargetLabelBack = "핵 목표 (뒷면)";
         readonly Material radiationMaterial;
         Camera maskedCamera;
         bool originalMapBit, open, disposed, cameraOriented, warning;
@@ -61,6 +64,38 @@ namespace ProjectMeteor
         public int HeaderWriteCount { get; private set; } = 1;
         public RectTransform PlayerIcon => player.Icon;
         public RectTransform PlayerFacing { get; }
+        /// <summary>핵 목표 마커 (UI 핀 아이콘, 시험과 안내가 읽는다). 항상 다른 핀 위에 그려진다</summary>
+        public RectTransform TargetIcon => targetPin != null ? targetPin.Icon : null;
+        public Transform TargetAnchor => targetPin != null ? targetPin.Anchor : null;
+        public string TargetLabelText => targetPin != null && targetPin.Label != null ? targetPin.Label.text : string.Empty;
+        /// <summary>목표가 지구 앞면에 있는가 (false 면 옅은 '(뒷면)' 표시)</summary>
+        public bool TargetOnNearSide => targetFront;
+
+        // ── 핵 조준 패널의 입력 (9차 3단계) ─────────────────────────
+        public SandboxField LatitudeField => strikePanel.LatitudeField;
+        public SandboxField LongitudeField => strikePanel.LongitudeField;
+        public Button CoordinateButton => strikePanel.CoordinateButton;
+        public Button GlobeButton => strikePanel.GlobeButton;
+        public Button SatelliteButton(int index) => index >= 0 && index < strikePanel.SatelliteButtons.Length ? strikePanel.SatelliteButtons[index] : null;
+        public RectTransform StrikeOrders => (RectTransform)strikePanel.StrikeRect;
+        /// <summary>좌표 입력 칸에 포커스가 있는가 (첫 Esc 가 칸 포커스부터 푸는 데 쓴다)</summary>
+        public bool CoordinateFieldFocused => strikePanel.FieldFocused;
+        public void ClearCoordinateFocus() => strikePanel.ClearFocus();
+
+        // ── 위성 시점 (지도 창의 하위 모드) ─────────────────────────
+        SatelliteView satellite;
+        bool satelliteApplied;
+        const string SatelliteHelp = "위성 시점  ·  드래그: 시야 이동  ·  휠: 확대  ·  좌클릭: 핵 목표 선택(위성 아래 반경 안)  ·  우클릭: 지정 취소";
+        const string WarningSatelliteHelp = "핵 발사 경보  /  " + SatelliteHelp;
+        public bool SatelliteMode => satellite != null && satellite.Active;
+        public int SatelliteIndex => SatelliteMode ? satellite.Current.Slot : -1;
+        public Camera SatelliteCamera => satellite != null ? satellite.Camera : null;
+        public RenderTexture SatelliteTexture => satellite != null ? satellite.Texture : null;
+        public SatelliteRing SatelliteFootprint => satellite != null ? satellite.Ring : null;
+        public RectTransform SatelliteTargetIcon => satellite != null ? satellite.Marker : null;
+        public float SatelliteFov => satellite != null ? satellite.Fov : 0f;
+        public Vector2 SatellitePan => satellite != null ? satellite.Pan : Vector2.zero;
+        public RawImage ViewportImage => image;
         public Button StrikeModeButton => strikePanel.ActionButton;
         public Button StrikeConfirmButton => strikePanel.ConfirmButton;
         public Transform BodyVisual(CelestialBody body) { for (int i = 0; i < bodies.Count; i++) if (bodies[i].Body == body) return bodies[i].Visual; return null; }
@@ -119,7 +154,7 @@ namespace ProjectMeteor
                 int size = Mathf.Max(1, cfg.renderTextureSize);
                 Texture = new RenderTexture(size, size, 24) { name = "Map render target" }; Texture.Create();
                 Camera.targetTexture = Texture; Camera.enabled = false; image.texture = Texture;
-                targetPin = CreatePin("Nuclear target", UiKit.Warn, false); targetPin.Label.text = "핵 목표";
+                targetPin = CreatePin("Nuclear target", UiKit.Warn, false); StyleTargetPin();
                 ShowPin(targetPin, false);
                 player = CreatePin("Player", UiKit.Good, false); player.Prefix = "현재 위치";
                 PlayerFacing = UiKit.Rect(player.Icon,"Facing",new Vector2(.5f,.5f),new Vector2(.5f,.5f),Vector2.zero,Vector2.one*cfg.iconSize*2);
@@ -157,7 +192,43 @@ namespace ProjectMeteor
             var pin = new Pin { Anchor = anchor.transform, Icon = icon, Label = label };
             if (listed) pin.ListLabel = UiKit.Label(listContent, name, cfg.compassMarkerFontSize, TextAnchor.MiddleLeft, color,
                 0, 0, cfg.listWidth, cfg.padding * 2);
+            RaiseTargetPin();
             return pin;
+        }
+
+        // ── 핵 목표 마커 (9차 3단계) ─────────────────────────────
+        // 원인(화소로 확인): 목표 핀은 생성자에서 가장 먼저 만든 핀이라 UGUI 가 모든 핀 · 글자의 아래에 그렸다. 지도를 처음 열면 시야 가운데가 기지(플레이어 · 본부 · 건물 핀이 모인 곳)라서
+        // 기지 쪽을 목표로 고르면 목표 핀이 그 핀들에 완전히 가려졌다(시험: 기지에서 벗어난 곳은 아이콘 화소 132~137, 기지 위는 0). 각도 의존 논리는 없었다.
+        // 고침: 핀이 새로 생길 때마다 목표 핀을 맨 위로 올리고(RaiseTargetPin), 더 크고(22px) 테두리 · 가운데 점이 있는 모양으로 만들고, 지구 뒷면이면 숨기지 않고 옅게 '(뒷면)'으로 보인다.
+        void StyleTargetPin()
+        {
+            float size = Mathf.Max(cfg.iconSize, cfg.targetMarkerSize);
+            targetPin.Icon.sizeDelta = Vector2.one * size;
+            var outline = targetPin.Icon.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0f, 0f, 0f, .95f); outline.effectDistance = new Vector2(2f, -2f); outline.useGraphicAlpha = true;
+            targetCenter = UiKit.Panel(targetPin.Icon, "Center", new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, Vector2.one * Mathf.Max(2f, Mathf.Round(size * .36f)), Color.white).GetComponent<Image>();
+            // 글자는 아이콘 오른쪽 위로 올려 놓는다: 같은 줄(아이콘 오른쪽)에 놓이는 플레이어 · 본부 핀의 글자와 겹쳐 뭉개지지 않게 한다 (기지 위를 목표로 고른 화면에서 확인)
+            targetPin.Label.rectTransform.anchoredPosition = new Vector2(size, cfg.mapLabelHeight);
+            targetPin.Label.text = TargetLabelFront;
+            targetFront = true;
+        }
+        void RaiseTargetPin()
+        {
+            if (targetPin == null || targetPin.Icon == null) return;
+            Transform parent = targetPin.Icon.parent;
+            if (parent != null && targetPin.Icon.GetSiblingIndex() != parent.childCount - 1) targetPin.Icon.SetAsLastSibling();
+        }
+        /// <summary>목표가 지구 앞면이면 또렷하게, 뒷면이면 옅게 + '(뒷면)'. 바뀔 때만 글자 · 색을 쓴다.</summary>
+        void ApplyTargetFacing(bool front)
+        {
+            if (front == targetFront) return;
+            targetFront = front;
+            float alpha = front ? 1f : Mathf.Clamp01(cfg.targetGhostAlpha);
+            Color color = UiKit.Warn; color.a = alpha;
+            targetPin.Icon.GetComponent<Image>().color = color;
+            if (targetCenter != null) targetCenter.color = new Color(1f, 1f, 1f, alpha);
+            targetPin.Label.color = color;
+            targetPin.Label.text = front ? TargetLabelFront : TargetLabelBack;
         }
         void Layout()
         {
@@ -188,9 +259,63 @@ namespace ProjectMeteor
             if (maskedCamera != null) maskedCamera.cullingMask = originalMapBit ? maskedCamera.cullingMask | layerBit : maskedCamera.cullingMask & ~layerBit;
             maskedCamera = null;
         }
+        /// <summary>이 위성의 시점으로 바꾼다: 뷰포트(지구본 자리)에 위성 카메라 화면이 뜨고 지구본 핀은 숨는다. 지도가 열려 있을 때만.</summary>
+        public bool EnterSatellite(Satellite target)
+        {
+            if (!IsAlive || !open || target == null) return false;
+            if (satellite == null) satellite = new SatelliteView(gm, cfg, image.rectTransform, Canvas);
+            if (!satellite.Enter(target)) return false;
+            image.texture = satellite.Texture;
+            Camera.enabled = false;   // 지구본 카메라는 쉰다
+            HideGlobePins();
+            Refresh();
+            return true;
+        }
+
+        /// <summary>지구본으로 돌아간다 (위성 시점이 아니면 아무 일도 없다)</summary>
+        public void ExitSatellite()
+        {
+            if (satellite == null || !satellite.Active) return;
+            satellite.Exit();
+            if (!disposed && image != null && Texture != null) image.texture = Texture;
+            if (!disposed && Camera != null) Camera.enabled = open && IsAlive;
+            if (!disposed && IsAlive && open) Refresh();
+        }
+
+        /// <summary>위성 시점에서 화면 점이 어느 지표 점인가 (위성 아래 반경 안인지 포함). 뷰포트 밖이면 지표가 아님으로 본다.</summary>
+        public SatellitePick PickFromSatellite(Vector2 screen, out Vector3 local, out double distance)
+        {
+            local = Vector3.up; distance = double.NaN;
+            if (!SatelliteMode || !ViewportPoint(screen, out Vector2 viewport)) return SatellitePick.NotSurface;
+            return satellite.Pick(viewport, out local, out distance);
+        }
+
+        /// <summary>지구본의 보는 방향을 천체의 한 점(로컬 방향)이 정면에 오게 돌린다 (좌표 입력 · 위성 선택 뒤에 목표를 곧바로 보여 준다). 위성 시점이거나 닫혀 있으면 아무 일도 없다.</summary>
+        public void CenterOn(CelestialBody body, Vector3 local)
+        {
+            if (!IsAlive || SatelliteMode || body == null || !(local.sqrMagnitude > 1e-12f)) return;
+            Transform visual = BodyVisual(body); if (visual == null) return;
+            Vector3 toward = (body.transform.rotation * local.normalized);
+            Vector3 point = visual.position + toward * (float)(body.Radius / gm.Planet.Radius);
+            if (point.sqrMagnitude < 1e-8f) return;
+            viewDirection = point.normalized;
+            if (open) Refresh();
+        }
+
+        void HideGlobePins()
+        {
+            ShowPin(player, false);
+            ShowPin(targetPin, false);
+            for (int i = 0; i < users.Count; i++) ShowPin(users[i], false);
+            for (int i = 0; i < buildings.Count; i++) ShowPin(buildings[i], false);
+            for (int i = 0; i < nests.Count; i++) if (nests[i].Icon != null && nests[i].Icon.gameObject.activeSelf) nests[i].Icon.gameObject.SetActive(false);
+            for (int i = 0; i < bodies.Count; i++) if (bodies[i].Badge != null && bodies[i].Badge.gameObject.activeSelf) bodies[i].Badge.gameObject.SetActive(false);
+        }
+
         public void SetOpen(bool value)
         {
             if (disposed) return;
+            if (!value) ExitSatellite();
             open = value;
             if (veil != null) veil.gameObject.SetActive(value);
             if (Camera != null) Camera.enabled = value && IsAlive;
@@ -205,11 +330,19 @@ namespace ProjectMeteor
             bool noticeShown=notice!=null&&Time.unscaledTime<noticeUntil;
             if(!noticeShown) notice=null;
             bool choosing = owner.StrikeMode != MapStrikeMode.Off;
-            if(alarm!=warning||choosing!=targeting||noticeShown!=noticeApplied||noticeShown&&hint.text!=notice)
+            bool inSatellite = SatelliteMode;
+            if(alarm!=warning||choosing!=targeting||inSatellite!=satelliteApplied||noticeShown!=noticeApplied||noticeShown&&hint.text!=notice)
             {
-                warning=alarm; targeting=choosing; noticeApplied=noticeShown;
-                hint.text=noticeShown?notice:choosing?(alarm?WarningStrikeHelp:StrikeHelp):(alarm?WarningHelp:Help);
+                warning=alarm; targeting=choosing; satelliteApplied=inSatellite; noticeApplied=noticeShown;
+                hint.text=noticeShown?notice:inSatellite?(alarm?WarningSatelliteHelp:SatelliteHelp):choosing?(alarm?WarningStrikeHelp:StrikeHelp):(alarm?WarningHelp:Help);
                 hint.color=noticeShown?UiKit.Accent:alarm?UiKit.Warn:UiKit.TextMain; HeaderWriteCount++;
+            }
+            if (inSatellite)
+            {
+                // 위성 시점: 지구본 모형 · 핀 갱신은 건너뛴다 (지구본 카메라는 쉰다). 위성 카메라 · 반경 고리 · 목표 마커만 갱신한다.
+                HideGlobePins();
+                satellite.Refresh(owner);
+                return;
             }
             DVec3 origin = gm.Planet.CenterExact; double unit = gm.Planet.Radius;
             radius = 1;
@@ -266,10 +399,16 @@ namespace ProjectMeteor
                 RefreshPins(observer, origin, unit);
             }
             else { PlaceCamera(); ShowPin(player, false); }
-            bool selected = owner.StrikeBody != null;
-            if (selected) targetPin.Anchor.position = MapMath.ToMap(MapMath.SurfacePoint(owner.StrikeBody.CenterExact,
-                owner.StrikeBody.transform.rotation, owner.StrikeBody.Radius, owner.StrikeDirection), origin, Quaternion.identity, unit);
-            ShowPin(targetPin, selected && Visible(owner.StrikeBody, targetPin.Anchor.position));
+            bool selected = owner.StrikeBody != null, nearSide = false;
+            if (selected)
+            {
+                targetPin.Anchor.position = MapMath.ToMap(MapMath.SurfacePoint(owner.StrikeBody.CenterExact,
+                    owner.StrikeBody.transform.rotation, owner.StrikeBody.Radius, owner.StrikeDirection), origin, Quaternion.identity, unit);
+                nearSide = Visible(owner.StrikeBody, targetPin.Anchor.position);
+            }
+            ShowPin(targetPin, selected);   // 뒷면이어도 보인다(옅게): 모든 각도에서 목표가 어디인지 알 수 있다
+            if (selected) ApplyTargetFacing(nearSide);
+            RaiseTargetPin();
             radiation.Refresh(gm, this, gm.MapMarkers.Entries.Count);
             for(int i=0;i<bodies.Count;i++) if(bodies[i].Badge!=null&&bodies[i].Body!=null&&bodies[i].Body.isActiveAndEnabled)
             {
@@ -395,13 +534,17 @@ namespace ProjectMeteor
         public void Rotate(Vector2 delta)
         {
             if (!IsAlive) return;
-            Quaternion yaw = Quaternion.AngleAxis(-delta.x * cfg.dragDegreesPerPixel, Camera.transform.up);
-            Quaternion pitch = Quaternion.AngleAxis(delta.y * cfg.dragDegreesPerPixel, Camera.transform.right);
+            if (SatelliteMode) { satellite.PanBy(delta); Refresh(); return; }   // 위성 시점: 끌기 = 보는 점 옮기기
+            // 9차 3단계: 기본은 '잡고 끄는' 느낌 - 끄는 쪽으로 지구 표면이 따라온다(오른쪽으로 끌면 표면이 오른쪽, 위로 끌면 위). 예전 방향(카메라가 커서를 따라 도는 쪽)은 F10 '지도 회전 반전'이다.
+            float direction = gm.Settings != null && gm.Settings.Preferences != null && gm.Settings.Preferences.MapRotationInverted ? -1f : 1f;
+            Quaternion yaw = Quaternion.AngleAxis(direction * delta.x * cfg.dragDegreesPerPixel, Camera.transform.up);
+            Quaternion pitch = Quaternion.AngleAxis(-direction * delta.y * cfg.dragDegreesPerPixel, Camera.transform.right);
             viewDirection = (pitch * yaw * viewDirection).normalized; viewUp = (pitch * yaw * Camera.transform.up).normalized; Refresh();
         }
         public void Zoom(float wheel)
         {
-            zoom = Mathf.Clamp(zoom - wheel * cfg.zoomStep, Mathf.Max(.001f, cfg.minZoom), Mathf.Max(.001f, cfg.maxZoom)); Refresh();
+            if (SatelliteMode) { satellite.ZoomBy(wheel); Refresh(); return; }   // 위성 시점: 휠 = 시야각(확대)
+            zoom =Mathf.Clamp(zoom - wheel * cfg.zoomStep, Mathf.Max(.001f, cfg.minZoom), Mathf.Max(.001f, cfg.maxZoom)); Refresh();
         }
         bool ViewportPoint(Vector2 screen, out Vector2 viewport)
         {
@@ -460,6 +603,7 @@ namespace ProjectMeteor
         public void Dispose()
         {
             if (disposed) return; disposed = true; RestoreMainCamera();
+            if (satellite != null) { satellite.Dispose(); satellite = null; }
             if (world != null) world.SetActive(false);
             if (Camera != null) { Camera.enabled = false; Camera.targetTexture = null; }
             if (image != null) image.texture = null;

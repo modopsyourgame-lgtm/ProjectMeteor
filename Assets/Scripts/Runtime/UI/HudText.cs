@@ -34,6 +34,49 @@ namespace ProjectMeteor
             return "현재 천체  " + (string.IsNullOrEmpty(bodyName) ? NoBodyName : bodyName);
         }
 
+        // ── 플레이어 위도 · 경도 (9차 3단계) ─────────────────────
+
+        /// <summary>도(실수)를 100분의 1 도 정수로 (반올림, 음수 포함). 위도 · 경도 칸의 키이자 문구의 입력이다.</summary>
+        public static int CentiDegrees(double degrees)
+        {
+            return (int)Math.Floor(degrees * 100.0 + 0.5);
+        }
+
+        /// <summary>
+        /// 이전에 보인 값(previous, 100분의 1 도)이 있으면 새 값이 그 값에서 0.6 단위(100분의 1 도) 이상 벗어났을 때만 새 정수를 돌려주고 아니면 이전 값을 그대로 준다.
+        /// 반올림 경계(예: 12.345도)에서 걷다 서다 해도 글자가 깜박이며 매 프레임 다시 쓰이지 않게 하는 히스테리시스다. wrap360 이면 경도처럼 360도(36,000 단위) 주기로 거리를 잰다.
+        /// </summary>
+        public static int StableCentiDegrees(double degrees, bool hasPrevious, int previous, bool wrap360)
+        {
+            double scaled = degrees * 100.0;
+            if (hasPrevious)
+            {
+                double difference = scaled - previous;
+                if (wrap360)
+                {
+                    difference %= 36000.0;
+                    if (difference > 18000.0) difference -= 36000.0;
+                    else if (difference < -18000.0) difference += 36000.0;
+                }
+                if (Math.Abs(difference) < 0.6) return previous;
+            }
+            return (int)Math.Floor(scaled + 0.5);
+        }
+
+        /// <summary>플레이어 위치 줄. 예: "위도 12.34°  경도 -56.78°" (소수 둘째 자리, 핵 목표 미리보기와 같다). 정수 입력만 받는다 - -0.00 은 만들어지지 않는다.</summary>
+        public static string Coordinates(int latitudeCenti, int longitudeCenti)
+        {
+            return "위도 " + Centi(latitudeCenti) + "°  경도 " + Centi(longitudeCenti) + "°";
+        }
+
+        static string Centi(int value)
+        {
+            long v = value;
+            string sign = v < 0 ? "-" : string.Empty;
+            if (v < 0) v = -v;
+            return sign + (v / 100).ToString(Inv) + "." + (v % 100).ToString("00", Inv);
+        }
+
         /// <summary>
         /// 초(또는 배율)를 10분의 1 정수로 (반올림, 음수는 0). 5차 1단계부터 웨이브 패널의 착탄 줄은 <see cref="ImpactEta.DisplayValue"/> 의 키를 쓰고, 이 함수는 '실제 배속' 의 10분의 1 키에 쓴다.
         /// 입력이 NaN · 무한대면 정의되지 않은 캐스트가 되므로 호출하는 쪽이 먼저 거른다 (<see cref="ImpactEta"/> 가 거른다).

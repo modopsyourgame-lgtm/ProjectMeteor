@@ -78,6 +78,9 @@ namespace ProjectMeteor
             {
                 if (!TryUseSpaceship()) CollectNearby();
             }
+            // G: 바라보는 우주선 건조소에서 위성 발사 (9차 3단계). 건조소를 바라보지 않으면 아무 일도 없다.
+            if (!riding && gm.PlayerControlActive && GameInput.SatelliteLaunchPressed && gm.Satellites != null)
+                gm.Satellites.TryLaunch(AimedBuilding as LaunchPad, player, out _);
             // T: 바라보는 포탑의 조준 기준 전환. 건설 메뉴/도구 상태와 U(업그레이드)가 쓰는 키와 겹치지 않으므로 메뉴가 열려 있어도 같은 방식으로 동작한다.
             if (!riding && gm.PlayerControlActive && GameInput.TargetModePressed)
             {

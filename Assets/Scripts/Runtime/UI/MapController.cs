@@ -5,6 +5,9 @@ namespace ProjectMeteor
 {
     public enum MapStrikeMode { Off, Pick, Preview, FriendlyWarning }
 
+    /// <summary>9차 3단계: 핵 목표를 어떤 입력으로 골랐는가 (표시 · 시험용). 세 방식 모두 같은 미리보기 · 확인 절차(<see cref="MapController.TrySelectStrikeTarget"/>)로 들어간다.</summary>
+    public enum StrikeSource { Map, Coordinates, Satellite }
+
     [DefaultExecutionOrder(25)]
     public sealed class MapController : MonoBehaviour
     {
@@ -25,6 +28,12 @@ namespace ProjectMeteor
         public CelestialBody StrikeBody { get; private set; }
         public Vector3 StrikeDirection { get; private set; }
         public string StrikeInfo { get; private set; }
+        /// <summary>마지막으로 목표를 고른 입력 방식 (표시 · 시험용). 목표 지정이 꺼지면 Map 으로 돌아간다</summary>
+        public StrikeSource Source { get; private set; }
+        /// <summary>발사한 위성 수 / 지금 위성 시점인가 / 보고 있는 위성 번호(0부터, 아니면 -1)</summary>
+        public int SatelliteCount => gm != null && gm.Satellites != null ? gm.Satellites.Count : 0;
+        public bool SatelliteMode => view != null && view.IsAlive && view.SatelliteMode;
+        public int SatelliteIndex => SatelliteMode ? view.SatelliteIndex : -1;
 
         // 9차 2단계: 샌드박스(F7)가 소환 위치를 고르게 하는 한 점 선택 모드. 핵 선택 모드(StrikeMode)와 서로 배타다(시작할 때 끄고, 선택 중에는 켜지 못한다).
         Action<CelestialBody, Vector3> pickCallback;
@@ -75,6 +84,7 @@ namespace ProjectMeteor
 
         void ResetStrike(MapStrikeMode mode)
         {
+            if (mode == MapStrikeMode.Off) { Source = StrikeSource.Map; view?.ExitSatellite(); }   // 목표 지정을 끝내면 위성 시점에서 지구본으로 돌아온다
             StrikeMode = mode;
             SelectedSilo = null;
             StrikeBody = null;
@@ -88,9 +98,14 @@ namespace ProjectMeteor
             ResetStrike(StrikeMode == MapStrikeMode.Off ? MapStrikeMode.Pick : MapStrikeMode.Off);
             RefreshNow();
         }
-        bool PickStrike(CelestialBody body, Vector3 local)
+        /// <summary>
+        /// 핵 목표 한 점(천체 + 천체 로컬 방향)을 고른다 - 지구본 클릭 · 좌표 입력 · 위성 시점이 모두 여기로 합류한다 (9차 3단계). 가장 가까운 쓸 수 있는 사일로를 정하고 미리보기(<see cref="MapStrikeMode.Preview"/>)로 간다.
+        /// 확인 단계(아군 건물 근처 추가 확인 · 경보 끝 탄두 결제 · 재장전)는 <see cref="ConfirmStrike"/> 와 사일로가 그대로 한다. 새 목표를 고르면 이전 선택과 아군 경고는 풀린다.
+        /// </summary>
+        public bool TrySelectStrikeTarget(CelestialBody body, Vector3 local, StrikeSource source)
         {
             ResetStrike(MapStrikeMode.Pick);
+            Source = source;
             if (body != gm.Planet) { StrikeInfo = "행성 표면을 선택하세요."; RefreshNow(); return false; }
             double best = double.PositiveInfinity;
             string unavailable = "발사할 핵 사일로가 없습니다.";
@@ -148,7 +163,9 @@ namespace ProjectMeteor
             if (IsOpen)
             {
                 releaseRequired |= GameInput.FireHeld;
-                if (GameInput.MapPressed || GameInput.UnlockCursorPressed) Close();
+                // 9차 3단계: 좌표 입력 칸에 포커스가 있을 때 첫 Esc 는 칸의 포커스만 푼다 (지도는 그대로). M 은 지도를 닫는다.
+                if (GameInput.UnlockCursorPressed && !GameInput.MapPressed && view != null && view.CoordinateFieldFocused) view.ClearCoordinateFocus();
+                else if (GameInput.MapPressed || GameInput.UnlockCursorPressed) Close();
                 else if(GameInput.InventoryPressed) return false; // Inventory validates on-foot availability before closing this map.
                 return true;
             }
@@ -220,6 +237,7 @@ namespace ProjectMeteor
         public bool AddAt(Vector2 screenPoint)
         {
             if (!IsOpen || view == null) return false;
+            if (view.SatelliteMode) return TrySelectFromSatellite(screenPoint);
             if (!view.TryPick(screenPoint, out CelestialBody body, out Vector3 local))
             {
                 if (StrikeMode != MapStrikeMode.Off) { ResetStrike(MapStrikeMode.Pick); RefreshNow(); }
@@ -227,12 +245,76 @@ namespace ProjectMeteor
             }
             gm.ConsumeUiInput(); releaseRequired = true;
             if (pickCallback != null) return ChoosePoint(body, local);
-            if (StrikeMode != MapStrikeMode.Off) return PickStrike(body, local);
+            if (StrikeMode != MapStrikeMode.Off) return TrySelectStrikeTarget(body, local, StrikeSource.Map);
             bool result = gm.MapMarkers.TryAdd(body, local, out _, out int evicted);
             // 7차 5단계: 상한(기본 50)이면 가장 오래된 표식이 지워졌다고 지도 안내 줄에 알린다 (지도가 열려 있으면 HUD 알림 칸은 숨는다)
             if (result && evicted != 0) view.ShowNotice("표식은 최대 " + gm.MapMarkers.Capacity + "개입니다 - 가장 오래된 #" + evicted + " 표식을 지웠습니다", 4f);
             RefreshNow(); return result;
         }
+        // ── 좌표 입력 · 위성 시점 (9차 3단계) ───────────────────────
+
+        /// <summary>
+        /// 위도 · 경도를 직접 입력해 핵 목표로 삼는다. 잘못된 값(빈 칸 · 숫자 아님 · 범위 밖 · 지수 · NaN)은 거부하고 이유를 <see cref="StrikeInfo"/> 에 쓰며 선택 · 핀 · 확인 버튼을 지운다 (낡은 목표가 남아 확인되지 않게).
+        /// 맞는 값은 지구본 클릭과 같은 길(<see cref="TrySelectStrikeTarget"/>)로 미리보기에 들어가고, 지구본은 그 점이 정면에 오게 돈다. 기준은 핵 미리보기 · HUD 와 같다(<see cref="MapMath.LatitudeLongitude"/>).
+        /// </summary>
+        public bool SubmitCoordinates(string latitude, string longitude)
+        {
+            if (!IsOpen || IsPicking || view == null || gm.Planet == null) return false;
+            gm.ConsumeUiInput(); releaseRequired = true;
+            if (!CoordinateMath.TryParseLatitudeLongitude(latitude, longitude, out float lat, out float lon, out string error))
+            {
+                ResetStrike(MapStrikeMode.Pick); Source = StrikeSource.Coordinates; StrikeInfo = error;
+                RefreshNow(); return false;
+            }
+            Planet planet = gm.Planet;
+            Vector3 localNorth = planet.transform.InverseTransformDirection(planet.Axis);
+            Vector3 local = CoordinateMath.DirectionFromLatitudeLongitude(lat, lon, localNorth);
+            if (!TrySelectStrikeTarget(planet, local, StrikeSource.Coordinates)) return false;
+            view.CenterOn(planet, local);
+            return true;
+        }
+
+        /// <summary>index 번째 위성의 시점으로 바꾼다 (지도가 열려 있고 그 위성이 있을 때). 목표 지정이 꺼져 있으면 켠다.</summary>
+        public bool EnterSatelliteView(int index)
+        {
+            if (!IsOpen || IsPicking || view == null || !view.IsAlive) return false;
+            Satellite satellite = gm.Satellites != null ? gm.Satellites.Get(index) : null;
+            if (satellite == null) return false;
+            gm.ConsumeUiInput(); releaseRequired = true;
+            if (StrikeMode == MapStrikeMode.Off) ResetStrike(MapStrikeMode.Pick);
+            bool entered = view.EnterSatellite(satellite);
+            RefreshNow(); return entered;
+        }
+
+        public void ExitSatelliteView()
+        {
+            if (!IsOpen || view == null) return;
+            gm.ConsumeUiInput(); releaseRequired = true;
+            view.ExitSatellite(); RefreshNow();
+        }
+
+        /// <summary>
+        /// 위성 시점에서 화면을 클릭해 목표를 고른다. 위성 바로 아래 반경(기본 1,500m) 안의 지표만 받는다: 밖이면 안내만 하고 기존 선택 · 미리보기 · 아군 경고는 그대로 둔다,
+        /// 하늘 · 지표가 아닌 곳이면 "지표를 선택하세요". 안이면 지구본 클릭과 같은 미리보기로 간다.
+        /// </summary>
+        bool TrySelectFromSatellite(Vector2 screenPoint)
+        {
+            if (view == null || !view.SatelliteMode) return false;
+            gm.ConsumeUiInput(); releaseRequired = true;
+            switch (view.PickFromSatellite(screenPoint, out Vector3 local, out double distance))
+            {
+                case SatellitePick.Ground:
+                    return TrySelectStrikeTarget(gm.Planet, local, StrikeSource.Satellite);
+                case SatellitePick.OutOfRange:
+                    view.ShowNotice("위성 아래 반경 " + gm.Config.satellite.footprintRadius.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " m 밖입니다 (" + Math.Round(distance).ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " m)", 3f);
+                    break;
+                default:
+                    view.ShowNotice("지표를 선택하세요", 3f);
+                    break;
+            }
+            RefreshNow(); return false;
+        }
+
         public bool DeleteAt(Vector2 screenPoint)
         {
             if (!IsOpen || view == null) return false;
