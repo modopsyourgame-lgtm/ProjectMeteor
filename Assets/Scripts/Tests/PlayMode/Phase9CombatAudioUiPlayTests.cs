@@ -106,7 +106,7 @@ namespace ProjectMeteor.Tests
             var menu = world.Gm.Settings; menu.Open();
             Canvas.ForceUpdateCanvases();
             var panel = (RectTransform)menu.Canvas.transform.Find("Settings");
-            var names = new List<string> { "Title", "FlashLabel", "Flash", "ShakeLabel", "Shake", "EffectsLabel", "Effects", "Hint", "MapRotationInverted", "Close" };
+            var names = new List<string> { "Title", "FlashLabel", "Flash", "ShakeLabel", "Shake", "EffectsLabel", "Effects", "Hint", "MapRotationInverted", "AltitudeHold", "Close" };   // 9차 6단계: 우주선 고도 유지 버튼도 패널 안 · 겹침 없음 검사에 넣는다
             if (DevTools.CompiledIn) names.Add("DevelopmentPlanetGrid");
             var rects = new List<(string name, Rect rect)>();
             Rect inside = WorldRect(panel);

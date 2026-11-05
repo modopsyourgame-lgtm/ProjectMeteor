@@ -202,12 +202,12 @@ namespace ProjectMeteor
             CelestialBody body = ship.NearestBody;
             int bodyId = body != null ? body.GetInstanceID() : 0;
             int altitude = body != null ? HudText.Whole(ship.Altitude) : 0;
-            int hold = ship.IsAltitudeHolding ? 1 : 0;
+            int hold = ship.AltitudeHoldOn ? 1 : 0;   // 9차 6단계: 순간 상태(IsAltitudeHolding)가 아니라 플레이어 옵션을 보인다 (C 키 · 설정)
             if (bodyId == altitudeBodyKey && altitude == altitudeKey && hold == holdKey) return;
             altitudeBodyKey = bodyId; holdKey = hold;
             altitudeKey = altitude;
             SetText(RowAltitude, HudText.ShipAltitude(body != null ? body.DisplayName : null, altitude) +
-                (hold == 1 ? "   유지 켬" : "   유지 끔") + "   [R/F] 상하");
+                "   " + HudText.ShipAltitudeHold(hold == 1) + "   [R/F] 상하");
             AltitudeWriteCount++;
         }
 

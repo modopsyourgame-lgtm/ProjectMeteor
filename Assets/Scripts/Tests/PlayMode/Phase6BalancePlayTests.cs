@@ -44,7 +44,7 @@ namespace ProjectMeteor.Tests
             gm.Dev.LockForAutomation();
             Assert.IsFalse(gm.Dev.Available); Assert.IsFalse(gm.Dev.FlightEnabled); Assert.IsFalse(gm.Dev.InfiniteResourcesEnabled);
             Assert.IsFalse(gm.Dev.TrySetFlight(true)); Assert.IsFalse(gm.Dev.TrySetInfiniteResources(true));
-            Assert.AreEqual(43, gm.Config.schemaVersion, "new default remeasurement; historical pre-price R2 CSV and source remain archived");
+            Assert.AreEqual(44, gm.Config.schemaVersion, "new default remeasurement; historical pre-price R2 CSV and source remain archived");
             Assert.AreEqual(new ResourceCost(250, 434), gm.Wallet.Balance);
             Assert.AreEqual(new ResourceCost(217, 651), gm.Buildings.CostOf(BuildingKind.Turret));
             Assert.AreEqual(30, gm.Inventory.StorageCount); Assert.AreEqual(9, gm.Inventory.HotbarCount);
@@ -90,7 +90,7 @@ namespace ProjectMeteor.Tests
             yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(GameSceneDecor.GameScenePath, new LoadSceneParameters(LoadSceneMode.Single));
             yield return null;
             gm = GameManager.Instance; GameInput.Source = input; gm.Dev.LockForAutomation(); gm.CursorLockEnabled = false;
-            Assert.AreEqual(43, gm.Config.schemaVersion); Assert.AreEqual(new ResourceCost(250, 434), gm.Wallet.Balance);
+            Assert.AreEqual(44, gm.Config.schemaVersion); Assert.AreEqual(new ResourceCost(250, 434), gm.Wallet.Balance);
             Assert.AreEqual(30, gm.Inventory.StorageCount); Assert.AreEqual(9, gm.Inventory.HotbarCount);
             Assert.IsTrue(gm.Waves.Running && gm.Enemies.Running && gm.Invasions.Running && gm.Resources.isActiveAndEnabled);
             string configBefore = JsonUtility.ToJson(gm.Config);

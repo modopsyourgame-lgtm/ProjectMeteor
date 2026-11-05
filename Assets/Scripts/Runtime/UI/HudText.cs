@@ -277,6 +277,9 @@ namespace ProjectMeteor
         }
 
         /// <summary>보조 장치 줄. 예: "감속 보조 켜짐 [X]   수평 보정 꺼짐 [H]" (감속 보조 X 키 · 수평 자동 보정 H 키의 지금 상태)</summary>
+        /// <summary>고도 줄의 고도 자동 유지 옵션 표시 (9차 6단계): 옵션이 켜졌는지와 토글 키</summary>
+        public static string ShipAltitudeHold(bool on) => "유지 " + (on ? "켬" : "끔") + " [C]";
+
         public static string ShipAssist(bool assistOn, bool levelOn)
         {
             return "감속 보조 " + (assistOn ? "켜짐" : "꺼짐") + " [X]   수평 보정 " + (levelOn ? "켜짐" : "꺼짐") + " [H]";

@@ -52,7 +52,26 @@ namespace ProjectMeteor
         DVec3 previousCenter;
         RaycastHit[] buildingHits = new RaycastHit[16];
         Collider[] buildingOverlaps = new Collider[16];
+        /// <summary>고도 유지 제어기가 지금 반경 속도를 잡고 있는가. 옵션(<see cref="AltitudeHoldOn"/>)이 꺼져 있으면 Space 이륙 직후 이륙 높이까지 오르는 동안에만 참이다.</summary>
         public bool IsAltitudeHolding { get; private set; }
+        bool takeoffClimb;            // Space 이륙 직후 takeoffHeight 까지 오르는 동안: 옵션과 무관하게 고도 유지 제어기가 오른다 (9차 6단계)
+        bool altitudeHoldFallback;    // 설정 창이 없는 환경(GameManager 없이 만든 우주선)에서 옵션을 담는다
+        FlightPreferences Flight => gm != null && gm.Settings != null ? gm.Settings.Flight : null;
+
+        /// <summary>
+        /// 고도 자동 유지 옵션 (9차 6단계): 플레이어가 우주선을 몰 때 C 키로, 또는 설정(F10)에서 켜고 끈다. 처음 상태는 <see cref="SpaceshipConfig.altitudeHoldDefaultOn"/>(꺼짐)이고
+        /// 사용자가 고른 값은 PlayerPrefs 에 저장돼 우선한다. 착륙 · 튕김 · 자동 착륙은 이 값을 바꾸지 않는다. 꺼져 있으면 입력이 없을 때 감속 보조가 멈춰 세우고(감속 보조를 끄면 중력으로 떨어진다) 7차와 같은 비행이다.
+        /// </summary>
+        public bool AltitudeHoldOn => Flight != null ? Flight.AltitudeHold : altitudeHoldFallback;
+
+        /// <summary>고도 자동 유지 옵션을 켜고 끈다 (키 · 설정과 같은 값이다)</summary>
+        public void SetAltitudeHold(bool on)
+        {
+            EnsureInit();
+            if (Flight != null) { Flight.SetAltitudeHold(on); Flight.Save(); }   // C 키는 설정 창 없이 값을 바꾸는 첫 경로라 바로 저장한다 (재시작 · 강제 종료에도 남는다, 바뀐 값만 쓴다)
+            else altitudeHoldFallback = on;
+        }
+
         public bool IsAutoLanding { get; private set; }
         public bool CanStartAutoLanding => !IsLanded && !IsAutoLanding && AutoLandingBlockReason.Length == 0;
         public string AutoLandingBlockReason { get; private set; } = string.Empty;
@@ -133,6 +152,7 @@ namespace ProjectMeteor
             cfg = gm != null ? gm.Config.spaceship : new SpaceshipConfig();
             AssistOn = cfg.assistDefaultOn;
             LevelOn = cfg.levelDefaultOn;
+            altitudeHoldFallback = cfg.altitudeHoldDefaultOn;
             CalibrateGear();
             SetExhaustRate(0f);
             initialized = true;
@@ -212,7 +232,7 @@ namespace ProjectMeteor
             transform.SetParent(body != null ? body.transform : null, true);
             State = ShipState.Landed;
             LandedBody = body;
-            IsAutoLanding = IsAltitudeHolding = false;
+            IsAutoLanding = IsAltitudeHolding = takeoffClimb = false;
             holdBody = null;
             position = DVec3.From(worldPosition);
             rotation = worldRotation;
@@ -242,7 +262,7 @@ namespace ProjectMeteor
             lockTimer = 0f;
             settling = false;
             WriteTransform();
-            IsAutoLanding = IsAltitudeHolding = false;
+            IsAutoLanding = IsAltitudeHolding = takeoffClimb = false;
             FindDominant(position, out holdBody, out heldAltitude, out _);
             previousCenter = holdBody != null ? holdBody.CenterExact : default;
             RefreshReadouts(Vector3.zero);
@@ -321,6 +341,7 @@ namespace ProjectMeteor
             if (!(mouseDt > 0f) || float.IsInfinity(mouseDt)) mouseDt = 0f;
             if (input.ToggleAssist) AssistOn = !AssistOn;
             if (input.ToggleLevel) LevelOn = !LevelOn;
+            if (input.ToggleAltitudeHold) SetAltitudeHold(!AltitudeHoldOn);
 
             int n = Mathf.Clamp(Mathf.CeilToInt(dt / MaxSubstep), 1, MaxSubsteps);
             float h = dt / n;
@@ -378,6 +399,7 @@ namespace ProjectMeteor
             {
                 previousCenter = body.CenterExact;
                 heldAltitude = (position - previousCenter).Length - body.Radius + cfg.takeoffHeight;
+                takeoffClimb = true;   // 옵션이 꺼져 있어도 이륙 높이까지는 고도 유지 제어기가 올린다 (Space 이륙은 그대로)
             }
             State = ShipState.Flying;
             LandedBody = null;
@@ -424,7 +446,12 @@ namespace ProjectMeteor
                     SetMessage("자동 착륙 중단: " + reason);
                 }
             }
-            IsAltitudeHolding = body != null && !IsAutoLanding && !locked && Mathf.Abs(inp.Thrust.y) < .00001f;
+            bool noVertical = Mathf.Abs(inp.Thrust.y) < .00001f;
+            // 이륙 직후의 상승(takeoffClimb)은 옵션과 무관하게 고도 유지 제어기가 맡는다. 천체가 없거나 자동 착륙 · 튕김 잠금 · R/F 입력이거나 목표 고도에 닿으면 끝난다.
+            // 도착 판정은 제어기와 같은 고도(이번 프레임에 움직인 천체에 맞춘 carried 기준)로 본다: 공전하는 소행성에서 낡은 altitudeD 로 보면 천체가 위쪽으로 움직이는 쪽에서는 끝나지 않고(옵션이 꺼져 있는데 계속 붙든다) 반대쪽에서는 일찍 끝난다.
+            double controlAltitude = body != null ? (carried - body.CenterExact).Length - body.Radius : 0.0;
+            if (takeoffClimb && (body == null || IsAutoLanding || locked || !noVertical || heldAltitude - controlAltitude < cfg.collisionSkin)) takeoffClimb = false;
+            IsAltitudeHolding = body != null && !IsAutoLanding && !locked && noVertical && (AltitudeHoldOn || takeoffClimb);
             if (IsAutoLanding) inp = default;
 
             // 회전: 마우스(피치 · 요)와 Q / E(롤)로 원하는 각속도를 정하고 반응 속도만큼 따라간다 (관성)
@@ -457,7 +484,7 @@ namespace ProjectMeteor
             float boostAccel = inp.Boost ? cfg.boostAccelMultiplier : 1f;
             Vector3 localAccel = new Vector3(inp.Thrust.x * cfg.strafeAccel, inp.Thrust.y * cfg.verticalAccel, inp.Thrust.z * cfg.forwardAccel) * boostAccel;
             relative += rotation * (localAccel * dt);
-            if (near && !IsAltitudeHolding && !IsAutoLanding && !locked) relative += -up * (body.Gravity * dt);
+            if (near && !IsAltitudeHolding && !IsAutoLanding && !locked) relative += -up * (SpaceshipMath.ShipGravity(body.Gravity, cfg) * dt);   // 9차 6단계: 우주선은 천체 중력의 gravityScale(70%)만 받는다
             if (AssistOn || locked)   // 튕긴 직후 입력이 잠긴 동안에는 감속 보조를 꺼 두었어도 적용한다: 튕기고 멈춘다 (추력이 없으므로 모든 축이 지표 기준 0 으로 줄어 제자리에 뜬다)
             {
                 Quaternion inverse = Quaternion.Inverse(rotation);
@@ -566,7 +593,7 @@ namespace ProjectMeteor
             transform.SetParent(body.transform, true);
             State = ShipState.Landed;
             LandedBody = body;
-            IsAutoLanding = IsAltitudeHolding = false;
+            IsAutoLanding = IsAltitudeHolding = takeoffClimb = false;
             velocity = frameVelocity;
             angularVelocity = Vector3.zero;
             ThrustLevel = 0f;
@@ -585,7 +612,7 @@ namespace ProjectMeteor
         {
             LastImpactSpeed = Mathf.Max(0f, -Vector3.Dot(relative, normal));
             LastImpactBuilding = building;
-            IsAutoLanding = IsAltitudeHolding = false;
+            IsAutoLanding = IsAltitudeHolding = takeoffClimb = false;
             position += DVec3.From(normal) * cfg.collisionSkin;
             velocity = frame + normal * cfg.bounceSpeed;
             angularVelocity = Vector3.zero;

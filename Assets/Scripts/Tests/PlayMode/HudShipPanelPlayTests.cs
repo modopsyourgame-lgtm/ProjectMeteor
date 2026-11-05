@@ -240,9 +240,10 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(HudLayout.ShipPanelRows, panel.VisibleRowCount, "착륙해 있으면 하차 줄까지 5줄");
             Assert.AreEqual("속도  0 m/s   체력 500/500", panel.SpeedContent, "착륙 중 속도와 기체 체력");
             Assert.AreSame(Gm.Planet, ship.NearestBody, "구성: 행성 위 건조소에 앉은 우주선의 가장 가까운 천체는 행성");
-            Assert.AreEqual(HudText.ShipAltitude("행성", HudText.Whole(ship.Altitude)) + "   유지 끔   [R/F] 상하", panel.AltitudeContent);
+            Assert.IsFalse(ship.AltitudeHoldOn, "구성: 고도 자동 유지는 기본이 꺼짐 (9차 6단계)");
+            Assert.AreEqual(HudText.ShipAltitude("행성", HudText.Whole(ship.Altitude)) + "   유지 끔 [C]   [R/F] 상하", panel.AltitudeContent);
             StringAssert.StartsWith("행성  고도 ", panel.AltitudeContent);
-            StringAssert.EndsWith(" m   유지 끔   [R/F] 상하", panel.AltitudeContent);
+            StringAssert.EndsWith(" m   유지 끔 [C]   [R/F] 상하", panel.AltitudeContent);
             Assert.AreEqual(ExpectedLanding(ship, sc), panel.LandingContent, "착륙 줄은 우주선의 판정을 따른다");
             Assert.AreEqual(HudShipPanel.LandingColor(ship.Readiness), panel.RowLabel(HudShipPanel.RowLanding).color);
             Assert.AreEqual(HudText.ShipAssist(ship.AssistOn, ship.LevelOn), panel.AssistContent, "보조 장치 줄은 우주선의 켜짐 상태를 따른다");
@@ -318,6 +319,62 @@ namespace ProjectMeteor.Tests
         }
 
         [UnityTest]
+        public IEnumerator TheAltitudeHoldToggle_RewritesOnlyTheAltitudeRow_AndShowsTheOptionNotTheInstantState()
+        {
+            // 9차 6단계: 고도 줄은 플레이어 옵션(켬/끔 + 키 [C])을 보인다. 토글은 고도 줄만 다시 만들고, 이륙 상승처럼 제어기가 잠깐 도는 순간 상태는 줄을 바꾸지 않는다.
+            yield return Setup();
+            Spaceship ship = HudShipTestUtil.BuildAndBoard(world, out _);
+            hud.RefreshNow();
+            HudShipPanel panel = hud.ShipPanel;
+            bool hold = ship.AltitudeHoldOn;
+            Assert.IsFalse(hold, "구성: 기본은 꺼짐");
+            StringAssert.Contains(HudText.ShipAltitudeHold(false), panel.AltitudeContent);
+            int speedWrites = panel.SpeedWriteCount, altitudeWrites = panel.AltitudeWriteCount, landingWrites = panel.LandingWriteCount, assistWrites = panel.AssistWriteCount, commandWrites = panel.CommandWriteCount;
+
+            ship.Step(0.016f, new ShipInput { ToggleAltitudeHold = true });
+            hud.RefreshNow();
+            Assert.AreEqual(!hold, ship.AltitudeHoldOn, "구성: C 로 옵션이 바뀌었다");
+            StringAssert.Contains(HudText.ShipAltitudeHold(true), panel.AltitudeContent);
+            StringAssert.EndsWith("   [R/F] 상하", panel.AltitudeContent);
+            Assert.AreEqual(altitudeWrites + 1, panel.AltitudeWriteCount, "고도 줄만 한 번 다시 만든다");
+            Assert.AreEqual(speedWrites, panel.SpeedWriteCount, "속도 줄은 그대로");
+            Assert.AreEqual(landingWrites, panel.LandingWriteCount, "착륙 줄은 그대로");
+            Assert.AreEqual(assistWrites, panel.AssistWriteCount, "보조 장치 줄은 그대로");
+            Assert.AreEqual(commandWrites, panel.CommandWriteCount, "명령 줄은 그대로");
+
+            hud.RefreshNow(); hud.RefreshNow();
+            Assert.AreEqual(altitudeWrites + 1, panel.AltitudeWriteCount, "그대로이면 다시 만들지 않는다");
+
+            // 옵션이 꺼진 채 이륙 상승이 도는 동안(IsAltitudeHolding 이 잠깐 참)에는 줄이 '꺼짐'으로 그대로다 - 순간 상태가 아니라 옵션을 보인다
+            ship.Step(0.016f, new ShipInput { ToggleAltitudeHold = true });
+            hud.RefreshNow();
+            StringAssert.Contains(HudText.ShipAltitudeHold(false), panel.AltitudeContent);
+            Assert.AreEqual(altitudeWrites + 2, panel.AltitudeWriteCount);
+            Metric.Log($"HUD 고도 유지 줄: '{HudText.ShipAltitudeHold(false)}' -> C '{HudText.ShipAltitudeHold(true)}' -> C '{HudText.ShipAltitudeHold(false)}' (고도 줄만 다시 만든 횟수 2, 다른 줄 0)");
+        }
+
+        [UnityTest]
+        public IEnumerator DuringTheTakeoffClimb_WithTheOptionOff_TheAltitudeRowStillShowsTheOptionOff_NotTheInstantControllerState()
+        {
+            // 옵션이 꺼진 채 Space 로 이륙하면 이륙 높이까지 오르는 동안 제어기가 잠깐 돈다(IsAltitudeHolding 참). HUD 는 순간 상태가 아니라 옵션을 보여야 줄이 깜박이지 않는다.
+            yield return Setup();
+            Spaceship ship = HudShipTestUtil.BuildAndBoard(world, out _);
+            HudShipPanel panel = hud.ShipPanel;
+            Assert.IsFalse(ship.AltitudeHoldOn, "구성: 옵션 꺼짐");
+            ship.Step(0.016f, new ShipInput { LandingPressed = true });
+            for (int i = 0; i < 12; i++) ship.Step(0.016f, default);
+            Assert.IsFalse(ship.IsLanded, "구성: 이륙했다");
+            Assert.IsTrue(ship.IsAltitudeHolding, "구성: 이륙 상승 중이라 제어기가 돈다");
+            hud.RefreshNow();
+            StringAssert.Contains(HudText.ShipAltitudeHold(false), panel.AltitudeContent, "제어기가 돌아도 줄은 옵션('끔')을 보인다");
+            StringAssert.DoesNotContain(HudText.ShipAltitudeHold(true), panel.AltitudeContent);
+            for (int i = 0; i < 120 && ship.IsAltitudeHolding; i++) { ship.Step(0.016f, default); hud.RefreshNow(); StringAssert.Contains(HudText.ShipAltitudeHold(false), panel.AltitudeContent, "상승 도중 매 프레임 같다"); }
+            Assert.IsFalse(ship.IsAltitudeHolding, "구성: 상승이 끝났다");
+            hud.RefreshNow();
+            StringAssert.Contains(HudText.ShipAltitudeHold(false), panel.AltitudeContent, "상승이 끝나도 같다");
+        }
+
+        [UnityTest]
         public IEnumerator TakingOff_HidesTheDisembarkRow_AndKeepsTheTopEdgeOfThePanel()
         {
             yield return Setup();
@@ -344,7 +401,7 @@ namespace ProjectMeteor.Tests
             Assert.Greater(ship.RelativeSpeed, 1f, "구성: 날고 있으면 속도가 있다 (" + HudShipTestUtil.Describe(ship) + ")");
             Assert.AreEqual(HudText.ShipSpeed(HudText.Whole(ship.RelativeSpeed)) + "   체력 500/500", panel.SpeedContent);
             Assert.AreEqual(HudText.ShipAltitude("행성", HudText.Whole(ship.Altitude)) +
-                (ship.IsAltitudeHolding ? "   유지 켬" : "   유지 끔") + "   [R/F] 상하", panel.AltitudeContent);
+                "   " + HudText.ShipAltitudeHold(ship.AltitudeHoldOn) + "   [R/F] 상하", panel.AltitudeContent);   // 9차 6단계: 순간 상태가 아니라 플레이어 옵션(이륙 상승 중에도 옵션 그대로)
             Metric.Log($"HUD 이륙: 높이 {height:F0}, '{panel.SpeedContent}' / '{panel.AltitudeContent}' / '{panel.CommandContent}'");
         }
 
@@ -507,7 +564,8 @@ namespace ProjectMeteor.Tests
             var candidates = new List<string>
             {
                 "속도  1800 m/s   체력 500/500",
-                "소행성 H2  고도 12345 m   유지 켬   [R/F] 상하",
+                "소행성 H2  고도 12345 m   유지 켬 [C]   [R/F] 상하",
+                HudText.ShipAltitude("소행성 H2", 123456) + "   " + HudText.ShipAltitudeHold(true) + "   [R/F] 상하",   // 9차 6단계: 고도 줄의 실제 최장 후보 (여섯 자리 고도 + 새 키 안내)
                 "[Space] 이륙   [E] 하차", "[Space] 착륙 불가 · 착륙 공간 부족",
                 HudText.ShipLanding(LandingReadiness.TiltedAndFast, 180, 450, 0, 0),
                 HudText.ShipLanding(LandingReadiness.TooTilted, 180, 0, 25, 0),

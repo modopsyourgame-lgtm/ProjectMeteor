@@ -85,6 +85,129 @@ namespace ProjectMeteor.Tests
             if (previousKeyboard != null && previousKeyboard.added) Assert.AreSame(previousKeyboard, Keyboard.current);
         }
 
+        [Test]
+        public void DeviceInput_MapsOnlyTheCKeyToTheAltitudeHoldToggle_AsAPressedEdge_AndTheCKeyToNothingElse()
+        {
+            // 9차 6단계: 고도 자동 유지 토글 = C (누른 프레임에만 참). C 가 아닌 모든 키는 거짓이고, C 는 다른 어떤 입력으로도 읽히지 않는다 (키 충돌 방지).
+            // 바로 위 시험과 같은 시험대를 쓴다: 실제 Input System 키보드 장치를 만들고 프레임을 직접 갱신한다 (위 시험이 깨져도 이 시험의 원인은 따로 보이도록 시험을 나눴다).
+            IInputSource previousSource = GameInput.Source;
+            Keyboard previousKeyboard = Keyboard.current;
+            InputSettings previousSettings = InputSystem.settings;
+            InputSettings fixtureSettings = null;
+            Keyboard keyboard = null;
+            try
+            {
+                fixtureSettings = Object.Instantiate(previousSettings);
+                fixtureSettings.updateMode = InputSettings.UpdateMode.ProcessEventsManually;
+                fixtureSettings.SetInternalFeatureFlag("RUN_PLAYER_UPDATES_IN_EDIT_MODE", true);
+                InputSystem.settings = fixtureSettings;
+                keyboard = InputSystem.AddDevice<Keyboard>(); keyboard.MakeCurrent(); GameInput.ResetToDevice();
+                void State(params Key[] keys) { InputSystem.QueueStateEvent(keyboard, new KeyboardState(keys)); InputSystem.Update(); }
+
+                // 키보드로 읽는 GameInput 의 나머지 입력 전부 (고도 유지 토글 제외). 마우스 입력(발사 · 취소 · 시선 · 휠)은 실제 마우스 장치의 영향을 받으므로 뺀다.
+                // 켜져 있는 첫 입력의 이름을 돌려주고, 없으면 null.
+                string OtherBinding()
+                {
+                    if (GameInput.Move != Vector2.zero) return "Move";
+                    if (GameInput.JumpPressed) return "JumpPressed";
+                    if (GameInput.InteractPressed) return "InteractPressed";
+                    if (GameInput.CameraTogglePressed) return "CameraTogglePressed";
+                    if (GameInput.BuildMenuPressed) return "BuildMenuPressed";
+                    if (GameInput.UpgradePressed) return "UpgradePressed";
+                    if (GameInput.TargetModePressed) return "TargetModePressed";
+                    if (GameInput.RestartPressed) return "RestartPressed";
+                    if (GameInput.UnlockCursorPressed) return "UnlockCursorPressed";
+                    if (GameInput.SettingsPressed) return "SettingsPressed";
+                    if (GameInput.NumberPressed != 0) return "NumberPressed";
+                    if (GameInput.AscendHeld) return "AscendHeld";
+                    if (GameInput.DescendHeld) return "DescendHeld";
+                    if (GameInput.ShipAscendHeld) return "ShipAscendHeld";
+                    if (GameInput.ShipDescendHeld) return "ShipDescendHeld";
+                    if (GameInput.ShipLandingPressed) return "ShipLandingPressed";
+                    if (GameInput.BoostHeld) return "BoostHeld";
+                    if (GameInput.RollLeftHeld) return "RollLeftHeld";
+                    if (GameInput.RollRightHeld) return "RollRightHeld";
+                    if (GameInput.AssistTogglePressed) return "AssistTogglePressed";
+                    if (GameInput.LevelTogglePressed) return "LevelTogglePressed";
+                    if (GameInput.TimeScaleStepPressed != 0) return "TimeScaleStepPressed";
+                    if (GameInput.DemolishHeld) return "DemolishHeld";
+                    if (GameInput.RepairPressed) return "RepairPressed";
+                    if (GameInput.FlightTogglePressed) return "FlightTogglePressed";
+                    if (GameInput.InfiniteResourcesTogglePressed) return "InfiniteResourcesTogglePressed";
+                    if (GameInput.InventoryPressed) return "InventoryPressed";
+                    if (GameInput.ShiftHeld) return "ShiftHeld";
+                    if (GameInput.MapPressed) return "MapPressed";
+                    if (GameInput.SandboxTogglePressed) return "SandboxTogglePressed";
+                    if (GameInput.SatelliteLaunchPressed) return "SatelliteLaunchPressed";
+                    return null;
+                }
+
+                State();
+                Assert.IsFalse(GameInput.AltitudeHoldTogglePressed, "아무 키도 없으면 거짓");
+                Assert.IsNull(OtherBinding(), "구성: 아무 키도 없으면 다른 입력도 없다");
+
+                // C 를 누른 프레임에만 참이고, 정적 GameInput 은 입력 원천(Source)을 거쳐 읽는다 (시험용 가짜 입력으로 바꿔 끼울 수 있다). C 는 다른 입력을 하나도 켜지 않는다.
+                State(Key.C);
+                Assert.IsTrue(GameInput.AltitudeHoldTogglePressed, "C 를 누른 프레임");
+                Assert.IsTrue(GameInput.Source.AltitudeHoldTogglePressed, "GameInput.AltitudeHoldTogglePressed 는 GameInput.Source 의 값이다");
+                string collision = OtherBinding();
+                Assert.IsNull(collision, "C 는 다른 어떤 입력으로도 읽히지 않는다 (키 충돌): " + collision);
+                State(Key.C);
+                Assert.IsFalse(GameInput.AltitudeHoldTogglePressed, "누르고 있는 C 는 두 번째 토글이 아니다 (눌린 프레임에만 참)");
+                State();
+                Assert.IsFalse(GameInput.AltitudeHoldTogglePressed, "C 를 떼면 거짓");
+                State(Key.C);
+                Assert.IsTrue(GameInput.AltitudeHoldTogglePressed, "뗐다 다시 누르면 새 토글");
+
+                // 다른 두 토글 키(X 감속 보조 · H 수평 보정)와 같은 프레임에 눌러도 서로 독립이다
+                State();
+                State(Key.X, Key.C, Key.H);
+                Assert.IsTrue(GameInput.AssistTogglePressed, "X 도 같은 프레임에 읽힌다");
+                Assert.IsTrue(GameInput.LevelTogglePressed, "H 도 같은 프레임에 읽힌다");
+                Assert.IsTrue(GameInput.AltitudeHoldTogglePressed, "C 도 같은 프레임에 읽힌다");
+
+                // C 를 누르고 있는 중에 다른 키를 새로 눌러도 C 가 다시 토글되지 않고, 새 키의 입력은 그대로 읽힌다
+                State();
+                State(Key.C);
+                State(Key.C, Key.X);
+                Assert.IsFalse(GameInput.AltitudeHoldTogglePressed, "누르고 있는 C 는 다른 키를 눌러도 다시 토글되지 않는다");
+                Assert.IsTrue(GameInput.AssistTogglePressed, "새로 누른 X 는 읽힌다");
+
+                // C 가 아닌 키보드의 모든 키(키 장치가 가진 키 전체, 합성 키 제외)는 눌러도 고도 유지 토글이 아니다
+                int swept = 0;
+                foreach (var control in keyboard.allKeys)
+                {
+                    Key key = control.keyCode;
+                    if (key == Key.C || control.synthetic) continue;
+                    State();
+                    State(key);
+                    Assert.IsFalse(GameInput.AltitudeHoldTogglePressed, "키 " + key + " 는 고도 유지 토글이 아니다");
+                    swept++;
+                }
+                State();
+                Assert.GreaterOrEqual(swept, 100, "키보드의 키 전체(C 제외)를 훑었다");
+            }
+            finally
+            {
+                try
+                {
+                    if (keyboard != null && keyboard.added) InputSystem.RemoveDevice(keyboard);
+                    // 위 시험과 같은 정리: 이 설정 객체가 살아 있는 동안 기능 플래그를 끈다 (원래 객체로 되돌리기만 하면 플래그가 켜진 채 남는다).
+                    if (fixtureSettings != null) fixtureSettings.SetInternalFeatureFlag("RUN_PLAYER_UPDATES_IN_EDIT_MODE", false);
+                }
+                finally
+                {
+                    InputSystem.settings = previousSettings;
+                    if (fixtureSettings != null) Object.DestroyImmediate(fixtureSettings);
+                    if (previousKeyboard != null && previousKeyboard.added) previousKeyboard.MakeCurrent();
+                    GameInput.Source = previousSource;
+                }
+            }
+            Assert.AreSame(previousSettings, InputSystem.settings);
+            Assert.AreSame(previousSource, GameInput.Source);
+            if (previousKeyboard != null && previousKeyboard.added) Assert.AreSame(previousKeyboard, Keyboard.current);
+        }
+
         [TestCase(false, false, "")]
         [TestCase(true, false, "비행")]
         [TestCase(false, true, "무한 자원")]

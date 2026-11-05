@@ -27,6 +27,9 @@ namespace ProjectMeteor
         /// <summary>수평 자동 보정을 켜고 끈다 (H, 이번 스텝에 눌림)</summary>
         public bool ToggleLevel;
 
+        /// <summary>고도 자동 유지 옵션을 켜고 끈다 (C, 이번 스텝에 눌림. 9차 6단계)</summary>
+        public bool ToggleAltitudeHold;
+
         public bool HasThrust => Thrust.sqrMagnitude > 1e-6f;
     }
 
@@ -50,6 +53,16 @@ namespace ProjectMeteor
     {
         /// <summary>천체 근처인가: 지표로부터 고도가 <c>nearAltitude</c> 보다 낮다</summary>
         public static bool IsNear(float altitude, SpaceshipConfig c) => altitude < c.nearAltitude;
+
+        /// <summary>
+        /// 우주선이 받는 중력 가속도 (m/s^2) = 천체 표면 중력 x <see cref="SpaceshipConfig.gravityScale"/> (9차 6단계, 기본 0.7 -> 22 이면 15.4).
+        /// 숫자가 아니거나 무한이면 기본 0.7, 음수면 0 (중력 없음). 우주선에만 쓴다: 플레이어 · 파편의 중력은 천체 중력 그대로다.
+        /// </summary>
+        public static float ShipGravity(float bodyGravity, SpaceshipConfig c)
+        {
+            float scale = float.IsNaN(c.gravityScale) || float.IsInfinity(c.gravityScale) ? 0.7f : Mathf.Max(0f, c.gravityScale);
+            return bodyGravity * scale;
+        }
 
         /// <summary>최고 속도 (지표 기준 상대 속도): 천체 근처 150 / 먼 곳 600, 부스트 중에는 x3</summary>
         public static float MaxSpeed(float altitude, SpaceshipConfig c, bool boost)

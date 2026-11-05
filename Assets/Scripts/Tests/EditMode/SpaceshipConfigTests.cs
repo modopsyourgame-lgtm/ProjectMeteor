@@ -72,6 +72,23 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
+        public void ThePhase9FlightValues_AreSeventyPercentShipGravity_AndTheAltitudeHoldOff()
+        {
+            // 9차 6단계 (비행 조정): 우주선만 천체 중력의 70% 를 받고 (플레이어 · 파편은 천체 중력 그대로), 고도 자동 유지(C 키 · F10 설정)는 처음에 꺼져 있다.
+            var c = new SpaceshipConfig();
+            Assert.AreEqual(0.7f, c.gravityScale, "우주선 중력 배율 70%");
+            Assert.IsFalse(c.altitudeHoldDefaultOn, "고도 자동 유지는 처음에 꺼져 있다 (켜려면 C 키나 F10 설정)");
+
+            // 기본 천체 중력은 행성 · 소행성 모두 22 -> 우주선이 느끼는 낙하 가속도 22 x 0.7 = 15.4 m/s² (PlayMode 의 15.4 기대값이 이 전제를 쓴다)
+            float planet = new PlanetConfig().gravity, asteroid = new AsteroidConfig().surfaceGravity;
+            Assert.AreEqual(22f, planet, "전제: 행성 중력 22");
+            Assert.AreEqual(22f, asteroid, "전제: 소행성 표면 중력 22");
+            Assert.AreEqual(15.4f, SpaceshipMath.ShipGravity(planet, c), 1e-4f, "행성 위: 22 x 0.7 = 15.4");
+            Assert.AreEqual(15.4f, SpaceshipMath.ShipGravity(asteroid, c), 1e-4f, "소행성 위: 22 x 0.7 = 15.4");
+            Metric.Log($"우주선 비행 조정 기본값(9차 6단계): 중력 배율 {c.gravityScale} -> 낙하 가속도 {SpaceshipMath.ShipGravity(planet, c)} m/s² (천체 중력 {planet}), 고도 유지 기본 {(c.altitudeHoldDefaultOn ? "켜짐" : "꺼짐")}");
+        }
+
+        [Test]
         public void TheProposedValues_KeepTheRelationsTheControlsRelyOn()
         {
             var c = new SpaceshipConfig();
@@ -111,6 +128,39 @@ namespace ProjectMeteor.Tests
         }
 
         [Test]
+        public void TheShipGravity_StaysBelowTheThrustAndTheAssist_SoTheTakeoffAndTheHoverStillWork()
+        {
+            // 9차 6단계: 우주선이 실제로 받는 중력은 천체 중력 x gravityScale (SpaceshipMath.ShipGravity, 기본 22 x 0.7 = 15.4).
+            // 바로 위 관계 시험은 천체 중력 22 로 비교한다 - 22 를 이기는 추력 · 감속 보조는 15.4 도 이기므로 그 시험은 그대로 유효하다(더 엄격한 쪽).
+            // 여기서는 우주선이 받는 값 자체로 같은 관계를 확인한다 (배율을 올리면 먼저 깨지는 쪽이 이 관계다).
+            var c = new SpaceshipConfig();
+            float body = Mathf.Max(new PlanetConfig().gravity, new AsteroidConfig().surfaceGravity);   // 가장 센 천체 중력 (기본 22)
+            float ship = SpaceshipMath.ShipGravity(body, c);                                          // 우주선이 받는 값 (기본 15.4)
+            Assert.LessOrEqual(ship, body, "기본 배율은 중력을 키우지 않는다 (15.4 <= 22)");
+            Assert.Greater(c.verticalAccel, ship, "위로 추력 > 우주선 중력: 이륙한다 (55 > 15.4)");
+            Assert.Greater(c.assistAccel, ship, "감속 보조 > 우주선 중력: 입력이 없으면 제자리에 뜬 채 멈춘다 (60 > 15.4)");
+
+            foreach (float dt in new[] { 1f / 120f, 1f / 60f, 1f / 30f, 0.1f })
+            {
+                // 감속 보조 켬: 매 스텝 우주선 중력(15.4 x dt)을 더한 뒤 감속 보조(60 x dt)를 적용하면 한 스텝 안에 정확히 0 으로 돌아온다 -> 제자리에 뜬 채 멈춘다
+                Vector3 hover = Vector3.zero;
+                for (int i = 0; i < 600; i++)
+                {
+                    hover.y -= ship * dt;
+                    hover = SpaceshipMath.ApplyAssist(hover, Vector3.zero, c.assistAccel, dt);
+                }
+                Assert.AreEqual(0f, hover.y, "dt " + dt + ": 감속 보조 켬은 우주선 중력을 매 스텝 지운다");
+
+                // 감속 보조 끔: 지우는 것이 없으니 1초 동안 중력 x 1초 = 15.4 m/s 가 쌓인다 (천체 중력 22 였다면 22). 스텝 수 n = 1/dt 이므로 n x (15.4 x dt) = 15.4
+                int steps = Mathf.RoundToInt(1f / dt);
+                Vector3 fall = Vector3.zero;
+                for (int i = 0; i < steps; i++) fall.y -= ship * dt;
+                Assert.AreEqual(-15.4f, fall.y, 1e-3f, "dt " + dt + ": 1초 낙하 속도는 15.4 (22 가 아니다)");
+                Assert.Greater(fall.y, -body, "dt " + dt + ": 천체 중력 그대로(22)보다 느리게 떨어진다");
+            }
+        }
+
+        [Test]
         public void ADataWithOnlyOneField_KeepsTheCodeDefaultsForTheRest()
         {
             // 이후 단계가 우주선 설정에 필드를 더해도, 새 필드가 없는 구 에셋 데이터는 코드 기본값으로 읽힌다 (3차 2단계 이전 포탑 설정과 같은 방식)
@@ -119,10 +169,22 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(5f, partial.boardRange, "없는 필드는 코드 기본값");
             Assert.AreEqual(150f, partial.nearMaxSpeed);
             Assert.IsTrue(partial.assistDefaultOn);
+            Assert.AreEqual(0.7f, partial.gravityScale, "9차 6단계 새 필드 gravityScale: 없는 구 데이터는 코드 기본값 0.7");
+            Assert.IsFalse(partial.altitudeHoldDefaultOn, "9차 6단계 새 필드 altitudeHoldDefaultOn: 없는 구 데이터는 코드 기본값 꺼짐");
 
             // 직렬화 왕복: 모든 필드가 JsonUtility 로 저장 · 복원된다
             string json = JsonUtility.ToJson(new SpaceshipConfig());
             Assert.AreEqual(json, JsonUtility.ToJson(JsonUtility.FromJson<SpaceshipConfig>(json)), "저장했다 읽은 값이 그대로다");
+
+            // 9차 6단계 새 필드도 값이 그대로 저장 · 복원된다. 명시한 값(0 · 켜짐)은 코드 기본값으로 되돌아가지 않는다
+            var custom = new SpaceshipConfig { gravityScale = 0.55f, altitudeHoldDefaultOn = true };
+            SpaceshipConfig restored = JsonUtility.FromJson<SpaceshipConfig>(JsonUtility.ToJson(custom));
+            Assert.AreEqual(0.55f, restored.gravityScale, "저장했다 읽은 중력 배율");
+            Assert.IsTrue(restored.altitudeHoldDefaultOn, "저장했다 읽은 고도 유지 기본 켜짐");
+            SpaceshipConfig noGravity = JsonUtility.FromJson<SpaceshipConfig>("{\"gravityScale\":0,\"altitudeHoldDefaultOn\":true}");
+            Assert.AreEqual(0f, noGravity.gravityScale, "명시한 0 은 코드 기본값 0.7 로 되돌아가지 않는다 (중력 없음)");
+            Assert.IsTrue(noGravity.altitudeHoldDefaultOn);
+            Assert.AreEqual(5f, noGravity.boardRange, "나머지 필드는 코드 기본값");
         }
 
         // ── 속도 상한 ───────────────────────────────────────────
@@ -176,6 +238,28 @@ namespace ProjectMeteor.Tests
             Assert.IsTrue(input.HasThrust, "Ctrl");
             input.Thrust = new Vector3(0.0005f, 0f, 0f);
             Assert.IsFalse(input.HasThrust, "아주 작은 값은 입력이 아니다");
+        }
+
+        [Test]
+        public void TheToggleInputs_AreIndependentOneShotSwitches_AndNeverCountAsThrust()
+        {
+            // 9차 6단계: ShipInput.ToggleAltitudeHold (C 키, 이번 스텝에 눌림) 는 ToggleAssist (X) · ToggleLevel (H) 와 같은 한 번짜리 스위치다
+            var input = new ShipInput();
+            Assert.IsFalse(input.ToggleAssist);
+            Assert.IsFalse(input.ToggleLevel);
+            Assert.IsFalse(input.ToggleAltitudeHold, "아무 입력도 없으면 고도 유지 토글도 눌리지 않았다");
+
+            input.ToggleAltitudeHold = true;
+            Assert.IsTrue(input.ToggleAltitudeHold);
+            Assert.IsFalse(input.ToggleAssist, "감속 보조(X) 토글과 따로다");
+            Assert.IsFalse(input.ToggleLevel, "수평 보정(H) 토글과 따로다");
+            Assert.IsFalse(input.HasThrust, "토글은 추력이 아니다 (추력이 없는 축을 감속 보조가 멈추는 규칙에 끼어들지 않는다)");
+
+            input = new ShipInput { ToggleAssist = true, ToggleLevel = true };
+            Assert.IsFalse(input.ToggleAltitudeHold, "X · H 토글이 C 토글을 대신 켜지 않는다");
+            input.ToggleAltitudeHold = true;
+            Assert.IsTrue(input.ToggleAssist && input.ToggleLevel && input.ToggleAltitudeHold, "세 토글은 한 입력에 함께 있을 수 있다");
+            Assert.IsFalse(input.HasThrust);
         }
 
         // ── 착륙 판정 ───────────────────────────────────────────

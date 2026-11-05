@@ -1361,6 +1361,8 @@ namespace ProjectMeteor.Tests
             TestWorld.Fund(gm.Wallet, 1085, 1628); // one current-price ship for the unchanged visual scenario
             var input = new FakeInput();
             GameInput.Source = input;
+            // 9차 6단계: 이 시험은 실제 씬 · 기본 저장 접두사를 쓰므로 개발자가 저장한 고도 유지 옵션이 읽힌다. 컷 41 이 값을 명시하고 끝에서 원래 값으로 되돌린다.
+            bool holdBefore = gm.Settings != null && gm.Settings.Flight != null && gm.Settings.Flight.AltitudeHold;
             try
             {
                 Vector3 up = player.transform.up, forward = player.transform.forward, right = player.transform.right;
@@ -1394,6 +1396,7 @@ namespace ProjectMeteor.Tests
 
                 // ── 41) 탑승해서 이륙한다 (Space): 추적 시점, 이륙 직후 고도 수십 m (다리 펼침) ──
                 Assert.IsTrue(gm.Ships.Board(player), "탑승");
+                gm.Settings.Flight.SetAltitudeHold(false);   // 기본은 꺼짐 (저장된 사용자 값이 우선하므로 명시한다)
                 input.ShipLandingPressed = true;
                 yield return null;
                 input.ShipLandingPressed = false;
@@ -1406,11 +1409,16 @@ namespace ProjectMeteor.Tests
                 Assert.IsTrue(hud.ShipPanelShown, "조종 중에는 계기 패널이 켜진다");
                 Metric.Log($"우주선 컷 41: 이륙 직후 고도 {ship.Altitude:F0}m, 속도 {ship.RelativeSpeed:F1} m/s, 다리 펼침 {ship.GearDeploy:F2}, 계기 패널 '{hud.ShipPanelContent.Replace("\n", " / ")}'");
                 yield return Shot(cam, "41_takeoff_chase");
+                hud.RefreshNow();
+                Assert.IsFalse(ship.AltitudeHoldOn, "옵션이 꺼져 있다 (9차 6단계 기본)");
+                StringAssert.Contains("유지 끔 [C]", hud.ShipPanelContent, "옵션이 꺼져 있으면 계기 패널이 꺼짐 + 키 안내를 보인다");
+                gm.Settings.Flight.SetAltitudeHold(true);   // 아래 컷은 '유지 켬' 상태의 계기 패널을 보인다 (ship.SetAltitudeHold 는 개발자의 저장값을 바로 쓰므로 저장하지 않는 쪽을 쓴다 - 끝에서 원래 값으로 되돌리면 쓸 것이 없다)
+                yield return new WaitForSeconds(0.5f);
                 ship.ApplyImpact(60);
                 hud.RefreshNow();
                 Assert.AreEqual(400, ship.HitPoints); Assert.IsTrue(ship.IsAltitudeHolding);
                 StringAssert.Contains("체력 400/500", hud.ShipPanelContent);
-                StringAssert.Contains("유지 켬", hud.ShipPanelContent);
+                StringAssert.Contains("유지 켬 [C]", hud.ShipPanelContent);
                 StringAssert.Contains("[Space]", hud.ShipPanelContent);
                 yield return Shot(cam, "p8s4_ship_damaged_altitude_hold");
 
@@ -1437,6 +1445,7 @@ namespace ProjectMeteor.Tests
             {
                 Time.captureDeltaTime = 0f;
                 GameInput.ResetToDevice();
+                if (gm != null && gm.Settings != null && gm.Settings.Flight != null) gm.Settings.Flight.SetAltitudeHold(holdBefore);   // 개발자의 저장값을 바꾸지 않는다
             }
 #else
             yield break;

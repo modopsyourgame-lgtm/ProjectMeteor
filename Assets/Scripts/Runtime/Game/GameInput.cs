@@ -35,6 +35,7 @@ namespace ProjectMeteor
         bool RollRightHeld { get; }         // E (누르고 있는 동안): 오른쪽으로 롤 (E 를 누른 프레임은 InteractPressed 이기도 하다 - 착륙 상태에서는 하차)
         bool AssistTogglePressed { get; }   // X (누른 프레임): 감속 보조 켜고 끄기
         bool LevelTogglePressed { get; }    // H (누른 프레임): 수평 자동 보정 켜고 끄기
+        bool AltitudeHoldTogglePressed { get; }   // C (누른 프레임): 고도 자동 유지 켜고 끄기 (9차 6단계)
 
         // 5차 1단계 (시간 배속 · 철거) 와 5단계 (수리). 세 멤버를 한꺼번에 추가한다 (FakeInput 도 같이 고친다).
         int TimeScaleStepPressed { get; }   // ] 를 누른 프레임 +1, [ 를 누른 프레임 -1, 아니면(둘 다 눌렀어도) 0 - 개발 도구 시간 배속. 건설 메뉴가 열려 있으면 [ ] 는 도구 선택이다(소비하는 쪽이 거른다)
@@ -121,6 +122,7 @@ namespace ProjectMeteor
         public static bool RollRightHeld => Source.RollRightHeld;
         public static bool AssistTogglePressed => Source.AssistTogglePressed;
         public static bool LevelTogglePressed => Source.LevelTogglePressed;
+        public static bool AltitudeHoldTogglePressed => Source.AltitudeHoldTogglePressed;
         public static int TimeScaleStepPressed => Source.TimeScaleStepPressed;
         public static bool DemolishHeld => Source.DemolishHeld;
         public static bool RepairPressed => Source.RepairPressed;
@@ -186,6 +188,7 @@ namespace ProjectMeteor
         public bool RollRightHeld => Keyboard.current != null && Keyboard.current.eKey.isPressed;
         public bool AssistTogglePressed => Keyboard.current != null && Keyboard.current.xKey.wasPressedThisFrame;
         public bool LevelTogglePressed => Keyboard.current != null && Keyboard.current.hKey.wasPressedThisFrame;
+        public bool AltitudeHoldTogglePressed => Keyboard.current != null && Keyboard.current.cKey.wasPressedThisFrame;
 
         public int TimeScaleStepPressed => GameInput.TimeScaleStepFromKeys(WasPressedFunc);
         public bool DemolishHeld => Keyboard.current != null && Keyboard.current.xKey.isPressed;

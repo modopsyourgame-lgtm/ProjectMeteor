@@ -81,7 +81,7 @@ namespace ProjectMeteor.Tests
                 CelestialBody body = ship.NearestBody;
                 if (body != null && ship.Altitude < cfg.nearAltitude)
                 {
-                    accel += (ship.Position - body.CenterExact).ToVector3().normalized * body.Gravity;   // 시뮬레이션이 더하는 중력을 추력으로 상쇄
+                    accel += (ship.Position - body.CenterExact).ToVector3().normalized * SpaceshipMath.ShipGravity(body.Gravity, cfg);   // 시뮬레이션이 더하는 중력(9차 6단계: 우주선은 천체 중력의 70%)을 추력으로 상쇄
                 }
 
                 Vector3 local = Quaternion.Inverse(ship.transform.rotation) * accel;

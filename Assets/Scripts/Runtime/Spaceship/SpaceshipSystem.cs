@@ -271,7 +271,7 @@ namespace ProjectMeteor
             consumedFrame = Time.frameCount;
             seenMessageSerial = ship.MessageSerial;
             AttachPilot();
-            gm.Toast("우주선에 탑승했습니다: Space 로 이륙 (X 감속 보조 · H 수평 보정 · V 시점)");
+            gm.Toast("우주선에 탑승했습니다: Space 로 이륙 (X 감속 보조 · H 수평 보정 · C 고도 유지 · V 시점)");
             return true;
         }
 
@@ -393,6 +393,7 @@ namespace ProjectMeteor
                 Boost = GameInput.BoostHeld,
                 ToggleAssist = firstStep && GameInput.AssistTogglePressed,
                 ToggleLevel = firstStep && GameInput.LevelTogglePressed,
+                ToggleAltitudeHold = firstStep && GameInput.AltitudeHoldTogglePressed,
             };
         }
 

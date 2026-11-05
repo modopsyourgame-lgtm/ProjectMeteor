@@ -630,9 +630,9 @@ namespace ProjectMeteor
         // ── 제안값: 추력과 감속 (명세에 없음) ───────────────────
         [Tooltip("앞뒤(W / S) 추력 가속도. 부스트 중에는 boostAccelMultiplier 배")] [Min(0f)] public float forwardAccel = 70f;
         [Tooltip("좌우(A / D) 추력 가속도")] [Min(0f)] public float strafeAccel = 45f;
-        [Tooltip("상하(Space / Ctrl) 추력 가속도. 천체 근처의 중력(보통 22)보다 커야 이륙한다")] [Min(0f)] public float verticalAccel = 55f;
+        [Tooltip("상하(R / F) 추력 가속도. 천체 근처의 중력(보통 22, 우주선은 x gravityScale)보다 커야 이륙한다")] [Min(0f)] public float verticalAccel = 55f;
         [Tooltip("부스트(Shift) 중 추력 가속도 배율")] [Min(1f)] public float boostAccelMultiplier = 2f;
-        [Tooltip("감속 보조의 감속 가속도 (축마다). 천체 중력(22)보다 커야 입력이 없을 때 제자리에서 뜬 채 멈춘다")] [Min(0f)] public float assistAccel = 60f;
+        [Tooltip("감속 보조의 감속 가속도 (축마다). 우주선이 받는 중력(천체 중력 22 x gravityScale)보다 커야 입력이 없을 때 제자리에서 뜬 채 멈춘다")] [Min(0f)] public float assistAccel = 60f;
         [Tooltip("최고 속도를 넘었을 때(부스트를 끄거나 천체 근처로 들어올 때) 속도를 줄이는 가속도")] [Min(0f)] public float overspeedDecel = 120f;
 
         // ── 제안값: 회전 (명세에 없음) ─────────────────────────
@@ -677,6 +677,10 @@ namespace ProjectMeteor
         [Min(0)] public float impactSafeSpeed = 10f, impactDamagePerSpeed = 2f;
         [Range(0, 1)] public float rebuildRatio = .5f;
         [Min(0)] public int repairReferenceTotal = 250, repairReferenceWood = 100;
+
+        // ── 9차 6단계: 비행 조정 (클래스 끝에 붙인다: 에셋 YAML 키 순서를 지킨다) ──
+        [Tooltip("우주선에 작용하는 천체 중력의 배율 (0.7 = 70%). 천체 근처(nearAltitude 이내)에서 천체 중력 x 이 값이 낙하 가속도다 (중력 22 이면 15.4). 플레이어 · 파편의 중력은 바뀌지 않는다")] [Min(0f)] public float gravityScale = 0.7f;
+        [Tooltip("고도 자동 유지(C 키 · F10 설정)의 처음 상태. 꺼져 있으면 입력이 없을 때 감속 보조가 우주선을 멈춰 세우고 감속 보조를 끄면 중력으로 떨어지는 7차와 같은 비행이다 (Space 이륙은 이 옵션과 무관하게 이륙 높이까지 올라간다). 사용자가 설정에서 고른 값이 저장돼 있으면 그 값이 쓰인다")] public bool altitudeHoldDefaultOn = false;
     }
 
     [Serializable]

@@ -10,7 +10,7 @@ namespace ProjectMeteor
         GameManager gm;
         Canvas canvas;
         Text flashLabel, shakeLabel, effectsLabel;
-        Text planetGridLabel, mapRotationLabel;
+        Text planetGridLabel, mapRotationLabel, altitudeHoldLabel;
         float previousTimeScale;
         CursorLockMode previousLock;
         bool previousVisible;
@@ -26,9 +26,14 @@ namespace ProjectMeteor
         /// <summary>9차 3단계: 지도 끌기 회전 방향을 예전 쪽으로 되돌리는 토글 (출시 빌드에도 있고 PlayerPrefs 에 저장된다)</summary>
         public Button MapRotationButton { get; private set; }
         public const string MapRotationOffText = "지도 회전 반전   꺼짐", MapRotationOnText = "지도 회전 반전   켜짐";
+        /// <summary>9차 6단계: 우주선 비행 옵션 (고도 자동 유지). [C] 키와 같은 값을 바꾸고 PlayerPrefs 에 저장된다 (출시 빌드에도 있다)</summary>
+        public FlightPreferences Flight { get; private set; }
+        public Button AltitudeHoldButton { get; private set; }
+        public const string AltitudeHoldOffText = "우주선 고도 자동 유지   꺼짐", AltitudeHoldOnText = "우주선 고도 자동 유지   켜짐";
         public void Init(GameManager manager, string prefix = EffectPreferences.DefaultPrefix)
         {
             gm = manager; Preferences = new EffectPreferences(gm.Config.accessibility, prefix);
+            Flight = new FlightPreferences(gm.Config.spaceship, prefix);
             Apply();
         }
         public bool HandleInput()
@@ -59,7 +64,7 @@ namespace ProjectMeteor
         public void Close()
         {
             if (!IsOpen) return;
-            Preferences.Save(); IsOpen = false; Time.timeScale = previousTimeScale;
+            Preferences.Save(); Flight?.Save(); IsOpen = false; Time.timeScale = previousTimeScale;
             if (gm != null) gm.ConsumeUiInput();
             if (gm != null) gm.ModalOpen = false;
             if (canvas != null) canvas.gameObject.SetActive(false);
@@ -94,6 +99,7 @@ namespace ProjectMeteor
             EffectsSlider.SetValueWithoutNotify(Preferences.Effects * 100);
             effectsLabel.text = "효과음 음량  " + Mathf.RoundToInt(Preferences.Effects * 100) + "%";
             if (mapRotationLabel != null) mapRotationLabel.text = Preferences.MapRotationInverted ? MapRotationOnText : MapRotationOffText;
+            if (altitudeHoldLabel != null) altitudeHoldLabel.text = Flight != null && Flight.AltitudeHold ? AltitudeHoldOnText : AltitudeHoldOffText;
             if (PlanetGridButton != null)
             {
                 PlanetGridButton.gameObject.SetActive(DevTools.IsAvailable(gm.Config));
@@ -109,7 +115,7 @@ namespace ProjectMeteor
             scaler.referenceResolution = new Vector2(1920, 1080); scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight; scaler.matchWidthOrHeight = .5f;
             var veil = UiKit.Panel(canvas.transform, "Veil", Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, new Color(0, 0, 0, .7f));
             veil.anchorMax = Vector2.one; veil.offsetMax = Vector2.zero; veil.GetComponent<Image>().raycastTarget = true;
-            float height = DevTools.CompiledIn ? 520 : 456;   // 9차 4단계: 효과음 음량 줄 하나(66)만큼 늘었다
+            float height = DevTools.CompiledIn ? 574 : 510;   // 9차 4단계: 효과음 음량 줄 하나(66)만큼, 9차 6단계: 우주선 고도 유지 버튼 줄(54)만큼 늘었다
             var panel = UiKit.Panel(canvas.transform, "Settings", Vector2.one * .5f, Vector2.one * .5f, Vector2.zero, new Vector2(680, height), new Color(.02f, .05f, .09f, .98f));
             UiKit.Label(panel, "Title", 30, TextAnchor.MiddleLeft, UiKit.Accent, 30, 16, 620, 44).text = "설정";
             flashLabel = UiKit.Label(panel, "FlashLabel", 22, TextAnchor.MiddleLeft, UiKit.TextMain, 30, 78, 260, 40);
@@ -131,10 +137,19 @@ namespace ProjectMeteor
             MapRotationButton.targetGraphic = rotationBackground;
             mapRotationLabel = UiKit.Label(rotation, "State", 22, TextAnchor.MiddleCenter, Color.white, 0, 0, 620, 44);
             MapRotationButton.onClick.AddListener(() => { Preferences.SetMapRotationInverted(!Preferences.MapRotationInverted); Refresh(); });
+            // 9차 6단계: 우주선 고도 자동 유지 (기본 꺼짐). 우주선을 몰 때의 [C] 키와 같은 값이다. 출시 빌드에도 보이고 저장된다.
+            var altitude = UiKit.Panel(panel, "AltitudeHold", new Vector2(0, 1), new Vector2(0, 1),
+                new Vector2(30, -374), new Vector2(620, 44), new Color(.12f, .28f, .35f, 1));
+            var altitudeBackground = altitude.GetComponent<Image>();
+            altitudeBackground.raycastTarget = true;
+            AltitudeHoldButton = altitude.gameObject.AddComponent<Button>();
+            AltitudeHoldButton.targetGraphic = altitudeBackground;
+            altitudeHoldLabel = UiKit.Label(altitude, "State", 22, TextAnchor.MiddleCenter, Color.white, 0, 0, 620, 44);
+            AltitudeHoldButton.onClick.AddListener(() => { Flight.SetAltitudeHold(!Flight.AltitudeHold); Refresh(); });
             if (DevTools.CompiledIn)
             {
                 var grid = UiKit.Panel(panel, "DevelopmentPlanetGrid", new Vector2(0, 1), new Vector2(0, 1),
-                    new Vector2(30, -374), new Vector2(620, 44), new Color(.12f, .28f, .35f, 1));
+                    new Vector2(30, -428), new Vector2(620, 44), new Color(.12f, .28f, .35f, 1));
                 var background = grid.GetComponent<Image>();
                 background.raycastTarget = true;
                 PlanetGridButton = grid.gameObject.AddComponent<Button>();
@@ -165,8 +180,8 @@ namespace ProjectMeteor
             if (canvas == null) return;
             canvas.renderMode = RenderMode.ScreenSpaceCamera; canvas.worldCamera = camera; canvas.planeDistance = .4f;
         }
-        void OnApplicationPause(bool paused) { if (paused) Preferences?.Save(); }
-        void OnApplicationQuit() => Preferences?.Save();
-        void OnDestroy() { if (IsOpen) Close(); Preferences?.Save(); }
+        void OnApplicationPause(bool paused) { if (paused) { Preferences?.Save(); Flight?.Save(); } }
+        void OnApplicationQuit() { Preferences?.Save(); Flight?.Save(); }
+        void OnDestroy() { if (IsOpen) Close(); Preferences?.Save(); Flight?.Save(); }
     }
 }

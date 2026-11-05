@@ -5,7 +5,7 @@ using NUnit.Framework;
 namespace ProjectMeteor.Tests
 {
     /// <summary>
-    /// 우주선 HUD 문구 (3차 2단계, 순수 함수): 계기 패널의 속도 · 천체와 고도 · 착륙 가능 여부(<see cref="LandingReadiness"/> 5가지) · 보조 장치 · 하차 줄과
+    /// 우주선 HUD 문구 (3차 2단계, 순수 함수): 계기 패널의 속도 · 천체와 고도 · 고도 유지 옵션(9차 6단계) · 착륙 가능 여부(<see cref="LandingReadiness"/> 5가지) · 보조 장치 · 하차 줄과
     /// 하단 안내 줄(탑승 · 건조 · 호출). 경계: 반올림 0.49/0.5, 음수 · NaN, 착륙 한계(경사 25도 · 속도 10m/s) 바로 위, 자원이 모자랄 때의 경고색.
     /// 실제 패널이 이 문구를 쓰고 값이 바뀔 때만 다시 만드는지는 PlayMode <c>HudShipPanelPlayTests</c> / <c>HudAllocationPlayTests</c>.
     /// </summary>
@@ -74,6 +74,31 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual("-", HudText.ShipAltitude(string.Empty, 0));
             Assert.AreEqual(HudText.NoBodyName, HudText.ShipAltitude(null, 5), "현재 천체 줄과 같은 표시");
             Metric.Log($"우주선 고도 줄: '{HudText.ShipAltitude("행성", 432)}' / '{HudText.ShipAltitude("소행성 L1", 85)}' / 천체 없음 '{HudText.ShipAltitude(null, 0)}'");
+        }
+
+        [Test]
+        public void TheAltitudeHoldText_SaysTheOptionState_AndAlwaysShowsItsToggleKey()
+        {
+            // 9차 6단계: 고도 줄의 '유지 켬/끔 [C]' - 고도 자동 유지 옵션의 지금 상태와 그것을 켜고 끄는 키 (실제 패널 글자는 PlayMode HudShipPanelPlayTests 가 단정한다)
+            Assert.AreEqual("유지 켬 [C]", HudText.ShipAltitudeHold(true), "옵션 켬: 앞뒤 공백 없이, 키 C 를 함께");
+            Assert.AreEqual("유지 끔 [C]", HudText.ShipAltitudeHold(false), "옵션 끔");
+            Assert.AreNotEqual(HudText.ShipAltitudeHold(true), HudText.ShipAltitudeHold(false), "켬과 끔은 다른 문구");
+
+            // 둘 다 [C] 로 끝나고, 다른 줄에 있는 키(감속 보조 X · 수평 보정 H · 수직 추력 R/F · 하차 E · 이륙 Space)는 섞이지 않는다
+            foreach (bool on in new[] { true, false })
+            {
+                string text = HudText.ShipAltitudeHold(on);
+                StringAssert.StartsWith("유지 ", text);
+                StringAssert.EndsWith("[C]", text, (on ? "켬" : "끔") + ": 키가 맨 끝");
+                foreach (string other in new[] { "[X]", "[H]", "[R/F]", "[E]", "[Space]" }) StringAssert.DoesNotContain(other, text, (on ? "켬" : "끔") + ": 다른 줄의 키 " + other + " 가 섞이지 않는다");
+            }
+
+            // 보조 장치 줄은 그대로다: C 키는 고도 줄에만 있다 (X · H 는 보조 장치 줄)
+            foreach (bool assist in new[] { true, false })
+            {
+                foreach (bool level in new[] { true, false }) StringAssert.DoesNotContain("[C]", HudText.ShipAssist(assist, level), "C 키는 보조 장치 줄에 없다");
+            }
+            Metric.Log($"우주선 고도 유지 문구: 켬 '{HudText.ShipAltitudeHold(true)}' / 끔 '{HudText.ShipAltitudeHold(false)}'");
         }
 
         // ── 착륙 줄 ─────────────────────────────────────────────

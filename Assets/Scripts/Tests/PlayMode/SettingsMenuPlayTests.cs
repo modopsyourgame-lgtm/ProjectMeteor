@@ -18,8 +18,49 @@ namespace ProjectMeteor.Tests
         public void Cleanup()
         {
             var prefs = world?.Gm?.Settings?.Preferences;
+            string flightKey = world?.Gm?.Settings?.Flight?.AltitudeHoldKey;
             world?.Dispose(); Time.timeScale = savedScale;
             if (prefs != null) { PlayerPrefs.DeleteKey(prefs.FlashKey); PlayerPrefs.DeleteKey(prefs.ShakeKey); PlayerPrefs.DeleteKey(prefs.MapRotationKey); PlayerPrefs.DeleteKey(prefs.EffectsKey); PlayerPrefs.Save(); }
+            if (flightKey != null) { PlayerPrefs.DeleteKey(flightKey); PlayerPrefs.Save(); }
+        }
+        [Test]
+        public void TheAltitudeHoldButton_FlipsTheSharedOption_ShowsItsState_SavesOnClose_AndDoesNotOverlapTheOtherButtons()
+        {
+            // 9차 6단계: 설정(F10)의 '우주선 고도 자동 유지' 버튼은 우주선을 몰 때의 [C] 키와 같은 값을 바꾼다 (한 값 FlightPreferences).
+            world = TestWorld.Create(withPlayer: true);
+            var gm = world.Gm; var menu = gm.Settings;
+            menu.Open();
+            Assert.IsNotNull(menu.AltitudeHoldButton, "버튼이 있다 (출시 빌드에도)");
+            Text label = menu.AltitudeHoldButton.GetComponentInChildren<Text>();
+            Assert.AreEqual(SettingsMenu.AltitudeHoldOffText, label.text, "기본은 꺼짐");
+            Assert.IsFalse(menu.Flight.AltitudeHold);
+            menu.AltitudeHoldButton.onClick.Invoke();
+            Assert.IsTrue(menu.Flight.AltitudeHold); Assert.AreEqual(SettingsMenu.AltitudeHoldOnText, label.text);
+            menu.AltitudeHoldButton.onClick.Invoke();
+            Assert.IsFalse(menu.Flight.AltitudeHold); Assert.AreEqual(SettingsMenu.AltitudeHoldOffText, label.text);
+            menu.AltitudeHoldButton.onClick.Invoke();
+            menu.CloseButton.onClick.Invoke();
+            Assert.IsFalse(menu.IsOpen);
+            string key = menu.Flight.AltitudeHoldKey, prefix = key.Substring(0, key.Length - ".AltitudeHold".Length);
+            Assert.IsTrue(new FlightPreferences(gm.Config.spaceship, prefix).AltitudeHold, "닫을 때 저장돼 다음 실행에서도 켜져 있다");
+
+            // 버튼끼리 겹치지 않는다: 지도 회전 버튼 아래, 개발 격자 버튼(개발 도구가 컴파일된 빌드) 위, 닫기 버튼 위
+            menu.Open();
+            Canvas.ForceUpdateCanvases();
+            var altitude = (RectTransform)menu.AltitudeHoldButton.transform;
+            var rotation = (RectTransform)menu.MapRotationButton.transform;
+            var close = (RectTransform)menu.CloseButton.transform;
+            float Bottom(RectTransform r) { var c = new Vector3[4]; r.GetWorldCorners(c); return Mathf.Min(c[0].y, c[1].y, c[2].y, c[3].y); }
+            float Top(RectTransform r) { var c = new Vector3[4]; r.GetWorldCorners(c); return Mathf.Max(c[0].y, c[1].y, c[2].y, c[3].y); }
+            Assert.LessOrEqual(Top(altitude), Bottom(rotation) + .01f, "고도 유지 버튼은 지도 회전 버튼 아래");
+            Assert.GreaterOrEqual(Bottom(altitude), Top(close) - .01f, "고도 유지 버튼은 닫기 버튼 위 (닫기 버튼과 겹치지 않는다)");
+            if (menu.PlanetGridButton != null)
+            {
+                var grid = (RectTransform)menu.PlanetGridButton.transform;
+                Assert.LessOrEqual(Top(grid), Bottom(altitude) + .01f, "개발 격자 버튼은 고도 유지 버튼 아래");
+                Assert.GreaterOrEqual(Bottom(grid), Top(close) - .01f, "개발 격자 버튼도 닫기 버튼 위");
+            }
+            menu.Close();
         }
         [UnityTest]
         public IEnumerator F10Opens_EscapeCloses_ClicksDoNotRelockCursor_AndSlidersSave()

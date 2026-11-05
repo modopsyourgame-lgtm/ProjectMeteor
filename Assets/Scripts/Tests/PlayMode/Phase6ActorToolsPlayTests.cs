@@ -42,6 +42,7 @@ namespace ProjectMeteor.Tests
             {
                 c.spaceship.levelDefaultOn = false;
                 c.spaceship.assistDefaultOn = false;
+                c.spaceship.altitudeHoldDefaultOn = true;   // 9차 6단계: 이 시험의 비행 수치(구면 껍질을 따르는 호 길이 · 반지름 유지)는 고도 자동 유지가 켜진 비행의 것이다. 새 기본은 꺼짐이라 켜고 시작한다
             }, withPlayer: true, withHeadquarters: headquarters);
             world.Planet.RotationSpeedDeg = 0;
             input = new FakeInput();
@@ -373,13 +374,14 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(distance, (ship.Position - position).Length, .1, "추력도 배속을 정확히 한 번 적용한다");
                 Assert.AreEqual(radius, (ship.Position - world.Planet.CenterExact).Length, .01);
                 Assert.AreEqual(speed, ship.Velocity.magnitude, .05);
-                bool assist = ship.AssistOn, level = ship.LevelOn, cockpit = world.Gm.Ships.CockpitView;
-                input.AssistTogglePressed = input.LevelTogglePressed = input.CameraTogglePressed = true;
+                bool assist = ship.AssistOn, level = ship.LevelOn, cockpit = world.Gm.Ships.CockpitView, hold = ship.AltitudeHoldOn;
+                input.AssistTogglePressed = input.LevelTogglePressed = input.CameraTogglePressed = input.AltitudeHoldTogglePressed = true;
                 yield return null;
-                input.AssistTogglePressed = input.LevelTogglePressed = input.CameraTogglePressed = false;
+                input.AssistTogglePressed = input.LevelTogglePressed = input.CameraTogglePressed = input.AltitudeHoldTogglePressed = false;
                 Assert.AreEqual(!assist, ship.AssistOn);
                 Assert.AreEqual(!level, ship.LevelOn);
                 Assert.AreEqual(!cockpit, world.Gm.Ships.CockpitView);
+                Assert.AreEqual(!hold, ship.AltitudeHoldOn, "고도 유지 토글(C)도 배속과 무관하게 한 번 누르면 한 번만 바뀐다: x" + multiplier);
             }
         }
 

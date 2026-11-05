@@ -317,6 +317,12 @@ namespace ProjectMeteor.EditorTools
                 // 새 필드(salvoIntervalSeconds · groundDirectRange · mountForwardOffset)는 필드 초기값이 채운다: 옛 설정에는 이 필드가 없었으므로 사용자가 고친 값이 있을 수 없다.
                 if (c.missileLauncher == null) c.missileLauncher = new MissileLauncherConfig();
             }),
+            new Step(44, "9차 6단계: 우주선 중력 배율 0.7 · 고도 자동 유지 기본 꺼짐", c =>
+            {
+                // 새 필드(gravityScale · altitudeHoldDefaultOn)는 필드 초기값이 채운다: 옛 설정에는 이 필드가 없었으므로 사용자가 고친 값이 있을 수 없다.
+                // 값을 대입하면 이미 이 필드를 직렬화한 설정(시험이 만든 0.55 같은 값)을 덮어쓰므로 그룹이 없을 때만 만든다.
+                if (c.spaceship == null) c.spaceship = new SpaceshipConfig();
+            }),
         };
 
         static bool SameValues<T>(T[] actual, T[] expected)

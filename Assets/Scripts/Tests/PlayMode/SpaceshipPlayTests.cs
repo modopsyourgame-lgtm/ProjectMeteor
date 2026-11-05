@@ -15,7 +15,9 @@ namespace ProjectMeteor.Tests
         [SetUp]
         public void SetUp()
         {
-            world = TestWorld.Create(asteroids: true);
+            // 9차 6단계: 고도 자동 유지의 기본이 '꺼짐'으로 바뀌었다. 이 클래스의 시험은 8차에 '켜진' 비행을 전제로 쓰여 그 물리(고도 유지 · 접지 · 수치)를 확인하므로
+            // 설정의 처음 상태를 켬으로 두고 시작한다 - 같은 물리를 같은 기준으로 계속 본다. 꺼짐(새 기본) · 토글 · 이륙 상승 · 중력 70% 는 Phase9ShipFlightPlayTests 가 본다.
+            world = TestWorld.Create(c => c.spaceship.altitudeHoldDefaultOn = true, asteroids: true);
             world.Planet.RotationSpeedDeg = 0f;   // 기본은 자전 없음 (자전이 필요한 시험이 따로 켠다)
         }
 
@@ -278,9 +280,10 @@ namespace ProjectMeteor.Tests
         public void NearABody_AltitudeHoldingIsIndependentOfTheDecelAssist_AndManualVerticalThrustStillFeelsGravity()
         {
             Spaceship ship = BuildShip(out _, out _);
-            float g = world.Planet.Gravity;
+            float g = SpaceshipMath.ShipGravity(world.Planet.Gravity, Cfg);   // 9차 6단계: 우주선은 천체 중력의 gravityScale(70%)만 받는다 (22 x 0.7 = 15.4)
+            Assert.AreEqual(world.Planet.Gravity * Cfg.gravityScale, g, 1e-4f);
 
-            // With only radial thrust active, gravity still contributes exactly g.
+            // With only radial thrust active, gravity still contributes exactly g (the ship's gravity).
             ship.BeginFlight(Above(world.Planet, Vector3.up, 300f), Vector3.zero, Upright(Vector3.up));
             AssistOff(ship);
             Run(ship, 2f, Thrust(0f, -1f, 0f));

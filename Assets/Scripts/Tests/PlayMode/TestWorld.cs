@@ -38,6 +38,7 @@ namespace ProjectMeteor.Tests
         public bool RollRightHeld { get; set; }
         public bool AssistTogglePressed { get; set; }
         public bool LevelTogglePressed { get; set; }
+        public bool AltitudeHoldTogglePressed { get; set; }
 
         // 5차: 시간 배속 키(-1 / 0 / +1), X 길게 누르기(철거), R(수리)
         public int TimeScaleStepPressed { get; set; }
@@ -463,7 +464,13 @@ namespace ProjectMeteor.Tests
                 if (Gm.Ships != null && Gm.Ships.Ship != null) Object.DestroyImmediate(Gm.Ships.Ship.gameObject); // 날고 있는 우주선은 부모가 없어 천체와 함께 지워지지 않는다 (착륙해 있으면 천체의 자식이라 함께 지워진다)
                 if (Gm.Player != null) Object.DestroyImmediate(Gm.Player.gameObject); // withPlayer 로 스폰된 플레이어
                 GameObject planetGo = Gm.Planet != null ? Gm.Planet.gameObject : null;
+                // 설정이 시험용 접두사(시험마다 GUID)로 저장한 PlayerPrefs 키를 지운다. 설정은 파괴될 때 바뀐 값을 저장하므로 파괴한 뒤에 지워야 남지 않는다.
+                SettingsMenu settings = Gm.Settings;
+                string[] settingsKeys = settings != null && settings.Preferences != null && settings.Flight != null
+                    ? new[] { settings.Preferences.FlashKey, settings.Preferences.ShakeKey, settings.Preferences.MapRotationKey, settings.Preferences.EffectsKey, settings.Flight.AltitudeHoldKey }
+                    : null;
                 Object.DestroyImmediate(Gm.gameObject);
+                if (settingsKeys != null) foreach (string key in settingsKeys) PlayerPrefs.DeleteKey(key);
                 if (planetGo != null) Object.DestroyImmediate(planetGo);
             }
             if (Config != null) Object.DestroyImmediate(Config);
