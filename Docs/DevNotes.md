@@ -655,3 +655,19 @@ NukeEffects는 기존 Fx 진입점에서 호출하며 카메라 진동은 Player
 2. 스키마 45 마이그레이션: **정확히 8차 값일 때만** 새 값으로 바꾼다 (사용자가 바꾼 에셋은 그대로 둔다. `GameConfigMigrations.Step`, `SameValues`). 에셋은 `-Mode build` 가 다시 쓴다.
 3. 기본값을 못 박은 시험 갱신 (약화가 아니라 사양 변경): `Phase6DifficultyMigrationTests`(Golden · 사용자 값 · 거미 300/.1), `InvasionMathTests`, `EnemySpawnPriorityPlayTests`(상한 · 첫 기한 181), `Phase8DefensePolicyPlayTests`(두 마리 거미를 죽이는 120발) 등 — 전체 EditMode/PlayMode 를 돌려 나머지를 찾는다.
 4. 위 시험 단언을 새 목표로 바꾸고 `Docs/CombatNumbers.md` 의 '적과 둥지' 표와 전·후 기록을 고친다.
+
+## 9차 8단계 — 성능 재측정과 새 기능 비용 시험
+
+- **공식 재측정 명령**(7 · 8차와 같다, 새 기능 비용 시험을 한 세션에 같이 돌린다): Roblox · 다른 Unity 를 끄고 `Get-Process` 로 확인하고 유휴 CPU 를 1초 표본 8개로 잰 뒤(14% 미만일 때만 시작), 
+  `powershell -NoProfile -File Tools\unity-run.ps1 -Mode play -Tag <태그> -Filter "ProjectMeteor.Tests.Phase5CombatPerfPlayTests;ProjectMeteor.Tests.Phase7UiOpenPerfPlayTests;ProjectMeteor.Tests.Phase9FeatureCostPlayTests"`.
+  값은 `TestResults/<태그>_play.log` 의 `[P5S8PERF]`(JSON) · `[P7UIPERF]` · `[P9S8FEATURE]`(회차별) · `[P9S8FEATURE_SUM]`(조건별 끔 / 켬 요약). 한 세션은 약 3~4분이다.
+  같은 코드의 전체 프레임 평균이 실행 사이에 1~6ms 흔들리므로(9차: 조용한 세션 11.2ms, 시끄러운 세션 17.8ms) 시작 전에 유휴 CPU 를 재고, 판정은 한 세션 안의 끔-켬-켬-끔 차이(쌍차)로 한다.
+- **`Phase9FeatureCostPlayTests`**(6건, 실제 Game 씬, 1280x720 렌더 텍스처, 수직 동기화 끔, 고정 1/60초, 문턱 없음): ① 전투 소리 - 방어 시설 40기(`PerfCluster`) + 높은 체력의 적 30마리가 교전하는 중 `CombatAudio.SetUserVolume` 0 대 1,
+  ② 위성 - 궤도 3기(오브젝트 끔 / 켬)와 위성 시점 대 지구본, ③ 샌드박스 창(설정 복사본의 `devTools.enabled` 를 켜고 자동 측정 잠금은 걸지 않는다 - 잠그면 `SandboxPanel.Open()` 이 false), ④ 발사대 0 · 8 · 50기 그리기 비용,
+  ⑤ HUD 위도 · 경도 글자의 GC(시점 속도 0 / 0.1 / 4m 프레임당), ⑥ 전력이 들어온 발사대 0 · 8 · 50기 + 지상 적 300마리(시험 설정 복사본에서만 `enemy.maxActive` 를 400으로 올린다 - 기본 상한 200이면 `Enemy.Spawn` 이 null).
+  소리 · 위성 · 샌드박스 · HUD 는 끔-켬-켬-끔 두 주기 8회, 발사대는 0 · 8 · 50 · 50 · 8 · 0 한두 주기. 시험 설정 복사본은 `GameManager.config` 를 반사로 바꾼 것이다(7 · 8차 고정 부하와 같은 방식).
+- **프로파일(선택)**: 발사대 + 적 300 시험에 환경 변수 `METEOR_PROFILE_RAW=<경로 앞부분>` 을 주면 0기 회차와 50기 첫 회차를 `<앞부분>_0.raw` · `<앞부분>_50.raw` 로 남긴다(변수가 없으면 아무 일도 안 한다). 프로젝트를 닫고
+  `Unity.exe -batchmode -quit -projectPath … -executeMethod ProjectMeteor.EditorTools.Phase9ProfileReport.Run -rawFile … -reportOut … -topCount 60` (9차 1단계 절). 프로파일을 켠 회차는 프레임 시간이 부풀므로 증가분은 프로파일 없는 실행으로 잰다.
+- **발견(고치지 않음)**: ⓐ `MissileLauncher.Update` 가 발사대마다 프레임마다 지상 적 전체를 훑는다(50기 x 적 300 = 프레임당 약 14.6ms 자체 시간, `Physics.RaycastNonAlloc` 은 665번이지만 0.6ms). 표적 고르기를 몇 프레임에 한 번으로 나누거나 같은 프레임의 적 목록을 공유하면 줄겠지만 발사 시점이 바뀌어
+  발사대 시험(`MissileLauncherPlayTests` · `Phase9MissileTubePlayTests` · `Phase9MissileShotPlayTests` · `Phase9GroundRulePlayTests`)의 시간 기대를 건드린다. ⓑ HUD 위도 · 경도 글자는 0.01도가 바뀔 때마다 문자열을 다시 만든다(걷기 +64B/프레임, 고정 부하 속도 +413B).
+  ⓒ 샌드박스 창이 열려 있으면 프레임당 GC +414B. 셋 다 `Docs/Phase9Report.md` 8단계 '사람이 판단할 것'에 있다.
