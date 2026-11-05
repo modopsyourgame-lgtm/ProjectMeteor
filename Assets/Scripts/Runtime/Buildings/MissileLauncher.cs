@@ -26,6 +26,9 @@ namespace ProjectMeteor
         TubeMagazine magazine;
         Missile[] mounted;
         readonly DefenseScan scan = new DefenseScan();
+        float sinceScan;      // 10차 1단계: 마지막 표적 탐색 뒤 게임 초 (후보가 많을 때만 쓴다)
+        bool hasScanned;
+        int scanCount;        // 지금까지 표적을 새로 고른 횟수 (시험 · 관찰용)
 
         public override BuildingKind Kind => BuildingKind.MissileLauncher;
 
@@ -53,6 +56,9 @@ namespace ProjectMeteor
             GameManager gm = GameManager.Instance;
             if (gm != null) targetMode = gm.Config.missileLauncher.defaultTargetMode;
         }
+
+        /// <summary>표적을 처음부터 새로 고른 횟수 (잡고 있는 표적을 그대로 쓴 틱은 세지 않는다)</summary>
+        public int ScanCount => scanCount;
 
         /// <summary>지금까지 쏜 미사일 수</summary>
         public int MissilesLaunched { get; private set; }
@@ -117,8 +123,12 @@ namespace ProjectMeteor
             tubes.Advance(dt * efficiency, cfg.reloadSeconds);   // 표적이 없는 동안에도 재장전은 진행한다
             MountLoadedTubes(gm, cfg);
 
-            scan.Reset();
-            target = TargetSelector.SelectForDefense(this, MuzzleWorldPosition, targetMode, scan);
+            if (!KeepTarget(cfg, dt))
+            {
+                sinceScan = 0f; hasScanned = true; scanCount++;
+                scan.Reset();
+                target = TargetSelector.SelectForDefense(this, MuzzleWorldPosition, targetMode, scan);
+            }
             if (target == null)
             {
                 tubes.EndTick(false);
@@ -151,9 +161,26 @@ namespace ProjectMeteor
                     }
                     failure = why;
                 }
-                if (!fired && failure != FireBlock.None) FireBlock = failure;
+                if (!fired && failure != FireBlock.None) { FireBlock = failure; sinceScan = float.MaxValue; }   // 잡고 있던 표적을 못 쐈다: 다음 틱에 처음부터 다시 고른다
             }
             tubes.EndTick(fired);
+        }
+
+        /// <summary>
+        /// 10차 1단계: 지상 후보(적 + 둥지)가 retargetMinCandidates 보다 많으면 표적을 매 틱 처음부터 고르지 않고 retargetIntervalSeconds 마다 고른다.
+        /// 발사대 50기 x 적 300마리에서 매 틱 전수 탐색이 프레임을 +20ms 늘렸다 (8단계 측정). 그 사이에는 잡고 있는 표적이 아직 있으면(살아 있고 표적이 될 수 있다) 그대로 쓰고,
+        /// 표적이 사라지면 그 틱에, 발사 직전 검사(CanEngage: 사거리 · 레이더 · 사선)가 거부하면 다음 틱에 바로 다시 고른다. 표적이 없던 틱은 이유(scan)까지 그대로 이어 받는다. 후보가 적으면 항상 false 라 예전과 같다.
+        /// </summary>
+        bool KeepTarget(MissileLauncherConfig cfg, float dt)
+        {
+            float interval = cfg.retargetIntervalSeconds;
+            if (!hasScanned || !(interval > 0f) || Enemy.Active.Count + Nest.Active.Count <= cfg.retargetMinCandidates) return false;
+            sinceScan += dt;
+            // 발사대마다 간격이 0.75~1.25배로 달라 처음에 같은 틱에 고른 발사대들도 점점 다른 프레임에 다시 고른다
+            float period = interval * (0.75f + .5f * ((GetInstanceID() & 7) / 7f));
+            if (sinceScan >= period) return false;
+            // 사거리 · 사선은 여기서 다시 보지 않는다: 발사 직전 검사(Launch 의 CanEngage)가 소켓 위치에서 어차피 본다. 거기서 거부되면 다음 틱에 바로 다시 고른다(아래 failure).
+            return target == null || CombatTargets.Present(target) && target.IsTargetable;
         }
 
         /// <summary>

@@ -70,6 +70,7 @@ namespace ProjectMeteor
         static ICombatTarget SelectWorld(Vector3 origin, float range, TurretTargetMode mode, Transform owner, Building defense, DefenseScan scan = null)
         {
             ICombatTarget best = null;
+            float bestSqr = 0f;   // best 가 운석이 아닐 때 best 까지 거리^2 (BetterCombat 이 매번 best.TargetPosition 을 다시 읽지 않게)
             MissileLauncher launcher = defense as MissileLauncher;
             GroundPlanner ground = launcher != null ? new GroundPlanner(launcher) : default;   // 발사대 쪽 값은 탐색당 한 번만 구한다 (후보마다 다시 구하지 않는다)
             for (int i = 0; i < Meteor.Active.Count; i++) Consider(Meteor.Active[i]);
@@ -89,8 +90,14 @@ namespace ProjectMeteor
                     if (!CombatTargets.Present(candidate) || !candidate.IsTargetable) return;
                     if (launcher != null && !IsAir(candidate))
                     {
+                        // 10차 1단계: 위치는 후보당 한 번만 읽는다 (콜라이더 경계 조회라 비싸다). 이미 표적이 있고 둘 다 운석이 아니면 BetterCombat 은 거리 비교뿐이므로,
+                        // 거리에서 밀리는 후보는 Plan · 사선을 보지 않고 버린다 (scan 의 이유 기록은 표적을 못 골랐을 때만 쓰이고, 표적이 한 번 정해지면 끝까지 남는다 - 결과가 같다).
+                        Vector3 position = candidate.TargetPosition;
+                        float candidateSqr = (position - origin).sqrMagnitude;
+                        bool bestIsGroundLike = best != null && best.Kind != CombatTargetKind.Meteor;
+                        if (bestIsGroundLike && !(candidateSqr < bestSqr)) return;
                         // 지상 표적(병력 · 둥지): 직사 범위 · 레이더 구역을 한 번에 보고, 직사면 사선을 본다
-                        GroundFire plan = ground.Plan(candidate, out double arc, out CelestialBody targetBody, out Vector3 local);
+                        GroundFire plan = ground.Plan(candidate, position, out double arc, out CelestialBody targetBody, out Vector3 local);
                         if (plan == GroundFire.OutOfRange)
                         {
                             // 쏘지 못하는 이유는 가장 가까운 걸린 후보 하나만 쓰이므로, 더 가까운 후보일 때만 레이더 구역을 한 번 더 본다.
@@ -99,15 +106,15 @@ namespace ProjectMeteor
                                 scan.Note(UnreachableReason(targetBody, local), candidate, (float)arc);
                             return;
                         }
-                        if (!BetterCombat(candidate, best, origin, mode)) return;
-                        if (plan == GroundFire.Loft || HasLineOfFire(candidate, origin, owner)) best = candidate;
+                        if (!bestIsGroundLike && !BetterCombat(candidate, best, origin, mode)) return;
+                        if (plan == GroundFire.Loft || HasLineOfFireAt(candidate, position, origin, owner)) { best = candidate; bestSqr = candidateSqr; }
                         else if (scan != null && IsKnown(candidate) && scan.IsNearer((float)arc)) scan.Note(FireBlock.LineBlocked, candidate, (float)arc);
                         return;
                     }
                     if (!InDefenseRange(defense, candidate, origin)) return;
                 }
                 if (!BetterCombat(candidate, best, origin, mode)) return;
-                if (HasLineOfFire(candidate, origin, owner)) best = candidate;
+                if (HasLineOfFire(candidate, origin, owner)) { best = candidate; bestSqr = (candidate.TargetPosition - origin).sqrMagnitude; }
                 else if (scan != null && IsKnown(candidate)) scan.Note(FireBlock.LineBlocked, candidate, (candidate.TargetPosition - origin).magnitude);
             }
         }
@@ -172,6 +179,19 @@ namespace ProjectMeteor
             {
                 arc = double.PositiveInfinity;
                 if (!TryGetTroopSurface(target, out targetBody, out local) || !valid || targetBody != body) return GroundFire.OutOfRange;
+                return PlanOnSurface(local, ref arc, targetBody);
+            }
+
+            /// <summary>같은 판정을 후보 위치를 이미 읽어 둔 채로 (position == target.TargetPosition 이어야 한다)</summary>
+            public GroundFire Plan(ICombatTarget target, Vector3 position, out double arc, out CelestialBody targetBody, out Vector3 local)
+            {
+                arc = double.PositiveInfinity;
+                if (!TryGetTroopSurface(target, position, out targetBody, out local) || !valid || targetBody != body) return GroundFire.OutOfRange;
+                return PlanOnSurface(local, ref arc, targetBody);
+            }
+
+            GroundFire PlanOnSurface(Vector3 local, ref double arc, CelestialBody targetBody)
+            {
                 if (!CompassMath.TryUnit(local, out DVec3 unit)) return GroundFire.OutOfRange;
                 double chord = (launchUnit - unit).Length * radius;
                 if (chord > farChord)
@@ -192,6 +212,14 @@ namespace ProjectMeteor
         {
             body = target is Enemy enemy && enemy != null ? enemy.Body : target is Nest nest && nest != null ? nest.Body : null;
             localDirection = body != null ? body.transform.InverseTransformPoint(target.TargetPosition).normalized : Vector3.zero;
+            return body != null && localDirection != Vector3.zero;
+        }
+
+        /// <summary>위 판정을 target.TargetPosition 을 이미 읽어 둔 채로 (10차 1단계: 후보마다 콜라이더 경계를 다시 읽지 않는다)</summary>
+        static bool TryGetTroopSurface(ICombatTarget target, Vector3 position, out CelestialBody body, out Vector3 localDirection)
+        {
+            body = target is Enemy enemy && enemy != null ? enemy.Body : target is Nest nest && nest != null ? nest.Body : null;
+            localDirection = body != null ? body.transform.InverseTransformPoint(position).normalized : Vector3.zero;
             return body != null && localDirection != Vector3.zero;
         }
 
@@ -261,14 +289,20 @@ namespace ProjectMeteor
         {
             if (!CombatTargets.Present(candidate)) return false;
             if (candidate.Kind == CombatTargetKind.Meteor) return true;
-            Vector3 delta = candidate.TargetPosition - origin;
+            return HasLineOfFireAt(candidate, candidate.TargetPosition, origin, owner);
+        }
+
+        /// <summary><see cref="HasLineOfFire"/> 의 지상 후보 부분을 위치(candidate.TargetPosition)를 이미 읽어 둔 채로 (후보가 있고 운석이 아닐 때만 부른다)</summary>
+        static bool HasLineOfFireAt(ICombatTarget candidate, Vector3 position, Vector3 origin, Transform owner)
+        {
+            Vector3 delta = position - origin;
             float distance = delta.magnitude;
             if (!(distance > 0f)) return true;
             if (Hitscan.Cast(new Ray(origin, delta / distance), distance, owner, out RaycastHit hit) &&
                 !(candidate is Component component && component != null && hit.collider.transform.IsChildOf(component.transform))) return false;
             ResourceField field = GameManager.Instance != null ? GameManager.Instance.Resources : null;
-            return field == null || !TryGetTroopSurface(candidate, out CelestialBody body, out _) ||
-                !field.TreeBlocksSegment(body, origin, candidate.TargetPosition);
+            return field == null || !TryGetTroopSurface(candidate, position, out CelestialBody body, out _) ||
+                !field.TreeBlocksSegment(body, origin, position);
         }
         /// <summary>
         /// 구형 천체 위로 곧게 떨어지는 구체가 지표에 닿기까지 남은 시간 (초) = max(0, (중심까지 거리 - (천체 반지름 + 구체 반지름)) / 낙하 속도).

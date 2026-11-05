@@ -323,6 +323,11 @@ namespace ProjectMeteor.EditorTools
                 // 값을 대입하면 이미 이 필드를 직렬화한 설정(시험이 만든 0.55 같은 값)을 덮어쓰므로 그룹이 없을 때만 만든다.
                 if (c.spaceship == null) c.spaceship = new SpaceshipConfig();
             }),
+            new Step(45, "10차 1단계: 미사일 발사대 표적 재탐색 간격(후보 64 초과일 때 0.2초)", c =>
+            {
+                // 새 필드(retargetMinCandidates · retargetIntervalSeconds)는 필드 초기값이 채운다: 옛 설정에는 이 필드가 없었으므로 사용자가 고친 값이 있을 수 없다
+                if (c.missileLauncher == null) c.missileLauncher = new MissileLauncherConfig();
+            }),
         };
 
         static bool SameValues<T>(T[] actual, T[] expected)

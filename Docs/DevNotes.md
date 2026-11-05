@@ -671,3 +671,10 @@ NukeEffects는 기존 Fx 진입점에서 호출하며 카메라 진동은 Player
 - **발견(고치지 않음)**: ⓐ `MissileLauncher.Update` 가 발사대마다 프레임마다 지상 적 전체를 훑는다(50기 x 적 300 = 프레임당 약 14.6ms 자체 시간, `Physics.RaycastNonAlloc` 은 665번이지만 0.6ms). 표적 고르기를 몇 프레임에 한 번으로 나누거나 같은 프레임의 적 목록을 공유하면 줄겠지만 발사 시점이 바뀌어
   발사대 시험(`MissileLauncherPlayTests` · `Phase9MissileTubePlayTests` · `Phase9MissileShotPlayTests` · `Phase9GroundRulePlayTests`)의 시간 기대를 건드린다. ⓑ HUD 위도 · 경도 글자는 0.01도가 바뀔 때마다 문자열을 다시 만든다(걷기 +64B/프레임, 고정 부하 속도 +413B).
   ⓒ 샌드박스 창이 열려 있으면 프레임당 GC +414B. 셋 다 `Docs/Phase9Report.md` 8단계 '사람이 판단할 것'에 있다.
+
+## 10차 1단계 — 발사대 표적 고르기 최적화
+
+- **병목 찾는 법**: `TargetSelector.SelectWorld` 안에 임시 `ProfilerMarker`(후보 존재 확인 / `Plan` / `BetterCombat` / `HasLineOfFire`)를 넣고 `Phase9FeatureCostPlayTests.Launchers_FiftyPoweredLaunchersAndThreeHundredGroundEnemies_FrameAndScriptCost` 를 `METEOR_PROFILE_RAW=<앞부분>` 으로 돌려 `Phase9ProfileReport` 로 읽었다(마커는 커밋하지 않는다). 마커 호출이 1만 5천 건/프레임이라 시간이 부풀지만 비중은 읽을 수 있다.
+- **구조**: `SelectWorld` 지상 후보 길은 후보 위치(`TargetPosition`, 콜라이더 경계 조회)를 한 번만 읽어 `Plan(candidate, position, …)` · `HasLineOfFireAt` 에 넘기고, `bestSqr` 로 거리에서 밀리는 후보를 일찍 버린다(best 가 운석이 아닐 때; `scan` 이유 기록은 표적을 못 골랐을 때만 쓰여 결과가 같다). `MissileLauncher.KeepTarget` 이 후보가 많을 때 재탐색을 `retargetIntervalSeconds` 로 나눈다. `Launch` 의 `CanEngage` 가 사거리 · 사선의 최종 검사이고, 거부되면 `sinceScan = float.MaxValue` 로 다음 틱에 다시 고른다.
+- **함정**: 기존 발사대 시험은 후보가 64 이하라 이 길을 안 탄다 - 새 동작은 `Phase10LauncherRetargetPlayTests`(무작위 장면 16개의 기준 비교 포함)만 본다. 빠른 길을 고칠 때는 이 기준 비교가 깨지는지 변이(예: `bestSqr * 0.5f`)로 확인한다. 공식 고정 부하(적 100 > 64)는 발사대 3기도 이 길을 타지만 3기뿐이라 값 차이는 잡음 안이다(첫 OFF 구간 10.7ms).
+- **측정 장면의 크기**: `Enemy.Spawn` 은 `enemy.maxActive`(200)에서 null 을 준다 - 적 300마리 시험은 설정 복사본에서 400으로 올린다.

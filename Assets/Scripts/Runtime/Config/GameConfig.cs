@@ -401,6 +401,8 @@ namespace ProjectMeteor
         [Tooltip("9차 5단계: 연사 사이 최소 간격 (초, 전력 효율 100% 기준). 발사관이 가득 찬 채 쏘기 시작하면 이 간격으로 발사관 수만큼 연달아 나간 뒤 재장전 시간마다 한 발씩 나간다. 장기 평균 발사 속도(초당 피해 120)는 그대로다")] [Min(0f)] public float salvoIntervalSeconds = .5f;
         [Tooltip("9차 5단계: 레이더 없이 쏠 수 있는 지상 표적까지의 거리 (m, 발사대 바닥에서 지표를 따라 잰 호 길이, 경계 포함). 이 안의 지상 적은 사선이 트이면 레이더 없이 직사하고, 밖은 전력이 들어간 레이더 구역 안일 때만 쏜다")] [Min(0f)] public float groundDirectRange = 300f;
         [Tooltip("9차 5단계: 발사관에 얹은 미사일의 앞뒤 위치 (m, 발사관 소켓에서 앞쪽이 +). 기존 발사관 모델은 앞이 막힌 통이라 소켓 자리에 두면 통 안에 묻혀 보이지 않으므로, 꼬리는 통 안에 묻고 앞부분이 보이게 얹는다. 모양만 바꾸고 발사 위치(소켓)와 규칙에는 영향이 없다")] public float mountForwardOffset = .25f;
+        [Tooltip("10차 1단계: 지상 후보(적 + 둥지)가 이 수보다 많을 때만 표적 재탐색을 retargetIntervalSeconds 로 나눈다. 이하에서는 매 틱 처음부터 고른다(예전과 같다).")] [Min(0)] public int retargetMinCandidates = 64;
+        [Tooltip("10차 1단계: 후보가 많을 때 표적 재탐색 간격 (게임 초, 0 이면 나누지 않는다). 그 사이에는 잡고 있는 표적을 아직 쏠 수 있으면(사거리 · 사선) 그대로 쓰고, 못 쏘면 그 틱에 바로 다시 고른다. 발사대마다 간격이 조금 달라 한 프레임에 몰리지 않는다.")] [Min(0)] public float retargetIntervalSeconds = 0.2f;
     }
 
     /// <summary>
