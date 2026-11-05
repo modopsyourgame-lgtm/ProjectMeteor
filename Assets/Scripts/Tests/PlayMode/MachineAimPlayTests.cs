@@ -207,6 +207,7 @@ namespace ProjectMeteor.Tests
         public void TheMissiles_LeaveFromTheFourSockets_InTurn_AlongTheSocketForward()
         {
             world.Config.missileLauncher.reloadSeconds = 0.05f;   // 0.06초 틱마다 한 발씩 나가게 한다 (재장전이 틱보다 짧다)
+            world.Config.missileLauncher.salvoIntervalSeconds = 0f;   // 9차 5단계: 연사 간격(기본 0.5초)도 없앤다
             MissileLauncher launcher = world.SpawnMissileLauncher(TestWorld.Dir(10f, 10f));
             world.Gm.Power.Connect(world.SpawnExtractor(TestWorld.Dir(40f, 80f), 2, 1), launcher);
             Meteor meteor = Place(launcher.AimPivotPosition + Direction(launcher.transform, 40f, 25f) * 40f);

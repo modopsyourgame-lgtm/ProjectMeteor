@@ -20,6 +20,10 @@ namespace ProjectMeteor
         /// <summary>날고 있는 모든 미사일 (명중/소멸하면 바로 빠진다)</summary>
         public static readonly List<Missile> Active = new List<Missile>();
 
+        [SerializeField, Tooltip("꼬리 불꽃 궤적. 미사일 발사대의 발사관에 얹혀 있는 동안(컴포넌트가 꺼진 채 만들어진다)은 그리지 않고, 발사할 때(InitCombat) 켠다")] TrailRenderer trail;
+
+        Renderer[] shadowlessWhileMounted;   // 얹혀 있는 동안 그림자를 끈 렌더러 (InitCombat 가 되돌리고 비운다)
+
         ICombatTarget target;
         Transform launchOwner;
         bool collideWithWorld;
@@ -73,6 +77,17 @@ namespace ProjectMeteor
         public void Init(Meteor targetMeteor, Vector3 launchDirection, MissileLauncherConfig cfg)
             => InitCombat(targetMeteor, launchDirection, cfg);
 
+        /// <summary>
+        /// 발사관에 얹힐 때 부른다 (9차 5단계): 얹혀 있는 동안은 그림자를 그리지 않는다. 0.4m x 1.2m 물체라 티가 거의 안 나고, 발사대마다 네 발이 상주하므로
+        /// 그림자 패스의 그리기 호출이 절반이 된다. <see cref="InitCombat"/> 가 날기 시작할 때 되돌린다 (날아가는 미사일은 예전처럼 그림자를 드리운다).
+        /// </summary>
+        public void SetMounted()
+        {
+            if (shadowlessWhileMounted == null) shadowlessWhileMounted = GetComponentsInChildren<MeshRenderer>(false);
+            for (int i = 0; i < shadowlessWhileMounted.Length; i++)
+                if (shadowlessWhileMounted[i] != null) shadowlessWhileMounted[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
         public void InitCombat(ICombatTarget combatTarget, Vector3 launchDirection, MissileLauncherConfig cfg, Transform owner = null)
         {
             pointGuidance = null;
@@ -92,6 +107,16 @@ namespace ProjectMeteor
             Outcome = MissileOutcome.Flying;
             transform.rotation = Quaternion.LookRotation(direction);
             if (!Active.Contains(this)) Active.Add(this);
+            // 9차 5단계: 발사관에 얹혀 있던 미사일(컴포넌트가 꺼져 있고 궤적을 그리지 않는다)은 여기서 날기 시작한다. 이미 켜진 미사일에는 아무 일도 없다.
+            // 위치는 호출한 쪽이 먼저 옮겨 두어야 한다: 궤적을 여기서 비우므로 옛 자리에서 새 자리로 이어지는 줄이 남지 않는다.
+            enabled = true;
+            if (trail != null) { trail.Clear(); trail.emitting = true; }
+            if (shadowlessWhileMounted != null)
+            {
+                for (int i = 0; i < shadowlessWhileMounted.Length; i++)
+                    if (shadowlessWhileMounted[i] != null) shadowlessWhileMounted[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                shadowlessWhileMounted = null;
+            }
         }
 
         public void BeginGroundApproach(CelestialBody body, MissileLauncherConfig cfg)

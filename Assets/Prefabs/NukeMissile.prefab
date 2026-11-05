@@ -5308,6 +5308,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 95f61f852f4806944ae6bcc41c1bbde2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.Missile
+  trail: {fileID: 0}
 --- !u!114 &865512274175453027
 MonoBehaviour:
   m_ObjectHideFlags: 0

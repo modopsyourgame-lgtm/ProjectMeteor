@@ -437,6 +437,30 @@ namespace ProjectMeteor.Tests
             Assert.Less(trail.localPosition.z, -0.5f, "미사일 뒤쪽 (모델 앞 = +Z)");
         }
 
+        [Test]
+        public void TheMissilePrefab_DrawsCombinedMeshes_WithTheSameTrianglesAndBoundsAsItsParts_AndNoMeshIsMissing()
+        {
+            // 9차 5단계: 발사대마다 미사일 네 발이 상주하므로 부품 11개를 재질별 메시로 합쳤다. 합친 메시 에셋(Assets/Art/Combined/Missile__*)이 커밋에서 빠지면 미사일이 안 보이는데
+            // (null 메시), 일반 검사는 메시가 null 이어도 통과시키므로 여기서 직접 본다. 모양은 그대로여야 한다: 삼각형 수와 경계가 원래 부품과 같다.
+            GameObject prefab = catalog.missilePrefab;
+            var renderers = prefab.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.GetComponent<MeshFilter>() != null).ToList();
+            var drawn = renderers.Where(r => r.enabled).ToList();
+            var parts = renderers.Where(r => !r.enabled).ToList();
+            Assert.Greater(parts.Count, 0, "원래 부품은 꺼진 채 남아 있다 (노드 구조 · 소켓 유지)");
+            Assert.Greater(drawn.Count, 0);
+            Assert.IsTrue(renderers.All(r => r.GetComponent<MeshFilter>().sharedMesh != null), "모든 메시가 연결돼 있다 (합친 메시 에셋이 빠지면 null)");
+            Assert.IsTrue(drawn.All(r => r.name.StartsWith(ModelCombiner.CombinedPrefix)), "그려지는 것은 합친 메시뿐이다");
+            Assert.LessOrEqual(drawn.Count, 4, "재질 슬롯마다 하나 (몸통 · 강조 · 기계 · 발광)");
+            Assert.Less(drawn.Count, parts.Count, "부품 수보다 적게 그린다");
+            Assert.AreEqual(parts.Sum(r => Triangles(r.GetComponent<MeshFilter>())), drawn.Sum(r => Triangles(r.GetComponent<MeshFilter>())), "삼각형 수 (재질 슬롯이 하나도 안 빠졌다)");
+            Bounds original = parts[0].bounds, combined = drawn[0].bounds;
+            foreach (MeshRenderer r in parts) original.Encapsulate(r.bounds);
+            foreach (MeshRenderer r in drawn) combined.Encapsulate(r.bounds);
+            Assert.Less(Vector3.Distance(original.min, combined.min), 0.02f, "경계 최솟값");
+            Assert.Less(Vector3.Distance(original.max, combined.max), 0.02f, "경계 최댓값");
+            Metric.Log($"[P9S5MISSILE] 미사일 렌더러 {parts.Count} -> {drawn.Count}, 삼각형 {drawn.Sum(r => Triangles(r.GetComponent<MeshFilter>()))}, 경계 {combined.size}");
+        }
+
         static int Triangles(MeshFilter mf)
         {
             int tris = 0;

@@ -243,6 +243,9 @@ namespace ProjectMeteor.Tests
         public void AllThreeDefensePanelsCachePriorityAndActualEnemyKind_WithinTheirSixRows()
         {
             var defenses = new Building[] { world.SpawnTurret(Vector3.up), world.SpawnMissileLauncher(Vector3.right), world.SpawnLaser(Vector3.forward) };
+            // 9차 5단계: 전력이 없는 미사일 발사대는 표적 대신 쏘지 못하는 이유('전력 부족')를 보인다. 이 시험은 표적 종류 표시를 보므로 발사대에 전력을 준다
+            // (전력 없음 글자는 HudTargetCachePlayTests 가 따로 확인한다). 포탑 · 레이저는 전력과 무관하게 표적을 보인다.
+            world.PowerUp(defenses[1]);
             Enemy enemy = Enemy.Spawn(world.Gm, EnemyKind.Spider, world.Planet, Vector3.down);
             Assert.IsNotNull(enemy);
             Meteor meteor = world.SpawnMeteor(MeteorSize.Small, world.Planet.Center + Vector3.up * (world.Planet.Radius + 100));

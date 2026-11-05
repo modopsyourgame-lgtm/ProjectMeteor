@@ -178,12 +178,20 @@ namespace ProjectMeteor
             return CoversSurface(body, Normalize(localDirection), DetectionMath.CosOfZone(cfg.radar.zoneRadius, body.Radius));
         }
 
-        bool CoversSurface(CelestialBody body, Vector3d point, double cosine)
+        /// <summary>같은 천체의 레이더가 표면 좌표를 덮는가 - 전력과 무관하다 (전력이 없는 레이더도 센다). 미사일 발사대의 '레이더 전력 없음' 이유를 가르는 데 쓴다. 구역 경계는 포함한다.</summary>
+        public bool HasRadarCoverage(CelestialBody body, Vector3 localDirection)
+        {
+            if (gm == null || body == null || !(localDirection.sqrMagnitude > 0)) return false;
+            Prepare();
+            return CoversSurface(body, Normalize(localDirection), DetectionMath.CosOfZone(cfg.radar.zoneRadius, body.Radius), false);
+        }
+
+        bool CoversSurface(CelestialBody body, Vector3d point, double cosine, bool requirePower = true)
         {
             for (int i = 0; i < bodyRadars.Count; i++)
             {
                 BodyRadarSnapshot radar = bodyRadars[i];
-                if (radar.Body != body || !(radar.Efficiency > 0)) continue;
+                if (radar.Body != body || requirePower && !(radar.Efficiency > 0)) continue;
                 Vector3d r = radar.Direction;
                 if (DetectionMath.InZoneByDot(point.X * r.X + point.Y * r.Y + point.Z * r.Z, cosine)) return true;
             }

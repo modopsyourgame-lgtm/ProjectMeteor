@@ -312,6 +312,11 @@ namespace ProjectMeteor.EditorTools
                 if (c.combatAudio == null) c.combatAudio = new CombatAudioConfig();
                 c.combatAudio.FillMissingSounds();
             }),
+            new Step(43, "9차 5단계: 미사일 발사대 발사관 탄창(연사 간격 0.5초) · 레이더 없이 쏘는 직사 범위 300m · 얹은 미사일 위치", c =>
+            {
+                // 새 필드(salvoIntervalSeconds · groundDirectRange · mountForwardOffset)는 필드 초기값이 채운다: 옛 설정에는 이 필드가 없었으므로 사용자가 고친 값이 있을 수 없다.
+                if (c.missileLauncher == null) c.missileLauncher = new MissileLauncherConfig();
+            }),
         };
 
         static bool SameValues<T>(T[] actual, T[] expected)

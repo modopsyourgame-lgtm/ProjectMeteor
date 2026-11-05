@@ -279,26 +279,34 @@ namespace ProjectMeteor.Tests
             world = TestWorld.Create(c => { c.meteors[2].health = 1e9f; c.meteors[2].fallSpeed = 0f; });
             MissileLauncher launcher = PoweredLauncher();
             MeteorAt(launcher, MeteorSize.Large, 40f);
-            float reload = world.Config.missileLauncher.reloadSeconds;
+            MissileLauncherConfig cfg = world.Config.missileLauncher;
+            float reload = cfg.reloadSeconds, salvo = cfg.salvoIntervalSeconds;
             Assert.IsTrue(launcher.IsLoaded, "처음에는 장전된 상태");
             Assert.AreEqual(1f, launcher.Efficiency, 1e-6f);
+            int tubes = launcher.TubeCount;
+            Assert.AreEqual(4, tubes, "기존 모델의 발사관 4개");
 
             const float dt = 0.05f;
             List<float> times = LaunchTimes(launcher, 15f, dt);
 
-            Assert.AreEqual(2.5f, reload);
-            Assert.AreEqual(6, times.Count, "15초 동안 2.5초 간격으로 6발");
+            Assert.AreEqual(2.5f, reload); Assert.AreEqual(.5f, salvo);
+            // 9차 5단계(발사관 4개): 가득 찬 채 시작하므로 첫 틱부터 연사 간격(0.5초)으로 4발, 그 뒤에는 첫 발사 + 재장전 시간부터 2.5초마다 한 발이다.
+            // 예전 기대(15초에 6발, 발사관이 없어 첫 틱 + 2.5초마다)는 이 설계에서 근거가 바뀌었다: 15초 = 연사 4발 + 2.55 · 5.05 · 7.55 · 10.05 · 12.55초의 5발 = 9발.
+            // 장기 평균은 그대로다 (연사 뒤 1발 / 2.5초 = 초당 피해 120, Phase9TubeMagazineTests · Phase9MissileTubePlayTests 가 긴 구간으로 확인한다).
+            Assert.AreEqual(tubes + 5, times.Count, "15초 동안 연사 4발 + 2.5초 간격 5발");
             Assert.AreEqual(dt, times[0], dt * 0.01f, "장전된 채 시작하므로 표적을 잡은 첫 틱에 쏜다");
             var gaps = new List<string>();
             for (int i = 1; i < times.Count; i++)
             {
                 float gap = times[i] - times[i - 1];
-                Assert.AreEqual(reload, gap, dt + 1e-3f, $"{i}번째 간격");
+                if (i < tubes) Assert.AreEqual(salvo, gap, dt + 1e-3f, $"{i}번째 간격 (연사)");
+                else if (i == tubes) Assert.AreEqual(reload - (tubes - 1) * salvo, gap, dt + 1e-3f, $"{i}번째 간격 (연사 뒤: 첫 발사부터 센 재장전 시간까지 기다린다)");
+                else Assert.AreEqual(reload, gap, dt + 1e-3f, $"{i}번째 간격");
                 gaps.Add(gap.ToString("F2"));
             }
-            Assert.AreEqual(6, launcher.MissilesLaunched);
-            Assert.AreEqual(6, Missile.Active.Count, "쏜 미사일은 (이 테스트에서는 Step 을 안 불렀으므로) 그대로 떠 있다");
-            Metric.Log($"미사일 재장전: 정지 표적, 재장전 {reload}초, 15초간 {times.Count}발 (발사 시각 {string.Join(", ", times.ConvertAll(t => t.ToString("F2")))}초), 간격 {string.Join(" / ", gaps)}초 (기대 {reload}초 ± {dt}초)");
+            Assert.AreEqual(tubes + 5, launcher.MissilesLaunched);
+            Assert.AreEqual(tubes + 5, Missile.Active.Count, "쏜 미사일은 (이 테스트에서는 Step 을 안 불렀으므로) 그대로 떠 있다");
+            Metric.Log($"미사일 재장전: 정지 표적, 재장전 {reload}초, 연사 간격 {salvo}초, 15초간 {times.Count}발 (발사 시각 {string.Join(", ", times.ConvertAll(t => t.ToString("F2")))}초), 간격 {string.Join(" / ", gaps)}초 (기대: 연사 {salvo}초 x {tubes - 1}, 그 뒤 {reload}초 ± {dt}초)");
         }
 
         [Test]
@@ -321,9 +329,15 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(0.5f, efficiency, 1e-6f);
 
             const float dt = 0.05f;
+            float salvo = world.Config.missileLauncher.salvoIntervalSeconds;
+            int tubes = launcher.TubeCount;
             List<float> half = LaunchTimes(launcher, 30f, dt);
-            Assert.AreEqual(6, half.Count, "효율 0.5: 30초에 5초 간격 6발");
-            for (int i = 1; i < half.Count; i++) Assert.AreEqual(reload / efficiency, half[i] - half[i - 1], dt + 1e-3f, "재장전 간격 = 2.5 / 0.5 = 5초");
+            // 9차 5단계(발사관 4개): 재장전과 연사 간격이 둘 다 효율에 비례해 느려진다. 효율 0.5: 연사 간격 1초로 4발(0.05 · 1.05 · 2.05 · 3.05초), 그 뒤 첫 발사 + 5초부터 5초마다 (5.05 ... 25.05초) = 30초에 9발.
+            // 예전 기대(30초에 5초 간격 6발)는 발사관이 없던 설계의 것이라 근거가 바뀌었다. 효율에 비례해 느려진다는 성질은 그대로 확인한다.
+            Assert.AreEqual(tubes + 5, half.Count, "효율 0.5: 30초에 연사 4발 + 5초 간격 5발");
+            for (int i = 1; i < tubes; i++) Assert.AreEqual(salvo / efficiency, half[i] - half[i - 1], dt + 1e-3f, "연사 간격 = 0.5 / 0.5 = 1초");
+            Assert.AreEqual(reload / efficiency, half[tubes] - half[0], dt + 1e-3f, "연사 뒤 첫 발은 첫 발사 + 재장전 시간 / 효율");
+            for (int i = tubes + 1; i < half.Count; i++) Assert.AreEqual(reload / efficiency, half[i] - half[i - 1], dt + 1e-3f, "재장전 간격 = 2.5 / 0.5 = 5초");
 
             // 같은 발사대에 추출기를 하나 더(효율 1.0): 간격 3초
             Extractor second = world.SpawnExtractor(TestWorld.Dir(-40f, 80f), 1, 1);

@@ -744,12 +744,14 @@ namespace ProjectMeteor
             var missile = b as MissileLauncher;
             if (missile != null)
             {
+                // 9차 5단계: 발사관 수는 소비 줄 끝에(재장전 줄은 이미 길다), 쏘지 않는 이유는 표적 대신 표적 줄에 보인다 (패널은 여전히 6줄)
+                string reason = FireBlockText(ShownFireBlock(missile));
                 targetText.text = title + hp
-                    + "\n소비  " + F(missile.Consumption) + "   효율  " + (missile.Efficiency * 100f).ToString("0", Inv) + "%"
+                    + "\n소비  " + F(missile.Consumption) + "   효율  " + (missile.Efficiency * 100f).ToString("0", Inv) + "%   발사관 " + missile.LoadedTubes + "/" + missile.TubeCount
                     + "\n" + grid
                     + "\n" + wires
                     + "\n" + MissileReloadText(missile.ReloadRemaining, missile.Efficiency)
-                    + "\n<size=18>" + TurretTargetModeText(missile.TargetMode) + " · 표적 " + CombatTargetText(missile.CurrentTarget) + "</size>";
+                    + "\n<size=18>" + TurretTargetModeText(missile.TargetMode) + " · " + (reason.Length > 0 ? reason : "표적 " + CombatTargetText(missile.CurrentTarget)) + "</size>";
                 return;
             }
 
@@ -922,6 +924,10 @@ namespace ProjectMeteor
             {
                 targetKey.Add((int)missile.TargetMode);
                 targetKey.Add(CombatTargetKey(missile.CurrentTarget));
+                targetKey.Add(missile.LoadedTubes);
+                targetKey.Add(missile.TubeCount);
+                FireBlock shownBlock = ShownFireBlock(missile);
+                targetKey.Add(FireBlockText(shownBlock).Length > 0 ? (int)shownBlock : 0);   // 화면에 보이지 않는 이유(재장전 · 표적 없음 · 쏘는 중)의 변화는 키를 바꾸지 않는다
                 float remaining = missile.ReloadRemaining;
                 int state = remaining <= 0f ? 0 : efficiency <= 0f ? 1 : 2;
                 targetKey.Add(state);
@@ -1278,6 +1284,25 @@ namespace ProjectMeteor
             if (efficiency <= 0f) return "재장전  정지 (전력 없음)  " + F(remaining) + "초 남음";
             return "재장전  " + (remaining / efficiency).ToString("0.0", Inv) + "초 남음";
         }
+
+        /// <summary>
+        /// 미사일 발사대가 쏘지 않는 이유 (9차 5단계, 표적 줄에 표적 대신 보인다). 쏘고 있거나, 재장전(재장전 줄이 이미 말한다)이거나, 후보가 아예 없으면(표적 줄이 '표적 없음'이라고 한다) 빈 문자열.
+        /// 가장 가까운 걸린 지상 후보의 이유다: 레이더 구역 밖 · 레이더 전력 없음 · 시야 가림(나무 · 건물 · 지형 · 행성 곡률 · 다른 적).
+        /// </summary>
+        public static string FireBlockText(FireBlock reason)
+        {
+            switch (reason)
+            {
+                case FireBlock.NoPower: return "전력 부족";
+                case FireBlock.OutsideRadarZone: return "레이더 구역 밖";
+                case FireBlock.RadarUnpowered: return "레이더 전력 없음";
+                case FireBlock.LineBlocked: return "시야 가림";
+                default: return "";
+            }
+        }
+
+        /// <summary>화면에 보이는 이유: 전력 효율이 0 이면 마지막 틱 이후에 전력이 끊겼어도 바로 전력 부족이다 (효율 줄 · 재장전 줄과 같은 시각)</summary>
+        static FireBlock ShownFireBlock(MissileLauncher missile) => missile.Efficiency <= 0f ? FireBlock.NoPower : missile.FireBlock;
 
         /// <summary>레이저 빔 줄. 교전 중 = 사거리 안 표적이 있어 전력을 요구하는 중, 빔 = 실제로 나가는 중</summary>
         public static string LaserBeamText(bool engaging, bool beamActive, float damagePerSecond, float efficiency)

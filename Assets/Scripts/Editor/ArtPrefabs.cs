@@ -524,10 +524,11 @@ namespace ProjectMeteor.EditorTools
         public static GameObject BuildMissile(MeteorMaterials m)
         {
             var root = new GameObject("Missile");
-            root.AddComponent<Missile>();
+            var missile = root.AddComponent<Missile>();
+            missile.enabled = false;   // 9차 5단계: 미사일 발사대의 발사관에 얹힌 채 만들어진다. 쏠 때(InitCombat)에야 켜져 날기 시작한다
             GameObject model = AddVisual(root.transform, "Missile");
 
-            // 꼬리 불꽃 궤적: 배기 소켓(Socket_Exhaust)에서 나온다
+            // 꼬리 불꽃 궤적: 배기 소켓(Socket_Exhaust)에서 나온다. 얹혀 있는 동안은 그리지 않는다 (InitCombat 가 켠다)
             Transform exhaust = PrefabFactory.NewChild(root.transform, "Trail", root.transform.InverseTransformPoint(Node(model, "Socket_Exhaust").position));
             var trail = exhaust.gameObject.AddComponent<TrailRenderer>();
             trail.sharedMaterial = m.MissileTrail;
@@ -537,6 +538,11 @@ namespace ProjectMeteor.EditorTools
             trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             trail.receiveShadows = false;
             trail.alignment = LineAlignment.View;
+            trail.emitting = false;
+            PrefabFactory.SetRef(missile, "trail", trail);
+
+            // 발사대마다 네 발이 얹혀 있으므로 부품(11개)을 재질별 메시로 합쳐 드로우콜을 줄인다 (미사일 한 발은 움직이는 노드가 없다)
+            ModelCombiner.Bake(root, new Transform[0]);
             return root;
         }
 

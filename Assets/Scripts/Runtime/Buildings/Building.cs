@@ -299,7 +299,7 @@ namespace ProjectMeteor
         /// <summary>조준/선택 표시용으로 발광색을 덮어쓴다. null이면 원래대로.</summary>
         public void SetHighlight(Color? emission)
         {
-            if (renderers == null) renderers = GetComponentsInChildren<Renderer>();
+            if (renderers == null) renderers = HighlightRenderers();
             if (block == null) block = new MaterialPropertyBlock();
             for (int i = 0; i < renderers.Length; i++)
             {
@@ -317,6 +317,22 @@ namespace ProjectMeteor
             }
             if (!emission.HasValue) OnHighlightCleared();
         }
+        /// <summary>
+        /// 강조할 렌더러: 건물 본체뿐이다. 발사관에 얹힌 미사일(9차 5단계)은 쏘면 떠나고 재장전하면 새로 얹히는데, 캐시는 한 번만 만들어서
+        /// 넣으면 떠난 미사일이 강조색을 단 채 날고 새로 얹힌 미사일은 강조되지 않는다. 그래서 <see cref="Missile"/> 아래 렌더러는 캐시에 넣지 않는다.
+        /// </summary>
+        Renderer[] HighlightRenderers()
+        {
+            Renderer[] all = GetComponentsInChildren<Renderer>();
+            int count = 0;
+            for (int i = 0; i < all.Length; i++)
+                if (all[i].GetComponentInParent<Missile>(true) == null) all[count++] = all[i];
+            if (count == all.Length) return all;
+            var body = new Renderer[count];
+            System.Array.Copy(all, body, count);
+            return body;
+        }
+
         protected virtual void OnHighlightCleared() { }
     }
 }

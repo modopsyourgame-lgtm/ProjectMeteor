@@ -58,11 +58,20 @@ namespace ProjectMeteor
             => SelectWorld(origin, range, mode, owner, null);
 
         public static ICombatTarget SelectForDefense(Building owner, Vector3 muzzle, TurretTargetMode mode)
-            => owner != null ? SelectWorld(muzzle, 0, mode, owner.transform, owner) : null;
+            => SelectForDefense(owner, muzzle, mode, null);
 
-        static ICombatTarget SelectWorld(Vector3 origin, float range, TurretTargetMode mode, Transform owner, Building defense)
+        /// <summary>
+        /// scan 이 있으면 아무것도 못 골랐을 때 '가장 가까운 걸린 후보가 왜 걸렸나'를 거기에 남긴다 (미사일 발사대의 쏘지 않는 이유 표시용).
+        /// 탐색이 후보마다 이미 하는 거리 · 레이더 · 사선 판정의 결과를 적을 뿐이다. 이유를 가르는 레이더 구역 조회만 가장 가까운 걸린 후보 하나에 한 번 더 하고(<see cref="DefenseScan.IsNearer"/>), 할당은 없다.
+        /// </summary>
+        public static ICombatTarget SelectForDefense(Building owner, Vector3 muzzle, TurretTargetMode mode, DefenseScan scan)
+            => owner != null ? SelectWorld(muzzle, 0, mode, owner.transform, owner, scan) : null;
+
+        static ICombatTarget SelectWorld(Vector3 origin, float range, TurretTargetMode mode, Transform owner, Building defense, DefenseScan scan = null)
         {
             ICombatTarget best = null;
+            MissileLauncher launcher = defense as MissileLauncher;
+            GroundPlanner ground = launcher != null ? new GroundPlanner(launcher) : default;   // 발사대 쪽 값은 탐색당 한 번만 구한다 (후보마다 다시 구하지 않는다)
             for (int i = 0; i < Meteor.Active.Count; i++) Consider(Meteor.Active[i]);
             for (int i = 0; i < Enemy.Active.Count; i++) Consider(Enemy.Active[i]);
             for (int i = 0; i < Nest.Active.Count; i++) Consider(Nest.Active[i]);
@@ -75,9 +84,106 @@ namespace ProjectMeteor
                 {
                     if (!CombatEligible(candidate, origin, range)) return;
                 }
-                else if (!CombatTargets.Present(candidate) || !candidate.IsTargetable || !InDefenseRange(defense, candidate, origin)) return;
+                else
+                {
+                    if (!CombatTargets.Present(candidate) || !candidate.IsTargetable) return;
+                    if (launcher != null && !IsAir(candidate))
+                    {
+                        // 지상 표적(병력 · 둥지): 직사 범위 · 레이더 구역을 한 번에 보고, 직사면 사선을 본다
+                        GroundFire plan = ground.Plan(candidate, out double arc, out CelestialBody targetBody, out Vector3 local);
+                        if (plan == GroundFire.OutOfRange)
+                        {
+                            // 쏘지 못하는 이유는 가장 가까운 걸린 후보 하나만 쓰이므로, 더 가까운 후보일 때만 레이더 구역을 한 번 더 본다.
+                            // 다른 천체의 후보와 아직 발견하지 못한 둥지는 기록하지 않는다 (HUD 가 숨은 둥지의 존재를 드러내면 안 된다).
+                            if (scan != null && targetBody != null && targetBody == launcher.Body && IsKnown(candidate) && scan.IsNearer((float)arc))
+                                scan.Note(UnreachableReason(targetBody, local), candidate, (float)arc);
+                            return;
+                        }
+                        if (!BetterCombat(candidate, best, origin, mode)) return;
+                        if (plan == GroundFire.Loft || HasLineOfFire(candidate, origin, owner)) best = candidate;
+                        else if (scan != null && IsKnown(candidate) && scan.IsNearer((float)arc)) scan.Note(FireBlock.LineBlocked, candidate, (float)arc);
+                        return;
+                    }
+                    if (!InDefenseRange(defense, candidate, origin)) return;
+                }
                 if (!BetterCombat(candidate, best, origin, mode)) return;
-                if (defense is MissileLauncher launcher && UsesLoft(launcher, candidate) || HasLineOfFire(candidate, origin, owner)) best = candidate;
+                if (HasLineOfFire(candidate, origin, owner)) best = candidate;
+                else if (scan != null && IsKnown(candidate)) scan.Note(FireBlock.LineBlocked, candidate, (candidate.TargetPosition - origin).magnitude);
+            }
+        }
+
+        static bool IsAir(ICombatTarget target) => target.Kind == CombatTargetKind.Meteor || target.Kind == CombatTargetKind.InvasionShip;
+
+        /// <summary>플레이어가 아는 후보인가: 아직 발견하지 못한 둥지는 아니다 (쏘지 못하는 이유 표시가 숨은 둥지를 알려 주지 않게)</summary>
+        static bool IsKnown(ICombatTarget candidate) => !(candidate is Nest nest) || nest.IsDiscovered;
+
+        /// <summary>직사 범위 밖의 지상 후보를 왜 못 쏘는가: 구역을 덮는 레이더가 있는데 전력이 없으면 '레이더 전력 없음', 아무 레이더도 덮지 않으면 '레이더 구역 밖'</summary>
+        static FireBlock UnreachableReason(CelestialBody body, Vector3 local)
+        {
+            GameManager gm = GameManager.Instance;
+            DetectionSystem detection = gm != null ? gm.Detection : null;
+            return detection != null && detection.HasRadarCoverage(body, local) ? FireBlock.RadarUnpowered : FireBlock.OutsideRadarZone;
+        }
+
+        /// <summary>미사일 발사대가 지상 표적(병력 · 둥지)을 어떻게 쏘는가 (9차 5단계)</summary>
+        enum GroundFire : byte
+        {
+            /// <summary>직사: 사선이 트여야 쏜다</summary>
+            Direct,
+            /// <summary>호 비행: 사선을 보지 않는다 (전력이 들어간 레이더 구역 안)</summary>
+            Loft,
+            /// <summary>쏠 수 없다: 레이더 구역 밖이거나 다른 천체</summary>
+            OutOfRange,
+        }
+
+        /// <summary>
+        /// 거리(발사대 바닥에서 표적 지표 투영까지 지표를 따라 잰 호 길이)와 레이더로 지상 표적의 사격 방식을 정한다.
+        /// 직사 범위(groundDirectRange, 경계 포함) 안이면 레이더 없이 쏜다. 밖이면 전력이 들어간 레이더 구역 안일 때만 쏘고 호 비행이다.
+        /// 호 비행 하한(groundLoftMinDistance)보다 먼 표적은 레이더가 덮을 때 호 비행이고(8차와 같다), 레이더가 덮지 않은 직사 범위 안의 표적은 호 하한을 넘어도 직사다.
+        /// 발사대 쪽 값(천체 · 로컬 단위 방향 · 반지름 · 두 사거리 · 레이더 판정기)을 한 번만 구해 두고 후보마다 쓴다 - 후보 수백 x 발사대 여럿 x 틱으로 도는 길이라 후보마다 다시 구하지 않는다.
+        /// 이 구조체를 한 번 만들어 후보 하나만 묻는 것도 같은 결과다 (<see cref="InDefenseRange"/>).
+        /// </summary>
+        readonly struct GroundPlanner
+        {
+            readonly CelestialBody body;
+            readonly DVec3 launchUnit;
+            readonly double radius, directRange, loftMin, farChord;
+            readonly DetectionSystem detection;
+            readonly bool valid;
+
+            public GroundPlanner(MissileLauncher owner)
+            {
+                body = null; launchUnit = default; radius = directRange = loftMin = farChord = 0; detection = null; valid = false;
+                GameManager gm = GameManager.Instance;
+                if (gm == null || owner == null || owner.Body == null) return;
+                if (!CompassMath.TryUnit(owner.Body.transform.InverseTransformPoint(owner.transform.position), out DVec3 unit)) return;
+                MissileLauncherConfig cfg = gm.Config.missileLauncher;
+                body = owner.Body; launchUnit = unit; radius = body.Radius;
+                directRange = cfg.groundDirectRange; loftMin = cfg.groundLoftMinDistance;
+                farChord = System.Math.Max(directRange, loftMin) + .5;   // 이보다 먼 현 길이면 호 길이는 두 경계보다 확실히 멀다 (호 >= 현, 현 계산 오차는 1mm 이하)
+                detection = gm.Detection; valid = true;
+            }
+
+            /// <summary>
+            /// arc 는 발사대에서 표적 지표 투영까지의 호 길이 (m; 다른 천체 · 지상 표적이 아니면 +무한대).
+            /// 가까운 후보(두 경계 근처)는 정확한 값이고, 먼 후보는 현 길이(항상 호 이하, 600m 에서 0.04% 작다)다 - 먼 후보는 어느 경계와도 견주지 않아 순서를 매기는 데만 쓰인다.
+            /// </summary>
+            public GroundFire Plan(ICombatTarget target, out double arc, out CelestialBody targetBody, out Vector3 local)
+            {
+                arc = double.PositiveInfinity;
+                if (!TryGetTroopSurface(target, out targetBody, out local) || !valid || targetBody != body) return GroundFire.OutOfRange;
+                if (!CompassMath.TryUnit(local, out DVec3 unit)) return GroundFire.OutOfRange;
+                double chord = (launchUnit - unit).Length * radius;
+                if (chord > farChord)
+                {
+                    arc = chord;
+                    return detection != null && detection.HasPoweredRadarCoverage(targetBody, local) ? GroundFire.Loft : GroundFire.OutOfRange;
+                }
+                arc = System.Math.Atan2(DVec3.Cross(launchUnit, unit).Length, DVec3.Dot(launchUnit, unit)) * radius;   // MapMath.SurfaceDistance 와 같은 식
+                if (arc <= System.Math.Min(directRange, loftMin)) return GroundFire.Direct;   // 어느 쪽이든 직사다: 레이더를 볼 필요가 없다
+                bool powered = detection != null && detection.HasPoweredRadarCoverage(targetBody, local);
+                if (!powered && arc > directRange) return GroundFire.OutOfRange;
+                return powered && arc > loftMin ? GroundFire.Loft : GroundFire.Direct;
             }
         }
 
@@ -89,11 +195,18 @@ namespace ProjectMeteor
             return body != null && localDirection != Vector3.zero;
         }
 
+        /// <summary>
+        /// 호 비행(사선을 보지 않고 지표 위를 날아가는 사격)으로 쏘는 표적인가. 호 길이가 groundLoftMinDistance(200m)보다 먼 같은 천체의 지상 표적이다.
+        /// 9차 5단계: 직사 범위(300m) 안에서는 전력이 들어간 레이더가 덮을 때만 호 비행이고, 레이더가 없으면 직사다 (밖은 레이더가 있어야 쏘므로 언제나 호 비행).
+        /// </summary>
         public static bool UsesLoft(MissileLauncher owner, ICombatTarget target)
         {
-            if (owner == null || !TryGetTroopSurface(target, out CelestialBody body, out Vector3 local) || body != owner.Body) return false;
-            Vector3 launch = body.transform.InverseTransformPoint(owner.transform.position);
-            return MapMath.SurfaceDistance(launch,local,body.Radius) > GameManager.Instance.Config.missileLauncher.groundLoftMinDistance;
+            GameManager gm = GameManager.Instance;
+            if (gm == null || owner == null || !TryGetTroopSurface(target, out CelestialBody body, out Vector3 local) || body != owner.Body) return false;
+            MissileLauncherConfig cfg = gm.Config.missileLauncher;
+            double arc = MapMath.SurfaceDistance(body.transform.InverseTransformPoint(owner.transform.position), local, body.Radius);
+            if (!(arc > cfg.groundLoftMinDistance)) return false;
+            return arc > cfg.groundDirectRange || gm.Detection != null && gm.Detection.HasPoweredRadarCoverage(body, local);
         }
 
         // Range alone also controls an existing laser reservation after a radar loses its target.
@@ -108,8 +221,7 @@ namespace ProjectMeteor
                 case BuildingKind.Turret: range = air ? gm.Config.turret.range : gm.Config.turret.groundRange; break;
                 case BuildingKind.Laser: range = air ? gm.Config.laser.range : gm.Config.laser.groundRange; break;
                 case BuildingKind.MissileLauncher:
-                    if (!air) return TryGetTroopSurface(candidate, out CelestialBody body, out Vector3 local) && body == owner.Body &&
-                        gm.Detection != null && gm.Detection.HasPoweredRadarCoverage(body,local);
+                    if (!air) return owner is MissileLauncher launcher && new GroundPlanner(launcher).Plan(candidate, out _, out _, out _) != GroundFire.OutOfRange;   // 9차 5단계: 직사 범위 안은 레이더 없이, 밖은 전력이 들어간 레이더 구역 안일 때만
                     range = gm.Config.missileLauncher.range;
                     break;
                 default: return false;

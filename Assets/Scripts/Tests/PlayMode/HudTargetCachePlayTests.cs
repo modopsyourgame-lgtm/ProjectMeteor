@@ -189,6 +189,85 @@ namespace ProjectMeteor.Tests
             Change(() => Gm.Power.Connect(power, launcher));
         }
 
+        /// <summary>
+        /// 9차 5단계: 미사일 발사대 패널은 장전된 발사관 수를 보이고, 쏘지 않을 때는 표적 줄에 이유를 보인다 (레이더 구역 밖 · 레이더 전력 없음 · 시야 가림 · 전력 부족).
+        /// 패널은 여전히 6줄이고 가장 긴 상태에서도 패널 안에 들어간다. 이유가 바뀔 때만 한 번 다시 만든다 (Change 가 확인).
+        /// </summary>
+        [Test]
+        public void MissileLauncherPanel_ShowsTheLoadedTubes_AndWhyItIsNotFiring_InsideThePanel()
+        {
+            Extractor power = world.SpawnExtractor(Vector3.right, 2, 1);
+            MissileLauncher launcher = world.SpawnMissileLauncher(Vector3.up);
+            Gm.Power.Connect(power, launcher);
+            Aim(launcher);
+            var panel = (RectTransform)hud.Canvas.transform.Find("Target");
+            int lines = 0;
+            void Fits(string state)
+            {
+                lines = label.text.Split('\n').Length;
+                Assert.AreEqual(6, lines, state + ": 패널은 6줄 그대로 (" + label.text.Replace("\n", " | ") + ")");
+                Assert.LessOrEqual(16f + label.preferredWidth, panel.rect.width, state + ": 가장 긴 줄이 패널 가로 안에 들어간다 (" + label.text.Replace("\n", " | ") + ")");
+                Assert.LessOrEqual(10f + label.preferredHeight, panel.rect.height, state + ": 모든 줄이 패널 세로 안에 들어간다");
+            }
+
+            Change(() => launcher.Tick(0f), false);
+            StringAssert.Contains("발사관 4/4", label.text); StringAssert.Contains("표적 없음", label.text);
+            Fits("후보가 없다");
+
+            Enemy.Spawn(Gm, EnemyKind.Spider, world.Planet, world.Offset(Vector3.up, 900f, Vector3.forward));
+            Change(() => launcher.Tick(0f));
+            Assert.AreEqual(FireBlock.OutsideRadarZone, launcher.FireBlock);
+            StringAssert.Contains("레이더 구역 밖", label.text); StringAssert.DoesNotContain("표적 없음", label.text);
+            Fits("레이더 구역 밖");
+
+            Radar radar = world.SpawnRadar(world.Offset(Vector3.up, 900f, Vector3.forward));
+            Change(() => launcher.Tick(0f));
+            Assert.AreEqual(FireBlock.RadarUnpowered, launcher.FireBlock);
+            StringAssert.Contains("레이더 전력 없음", label.text);
+            Fits("레이더 전력 없음 (가장 긴 이유)");
+
+            Change(() => { world.PowerUp(radar); launcher.Tick(0f); });
+            StringAssert.Contains("발사관 3/4", label.text, "한 발을 쏘면 발사관 하나가 빈다"); StringAssert.Contains("지상 적 조준 중", label.text);
+            Fits("호 비행으로 쏘는 중");
+
+            Change(() => Gm.Power.Disconnect(power, launcher));
+            StringAssert.Contains("전력 부족", label.text, "전력이 끊기면 마지막 틱 전이라도 바로 전력 부족");
+            Change(() => launcher.Tick(1f), false);
+            Fits("전력 부족");
+        }
+
+        /// <summary>
+        /// 9차 5단계: '시야 가림' 이유도 같은 패널에 같은 규칙으로 보인다 - 직사 범위(300m) 안의 지상 적이 엄폐 뒤에 있을 때. 엄폐가 사라지면 쏘고 이유는 사라진다.
+        /// (위 시험은 레이더 구역 밖 · 레이더 전력 없음 · 전력 부족 · 표적 없음을 글자로 확인하고, 시야 가림은 이 시험이 맡는다.)
+        /// </summary>
+        [Test]
+        public void MissileLauncherPanel_ShowsTheBlockedLineReason_WhileACoverStandsBetween_AndDropsItWhenTheCoverIsGone()
+        {
+            Extractor power = world.SpawnExtractor(Vector3.right, 2, 1);
+            MissileLauncher launcher = world.SpawnMissileLauncher(Vector3.up);
+            Gm.Power.Connect(power, launcher);
+            Aim(launcher);
+            var panel = (RectTransform)hud.Canvas.transform.Find("Target");
+            Enemy enemy = Enemy.Spawn(Gm, EnemyKind.Spider, world.Planet, world.Offset(Vector3.up, 100f, Vector3.forward));
+            Assert.IsNotNull(enemy); world.Track(enemy.gameObject);
+            var cover = new GameObject("Cover between the launcher and the enemy", typeof(BoxCollider));
+            world.Track(cover);
+            cover.transform.position = Vector3.Lerp(launcher.MuzzleWorldPosition, enemy.TargetPosition, .5f);
+            cover.GetComponent<BoxCollider>().size = Vector3.one * 8f;
+            Physics.SyncTransforms();
+
+            Change(() => launcher.Tick(0f));
+            Assert.AreEqual(FireBlock.LineBlocked, launcher.FireBlock);
+            StringAssert.Contains("시야 가림", label.text); StringAssert.DoesNotContain("표적 없음", label.text);
+            Assert.AreEqual(6, label.text.Split('\n').Length, "패널은 6줄 그대로 (" + label.text.Replace("\n", " | ") + ")");
+            Assert.LessOrEqual(16f + label.preferredWidth, panel.rect.width, "가장 긴 줄이 패널 가로 안에 들어간다");
+            Assert.LessOrEqual(10f + label.preferredHeight, panel.rect.height, "모든 줄이 패널 세로 안에 들어간다");
+            StringAssert.Contains("발사관 4/4", label.text, "쏘지 못했으니 발사관은 그대로 가득");
+
+            Change(() => { cover.SetActive(false); Physics.SyncTransforms(); launcher.Tick(0f); });
+            StringAssert.Contains("발사관 3/4", label.text, "엄폐가 사라지면 쏜다"); StringAssert.DoesNotContain("시야 가림", label.text);
+        }
+
         [Test]
         public void AReservedLaserDistinguishesUndetectedWaitingFromZeroPowerEvenWhenBothDisplayZeroPercent()
         {
