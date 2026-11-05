@@ -26,6 +26,17 @@ namespace ProjectMeteor
         public GameObject nukeMissilePrefab;
         public AudioClip nukeSiren, nukeExplosion;
         public AudioClip pistolHit, pistolKill;
+        // 9차 4단계 전투 소리: 코드로 합성해 Assets/Audio/*.wav 로 만든다 (같은 경로에 같은 이름의 WAV 를 덮어쓰면 그 파일이 쓰이고, 빌드는 있는 파일을 덮어쓰지 않는다. 다른 확장자로 바꾸면 이 슬롯의 연결이 끊긴다).
+        [Tooltip("포탑 연사 루프 (Assets/Audio/TurretBurstLoop.wav). 처음과 끝이 이어지는 1초 소리")] public AudioClip turretBurstLoop;
+        [Tooltip("총알 명중 (Assets/Audio/BulletHit.wav). 포탑이 맞힌 자리에서 난다")] public AudioClip bulletHit;
+        [Tooltip("레이저 빔 웅웅 루프 (Assets/Audio/LaserBeamLoop.wav). 처음과 끝이 이어지는 2초 소리")] public AudioClip laserBeamLoop;
+        [Tooltip("레이저 명중 지직 (Assets/Audio/LaserHit.wav)")] public AudioClip laserHit;
+        [Tooltip("미사일 발사 (Assets/Audio/MissileLaunch.wav). 핵 사일로는 낮은 음높이로 같은 소리")] public AudioClip missileLaunch;
+        [Tooltip("미사일 비행 루프 (Assets/Audio/MissileFlightLoop.wav)")] public AudioClip missileFlightLoop;
+        [Tooltip("미사일 폭발 (Assets/Audio/MissileExplosion.wav). 명중 · 막힘 · 지상 도착")] public AudioClip missileExplosion;
+        [Tooltip("권총 발사 (Assets/Audio/PistolShot.wav)")] public AudioClip pistolShot;
+        [Tooltip("적(로봇 · 드론) 사격 (Assets/Audio/EnemyShot.wav)")] public AudioClip enemyShot;
+        [Tooltip("스쳐 가는 탄 (Assets/Audio/BulletWhiz.wav)")] public AudioClip bulletWhiz;
         public Material nukeCloudMaterial;
         [Tooltip("2차 5단계 레이더. 건물마다 프리팹을 분리해 둔다 (임시 기본 도형 조합 + 연두/황록 발광)")]
         public GameObject radarPrefab;

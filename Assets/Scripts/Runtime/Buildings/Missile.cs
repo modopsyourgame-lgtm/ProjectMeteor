@@ -199,7 +199,7 @@ namespace ProjectMeteor
                 sphereHit && WorldBlock(flightEnd, Vector3.Lerp(lastTargetPosition, targetNow, fraction), out obstruction)))
             {
                 HitPoint = obstruction; transform.position = HitPoint;
-                Outcome = MissileOutcome.Blocked; Fx.Spark(HitPoint); Finish(); return;
+                Outcome = MissileOutcome.Blocked; Fx.Spark(HitPoint); CombatAudio.Hit(HitWeapon.Missile, HitPoint); Finish(); return;
             }
             if (tracking)
             {
@@ -209,6 +209,7 @@ namespace ProjectMeteor
                     transform.position = HitPoint;
                     Outcome = MissileOutcome.Hit;
                     Fx.Spark(HitPoint);
+                    CombatAudio.Hit(HitWeapon.Missile, HitPoint);   // 9차 4단계: 맞은 자리의 폭발음 (피해 규칙 앞뒤를 바꾸지 않는다)
                     target.TakeDamage(damage);
                     Finish();
                     return;
@@ -265,7 +266,7 @@ namespace ProjectMeteor
                 {
                     Outcome = MissileOutcome.Hit; HitPoint = transform.position;
                     if (coordinateArrival != null) coordinateArrival(this);
-                    else { Fx.Spark(HitPoint, frame); target.TakeDamage(damage); }
+                    else { Fx.Spark(HitPoint, frame); CombatAudio.Hit(HitWeapon.Missile, HitPoint); target.TakeDamage(damage); }
                     Finish();
                     return;
                 }

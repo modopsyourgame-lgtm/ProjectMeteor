@@ -61,6 +61,7 @@ namespace ProjectMeteor
             Vector3 end = hit ? h.point : ray.origin + ray.direction * cfg.range;
             Transform bodyFrame = player != null && player.CurrentBody != null ? player.CurrentBody.transform : null;
             Fx.Tracer(TracerStart(ray), end, bodyFrame);
+            CombatAudio.PistolShot(TracerStart(ray));   // 9차 4단계: 발사음은 재생기의 풀 보이스에서 난다 (플레이어 오브젝트에 AudioSource 를 더 붙이지 않는다)
 
             if (!hit) return false;
             Fx.Spark(h.point, bodyFrame);
@@ -91,7 +92,7 @@ namespace ProjectMeteor
                     feedbackAudio.spatialBlend = 0f;
                 }
                 feedbackAudio.clip = clip;
-                feedbackAudio.volume = Mathf.Clamp01(feedback.soundVolume);
+                feedbackAudio.volume = Mathf.Clamp01(feedback.soundVolume) * CombatAudio.UserVolume;   // 9차 4단계: 사용자 효과음 음량
                 feedbackAudio.Play();
             }
             if (!killed && target is Component actor && actor != null)

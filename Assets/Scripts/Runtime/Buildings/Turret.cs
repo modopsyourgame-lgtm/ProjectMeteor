@@ -83,6 +83,9 @@ namespace ProjectMeteor
 
         public int ShotsFired { get; private set; }
 
+        /// <summary>9차 4단계: 연사 루프를 이 시각(<see cref="CombatAudio.Now"/> 기준 실시간 초)까지 유지한다. 마지막 발사 + turretLoopHoldSeconds. <see cref="CombatAudio"/> 가 매 프레임 읽는다.</summary>
+        public double AudioBurstUntil { get; set; }
+
         void Update()
         {
             if (SimulationLoop.IsDriving) return; // 5차 1단계: 시간 배속 중에는 SimulationLoop 가 하위 스텝마다 Tick 을 부른다
@@ -146,7 +149,13 @@ namespace ProjectMeteor
             Transform bodyFrame = Body != null ? Body.transform : null;
             Fx.DefenseShot(origin, end, muzzle, bodyFrame);
             Fx.Spark(aimPoint, bodyFrame);
+            // 9차 4단계 전투 소리: 규칙(피해 호출의 순서 · 인자)은 그대로이고 읽기만 더한다. 연사 루프는 상태(마지막 발사 시각)를 읽어 켜므로 배속과 무관하게 매 발 기록하고,
+            // 스침 · 명중음은 연출과 같은 규칙으로 막는다. 명중음은 실제로 체력이 줄었을 때만 맞은 자리(aimPoint)에서 난다 (죽은 표적 · 피해 0 · 하강 전 침공선은 소리 없음).
+            CombatAudio.NoteTurretShot(this);
+            CombatAudio.Whiz(origin, end, ShotOwner.Turret);
+            float healthBefore = target.Health;
             target.TakeDamage(cfg.damage);
+            if (target.Health < healthBefore) CombatAudio.Hit(HitWeapon.Turret, aimPoint);
             return true;
         }
     }

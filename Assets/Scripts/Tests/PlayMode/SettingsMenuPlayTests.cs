@@ -19,7 +19,7 @@ namespace ProjectMeteor.Tests
         {
             var prefs = world?.Gm?.Settings?.Preferences;
             world?.Dispose(); Time.timeScale = savedScale;
-            if (prefs != null) { PlayerPrefs.DeleteKey(prefs.FlashKey); PlayerPrefs.DeleteKey(prefs.ShakeKey); PlayerPrefs.Save(); }
+            if (prefs != null) { PlayerPrefs.DeleteKey(prefs.FlashKey); PlayerPrefs.DeleteKey(prefs.ShakeKey); PlayerPrefs.DeleteKey(prefs.MapRotationKey); PlayerPrefs.DeleteKey(prefs.EffectsKey); PlayerPrefs.Save(); }
         }
         [UnityTest]
         public IEnumerator F10Opens_EscapeCloses_ClicksDoNotRelockCursor_AndSlidersSave()

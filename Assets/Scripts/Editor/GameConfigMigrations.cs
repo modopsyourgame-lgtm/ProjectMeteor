@@ -306,6 +306,12 @@ namespace ProjectMeteor.EditorTools
                 if (c.satellite == null) c.satellite = new SatelliteConfig();
                 if (c.map == null) c.map = new MapConfig();   // 새 필드(targetMarkerSize · targetGhostAlpha · strikeInputHeight · strikeSmallButtonHeight)는 필드 초기값이 채운다
             }),
+            new Step(42, "9차 4단계: 전투 소리(combatAudio 그룹: 보이스 14 + 루프 10 · 종류 11개의 음량 · 거리 · 동시 상한 · 최소 간격 · 스침 판정)", c =>
+            {
+                // 새 그룹은 필드 초기값으로 만든다. 이미 있는 그룹은 사용자 값을 그대로 두고 비었거나 모자란 종류 칸만 코드 기본값으로 채운다.
+                if (c.combatAudio == null) c.combatAudio = new CombatAudioConfig();
+                c.combatAudio.FillMissingSounds();
+            }),
         };
 
         static bool SameValues<T>(T[] actual, T[] expected)

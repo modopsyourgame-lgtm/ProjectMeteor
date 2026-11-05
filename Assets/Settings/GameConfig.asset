@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 41
+  schemaVersion: 42
   planet:
     radius: 6000
     gravity: 22
@@ -257,6 +257,7 @@ MonoBehaviour:
   accessibility:
     defaultFlashStrength: 1
     defaultShakeStrength: 1
+    defaultEffectsVolume: 1
   laser:
     energyConsumption: 18
     range: 600
@@ -406,6 +407,95 @@ MonoBehaviour:
     zoomRatioPerStep: 0.8
     panLimit: 1500
     visualScale: 3
+  combatAudio:
+    enabled: 1
+    oneShotVoices: 14
+    loopVoices: 10
+    turretLoopHoldSeconds: 0.25
+    loopFadeSeconds: 0.08
+    whizDistance: 6
+    whizMinTravel: 8
+    listenerRefreshSeconds: 1
+    siloLaunchPitch: 0.6
+    sampleRate: 22050
+    sounds:
+    - label: "\uD3EC\uD0D1 \uC5F0\uC0AC(\uB8E8\uD504)"
+      volume: 0.35
+      minDistance: 5
+      maxDistance: 350
+      maxVoices: 3
+      minIntervalSeconds: 0
+      pitchJitter: 0.03
+    - label: "\uCD1D\uC54C \uBA85\uC911"
+      volume: 0.45
+      minDistance: 4
+      maxDistance: 250
+      maxVoices: 4
+      minIntervalSeconds: 0.05
+      pitchJitter: 0.05
+    - label: "\uB808\uC774\uC800 \uBE54(\uB8E8\uD504)"
+      volume: 0.3
+      minDistance: 5
+      maxDistance: 350
+      maxVoices: 2
+      minIntervalSeconds: 0
+      pitchJitter: 0.03
+    - label: "\uB808\uC774\uC800 \uBA85\uC911"
+      volume: 0.3
+      minDistance: 4
+      maxDistance: 250
+      maxVoices: 2
+      minIntervalSeconds: 0.25
+      pitchJitter: 0.05
+    - label: "\uBBF8\uC0AC\uC77C \uBC1C\uC0AC"
+      volume: 0.6
+      minDistance: 6
+      maxDistance: 700
+      maxVoices: 3
+      minIntervalSeconds: 0.1
+      pitchJitter: 0.05
+    - label: "\uBBF8\uC0AC\uC77C \uBE44\uD589(\uB8E8\uD504)"
+      volume: 0.35
+      minDistance: 8
+      maxDistance: 700
+      maxVoices: 3
+      minIntervalSeconds: 0
+      pitchJitter: 0.03
+    - label: "\uBBF8\uC0AC\uC77C \uD3ED\uBC1C"
+      volume: 0.8
+      minDistance: 8
+      maxDistance: 900
+      maxVoices: 3
+      minIntervalSeconds: 0.04
+      pitchJitter: 0.05
+    - label: "\uAD8C\uCD1D \uBC1C\uC0AC"
+      volume: 0.5
+      minDistance: 2
+      maxDistance: 400
+      maxVoices: 2
+      minIntervalSeconds: 0
+      pitchJitter: 0.05
+    - label: "\uC801 \uC0AC\uACA9"
+      volume: 0.4
+      minDistance: 4
+      maxDistance: 160
+      maxVoices: 3
+      minIntervalSeconds: 0.08
+      pitchJitter: 0.05
+    - label: "\uC2A4\uCCD0 \uAC00\uB294 \uD0C4"
+      volume: 0.55
+      minDistance: 2
+      maxDistance: 12
+      maxVoices: 2
+      minIntervalSeconds: 0.12
+      pitchJitter: 0.05
+    - label: "\uD575 \uD3ED\uC2EC"
+      volume: 1
+      minDistance: 300
+      maxDistance: 3200
+      maxVoices: 2
+      minIntervalSeconds: 0
+      pitchJitter: 0
   transmission:
     maxDistance: 15000
     antennaHeight: 6

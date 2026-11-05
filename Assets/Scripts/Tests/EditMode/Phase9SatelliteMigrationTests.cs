@@ -16,9 +16,9 @@ namespace ProjectMeteor.Tests
             try
             {
                 c.schemaVersion = 40; c.satellite = null;
-                Assert.AreEqual(41, GameConfigMigrations.LatestVersion);
-                Assert.AreEqual(1, GameConfigMigrations.Apply(c), "40 -> 41: 한 단계");
-                Assert.AreEqual(41, c.schemaVersion);
+                Assert.GreaterOrEqual(GameConfigMigrations.LatestVersion, 41);
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 40, GameConfigMigrations.Apply(c), "40 에서 최신까지(41 이 위성 그룹을 만든다)");
+                Assert.AreEqual(GameConfigMigrations.LatestVersion, c.schemaVersion);
                 Assert.IsNotNull(c.satellite);
                 Assert.AreEqual(3, c.satellite.maxCount); Assert.AreEqual(2713, c.satellite.buildCost); Assert.AreEqual(1085, c.satellite.buildWood);
                 Assert.AreEqual(c.spaceship.buildCost, c.satellite.buildCost, "비용 = 우주선 건조 비용 (최종 단위)"); Assert.AreEqual(c.spaceship.buildWood, c.satellite.buildWood);
@@ -40,7 +40,7 @@ namespace ProjectMeteor.Tests
                 c.satellite = new SatelliteConfig { maxCount = 1, buildCost = 1000, buildWood = 100, footprintRadius = 999f, viewFovDegrees = 33f };
                 c.satellite.orbits = new[] { new SatelliteOrbitConfig { altitude = 5000f, periodSeconds = 777f, inclinationDeg = 12f } };
                 c.map.targetMarkerSize = 31f; c.map.targetGhostAlpha = .2f; c.map.strikeInputHeight = 40f; c.map.strikeSmallButtonHeight = 50f; c.map.compassWidth = 700f;
-                Assert.AreEqual(1, GameConfigMigrations.Apply(c));
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 40, GameConfigMigrations.Apply(c));
                 Assert.AreEqual(1, c.satellite.maxCount); Assert.AreEqual(1000, c.satellite.buildCost); Assert.AreEqual(999f, c.satellite.footprintRadius); Assert.AreEqual(33f, c.satellite.viewFovDegrees);
                 Assert.AreEqual(1, c.satellite.orbits.Length); Assert.AreEqual(5000f, c.satellite.orbits[0].altitude); Assert.AreEqual(777f, c.satellite.orbits[0].periodSeconds);
                 Assert.AreEqual(31f, c.map.targetMarkerSize); Assert.AreEqual(.2f, c.map.targetGhostAlpha); Assert.AreEqual(40f, c.map.strikeInputHeight); Assert.AreEqual(50f, c.map.strikeSmallButtonHeight); Assert.AreEqual(700f, c.map.compassWidth);

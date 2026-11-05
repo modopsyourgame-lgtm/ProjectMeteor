@@ -144,6 +144,7 @@ namespace ProjectMeteor
             if (TargetSelector.UsesLoft(this, target)) missile.BeginGroundApproach(Body, cfg);
             MissilesLaunched++;
             Fx.Spark(origin);
+            CombatAudio.MissileLaunch(origin);   // 9차 4단계: 발사음은 소켓 위치에서 (연출과 같은 억제 규칙)
             return true;
         }
 

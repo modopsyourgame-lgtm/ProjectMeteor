@@ -135,16 +135,21 @@ namespace ProjectMeteor
                     beam.SetPosition(1, end);
                 }
 
+                bool sparked = false;
                 sparkTimer -= dt;
                 if (sparkTimer <= 0f)
                 {
                     Fx.Spark(end);
                     sparkTimer = cfg.sparkIntervalSeconds;
+                    sparked = true;
                 }
 
                 float damage = cfg.damagePerSecond * dt * efficiency;
                 TotalDamageDealt += damage;
+                // 9차 4단계: 지직 소리는 지지직 간격(sparkIntervalSeconds)에 맞춰 실제로 체력이 줄었을 때만 맞은 자리(end)에서. 빔 웅웅은 BeamActive 를 읽는 루프가 맡는다.
+                float healthBefore = sparked ? target.Health : 0f;
                 target.TakeDamage(damage); // 표적이 이 피해로 죽으면 다음 틱에 표적이 없어져 빔이 꺼진다
+                if (sparked && target.Health < healthBefore) CombatAudio.Hit(HitWeapon.Laser, end);
             }
             else
             {

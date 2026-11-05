@@ -54,6 +54,7 @@ namespace ProjectMeteor
         public AsteroidConfig asteroid = new AsteroidConfig();
         [Tooltip("우주선 (3차 2단계): 건조 비용 · 탑승 거리 · 속도 상한 · 착륙 판정 · 추력 · 회전 · 카메라. 로켓(자동 비행)을 대신한다")] public SpaceshipConfig spaceship = new SpaceshipConfig();
         [Tooltip("위성 (9차 3단계): 우주선 건조소에서 G 로 발사하는 관측 위성. 비용 · 최대 수 · 궤도 3개 · 핵 목표 지정 반경 · 위성 시점의 시야각")] public SatelliteConfig satellite = new SatelliteConfig();
+        [Tooltip("전투 소리 (9차 4단계): 포탑 · 레이저 · 미사일 · 핵 · 권총 · 적 사격의 3D 소리. 종류별 음량 · 거리 · 동시 상한 · 최소 간격, 보이스 수, 스쳐 가는 탄 판정")] public CombatAudioConfig combatAudio = new CombatAudioConfig();
         public TransmissionConfig transmission = new TransmissionConfig();
         public BuildConfig build = new BuildConfig();
         public EconomyConfig economy = new EconomyConfig();

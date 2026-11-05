@@ -56,6 +56,7 @@ namespace ProjectMeteor.EditorTools
             CombatPrefabs.Populate(catalog, gameConfig);
             NukeAudioAssets.Build(gameConfig, catalog);
             ShotAudioAssets.Build(gameConfig.shotFeedback, catalog);
+            CombatAudioAssets.Build(gameConfig.combatAudio, catalog);   // 9차 4단계: 전투 소리 10종 (있는 파일은 덮어쓰지 않는다)
 
             AssetDatabase.SaveAssets(); // 씬을 만들기 전에 에셋을 디스크에 확정한다.
             BuildScene();

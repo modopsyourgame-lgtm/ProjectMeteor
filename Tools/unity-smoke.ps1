@@ -20,6 +20,8 @@
                dev builds the panel, opens and closes it, spawns one spider ahead of the player and clears it (ui=True opened=True spawned=1 cleared=1)
     satellite  [SMOKE] satellite line (9th phase 3rd stage): both variants must have the satellite prefab in the catalog and the system built, the launch cost equal to the spaceship build cost, the map openable and a bad coordinate rejected
                (prefab=True system=True max=3 cost=True map=True coordinates=True)
+    combataudio [SMOKE] combataudio line (9th phase 4th stage): both variants must have the combat audio player built, all 11 clips carried by the build (10 synthesized + the nuke blast),
+               the voice pool sized by the config, one request near the listener started on a real voice and the effects volume setting wired in (system=True clips=11 pool=True played=True volume=True)
   Exit code: 0 = every requested variant passed, 1 = a check failed, 2 = could not run (Unity busy, build failed, ...).
 
   The player build rewrites some tracked files (Meteor_URP.asset, DefaultVolumeProfile.asset,
@@ -146,6 +148,10 @@ function Test-PlayerLog([string]$name, [string]$logPath, $run) {
     $satelliteOk = $false
     if ($satelliteLine) { $satelliteOk = $satelliteLine -match 'prefab=True system=True max=3 cost=True map=True coordinates=True' }
     Add-Check $checks "satellite" $satelliteOk $(if ($satelliteLine) { $satelliteLine } else { "no [SMOKE] satellite line" })
+    $audioLine = $lines | Where-Object { $_ -match '^\[SMOKE\] combataudio ' } | Select-Object -First 1
+    $audioOk = $false
+    if ($audioLine) { $audioOk = $audioLine -match 'system=True clips=11 pool=True played=True volume=True' }
+    Add-Check $checks "combataudio" $audioOk $(if ($audioLine) { $audioLine } else { "no [SMOKE] combataudio line" })
     return $checks
 }
 

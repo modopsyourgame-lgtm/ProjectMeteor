@@ -23,7 +23,7 @@ namespace ProjectMeteor
     [DefaultExecutionOrder(25)]
     public sealed class NukeEffects : MonoBehaviour
     {
-        struct Pulse { public float Age, Distance, Flash; public bool SoundPlayed; }
+        struct Pulse { public float Age, Distance, Flash; public Transform Body; public Vector3 Center; public bool SoundPlayed; }   // Center: Body 기준 좌표 (Body 가 없으면 월드)
         GameManager gm;
         NukeFxConfig c;
         AudioSource siren, boom;
@@ -62,10 +62,11 @@ namespace ProjectMeteor
         {
             bool warning = false;
             foreach (var b in Building.All) if (b is NukeSilo s && s.State == NukeState.Warning) { warning = true; break; }
+            siren.volume = c.sirenVolume * CombatAudio.UserVolume;   // 9차 4단계: 사용자 효과음 음량 (설정 메뉴에서 바꾸면 울리는 중에도 바로 따라간다)
             if (warning && !WarningActive)
             {
                 SirenStarts++; if (FirstSirenTime < 0) FirstSirenTime = Time.time;
-                siren.volume = c.sirenVolume; if (siren.clip != null) siren.Play();
+                if (siren.clip != null) siren.Play();
             }
             else if (!warning && WarningActive) siren.Stop();
             WarningActive = warning;
@@ -78,7 +79,15 @@ namespace ProjectMeteor
                 if (!p.SoundPlayed && p.Age >= NukeEffectMath.SoundDelay(p.Distance, c))
                 {
                     p.SoundPlayed = true; ExplosionSounds++; LastSoundAge = p.Age;
-                    if (gm.Catalog != null && gm.Catalog.nukeExplosion != null) boom.PlayOneShot(gm.Catalog.nukeExplosion, c.explosionVolume * Mathf.Max(.05f, NukeEffectMath.Attenuation(p.Distance, c)));
+                    if (gm.Catalog != null && gm.Catalog.nukeExplosion != null)
+                    {
+                        // 9차 4단계: 폭발음은 폭심에서 나는 3D 소리다 (거리 감쇠는 재생기의 로그 곡선이, 소리가 늦게 닿는 지연은 위의 SoundDelay 가 그대로 맡는다).
+                        // 재생기가 없는 경우(에디터 도구 등)에만 예전의 2D 소리를 쓴다.
+                        // 폭심은 천체 기준 좌표로 기억해 둔다: 소리가 닿기까지 최대 8초 동안 행성과 리스너가 함께 돈다.
+                        CombatAudio audio = CombatAudio.Instance;
+                        if (audio != null && audio.Ready) audio.Play(CombatSound.NukeBlast, p.Body != null ? p.Body.TransformPoint(p.Center) : p.Center, c.explosionVolume);
+                        else boom.PlayOneShot(gm.Catalog.nukeExplosion, c.explosionVolume * Mathf.Max(.05f, NukeEffectMath.Attenuation(p.Distance, c)) * CombatAudio.UserVolume);
+                    }
                 }
                 if (p.SoundPlayed && p.Age >= Mathf.Max(c.flashSeconds, c.shakeSeconds)) pulses.RemoveAt(i);
                 else pulses[i] = p;
@@ -100,10 +109,10 @@ namespace ProjectMeteor
             float distance = cam != null ? Vector3.Distance(center, cam.transform.position) : c.effectDistance;
             Vector3 viewport = cam != null ? cam.WorldToViewportPoint(center) : new Vector3(-1, -1, -1);
             bool visible = viewport.z > 0 && viewport.x >= 0 && viewport.x <= 1 && viewport.y >= 0 && viewport.y <= 1;
-            pulses.Add(new Pulse { Distance = distance, Flash = NukeEffectMath.Flash(distance, visible, c) });
+            CelestialBody body = CelestialBody.Nearest(center);
+            pulses.Add(new Pulse { Distance = distance, Body = body != null ? body.transform : null, Center = body != null ? body.transform.InverseTransformPoint(center) : center, Flash = NukeEffectMath.Flash(distance, visible, c) });
             EnsureFlash();
             var go = new GameObject("Nuclear cloud (particles)");
-            CelestialBody body = CelestialBody.Nearest(center);
             Vector3 up = body != null ? body.UpAt(center) : Vector3.up;
             go.transform.SetPositionAndRotation(center, Quaternion.FromToRotation(Vector3.up, up));
             go.transform.SetParent(body != null ? body.transform : transform, true);

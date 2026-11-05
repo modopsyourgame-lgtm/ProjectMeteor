@@ -30,6 +30,16 @@ MonoBehaviour:
   nukeExplosion: {fileID: 8300000, guid: ccccd06c8abba38439770ba3e9c44fd4, type: 3}
   pistolHit: {fileID: 8300000, guid: ab1db715e92855043bb098db1c7040ad, type: 3}
   pistolKill: {fileID: 8300000, guid: 7ebbfc823f31bcf41a9671dbd314cca5, type: 3}
+  turretBurstLoop: {fileID: 8300000, guid: 382cd2e56ddf1374093ba75cb86c1234, type: 3}
+  bulletHit: {fileID: 8300000, guid: 8d5de8ef098154d4c9203fcdaaa58032, type: 3}
+  laserBeamLoop: {fileID: 8300000, guid: 968f6bb255e43164d930b5cb7272738a, type: 3}
+  laserHit: {fileID: 8300000, guid: 5ea1c979c025a734b916e986e5902c65, type: 3}
+  missileLaunch: {fileID: 8300000, guid: 368aff4dd94ff3b49aeb03d58544cc87, type: 3}
+  missileFlightLoop: {fileID: 8300000, guid: 61874fdd4f9301a40a32af452d1f7c62, type: 3}
+  missileExplosion: {fileID: 8300000, guid: 35726fe885558574ea7962c49c458c99, type: 3}
+  pistolShot: {fileID: 8300000, guid: f5fdcea50a08fa244b74fc22c1627989, type: 3}
+  enemyShot: {fileID: 8300000, guid: 6bad70548bfbf9c4fb7e523613f12565, type: 3}
+  bulletWhiz: {fileID: 8300000, guid: 2646691f93de911458fa4dc2b1456b7e, type: 3}
   nukeCloudMaterial: {fileID: 2100000, guid: 04c715c3c8923e84ba7ce3a22afd1e18, type: 2}
   radarPrefab: {fileID: 8511871117679454932, guid: a09fa1bbb7b47be42bfd1b8aec1ec772, type: 3}
   impactMarkerPrefab: {fileID: 3888625314277765662, guid: c14d0becbf280c54bbb69e64fd7c674e, type: 3}

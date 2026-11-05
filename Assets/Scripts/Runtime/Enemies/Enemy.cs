@@ -162,7 +162,13 @@ namespace ProjectMeteor
             while (attackRemaining <= 0 && gm.State == GameState.Playing && IsPresent && Valid(target) && WithinAttackRange(target))
             {
                 AttackCount++;
-                if (!Melee) Fx.Tracer(TargetPosition, HealthPosition(target), body.transform);
+                if (!Melee)
+                {
+                    Vector3 shotFrom = TargetPosition, shotTo = HealthPosition(target);
+                    Fx.Tracer(shotFrom, shotTo, body.transform);
+                    CombatAudio.EnemyShot(shotFrom);                                   // 9차 4단계: 로봇 · 드론의 사격음 (거미 · 곤충 같은 근접은 소리 없음)
+                    CombatAudio.Whiz(shotFrom, shotTo, ShotOwner.Enemy);               // 탄이 내 곁을 스칠 때
+                }
                 Action<EnemyAttackTrace> handler = AttackTrace;
                 if (handler == null)
                 {

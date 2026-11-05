@@ -266,6 +266,7 @@ namespace ProjectMeteor
             fxGo.transform.SetParent(transform, false);
             fxGo.AddComponent<FxRunner>().Init(config, catalog);
             fxGo.AddComponent<NukeEffects>().Init(this);
+            fxGo.AddComponent<CombatAudio>().Init(this);   // 9차 4단계: 보이스 풀을 여기서 한 번 만든다 (요청마다 만들지 않는다). 설정 메뉴가 사용자 음량을 밀어 넣으므로 그보다 먼저
             Settings = gameObject.AddComponent<SettingsMenu>();
             Settings.Init(this, settingsPrefix);
             InventoryUi = gameObject.AddComponent<InventoryController>();

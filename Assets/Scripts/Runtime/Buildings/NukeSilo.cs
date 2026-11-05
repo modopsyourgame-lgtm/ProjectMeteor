@@ -144,6 +144,7 @@ namespace ProjectMeteor
             missile.InitPointFlight(Settings.missileSpeed, Settings.missileLifetime, LastWarhead.Guidance, LastWarhead.Arrived);
             var exhaust = prepared.GetComponent<NukeExhaust>();
             if (exhaust != null) exhaust.Ignite(Settings);
+            CombatAudio.SiloLaunch(prepared.transform.position);   // 9차 4단계: 같은 발사 소리를 낮은 음높이로 (핵 폭발은 NukeEffects 가 폭심에서 낸다)
         }
 
         public void OnSafeExit() => State = NukeState.Reloading;

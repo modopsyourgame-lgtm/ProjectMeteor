@@ -20,7 +20,7 @@ namespace ProjectMeteor
         static int errors, exceptions;
         float startReal, nextReport = Period;
         int speedIndex = 3;
-        bool speedTried, speedApplied, sandboxTried, satelliteTried;
+        bool speedTried, speedApplied, sandboxTried, satelliteTried, audioTried;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Bootstrap()
@@ -89,6 +89,31 @@ namespace ProjectMeteor
             }
             Debug.Log("[SMOKE] satellite prefab=" + prefab + " system=" + system + " max=" + max + " cost=" + cost + " map=" + mapOpened + " coordinates=" + coordinatesRejected);
         }
+
+        /// <summary>
+        /// 9차 4단계: 전투 소리가 실제 플레이어에서 살아 있는지 한 번 해 본다. 핵심은 재생기가 만들어졌는가(system) · 카탈로그의 소리 11개가 빌드에 실렸는가(clips: 합성 10 + 기존 핵 폭발음) ·
+        /// 보이스 풀이 설정대로 만들어졌는가(pool) · 리스너 앞의 요청이 실제 보이스에서 시작되는가(played) · 효과음 음량 설정이 연결됐는가(volume). 출시 · 개발 빌드 모두 같은 값이어야 한다.
+        /// </summary>
+        static void ProbeCombatAudio(GameManager gm)
+        {
+            CombatAudio audio = CombatAudio.Instance;
+            bool system = audio != null && audio.Ready, pool = false, played = false, volume = false;
+            int clips = 0;
+            if (system)
+            {
+                for (int i = 0; i < CombatAudioConfig.SoundCount; i++) if (audio.ClipOf((CombatSound)i) != null) clips++;
+                CombatAudioConfig cfg = gm.Config.combatAudio;
+                pool = audio.OneShotVoiceCount == cfg.oneShotVoices && audio.LoopVoiceCount == cfg.loopVoices;
+                Camera cam = gm.MainCamera;
+                // 사용자가 저장한 효과음 0% 가 빌드 검증을 막지 않게 재생 요청 동안만 올린다 (정적 값이라 저장값은 그대로다)
+                float savedVolume = CombatAudio.UserVolume;
+                CombatAudio.SetUserVolume(1f);
+                if (cam != null) played = audio.Play(CombatSound.BulletHit, cam.transform.position + cam.transform.forward * 8f) && audio.Played(CombatSound.BulletHit) == 1;
+                CombatAudio.SetUserVolume(savedVolume);
+                volume = gm.Settings != null && gm.Settings.Preferences != null && Mathf.Approximately(CombatAudio.UserVolume, gm.Settings.Preferences.Effects);
+            }
+            Debug.Log("[SMOKE] combataudio system=" + system + " clips=" + clips + " pool=" + pool + " played=" + played + " volume=" + volume);
+        }
         static void Count(string condition, string stackTrace, LogType type)
         {
             if (type == LogType.Exception) Interlocked.Increment(ref exceptions);
@@ -115,6 +140,11 @@ namespace ProjectMeteor
             {
                 satelliteTried = true;
                 ProbeSatellite(gm);
+            }
+            if (!audioTried && gm != null && gm.Sim != null && gm.Player != null && elapsed > 9f)
+            {
+                audioTried = true;
+                ProbeCombatAudio(gm);
             }
             if (elapsed < nextReport) return;
             nextReport += Period;
