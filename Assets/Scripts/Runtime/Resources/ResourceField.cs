@@ -59,7 +59,8 @@ namespace ProjectMeteor
             public Vector3 SphereCenter;
             public float SphereRadius;
         }
-        // 선분 이웃 셀 목록의 캐시 칸. 방어 시설마다 선분의 중심이 달라 한 칸짜리 캐시는 매번 깨졌다.
+        // 선분 이웃 셀 목록의 캐시 칸. 8차의 한 칸짜리 캐시는 방어 시설마다 선분의 중심이 달라 자주 깨졌다(고정 부하 시험장에서 호출 58.99번 중 23.99번, 약 41%).
+        // 칸은 셀 지오메트리를 obstacleCacheCells(LRU) 상한과 별개로 붙잡는다: 칸 하나는 MaxCachedRequiredAngle 안의 선분만 받아 약 120셀(약 0.3MB)이 최대이고 칸은 64개다.
         sealed class TreeSlot
         {
             public CelestialBody Body;
@@ -132,6 +133,33 @@ namespace ProjectMeteor
         public long TreeSegmentChecks { get; private set; }
         /// <summary>선분 이웃 셀 목록을 새로 만든 횟수 (진단 · 시험용: 방어 시설 여럿이 번갈아 물어도 칸을 다시 쓰는지 본다)</summary>
         public int TreeSlotBuilds { get; private set; }
+        /// <summary>나무 가림 검사 중 캐시를 거치지 않고 색인 없는 판으로 간 횟수 (진단 · 시험용: 아주 긴 선분 · 끝점이 대척인 선분)</summary>
+        public long TreeUncachedChecks { get; private set; }
+        /// <summary>선분 이웃 캐시 칸들이 지금 쓰고 있는 셀 수의 합 (진단 · 시험용). 꼬리를 제대로 비우면 <see cref="TreeSlotCellsHeld"/> 와 같다.</summary>
+        public int TreeSlotCellsUsed
+        {
+            get
+            {
+                int used = 0;
+                for (int i = 0; i < treeSlots.Length; i++) if (treeSlots[i] != null) used += treeSlots[i].Count;
+                return used;
+            }
+        }
+        /// <summary>선분 이웃 캐시 칸들이 붙잡고 있는 셀 지오메트리 참조 수 (진단 · 시험용: 칸 꼬리를 비우는지, Configure 가 놓는지 본다)</summary>
+        public int TreeSlotCellsHeld
+        {
+            get
+            {
+                int held = 0;
+                for (int i = 0; i < treeSlots.Length; i++)
+                {
+                    TreeSlot slot = treeSlots[i];
+                    if (slot == null) continue;
+                    for (int c = 0; c < slot.Cells.Length; c++) if (slot.Cells[c] != null) held++;
+                }
+                return held;
+            }
+        }
         /// <summary>이 천체에 등록된 지워진 원판 수 (둥지 · 건물 · 낙하 구역)</summary>
         public int ClearedDiscCount(CelestialBody body) => body != null && bodies.TryGetValue(body,out BodyData data) ? data.Cleared.Count : 0;
 
@@ -144,6 +172,7 @@ namespace ProjectMeteor
             if (byDistance==null) byDistance=CompareWanted;
             bodies.Clear(); geometry.Clear(); lru.Clear(); loaded.Clear();
             unchecked { treeEpoch++; }
+            Array.Clear(treeSlots, 0, treeSlots.Length); // 낡은 칸이 옛 숲의 지오메트리를 계속 붙잡지 않게 한다 (세대 번호는 거기에 더한 안전장치)
             wanted.Clear(); wantedSet.Clear(); hasSelection=false; viewBody=null;
             loadedGeometryCount=0; loadedNodeCount=0; countsDirty=false;
             BuiltLastFrame=0; RetiredLastFrame=0; TotalBuilt=0; TotalRetired=0;
@@ -537,6 +566,9 @@ namespace ProjectMeteor
             Vector3 center = (start + end).normalized;
             double required = (arc * .5 + extra) / body.Radius;
             TreeSegmentChecks++;
+            // 실제 사거리(약 300m 이하)의 수십 배인 선분과 끝점이 대척에 가까운 선분(이때 center 는 영벡터로 퇴화한다: CellsInCap 은 위쪽으로 바꿔 쓰지만
+            // 칸의 내적 판정은 영벡터를 쓴다)은 캐시에 넣지 않는다. 이웃 셀 수에 상한을 두고, 같은 판정은 색인 없는 판이 한다. NaN 도 여기로 온다.
+            if (!(required <= MaxCachedRequiredAngle)) { TreeUncachedChecks++; return TreeBlocksSegmentReference(body, from, to); }
             BodyData data = Data(body);
             TreeSlot slot = FindTreeSlot(body, center, required) ?? BuildTreeSlot(body, data, center, required);
             float radius = body.Radius;
@@ -562,7 +594,8 @@ namespace ProjectMeteor
         }
 
         /// <summary>
-        /// 위 검사의 원본 구현(색인 · 캐시 없이 큰 이웃의 모든 셀 · 모든 노드를 훑는다). 결과의 기준으로 시험이 색인판과 견준다.
+        /// 색인 · 캐시 없이 큰 이웃(필요 반경 + 4 / 2^셀깊이)의 모든 셀 · 모든 노드를 훑는 전수 검사. 8차 구현(<see cref="TreeBlocksSegmentLegacy"/>)과 같은 판정을 내지만
+        /// 이웃 여유가 더 넓고 캐시가 없다(그래서 8차 코드의 글자 그대로는 아니다). 아주 긴 선분은 <see cref="TreeBlocksSegment"/> 도 이 판으로 간다. 시험이 색인판과 견준다.
         /// </summary>
         public bool TreeBlocksSegmentReference(CelestialBody body, Vector3 from, Vector3 to)
         {
@@ -592,6 +625,48 @@ namespace ProjectMeteor
             return false;
         }
 
+        /// <summary>
+        /// 8차(9c343aa) 구현 그대로(한 칸짜리 이웃 캐시와 이웃 여유 1 / 2^셀깊이 포함). 게임 코드는 부르지 않고, 색인판이 8차와 같은 답을 내는지 시험이 견주는 기준판이다.
+        /// </summary>
+        public bool TreeBlocksSegmentLegacy(CelestialBody body, Vector3 from, Vector3 to)
+        {
+            if (!Operational || body != gm.Planet || body == null) return false;
+            Vector3 a = body.transform.InverseTransformPoint(from), b = body.transform.InverseTransformPoint(to);
+            Vector3 delta = b - a;
+            float distance = delta.magnitude;
+            if (!(distance > 0)) return false;
+            Vector3 direction = delta / distance;
+            Vector3 start = a.normalized, end = b.normalized;
+            double arc = SurfaceNav.ArcDistance(start, end, body.Radius);
+            double extra = Math.Sqrt(2) * Math.Max(.1f, cfg.treeRadius);
+            Vector3 center = (start + end).normalized;
+            double required = (arc * .5 + extra) / body.Radius;
+            double spare = legacyRayCap - required;
+            if (legacyRayBody != body || legacyRayDepth != cfg.cellDepth || spare < 0 ||
+                SurfaceNav.ArcDistance(center, legacyRayCenter, 1f) >= spare)
+            {
+                legacyRayBody = body; legacyRayDepth = cfg.cellDepth; legacyRayCenter = center;
+                legacyRayCap = Math.Min(Math.PI, required + 1.0 / (1 << Mathf.Clamp(cfg.cellDepth, 0, 10)));
+                ResourceMath.CellsInCap(center, legacyRayCap, cfg.cellDepth, legacyRayCells);
+            }
+            BodyData data = Data(body);
+            for (int c = 0; c < legacyRayCells.Count; c++)
+            {
+                ResourceNode[] nodes = ReadGeometry(new CellKey(data, legacyRayCells[c]));
+                for (int i = 0; i < nodes.Length; i++)
+                {
+                    ResourceNode node = nodes[i];
+                    if (node.Kind == ResourceKind.Wood && RayHitsNode(a, direction, distance, body, node, out _) && Available(data, node)) return true;
+                }
+            }
+            return false;
+        }
+        readonly List<ChunkId> legacyRayCells = new List<ChunkId>();
+        CelestialBody legacyRayBody;
+        Vector3 legacyRayCenter;
+        double legacyRayCap;
+        int legacyRayDepth;
+
         // 선분(a에서 direction 방향으로 limit 만큼)과 점 center 의 거리 제곱. ResourceMath.RayMayHitNode 와 같은 식이다.
         static float SegmentSphereSqr(Vector3 a, Vector3 direction, float limit, Vector3 center)
         {
@@ -603,6 +678,8 @@ namespace ProjectMeteor
         }
 
         const int TreeSlotCount = 64;
+        // 필요 반경(선분 호 길이의 절반 + 나무 상자 여유, 라디안)이 이보다 크면 캐시를 거치지 않는다. 0.04 rad 는 반지름 6000m 에서 지표 호 약 240m(선분 길이 약 470m)다.
+        const double MaxCachedRequiredAngle = 0.04;
         // 선분 이웃은 필요한 반경에 이만큼(m, 지표 호 길이)을 더해 캐시한다. 같은 시설이 다른 표적을 볼 때 같은 칸을 다시 쓴다.
         const double TreeSlotMarginMeters = 120.0;
         readonly TreeSlot[] treeSlots = new TreeSlot[TreeSlotCount];
@@ -642,6 +719,7 @@ namespace ProjectMeteor
             if (slot.Cells.Length < treeRayCells.Count) slot.Cells = new Geometry[Mathf.Max(treeRayCells.Count, slot.Cells.Length * 2)];
             slot.Count = 0; // 채우는 도중 지오메트리 생성이 예외를 내도 반쯤 찬 칸을 쓰지 않는다
             for (int c = 0; c < treeRayCells.Count; c++) slot.Cells[c] = ReadGeometryEntry(new CellKey(data, treeRayCells[c]));
+            if (slot.Cells.Length > treeRayCells.Count) Array.Clear(slot.Cells, treeRayCells.Count, slot.Cells.Length - treeRayCells.Count); // 큰 이웃이 남긴 꼬리가 옛 지오메트리를 붙잡지 않게
             slot.Count = treeRayCells.Count;
             slot.Body = body; slot.Depth = depth; slot.Epoch = treeEpoch;
             slot.Center = center; slot.Cap = cap; slot.CosCap = Math.Cos(cap); slot.SinCap = Math.Sin(cap);

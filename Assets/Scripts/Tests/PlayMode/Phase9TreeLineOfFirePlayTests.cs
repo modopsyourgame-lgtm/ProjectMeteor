@@ -77,6 +77,8 @@ namespace ProjectMeteor.Tests
                 bool fast = field.TreeBlocksSegment(world.Planet, from[i], to[i]);
                 bool reference = field.TreeBlocksSegmentReference(world.Planet, from[i], to[i]);
                 Assert.AreEqual(reference, fast, "indexed vs full scan, segment " + i + " from " + from[i] + " to " + to[i]);
+                bool legacy = field.TreeBlocksSegmentLegacy(world.Planet, from[i], to[i]);
+                Assert.AreEqual(legacy, fast, "indexed vs the 8th-phase code (9c343aa), segment " + i + " from " + from[i] + " to " + to[i]);
                 if (result != null) result[i] = fast;
                 if (fast) blocked++;
             }
@@ -192,7 +194,11 @@ namespace ProjectMeteor.Tests
             watch.Restart();
             for (int pass = 0; pass < 20; pass++) for (int i = 0; i < Count; i++) field.TreeBlocksSegmentReference(world.Planet, froms[i], tos[i]);
             double referenceMicro = watch.Elapsed.TotalMilliseconds * 1000.0 / (20 * Count);
-            Metric.Log("[P9TREE] cost per check: indexed " + micro.ToString("F2", CultureInfo.InvariantCulture) + "us, full scan "
+            watch.Restart();
+            for (int pass = 0; pass < 20; pass++) for (int i = 0; i < Count; i++) field.TreeBlocksSegmentLegacy(world.Planet, froms[i], tos[i]);
+            double legacyMicro = watch.Elapsed.TotalMilliseconds * 1000.0 / (20 * Count);
+            Metric.Log("[P9TREE] cost per check: indexed " + micro.ToString("F2", CultureInfo.InvariantCulture) + "us, 8th-phase code "
+                + legacyMicro.ToString("F2", CultureInfo.InvariantCulture) + "us, full scan "
                 + referenceMicro.ToString("F2", CultureInfo.InvariantCulture) + "us; heap growth " + growth + "B over 6400 checks");
         }
     }
