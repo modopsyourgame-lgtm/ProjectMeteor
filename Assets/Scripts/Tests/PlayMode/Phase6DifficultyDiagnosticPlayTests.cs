@@ -133,15 +133,25 @@ namespace ProjectMeteor.Tests
             {
                 // 7차 3단계: 단언이 먼저 멈춰도 숫자가 남도록 무리별 첫 접촉을 단언 앞에 한 줄로 기록한다
                 var firsts = new System.Text.StringBuilder();
+                double cycleSeconds = CohortCycleSeconds();   // 9차 7단계: 무리 주기는 설정에서 읽는다 (예전에는 180 고정)
                 for (int c = 0; c < 4; c++)
                 {
-                    Phase6DifficultyTelemetry.NativeCohort seen = observer.NativeCohortAtDue(gm.Config.nest.firstSpawnDelay + 180d * c, 180d);
+                    Phase6DifficultyTelemetry.NativeCohort seen = observer.NativeCohortAtDue(gm.Config.nest.firstSpawnDelay + cycleSeconds * c, cycleSeconds);
                     firsts.Append(seen.FirstEngagement.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)); if (c < 3) firsts.Append('/');
                 }
                 Metric.Log("[P7DIFFICULTY] method=NoDefense seed=" + seed + " endedAt=" + gm.PlayTime.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)
                     + " state=" + gm.State + " reason=" + gm.EndReason + " firstNativeHq50=" + observer.FirstNativeHq50Seconds.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)
-                    + " cohortFirstEngagements=" + firsts + " stalledWindows=" + observer.StalledWindows);
+                    + " cohortFirstEngagements=" + firsts + " stalledWindows=" + observer.StalledWindows
+                    + " deaths=" + gm.Stats.PlayerDeaths + " hqDamage=" + gm.Stats.HeadquartersDamageTaken.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)
+                    + " landed=" + observer.LandedShips + " troops=" + gm.Stats.InvasionTroopsDeployed
+                    + " invaderBuildingDamage=" + observer.InvaderBuildingDamage.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)
+                    + " natives=" + gm.Stats.NativeEnemiesSpawned + " invaderUnits=" + gm.Stats.InvaderEnemiesSpawned + " ships=" + gm.Stats.InvasionsStarted);
             }
+            // 9차 7단계: 새 난이도 목표(무방어는 10~15분 = 600~900초)와 견준 판정을 기록한다. 단언이 아니라 기록인 이유: 5시드 x 3방식을 한꺼번에 넣는 값을 찾지 못해
+            // 적 수치의 기본값을 바꾸지 않았고(8차 값 그대로), 그 값에서는 목표 밖이다 (보고서 7단계 '중단 보고'). 목표가 확정되면 이 줄을 단언으로 바꾸면 된다.
+            // 아래 8차 단언보다 앞에 둔다: 후보 값으로 돌려 8차 단언이 먼저 멈춰도 이 줄은 남는다.
+            bool targetOk = DifficultyTargets.NoDefense(gm.State, gm.EndReason, gm.PlayTime, out string targetWhy);
+            Metric.Log("[P7TARGET] method=NoDefense seed=" + seed + " pass=" + targetOk + " why=" + targetWhy);
             AssertCoverage();
             bool recordedGameOver = gm.State == GameState.GameOver && harvest.Failure == "gameover_" + gm.EndReason;
             Assert.IsTrue(harvest.Failure == null || recordedGameOver,
@@ -154,14 +164,15 @@ namespace ProjectMeteor.Tests
             // actually damages a building. Whole-group HQ50 arrival is not in the spec; chasing
             // the Player and returning is normal, while every complete 10s window must still progress.
             double previousArrival = double.NaN;
+            double cycle = CohortCycleSeconds();   // 9차 7단계: 무리 주기 · 칸별 개체 수는 설정에서 읽는다 (예전에는 180초 · 2/4/6/8 고정)
             for (int cohort = 0; cohort < 4; cohort++)
             {
-                double due = gm.Config.nest.firstSpawnDelay + 180d * cohort;
-                Phase6DifficultyTelemetry.NativeCohort observed = observer.NativeCohortAtDue(due, 180d);
+                double due = gm.Config.nest.firstSpawnDelay + cycle * cohort;
+                Phase6DifficultyTelemetry.NativeCohort observed = observer.NativeCohortAtDue(due, cycle);
                 Metric.Log("[P6S6COHORT] due=" + due + ";spawned=" + observed.Spawned + ";arrived=" + observed.Arrived
                     + ";first=" + observed.FirstArrival + ";last=" + observed.LastArrival
                     + ";engaged=" + observed.Engaged + ";firstEngagement=" + observed.FirstEngagement);
-                Assert.AreEqual(2 + 2 * cohort, observed.Spawned, "increasing total 2/4/6/8 natural cohorts across the unchanged actual nests");
+                Assert.AreEqual(ExpectedCohortSpawns(cohort), observed.Spawned, "increasing natural cohorts (the population-cap table's increments) across the unchanged actual nests");
                 Assert.Greater(observed.Engaged, 0, "each undefended group actually reaches HQ50 or damages a building");
                 if (cohort == 0) Assert.That(observed.FirstEngagement, Is.InRange(180d, 300d), "the first group arrives in 3..5 minutes");
                 else Assert.That(observed.FirstEngagement - previousArrival, Is.InRange(120d, 240d), "actual later group arrivals, not only timer values");
@@ -176,6 +187,29 @@ namespace ProjectMeteor.Tests
             Assert.Fail("This diagnostic requires the actual Editor Game scene and development multiplier inputs.");
             yield break;
 #endif
+        }
+
+        // 9차 7단계: 첫 네 무리의 주기(초)는 설정의 생성 간격이다. 네 칸이 같아야 '주기마다 한 무리' 로 묶을 수 있다.
+        double CohortCycleSeconds()
+        {
+            float[] intervals = gm.Config.nest.spawnIntervals;
+            Assert.IsNotNull(intervals); Assert.GreaterOrEqual(intervals.Length, 4, "the first four cohorts need four interval cells");
+            for (int i = 1; i < 4; i++) Assert.AreEqual(intervals[0], intervals[i], "the cohort windows assume one common cycle length for the first four cohorts");
+            return intervals[0];
+        }
+
+        // 한 무리의 기대 개체 수 = 그 무리 칸의 개체 상한 - 앞 칸의 상한 (무방어는 아무도 죽지 않으므로 상한까지 채워진다). 기본 표 {2,6,12,20} 에서 2/4/6/8 이다.
+        int ExpectedCohortSpawns(int cohort)
+        {
+            NestConfig nest = gm.Config.nest;
+            int length = Math.Max(nest.spawnIntervals.Length, Math.Max(nest.groupSizes.Length, nest.populationCaps.Length));
+            int CapOf(int c)
+            {
+                double due = nest.firstSpawnDelay + CohortCycleSeconds() * c;
+                int stage = Math.Min(length - 1, (int)Math.Floor(due / nest.stageSeconds));
+                return nest.populationCaps[Math.Min(stage, nest.populationCaps.Length - 1)];
+            }
+            return CapOf(cohort) - (cohort > 0 ? CapOf(cohort - 1) : 0);
         }
 
         void AssertCoverage()

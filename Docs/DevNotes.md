@@ -627,3 +627,31 @@ NukeEffects는 기존 Fx 진입점에서 호출하며 카메라 진동은 Player
 - **스키마 44**: 새 필드 2개(`gravityScale` 0.7 · `altitudeHoldDefaultOn` false)를 `SpaceshipConfig` **끝**에 붙였다(에셋 YAML 키 순서 시험이 새 필드가 중간에 끼면 깨진다). 마이그레이션은 `spaceship` 그룹이 null 일 때만 만든다(값을 대입하면 이미 직렬화한 사용자 값을 덮는다). `Phase5GameFlowPlayTests` · `Phase6BalancePlayTests`(x2)의 스키마 번호를 44 로 올렸다.
 - **기존 시험을 어떻게 맞췄나** (약화가 아니라 사양 변경): 8차에 쓴 `SpaceshipPlayTests` · `Phase6ActorToolsPlayTests` 의 비행 수치(고도 유지 · 접지 · 구면 껍질 호 길이)는 '켜진' 비행의 것이라 두 클래스가 설정의 처음 상태를 **켬**으로 두고 시작한다 - 같은 물리를 같은 기준으로 계속 본다. 새 기본(꺼짐) · 토글 · 이륙 상승 · 중력 70% 는 새 클래스 `Phase9ShipFlightPlayTests` 가 본다. 중력에 기댄 기대값(`NearABody_...` 의 하강 속도 · 거리)은 `ShipGravity`(15.4) 로 바꿨고, 시나리오 시험의 자동 조종사는 중력 보상에 우주선 중력을 쓴다. HUD 시험의 글자 기대값은 새 문구(`유지 끔 [C]`)로 바꿨다.
 - **시험 함정**: (1) 감속 보조가 켜져 있으면 중력이 매 스텝 지워져 자유 낙하 시험이 아무것도 안 본다 - 중력 시험은 감속 보조를 먼저 끈다. (2) `ship.Step(1e-4f, 입력)` 으로 토글만 보내는 도우미(`AssistOff` · `HoldOn`)가 시험 안에서 쓰인다. (3) 기수를 든 비행 시험에서 로컬 X 의 + 회전은 기수를 **내린다**(기수 30도 위 = `AngleAxis(-30, right)`).
+
+## 9차 7단계 — 난이도 후보 측정 도구와 목표 판정 (적 수치 기본값은 8차 그대로)
+
+목표(`Docs/Phase9Report.md` 7단계 절): 무방어는 600~900초에 본부가 무너지고, 포탑 1기는 1200~1680초에 무너지고, 기본 방어는 1800초를 버티되 본부가 400~800 남고 적이 건물을 1개 이상 부순다. 첫 무리 180~300초 · 무리 간격 120~240초 · 침공 600초부터 하차는 그대로다.
+5시드 x 3방식을 한꺼번에 넣는 값을 찾지 못해 **기본값은 바꾸지 않았다**(후보 3 이 15판 중 12판으로 가장 가깝다). 아래는 다음에 이어 할 때 쓰는 도구와 함정이다.
+
+### 후보를 에셋 없이 시험하는 법 (`METEOR_TWEAK`)
+- 환경 변수 `METEOR_TWEAK="경로=값;경로=값"` 을 주고 난이도 시험을 돌리면 `GameSceneDecor.UseSeed/UseConfig` 가 만든 **설정 복사본**에만 값이 걸린다 (에셋은 그대로, 시험 전용 `Tests/Common/ConfigTweaks.cs`).
+  경로는 `GameConfig` 아래 공개 필드를 `.` 로 이은 것이고 배열 칸은 `[번호]`다: `enemy.archetypes[0].hitPoints=600;nest.populationCaps=2,6,12,20,26;invasion.initialChance=.9`. 값은 숫자 · true/false · 쉼표 목록(배열 통째 교체).
+  **모르는 경로 · 변환 실패는 예외로 시험을 멈춘다** (조용히 무시하면 후보가 기본값으로 돌아 거짓 결과가 난다). 걸리면 로그에 `[P9S7TWEAK]` 줄이 남고 텔레메트리의 `*_config.json` 에도 판 시작 설정 전체가 남는다.
+  게이트 · 전체 실행에서는 이 변수를 주지 않는다 (변수가 없으면 아무것도 걸리지 않는다). `ConfigTweaks` 자체는 `Phase9ConfigTweaksTests` 가 본다.
+- 실행은 `Tools/difficulty/run.ps1 -Tag <이름> -Modes none,one,basic -Seeds 0,1,2,3,4 -TweakFile Tools/difficulty/candidates/c3.txt` 다음 `python -I Tools/difficulty/tables.py <이름>`(`README.md` 참고). 세 방식의 시험 이름은 `Phase6DifficultyDiagnosticPlayTests.DiagnosticOnly_…`(무방어), `Phase5GameFlowPlayTests.MinimalDefense_…`(포탑 1기), `Phase5GameFlowPlayTests.DefaultStart_…`(기본 방어).
+  `-ShotDir` 는 주지 않는다 (주면 시드 표시가 없는 봇 산출물 이름이 시드끼리 덮어쓴다). 한 판은 무방어 ~1분 · 포탑 1기 ~2분 · 기본 방어 ~2~4분이다.
+- 결과: `[METRIC] [P7DIFFICULTY] ...` 줄 (방식 · 씨앗 · 끝난 시각 · 본부 HP · 사망 · 처치 · 부서진 건물 · **적이 부순 건물** · 본부 피해 · 토착/침공 병력 · 함선 · 격추 · 하차 · 침공군 건물 피해 …)과 `[P7TARGET] method=… seed=… pass=… why=…`(새 목표와 견준 판정). 판마다 `TestResults/phase6measure/baseline_<UTC>/` 에 CSV 가 남는다.
+
+### 시험 단언은 8차 그대로, 새 목표는 기록
+- 무방어 `Phase6DifficultyDiagnosticPlayTests` 는 본부 파괴 900~1500초(8차 단언)를 그대로 단언하고, 새 목표 600~900초는 `[P7TARGET]` 로만 남긴다. 무리 주기는 `nest.spawnIntervals[0]`(네 칸이 같아야 한다)에서, 무리별 기대 개체 수는 개체 상한 표의 증가분에서 읽는다 (기본 표 {2,6,12,20}·180초에서 2/4/6/8 로 이전과 같다).
+- 도착 탐침 `Phase7ArrivalProbePlayTests`: 무리 주기를 설정에서 읽는다. 무방어 본부가 960초 전에 무너질 수 있으므로 '끝까지 Playing' 대신 '끝났다면 본부 파괴이고 네 번째 무리가 교전한 뒤' 를 단언한다 (교전하지 못한 무리는 NaN 이라 범위 단언에서도 걸린다). 기본값에서는 예전처럼 Playing 으로 끝난다.
+- 포탑 1기 · 기본 방어 `Phase5GameFlowPlayTests`: 단언은 8차 그대로이고 목표 판정은 `[P7TARGET]` 기록이다. 건설 도중 건물이 부서질 수 있으므로 건물 수 · 전선 수 · 전력 단언은 '지은 건물 = 살아 있는 건물 + 부서진 건물' 로 일반화했고(아무것도 안 부서졌을 때는 8차와 같은 정확한 값), 지갑 원장은 현재 전선 합 대신 지불한 전선 누계를 쓴다.
+  허브(T1)가 부서지면 전선은 다른 살아 있는 건물에 잇고(`WireHub`), 걷는 도중 죽으면 부활을 기다려 같은 목적지로 다시 걷는다 (최대 6번, 도착 단언은 그대로).
+- 목표 판정식은 `Tests/Common/DifficultyTargets.cs`(양 끝 포함)이고 경계는 `Phase9DifficultyTargetsTests` 가 본다. 목표 값이 정해지면 `[P7TARGET]` 줄을 `Assert.IsTrue(targetOk, targetWhy)` 로 바꾸고 8차 단언을 새 목표로 갈아 끼운다.
+- 텔레메트리 `BuildingsKilledByEnemies`: 적의 공격이 건물 HP 를 0 으로 만든 횟수(`building_killed` 이벤트). 운석 · 핵의 즉시 파괴(`Break`)는 세지 않는다 (`Phase9DifficultyTelemetryPlayTests`).
+
+### 후보를 기본값으로 올릴 때 할 일 (후보 3 을 임시로 쓰는 경우)
+1. 코드 기본값: `EnemyConfig.CreateDefaults`(거미 `hitPoints`·`damage`, 곤충), `NestConfig`(`stageSeconds` · `spawnIntervals` · `populationCaps` · `groupSizes`), `InvasionConfig`(`initialChance` · `maxChance`). `Tools/nest_ring_sim.py` 의 `cohorts(... interval=180.0)` 도 주기와 맞춘다.
+2. 스키마 45 마이그레이션: **정확히 8차 값일 때만** 새 값으로 바꾼다 (사용자가 바꾼 에셋은 그대로 둔다. `GameConfigMigrations.Step`, `SameValues`). 에셋은 `-Mode build` 가 다시 쓴다.
+3. 기본값을 못 박은 시험 갱신 (약화가 아니라 사양 변경): `Phase6DifficultyMigrationTests`(Golden · 사용자 값 · 거미 300/.1), `InvasionMathTests`, `EnemySpawnPriorityPlayTests`(상한 · 첫 기한 181), `Phase8DefensePolicyPlayTests`(두 마리 거미를 죽이는 120발) 등 — 전체 EditMode/PlayMode 를 돌려 나머지를 찾는다.
+4. 위 시험 단언을 새 목표로 바꾸고 `Docs/CombatNumbers.md` 의 '적과 둥지' 표와 전·후 기록을 고친다.

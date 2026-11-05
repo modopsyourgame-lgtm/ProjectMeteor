@@ -1,0 +1,1 @@
+enemy.archetypes[0].hitPoints=750;enemy.archetypes[0].damage=.375;enemy.archetypes[1].hitPoints=1125;enemy.archetypes[1].damage=.45;nest.stageSeconds=150;nest.spawnIntervals=150,150,150,150;nest.populationCaps=2,4,6,8,12,16,22,30,40,50,58;invasion.initialChance=.9;invasion.maxChance=.9

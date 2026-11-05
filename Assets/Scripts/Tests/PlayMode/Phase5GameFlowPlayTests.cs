@@ -36,6 +36,7 @@ namespace ProjectMeteor.Tests
         int lastPaidDeath;
         int creditWood, creditOre, debitWood, debitOre, nextMinute = 5;
         int repairs, pickupPresses, walkedFrames;
+        int wireWoodPaid;   // 9차 7단계: 지금까지 지불한 전선 나무 누계 - 건물이 부서져 전선이 사라지면 '현재 전선 합' 과 달라지므로 지갑 원장은 이 누계를 쓴다
         double walkedMeters, minimumWalkMeters;
         readonly List<Building> placed = new List<Building>();
         readonly StringBuilder rows = new StringBuilder();
@@ -49,7 +50,7 @@ namespace ProjectMeteor.Tests
             previousVsync = previousFps = 0; previousCapture = 0;
             home = homeForward = homeRight = startingPosition = Vector3.zero;
             initial = previousBalance = ResourceCost.Zero;
-            creditWood = creditOre = debitWood = debitOre = repairs = pickupPresses = walkedFrames = 0;
+            creditWood = creditOre = debitWood = debitOre = repairs = pickupPresses = walkedFrames = wireWoodPaid = 0;
             deathLoss = ResourceCost.Zero; lastPaidDeath = 0;
             nextMinute = 5; walkedMeters = minimumWalkMeters = 0;
             placed.Clear(); rows.Clear();
@@ -106,13 +107,21 @@ namespace ProjectMeteor.Tests
             yield return CloseBuild();
             yield return FundAndPlaceWithActualHarvest(BuildingKind.Turret, 2, 0, 25, gm.Headquarters);
             yield return FundAndPlaceWithActualHarvest(BuildingKind.Turret, 2, 14, 18, gm.Headquarters);
-            Assert.AreEqual(4, Building.All.Count); Assert.AreEqual(3, gm.Power.Links.Count);
+            // 9차 7단계: 적이 강해지면 건설 도중에도 건물이 부서질 수 있다. 부서진 건물은 Stats.BuildingsDestroyed 로 세므로 '지은 건물 = 살아 있는 건물 + 부서진 건물' 을 정확히 단언하고,
+            // 아무것도 안 부서졌을 때는 8차까지와 같은 정확한 값(전선 수 · 전력)을 그대로 단언한다. 지갑 원장은 '지금 남은 전선' 이 아니라 지금까지 지불한 전선 누계를 쓴다
+            // (건물이 부서지면 붙은 전선 값이 환불로 들어와 creditWood 에 잡히기 때문이다 - 부서지지 않았으면 두 값이 같아 8차와 같은 단언이다).
+            int lostNow = gm.Stats.BuildingsDestroyed;
+            Assert.AreEqual(4 - lostNow, Building.All.Count, "every placed building is either alive or counted as destroyed");
+            if (lostNow == 0) Assert.AreEqual(3, gm.Power.Links.Count);
             Assert.AreEqual(new ResourceCost(651, 1736), gm.Buildings.CostOf(BuildingKind.Extractor) + gm.Buildings.CostOf(BuildingKind.Turret) + gm.Buildings.CostOf(BuildingKind.Turret));
-            int savedWireWood = 0; foreach (PowerNetwork.Link link in gm.Power.Links) savedWireWood += link.Cost;
-            Assert.AreEqual(new ResourceCost(initial.Wood + creditWood - 651 - savedWireWood, initial.Ore + creditOre - 1736) - deathLoss, gm.Wallet.Balance,
+            Assert.AreEqual(new ResourceCost(initial.Wood + creditWood - 651 - wireWoodPaid, initial.Ore + creditOre - 1736) - deathLoss, gm.Wallet.Balance,
                 "new price ledger includes every real harvest and each actual paid anchor");
-            for (int i = 1; i < placed.Count; i++) Assert.AreEqual(1, placed[i].PowerSatisfaction, 1e-6);
-            Assert.AreEqual(50, gm.Headquarters.Grid.Production, .001); Assert.AreEqual(24, gm.Headquarters.Grid.Consumption, .001);
+            if (lostNow == 0)
+            {
+                for (int i = 1; i < placed.Count; i++) Assert.AreEqual(1, placed[i].PowerSatisfaction, 1e-6);
+                Assert.AreEqual(50, gm.Headquarters.Grid.Production, .001); Assert.AreEqual(24, gm.Headquarters.Grid.Consumption, .001);
+            }
+            else Metric.Log("[P7DIFFICULTY] note=buildingLostBeforeTheSecondTurretWasDone lost=" + lostNow + " t=" + F(gm.PlayTime));
             Assert.AreEqual(0, player.GetComponent<PistolWeapon>().ShotsFired, "all construction clicks were consumed by the build tool");
             Metric.Log("[P5S8FLOW] base ready t=" + F(gm.PlayTime) + " wallet=" + gm.Wallet.Balance + " paid=" + debitWood + "W/" + debitOre + "O; production50 consumption24");
             yield return ExpandWithEarnedResources();
@@ -161,7 +170,11 @@ namespace ProjectMeteor.Tests
                 + ";expected=" + expectedAttempts + ";next=" + gm.Invasions.NextAttemptSeconds.ToString("R", CultureInfo.InvariantCulture));
             Metric.Log("[P7DIFFICULTY] method=DefaultDefense seed=" + seed + " endedAt=" + F(gm.PlayTime) + " state=" + gm.State + " reason=" + gm.EndReason
                 + " firstNativeHq50=" + F(combatObserver.FirstNativeHq50Seconds) + " buildingDamage=" + F(gm.Stats.BuildingDamageTaken) + " hqHp=" + F(gm.Headquarters.HitPoints)
-                + " stalledWindows=" + combatObserver.StalledWindows);
+                + " stalledWindows=" + combatObserver.StalledWindows + DifficultyTail());
+            // 9차 7단계: 새 난이도 목표(30분 생존 · 본부 400~800 · 적이 부순 건물 >= 1)와 견준 판정을 기록한다. 단언이 아니라 기록인 이유: 8차 기본값은 아직 목표 밖이고
+            // 5시드를 한꺼번에 넣는 값을 찾지 못해 기본값을 바꾸지 않았다 (보고서 7단계 '중단 보고'). 목표가 확정되면 이 줄을 단언으로 바꾸면 된다.
+            bool targetOk = DifficultyTargets.Basic(gm.State, gm.PlayTime, gm.Headquarters.HitPoints, combatObserver.BuildingsKilledByEnemies, out string targetWhy);
+            Metric.Log("[P7TARGET] method=DefaultDefense seed=" + seed + " pass=" + targetOk + " why=" + targetWhy);
             Assert.IsTrue(gm.Headquarters.IsAlive); Assert.IsTrue(gm.Waves.Running);
             Assert.Greater(gm.Stats.BuildingDamageTaken, 0, "the basic defense survives real cumulative building damage");
             Assert.IsFalse(double.IsNaN(combatObserver.FirstNativeHq50Seconds));
@@ -195,7 +208,10 @@ namespace ProjectMeteor.Tests
             else if (!naturalEndRecorded) { naturalEndRecorded = true; Record(-1); }
             Metric.Log("[P7DIFFICULTY] method=OneTurret seed=" + seed + " endedAt=" + F(gm.PlayTime) + " state=" + gm.State + " reason=" + gm.EndReason
                 + " firstNativeHq50=" + F(combatObserver.FirstNativeHq50Seconds) + " buildingDamage=" + F(gm.Stats.BuildingDamageTaken) + " hqHp=" + F(gm.Headquarters != null ? gm.Headquarters.HitPoints : 0)
-                + " stalledWindows=" + combatObserver.StalledWindows);
+                + " stalledWindows=" + combatObserver.StalledWindows + DifficultyTail());
+            // 9차 7단계: 새 난이도 목표(포탑 1기는 본부가 1200~1680초에 무너진다)와 견준 판정을 기록한다 - 기록인 이유는 기본 방어 쪽 주석과 같다.
+            bool targetOk = DifficultyTargets.OneTurret(gm.State, gm.EndReason, gm.PlayTime, out string targetWhy);
+            Metric.Log("[P7TARGET] method=OneTurret seed=" + seed + " pass=" + targetOk + " why=" + targetWhy);
             Assert.AreEqual(0, repairs, "this policy never presses R");
             Assert.AreEqual(0, pickupPresses, "only actual resource harvesting follows construction");
             Assert.LessOrEqual(placed.Count, 2, "no defense is added after the one T1 and one turret");
@@ -207,6 +223,17 @@ namespace ProjectMeteor.Tests
 #else
             Assert.Fail("Actual Game policy requires the Editor runner."); yield break;
 #endif
+        }
+
+        // 9차 7단계: 난이도 줄(P7DIFFICULTY)에 붙이는 공통 꼬리. 단언이 먼저 멈춰도 숫자가 남도록 단언 앞에서 한 줄로 찍는다.
+        string DifficultyTail()
+        {
+            GameStats s = gm.Stats;
+            return " deaths=" + s.PlayerDeaths + " kills=" + s.EnemiesKilled + " buildingsDestroyed=" + s.BuildingsDestroyed
+                + " enemyKilledBuildings=" + combatObserver.BuildingsKilledByEnemies + " hqDamage=" + F(s.HeadquartersDamageTaken)
+                + " natives=" + s.NativeEnemiesSpawned + " invaderUnits=" + s.InvaderEnemiesSpawned + " ships=" + s.InvasionsStarted
+                + " troops=" + s.InvasionTroopsDeployed + " shotDown=" + s.InvasionShipsShotDown + " landed=" + combatObserver.LandedShips
+                + " invaderBuildingDamage=" + F(combatObserver.InvaderBuildingDamage) + " buildings=" + Building.All.Count + " repairs=" + repairs;
         }
 
         bool MinimalGameOver => minimalPolicy && gm != null && gm.State != GameState.Playing;
@@ -331,10 +358,28 @@ namespace ProjectMeteor.Tests
             yield return OpenBuild(); if (MinimalGameOver) yield break;
             yield return PlaceWithInput(kind, key, right, forward); if (MinimalGameOver) yield break;
             yield return SelectWire(); if (MinimalGameOver) yield break;
-            yield return ConnectWithInput(connectedFrom, placed[placed.Count - 1]); if (MinimalGameOver) yield break;
+            // 9차 7단계: 허브(T1)가 이미 부서졌으면 전선이 닿을 수 있는 다른 살아 있는 건물에 잇는다 (없으면 그 건물은 전력 없이 둔다 - 기록만 하고 계속).
+            Building hub = WireHub(connectedFrom, placed[placed.Count - 1]);
+            if (hub != null) { yield return ConnectWithInput(hub, placed[placed.Count - 1]); if (MinimalGameOver) yield break; }
+            else strategy.LogAction("wire_hub_missing", "kind=" + kind + ";preferred_alive=" + (connectedFrom != null && connectedFrom.IsAlive));
             yield return CloseBuild(); if (MinimalGameOver) yield break;
             strategy.LogAction("defense_paid", "kind=" + kind + ";phase_seconds=" + F(gm.PlayTime - started) + ";wallet=" + gm.Wallet.Balance);
         }
+        // 9차 7단계: 난이도가 오르면 건설 도중 허브(T1)가 부서질 수 있다. preferred 가 살아 있으면 그대로 쓰고, 아니면 본부 → 이미 지은 건물 순으로
+        // 전선 규칙(gm.Wiring.Check)이 Ok 인 첫 살아 있는 건물을 고른다. 없으면 null.
+        Building WireHub(Building preferred, Building target)
+        {
+            if (preferred != null && preferred.IsAlive) return preferred;
+            var candidates = new List<Building> { gm.Headquarters };
+            for (int i = 0; i < placed.Count; i++) candidates.Add(placed[i]);
+            foreach (Building candidate in candidates)
+            {
+                if (candidate == null || !candidate.IsAlive || candidate == target) continue;
+                if (gm.Wiring.Check(candidate, target, out double length, out int cost) == WireCheck.Ok) return candidate;
+            }
+            return null;
+        }
+
         IEnumerator ExpandWithEarnedResources()
         {
             // 44W/130O per minute and the schema35 prices support two turrets plus detected long-range defense.
@@ -342,28 +387,39 @@ namespace ProjectMeteor.Tests
             // Both hubs use all three legal ports. Build the radar before the weapon that relies on it.
             yield return FundAndPlaceWithActualHarvest(BuildingKind.Radar, 7, -14, -5, placed[0]);
             yield return FundAndPlaceWithActualHarvest(BuildingKind.MissileLauncher, 4, 14, 7, placed[0]);
-            Assert.AreEqual(6, Building.All.Count); Assert.AreEqual(5, gm.Power.Links.Count);
-            int allWireWood = 0; foreach (PowerNetwork.Link link in gm.Power.Links) allWireWood += link.Cost;
+            // 9차 7단계: 레이더 · 미사일을 짓기 전에 건물이 부서졌을 수 있다 (같은 일반화: 지은 건물 = 살아 있는 건물 + 부서진 건물, 지갑 원장은 지불한 전선 누계,
+            // 아무것도 안 부서졌을 때만 8차와 같은 정확한 전선 수 · 전력 값을 단언한다).
+            int lostNow = gm.Stats.BuildingsDestroyed;
+            Assert.AreEqual(6 - lostNow, Building.All.Count, "every placed building is either alive or counted as destroyed");
+            if (lostNow == 0) Assert.AreEqual(5, gm.Power.Links.Count);
             Assert.AreEqual(new ResourceCost(1194, 3472), gm.Buildings.CostOf(BuildingKind.Extractor)
                 + gm.Buildings.CostOf(BuildingKind.Turret) + gm.Buildings.CostOf(BuildingKind.Turret)
                 + gm.Buildings.CostOf(BuildingKind.Radar) + gm.Buildings.CostOf(BuildingKind.MissileLauncher));
-            Assert.AreEqual(new ResourceCost(initial.Wood + creditWood - 1194 - allWireWood, initial.Ore + creditOre - 3472) - deathLoss, gm.Wallet.Balance,
+            Assert.AreEqual(new ResourceCost(initial.Wood + creditWood - 1194 - wireWoodPaid, initial.Ore + creditOre - 3472) - deathLoss, gm.Wallet.Balance,
                 "all five paid buildings and five wires are paid from the initial kit plus actual earned resources");
-            Assert.AreEqual(48, gm.Headquarters.Grid.Consumption, .001);
-            Assert.AreEqual(20 + 30 * gm.Planet.Life / gm.Planet.MaxLife, gm.Headquarters.Grid.Production, .001);
-            Assert.Greater(placed[3].PowerSatisfaction, 0); Assert.Greater(placed[4].PowerSatisfaction, 0);
-            yield return WalkTo(OffsetHome(2, 9), .35f);
-            var launcher = (MissileLauncher)placed[4]; yield return AimAt(() => launcher.HitPosition);
-            Assert.AreSame(launcher, interactor.AimedBuilding);
-            for (int press = 0; press < 2; press++)
+            if (lostNow == 0)
             {
-                input.TargetModePressed = true; yield return Tick(); input.TargetModePressed = false; yield return Tick();
+                Assert.AreEqual(48, gm.Headquarters.Grid.Consumption, .001);
+                Assert.AreEqual(20 + 30 * gm.Planet.Life / gm.Planet.MaxLife, gm.Headquarters.Grid.Production, .001);
+                Assert.Greater(placed[3].PowerSatisfaction, 0); Assert.Greater(placed[4].PowerSatisfaction, 0);
             }
-            Assert.AreEqual(TurretTargetMode.EarliestImpact, launcher.TargetMode);
-            Assert.AreEqual(0, player.GetComponent<PistolWeapon>().ShotsFired);
+            else Metric.Log("[P7DIFFICULTY] note=buildingLostBeforeTheExpansionWasDone lost=" + lostNow + " t=" + F(gm.PlayTime));
+            var launcher = placed[4] as MissileLauncher;
+            if (launcher != null && launcher.IsAlive)   // 부서진 발사기는 목표 방식을 바꿀 수 없다 (Unity 의 == null 은 파괴된 객체도 거른다)
+            {
+                yield return WalkTo(OffsetHome(2, 9), .35f);
+                yield return AimAt(() => launcher.HitPosition);
+                Assert.AreSame(launcher, interactor.AimedBuilding);
+                for (int press = 0; press < 2; press++)
+                {
+                    input.TargetModePressed = true; yield return Tick(); input.TargetModePressed = false; yield return Tick();
+                }
+                Assert.AreEqual(TurretTargetMode.EarliestImpact, launcher.TargetMode);
+                Assert.AreEqual(0, player.GetComponent<PistolWeapon>().ShotsFired);
+            }
             yield return WalkTo(startingPosition, .35f);
             Metric.Log("[P5S8FLOW] earned expansion ready t=" + F(gm.PlayTime) + " wallet=" + gm.Wallet.Balance
-                + "; actual nearest-resource receipts=" + strategy.Receipts + "; allWireWood=" + allWireWood + "; actualTtwice MeteorFirst; schema35 defaults retained");
+                + "; actual nearest-resource receipts=" + strategy.Receipts + "; allWireWood=" + wireWoodPaid + "; actualTtwice MeteorFirst; schema35 defaults retained");
         }
 
         IEnumerator Tick()
@@ -427,8 +483,17 @@ namespace ProjectMeteor.Tests
         IEnumerator WalkTo(Vector3 destination, float stop)
         {
             double before = strategy.WalkedMeters;
-            yield return strategy.WalkToDirection(destination); Assert.IsNull(strategy.Failure, strategy.OutputDirectory);
-            if (MinimalGameOver) yield break;
+            for (int attempt = 0; ; attempt++)
+            {
+                yield return strategy.WalkToDirection(destination); Assert.IsNull(strategy.Failure, strategy.OutputDirectory);
+                if (MinimalGameOver) yield break;
+                // 9차 7단계: 적이 강해지면 길 위에서 죽을 수 있다. 죽으면 걷기가 곧바로 중단되므로 부활을 기다렸다가 같은 목적지로 다시 걷는다 (최대 6번).
+                // 도착 단언은 그대로다 - 끝내 선언한 정지 거리 안에 닿지 못하면 아래에서 실패한다.
+                if (!gm.PlayerHealth.IsDead) break;
+                Assert.Less(attempt, 6, "the player kept dying on the way to the declared destination");
+                strategy.LogAction("flow_walk_interrupted_by_death", "attempt=" + attempt + ";t=" + F(gm.PlayTime));
+                while (gm.State == GameState.Playing && gm.PlayerHealth.IsDead) { yield return Tick(); if (MinimalGameOver) yield break; }
+            }
             walkedMeters = strategy.WalkedMeters; walkedFrames++;
             Assert.LessOrEqual(SurfaceDistance(LocalPlayerDirection(), destination), stop + .4, "actual WASD walk reached its declared stopping distance");
             strategy.LogAction("flow_walk", "meters=" + F(strategy.WalkedMeters - before) + ";arrival=" + F(SurfaceDistance(LocalPlayerDirection(), destination)));
@@ -485,6 +550,7 @@ namespace ProjectMeteor.Tests
             input.FirePressed = true; yield return Tick(); input.FirePressed = false;
             if (MinimalGameOver) yield break;
             Assert.IsNull(build.WireFirst); Assert.AreEqual(before - new ResourceCost(cost, 0), gm.Wallet.Balance);
+            wireWoodPaid += cost;
             Metric.Log("[P5S8FLOW] input-wire " + first.Kind + "-" + second.Kind + " length=" + F(length) + "m cost=" + cost + "W");
             yield return Tick();
         }

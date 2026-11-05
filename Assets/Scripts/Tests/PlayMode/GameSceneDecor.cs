@@ -49,6 +49,7 @@ namespace ProjectMeteor.Tests
         /// 씨앗 offset(&gt;0)의 설정 복사본을 <see cref="GameManager.ConfigOverrideForTests"/> 로 걸어 둔다 - Game 씬을 불러오기 <b>전에</b> 부른다.
         /// 복사본은 둥지 · 자원 · 침공 시드에 offset 을 더하고 운석 시드를 고정한다 (에셋의 운석 시드 0 은 실행마다 다르다). offset 0 이면 에셋 그대로라 아무것도 걸지 않는다.
         /// 에셋 자체는 건드리지 않는다. <see cref="UnloadGameScene"/> 이 복사본을 지운다.
+        /// 환경 변수 <c>METEOR_TWEAK</c>(<see cref="ConfigTweaks"/>)가 있으면 씨앗 0 도 복사본에 그 덮어쓰기를 건다 (9차 7단계: 난이도 후보를 에셋 없이 시험).
         /// </summary>
         public static void UseSeed(int offset)
         {
@@ -56,7 +57,8 @@ namespace ProjectMeteor.Tests
             // METEOR_RING_ROTATION=<도>: 둥지 고리 전체 회전을 덮어쓴다 (7차 3단계, 회전 기본값을 고를 때 쓴 스윕용). 비어 있으면 에셋 값 그대로.
             string rotation = Environment.GetEnvironmentVariable("METEOR_RING_ROTATION");
             bool rotate = !string.IsNullOrEmpty(rotation);
-            if (offset == 0 && !rotate) return;
+            // METEOR_TWEAK (9차 7단계, 난이도 후보): 값이 있으면 씨앗 0 도 설정 복사본이 필요하다. 실제 적용은 UseConfig 가 마지막에 한다.
+            if (offset == 0 && !rotate && ConfigTweaks.FromEnvironment() == null) return;
             UseConfig(c =>
             {
                 if (offset != 0)
@@ -77,6 +79,14 @@ namespace ProjectMeteor.Tests
             seedClone = Object.Instantiate(asset);
             seedClone.name = asset.name + " (test copy)";
             tweak?.Invoke(seedClone);
+            // 9차 7단계: 환경 변수 METEOR_TWEAK 의 "경로=값;..." 는 항상 마지막에 건다 (난이도 후보 시험 전용, 에셋은 그대로).
+            // 걸리면 로그에 크게 남긴다 - 실수로 켜 둔 채 게이트를 돌리면 이 줄이 보인다. 틀린 항목은 ConfigTweaks 가 예외로 시험을 멈춘다.
+            string environmentTweak = ConfigTweaks.FromEnvironment();
+            if (environmentTweak != null)
+            {
+                ConfigTweaks.Apply(seedClone, environmentTweak);
+                Metric.Log("[P9S7TWEAK] " + ConfigTweaks.Variable + " applied to the test copy: " + environmentTweak);
+            }
             GameManager.ConfigOverrideForTests = seedClone;
 #endif
         }

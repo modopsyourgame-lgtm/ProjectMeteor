@@ -77,6 +77,7 @@ namespace ProjectMeteor.Tests
         int incompleteNativeAtStart, incompleteInvadersAtStart, incompleteShipsAtStart;
         double nativeBuildingDamage, invaderBuildingDamage, nativeHqDamage, invaderHqDamage;
         double firstNativeHq50 = double.NaN, firstNativeBuildingHit = double.NaN;
+        int buildingsKilledByEnemies;
         bool disposed;
 
         public int NativeBirthEvents => nativeBirthEvents;
@@ -92,6 +93,8 @@ namespace ProjectMeteor.Tests
         public int LandedShips => landedShips;
         public int UnloadingShips => unloadingShips;
         public double InvaderBuildingDamage => invaderBuildingDamage;
+        /// <summary>적의 공격이 건물의 HP 를 0 으로 만든 횟수 (9차 7단계: '기본 방어에서 건물 1개 이상 파괴'를 운석 · 핵이 아니라 적이 한 일로 센다). 파괴마다 events.csv 에 building_killed 행이 남는다.</summary>
+        public int BuildingsKilledByEnemies => buildingsKilledByEnemies;
         // Every complete window must contain HQ50, an actual attack, or net progress toward the current target.
         public int CompletedWindows => completedWindows;
         public int StalledWindows => stalledWindows;
@@ -317,6 +320,11 @@ namespace ProjectMeteor.Tests
                     if (native) nativeBuildingDamage += trace.ActualHpLoss; else invaderBuildingDamage += trace.ActualHpLoss;
                     if (native && trace.ActualHpLoss > 0 && double.IsNaN(firstNativeBuildingHit)) firstNativeBuildingHit = trace.PipelineGameSeconds;
                     if (trace.ActualHpLoss > 0 && double.IsNaN(record.FirstBuildingDamageAt)) record.FirstBuildingDamageAt = trace.PipelineGameSeconds;
+                    if (trace.HpBefore > 0 && trace.HpAfter <= 0)
+                    {
+                        buildingsKilledByEnemies++;
+                        Event("building_killed", record.Id, "kind=" + trace.Archetype + ";target=" + TargetName(trace.Target) + ";t=" + F(trace.PipelineGameSeconds));
+                    }
                 }
                 if (trace.Target is Headquarters)
                 { if (native) nativeHqDamage += trace.ActualHpLoss; else invaderHqDamage += trace.ActualHpLoss; }
