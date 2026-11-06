@@ -150,8 +150,8 @@ namespace ProjectMeteor.Tests
             // 9차 7단계: 새 난이도 목표(무방어는 10~15분 = 600~900초)와 견준 판정을 기록한다. 단언이 아니라 기록인 이유: 5시드 x 3방식을 한꺼번에 넣는 값을 찾지 못해
             // 적 수치의 기본값을 바꾸지 않았고(8차 값 그대로), 그 값에서는 목표 밖이다 (보고서 7단계 '중단 보고'). 목표가 확정되면 이 줄을 단언으로 바꾸면 된다.
             // 아래 8차 단언보다 앞에 둔다: 후보 값으로 돌려 8차 단언이 먼저 멈춰도 이 줄은 남는다.
-            bool targetOk = DifficultyTargets.NoDefense(gm.State, gm.EndReason, gm.PlayTime, out string targetWhy);
-            Metric.Log("[P7TARGET] method=NoDefense seed=" + seed + " pass=" + targetOk + " why=" + targetWhy);
+            bool targetOk = DifficultyTargets.NoDefenseGame(gm.State, gm.EndReason, gm.PlayTime, out string targetWhy);
+            Metric.Log("[P11TARGET] method=NoDefense seed=" + seed + " pass=" + targetOk + " why=" + targetWhy);
             AssertCoverage();
             bool recordedGameOver = gm.State == GameState.GameOver && harvest.Failure == "gameover_" + gm.EndReason;
             Assert.IsTrue(harvest.Failure == null || recordedGameOver,

@@ -95,6 +95,8 @@ namespace ProjectMeteor.Tests
         public double InvaderBuildingDamage => invaderBuildingDamage;
         /// <summary>적의 공격이 건물의 HP 를 0 으로 만든 횟수 (9차 7단계: '기본 방어에서 건물 1개 이상 파괴'를 운석 · 핵이 아니라 적이 한 일로 센다). 파괴마다 events.csv 에 building_killed 행이 남는다.</summary>
         public int BuildingsKilledByEnemies => buildingsKilledByEnemies;
+        /// <summary>11차 1단계: 지금까지 본부 체력의 최저 비율 (0~1). 시뮬레이션 스텝마다 잰다 - 본부 수리로 되돌아간 값이 아니라 가장 낮았던 값이다. 아직 못 쟀으면 1</summary>
+        public float MinHeadquartersRatio => minHqRatio;
         // Every complete window must contain HQ50, an actual attack, or net progress toward the current target.
         public int CompletedWindows => completedWindows;
         public int StalledWindows => stalledWindows;
@@ -205,9 +207,12 @@ namespace ProjectMeteor.Tests
             CheckHq50(record);
             return record;
         }
+        float minHqRatio = 1f;
         void DiscoverActors()
         {
             if (disposed || gm == null) return;
+            Headquarters hq = gm.Headquarters;
+            if (hq != null) minHqRatio = Mathf.Min(minHqRatio, hq.IsDestroyed ? 0f : hq.HitPointRatio);
             for (int i = 0; i < Enemy.Active.Count; i++)
                 EnsureActor(Enemy.Active[i]);
         }

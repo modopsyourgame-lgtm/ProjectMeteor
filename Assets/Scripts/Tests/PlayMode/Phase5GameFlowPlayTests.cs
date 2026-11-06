@@ -171,10 +171,9 @@ namespace ProjectMeteor.Tests
             Metric.Log("[P7DIFFICULTY] method=DefaultDefense seed=" + seed + " endedAt=" + F(gm.PlayTime) + " state=" + gm.State + " reason=" + gm.EndReason
                 + " firstNativeHq50=" + F(combatObserver.FirstNativeHq50Seconds) + " buildingDamage=" + F(gm.Stats.BuildingDamageTaken) + " hqHp=" + F(gm.Headquarters.HitPoints)
                 + " stalledWindows=" + combatObserver.StalledWindows + DifficultyTail());
-            // 9차 7단계: 새 난이도 목표(30분 생존 · 본부 400~800 · 적이 부순 건물 >= 1)와 견준 판정을 기록한다. 단언이 아니라 기록인 이유: 8차 기본값은 아직 목표 밖이고
-            // 5시드를 한꺼번에 넣는 값을 찾지 못해 기본값을 바꾸지 않았다 (보고서 7단계 '중단 보고'). 목표가 확정되면 이 줄을 단언으로 바꾸면 된다.
-            bool targetOk = DifficultyTargets.Basic(gm.State, gm.PlayTime, gm.Headquarters.HitPoints, combatObserver.BuildingsKilledByEnemies, out string targetWhy);
-            Metric.Log("[P7TARGET] method=DefaultDefense seed=" + seed + " pass=" + targetOk + " why=" + targetWhy);
+            // 11차 1단계: 판마다 판정(30분 생존 + 30분 동안의 최저 본부 체력 20~95%)을 기록한다. 중앙값 · 개수 조건은 15판 모음이 필요해 Tools/difficulty/judge.py 가 본다.
+            bool targetOk = DifficultyTargets.BasicGame(gm.State, gm.PlayTime, combatObserver.MinHeadquartersRatio, out string targetWhy);
+            Metric.Log("[P11TARGET] method=DefaultDefense seed=" + seed + " pass=" + targetOk + " why=" + targetWhy);
             Assert.IsTrue(gm.Headquarters.IsAlive); Assert.IsTrue(gm.Waves.Running);
             Assert.Greater(gm.Stats.BuildingDamageTaken, 0, "the basic defense survives real cumulative building damage");
             Assert.IsFalse(double.IsNaN(combatObserver.FirstNativeHq50Seconds));
@@ -210,8 +209,8 @@ namespace ProjectMeteor.Tests
                 + " firstNativeHq50=" + F(combatObserver.FirstNativeHq50Seconds) + " buildingDamage=" + F(gm.Stats.BuildingDamageTaken) + " hqHp=" + F(gm.Headquarters != null ? gm.Headquarters.HitPoints : 0)
                 + " stalledWindows=" + combatObserver.StalledWindows + DifficultyTail());
             // 9차 7단계: 새 난이도 목표(포탑 1기는 본부가 1200~1680초에 무너진다)와 견준 판정을 기록한다 - 기록인 이유는 기본 방어 쪽 주석과 같다.
-            bool targetOk = DifficultyTargets.OneTurret(gm.State, gm.EndReason, gm.PlayTime, out string targetWhy);
-            Metric.Log("[P7TARGET] method=OneTurret seed=" + seed + " pass=" + targetOk + " why=" + targetWhy);
+            bool targetOk = DifficultyTargets.OneTurretGame(gm.State, gm.EndReason, gm.PlayTime, out bool targetSurvived, out string targetWhy);
+            Metric.Log("[P11TARGET] method=OneTurret seed=" + seed + " pass=" + targetOk + " survived=" + targetSurvived + " why=" + targetWhy);
             Assert.AreEqual(0, repairs, "this policy never presses R");
             Assert.AreEqual(0, pickupPresses, "only actual resource harvesting follows construction");
             Assert.LessOrEqual(placed.Count, 2, "no defense is added after the one T1 and one turret");
@@ -233,7 +232,8 @@ namespace ProjectMeteor.Tests
                 + " enemyKilledBuildings=" + combatObserver.BuildingsKilledByEnemies + " hqDamage=" + F(s.HeadquartersDamageTaken)
                 + " natives=" + s.NativeEnemiesSpawned + " invaderUnits=" + s.InvaderEnemiesSpawned + " ships=" + s.InvasionsStarted
                 + " troops=" + s.InvasionTroopsDeployed + " shotDown=" + s.InvasionShipsShotDown + " landed=" + combatObserver.LandedShips
-                + " invaderBuildingDamage=" + F(combatObserver.InvaderBuildingDamage) + " buildings=" + Building.All.Count + " repairs=" + repairs;
+                + " invaderBuildingDamage=" + F(combatObserver.InvaderBuildingDamage) + " buildings=" + Building.All.Count + " repairs=" + repairs
+                + " minHqRatio=" + F(combatObserver.MinHeadquartersRatio);
         }
 
         bool MinimalGameOver => minimalPolicy && gm != null && gm.State != GameState.Playing;
