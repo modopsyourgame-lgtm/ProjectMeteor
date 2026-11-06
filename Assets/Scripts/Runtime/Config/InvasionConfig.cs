@@ -7,7 +7,7 @@ namespace ProjectMeteor
     {
         public int seed = 20261101;
         public float firstInvasionSeconds = 600f, checkInterval = 120f;
-        public float initialChance = .2f, maxChance = .8f, chanceRampSeconds = 2700f;
+        public float initialChance = .9f, maxChance = .9f, chanceRampSeconds = 2700f;   // 11차 2단계: 8차 .2 / .8
         public int initialTroops = 3, maxTroops = 12, droneEvery = 3;
         public float troopGrowthSeconds = 600f;
         public float hitPoints = 1200f, startAltitude = 2000f, descentSpeed = 40f;

@@ -29,8 +29,8 @@ namespace ProjectMeteor
         }
         static EnemyArchetypeConfig[] CreateDefaults() => new[]
         {
-            new EnemyArchetypeConfig { hitPoints=300, damage=.1f, attackInterval=1, attackRange=1.5f, oreDrop=3 },
-            new EnemyArchetypeConfig { hitPoints=450, damage=.12f, attackInterval=1.2f, attackRange=2, oreDrop=5 },
+            new EnemyArchetypeConfig { hitPoints=750, damage=.3f, attackInterval=1, attackRange=1.5f, oreDrop=3 },   // 11차 2단계: 8차 300 / .1
+            new EnemyArchetypeConfig { hitPoints=1125, damage=.36f, attackInterval=1.2f, attackRange=2, oreDrop=5 },   // 11차 2단계: 8차 450 / .12
             new EnemyArchetypeConfig { hitPoints=100, damage=.1f, attackInterval=1.2f, attackRange=35, oreDrop=8 },
             new EnemyArchetypeConfig { hitPoints=60, damage=.1f, attackInterval=1, attackRange=100, oreDrop=6 },
         };

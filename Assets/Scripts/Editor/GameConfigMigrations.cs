@@ -328,6 +328,24 @@ namespace ProjectMeteor.EditorTools
                 // 새 필드(retargetMinCandidates · retargetIntervalSeconds)는 필드 초기값이 채운다: 옛 설정에는 이 필드가 없었으므로 사용자가 고친 값이 있을 수 없다
                 if (c.missileLauncher == null) c.missileLauncher = new MissileLauncherConfig();
             }),
+            new Step(46, "11차 2단계: 적 수치 상향(후보 3) - 거미 300/.1 -> 750/.3 · 곤충 450/.12 -> 1125/.36 · 둥지 주기 180 -> 150초 · 개체 상한 {2,6,12,20} -> {2,5,9,14,18,22,26,30,34,38,42} · 무리 크기 {1,2,2,2} -> {1,2,2,2,2,3,3,3,4,4,4} · 침공 확률 .2/.8 -> .9/.9", c =>
+            {
+                // 정확히 8차 값일 때만 새 값으로 바꾼다: 사용자가 이미 고친 값은 그대로 둔다 (칸마다 따로 본다)
+                var enemy = new EnemyConfig(); var nest = new NestConfig(); var invasion = new InvasionConfig();
+                if (c.enemy != null) { MigrateEnemyArchetype(c.enemy.archetypes, enemy.archetypes, 0, 300f, .1f); MigrateEnemyArchetype(c.enemy.archetypes, enemy.archetypes, 1, 450f, .12f); }
+                if (c.nest != null)
+                {
+                    if (c.nest.stageSeconds == 180f) c.nest.stageSeconds = nest.stageSeconds;
+                    if (SameValues(c.nest.spawnIntervals, new[] { 180f, 180f, 180f, 180f })) c.nest.spawnIntervals = nest.spawnIntervals;
+                    if (SameValues(c.nest.populationCaps, new[] { 2, 6, 12, 20 })) c.nest.populationCaps = nest.populationCaps;
+                    if (SameValues(c.nest.groupSizes, new[] { 1, 2, 2, 2 })) c.nest.groupSizes = nest.groupSizes;
+                }
+                if (c.invasion != null)
+                {
+                    if (c.invasion.initialChance == .2f) c.invasion.initialChance = invasion.initialChance;
+                    if (c.invasion.maxChance == .8f) c.invasion.maxChance = invasion.maxChance;
+                }
+            }),
         };
 
         static bool SameValues<T>(T[] actual, T[] expected)

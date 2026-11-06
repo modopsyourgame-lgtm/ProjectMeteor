@@ -158,7 +158,7 @@ namespace ProjectMeteor.Tests
                 "Input/navigation failure remains a failed diagnostic; saved actual rows are not a balance pass: " + harvest.Failure);
             Assert.AreEqual(GameState.GameOver, gm.State);
             Assert.AreEqual("HeadquartersDestroyed", gm.EndReason.ToString());
-            Assert.That(gm.PlayTime, Is.InRange(900d, 1500d), "paid gather only: HQ must fall in 15..25 game minutes");
+            Assert.IsTrue(targetOk, "paid gather only, no defense: " + targetWhy + " (11차 판정: 본부 파괴 8~18분)");
             Assert.That(observer.FirstNativeHq50Seconds, Is.InRange(180d, 300d));
             // 2026-11-02 user correction: a group arrives when its first member enters HQ50 or
             // actually damages a building. Whole-group HQ50 arrival is not in the spec; chasing

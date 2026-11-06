@@ -33,12 +33,14 @@ namespace ProjectMeteor.Tests
         static void Golden(GameConfig c)
         {
             c.schemaVersion = GameConfigMigrations.LatestVersion;
-            c.nest.count = 317; c.nest.firstSpawnDelay = 1; c.nest.stageSeconds = 180;
-            c.nest.spawnIntervals = new[] { 180f, 180f, 180f, 180f };
-            c.nest.groupSizes = new[] { 1, 2, 2, 2 }; c.nest.populationCaps = new[] { 2, 6, 12, 20 };
+            // 11차 2단계: 승인된 골든이 후보 3 + 무리 증가 값으로 바뀌었다 (사양 변경; 8차 값은 180초 · {1,2,2,2} · {2,6,12,20} · 300/.1 · 450/.12 · 침공 .2/.8)
+            c.nest.count = 317; c.nest.firstSpawnDelay = 1; c.nest.stageSeconds = 150;
+            c.nest.spawnIntervals = new[] { 150f, 150f, 150f, 150f };
+            c.nest.groupSizes = new[] { 1, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4 }; c.nest.populationCaps = new[] { 2, 5, 9, 14, 18, 22, 26, 30, 34, 38, 42 };
+            c.invasion.initialChance = .9f; c.invasion.maxChance = .9f;
             c.invasion.firstInvasionSeconds = 600;
             MeteorGates(c, 600, 1500);
-            float[] hp = { 300, 450, 100, 60 }, damage = { .1f, .12f, .1f, .1f };
+            float[] hp = { 750, 1125, 100, 60 }, damage = { .3f, .36f, .1f, .1f };
             for (int i = 0; i < 4; i++) { c.enemy.archetypes[i].hitPoints = hp[i]; c.enemy.archetypes[i].damage = damage[i]; }
         }
 
@@ -65,8 +67,8 @@ namespace ProjectMeteor.Tests
             else
             {
                 expected.schemaVersion = GameConfigMigrations.LatestVersion;
-                expected.enemy.archetypes[0].damage = .1f;
-                expected.enemy.archetypes[1].hitPoints = 450;
+                expected.enemy.archetypes[0].damage = .3f;
+                expected.enemy.archetypes[1].hitPoints = 1125;
                 expected.enemy.archetypes[3].damage = .1f;
             }
             return expected;
@@ -150,7 +152,7 @@ namespace ProjectMeteor.Tests
                 string fallbackBefore = JsonUtility.ToJson(fallback);
                 Assert.AreEqual(GameConfigMigrations.LatestVersion - 34, GameConfigMigrations.Apply(c));
                 Assert.AreSame(entries, c.enemy.archetypes); Assert.AreEqual(2, entries.Length); Assert.IsNull(entries[1]);
-                Assert.AreSame(spider, entries[0]); Assert.AreEqual(300, spider.hitPoints); Assert.AreEqual(.1f, spider.damage);
+                Assert.AreSame(spider, entries[0]); Assert.AreEqual(750, spider.hitPoints); Assert.AreEqual(.3f, spider.damage);   // 11차 2단계: 새 기본값 (8차 300 / .1)
                 Assert.AreEqual(fallbackBefore, JsonUtility.ToJson(fallback));
                 c.schemaVersion = 34; c.enemy.archetypes = null;
                 Assert.AreEqual(GameConfigMigrations.LatestVersion - 34, GameConfigMigrations.Apply(c)); Assert.IsNull(c.enemy.archetypes);
@@ -239,7 +241,10 @@ namespace ProjectMeteor.Tests
                 expected = Object.Instantiate(config);
                 expected.name = config.name;
                 expected.schemaVersion = GameConfigMigrations.LatestVersion;
+                // 11차 2단계: 40번이 {2,2,2,2} 를 {1,2,2,2} 로 바꾸면 46번이 그 정확한 8차 표를 무리 증가 표로 바꾼다 (상한 · 간격 · 체력은 사용자 값이라 그대로)
                 expected.nest.groupSizes[0] = expectedFirst;
+                if (expected.nest.groupSizes.Length == 4 && expected.nest.groupSizes[0] == 1 && expected.nest.groupSizes[1] == 2 && expected.nest.groupSizes[2] == 2 && expected.nest.groupSizes[3] == 2)
+                    expected.nest.groupSizes = new NestConfig().groupSizes;
                 Assert.AreEqual(GameConfigMigrations.LatestVersion - 39, GameConfigMigrations.Apply(config));
                 string golden = JsonUtility.ToJson(expected);
                 Assert.AreEqual(golden, JsonUtility.ToJson(config));

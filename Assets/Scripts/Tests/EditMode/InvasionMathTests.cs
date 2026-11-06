@@ -18,7 +18,7 @@ namespace ProjectMeteor.Tests
         [TestCase(10000, .8, 12)]
         public void LegacyNineHundredSecondProbabilityAndTroopCurves(double seconds, double chance, int count)
         {
-            var c = new InvasionConfig { firstInvasionSeconds = 900 };
+            var c = new InvasionConfig { firstInvasionSeconds = 900, initialChance = .2f, maxChance = .8f };   // 8차 확률 곡선을 그대로 시험한다 (11차 2단계에서 기본 확률이 .9 / .9 로 바뀌었다)
             Assert.AreEqual(chance, InvasionMath.ChanceAt(seconds, c), .000001);
             Assert.AreEqual(count, InvasionMath.TroopsAt(seconds, c));
             Metric.Log($"P5S7 legacy900_invasion_curve seconds={seconds:F3} chance={chance:F6} troops={count}");
@@ -35,11 +35,20 @@ namespace ProjectMeteor.Tests
         [TestCase(10000, .8, 12)]
         public void DefaultSixHundredSecondProbabilityAndTroopCurves(double seconds, double chance, int count)
         {
-            var c = new InvasionConfig();
+            var c = new InvasionConfig { initialChance = .2f, maxChance = .8f };   // 8차 확률 곡선을 그대로 시험한다 (새 기본 확률은 아래 시험)
             Assert.AreEqual(600, c.firstInvasionSeconds);
             Assert.AreEqual(chance, InvasionMath.ChanceAt(seconds, c), .000001);
             Assert.AreEqual(count, InvasionMath.TroopsAt(seconds, c));
             Metric.Log($"P6S6 default600_invasion_curve seconds={seconds:F3} chance={chance:F6} troops={count}");
+        }
+
+        [TestCase(0, 0, 0)] [TestCase(599.999, 0, 0)] [TestCase(600, .9, 3)] [TestCase(1200, .9, 4)] [TestCase(1800, .9, 5)] [TestCase(6000, .9, 12)]
+        public void NewDefaultChanceIsAConstantNinetyPercentAfterTheFirstInvasion_AndTheTroopCurveIsUnchanged(double seconds, double chance, int count)
+        {
+            var c = new InvasionConfig();   // 11차 2단계: 기본 .9 / .9 (후보 3)
+            Assert.AreEqual(.9f, c.initialChance); Assert.AreEqual(.9f, c.maxChance);
+            Assert.AreEqual(chance, InvasionMath.ChanceAt(seconds, c), .000001);
+            Assert.AreEqual(count, InvasionMath.TroopsAt(seconds, c));
         }
 
         [Test]

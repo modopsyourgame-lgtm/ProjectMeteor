@@ -69,7 +69,7 @@ def place(seed, rings, jitter, bearing_jitter, spacing, attempts, pblock, rng):
     return placed, skipped, retries
 
 
-def cohorts(distances, caps=(2, 6, 12, 20), group=2, first=1.0, interval=180.0):
+def cohorts(distances, caps=(2, 6, 12, 20), group=2, first=1.0, interval=150.0):   # 11차 2단계: 새 기본 주기 (8차 180)
     """first-engagement estimate per cohort for the undefended case: cohort k spawns the next (caps[k]/group - alive groups) nearest nests at first + interval*k"""
     d = sorted(distances)
     out = []

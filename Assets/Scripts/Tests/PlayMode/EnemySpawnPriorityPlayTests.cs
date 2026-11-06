@@ -157,10 +157,10 @@ namespace ProjectMeteor.Tests
             int ringTotal = 0; foreach (NestRingConfig ring in gm.Config.nest.rings) ringTotal += ring.count;
             int firstRing = gm.Config.nest.rings[0].count;
             Assert.AreEqual(ringTotal, Nest.Active.Count);
-            Assert.AreEqual(1, gm.Config.nest.firstSpawnDelay); Assert.AreEqual(180, gm.Config.nest.stageSeconds);
-            CollectionAssert.AreEqual(new[] { 180f, 180f, 180f, 180f }, gm.Config.nest.spawnIntervals);
-            CollectionAssert.AreEqual(new[] { 1, 2, 2, 2 }, gm.Config.nest.groupSizes);
-            CollectionAssert.AreEqual(new[] { 2, 6, 12, 20 }, gm.Config.nest.populationCaps);
+            Assert.AreEqual(1, gm.Config.nest.firstSpawnDelay); Assert.AreEqual(150, gm.Config.nest.stageSeconds);   // 11차 2단계: 새 기본값 (8차 180)
+            CollectionAssert.AreEqual(new[] { 150f, 150f, 150f, 150f }, gm.Config.nest.spawnIntervals);
+            CollectionAssert.AreEqual(new[] { 1, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4 }, gm.Config.nest.groupSizes);
+            CollectionAssert.AreEqual(new[] { 2, 5, 9, 14, 18, 22, 26, 30, 34, 38, 42 }, gm.Config.nest.populationCaps);
             Assert.AreEqual(0, gm.Stats.NativeEnemiesSpawned, "no game time ran during scene construction");
             Vector3 hq = gm.Planet.transform.InverseTransformPoint(gm.Headquarters.transform.position);
             var ordered = new List<Nest>(Nest.Active);
@@ -188,7 +188,7 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(selected ? 1 : 0, completed[i].Counts.Spawned);
                 Assert.AreEqual(selected ? 0 : 1, completed[i].Counts.NativeDenied);
                 Assert.AreEqual(selected ? NativeSpawnOutcomes.Spawned : NativeSpawnOutcomes.NativeCap, completed[i].Outcomes);
-                Assert.AreEqual(181, completed[i].NextDueSeconds);
+                Assert.AreEqual(151, completed[i].NextDueSeconds);   // 첫 지연 1 + 주기 150
             }
             Metric.Log("[P6NATIVEPRIORITY] actual defaults nests" + ringTotal + " closest=" + ordered[0].StableId
                 + " hqArc=" + Arc(hq, ordered[0].LocalDirection, gm.Planet.Radius)

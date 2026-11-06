@@ -183,6 +183,7 @@ namespace ProjectMeteor.Tests
             SaveRows();
             Metric.Log("[P5S8FLOW] completed input-only30min; Epresses=" + pickupPresses + " Rpresses=" + repairs
                 + "; no default balance changed, meteor seed remained0, natural invasion outcomes retained");
+            Assert.IsTrue(targetOk, "11차 판정(기본 방어: 30분 생존 · 최저 본부 체력 20~95%): " + targetWhy);
 #else
             yield break;
 #endif
@@ -219,6 +220,7 @@ namespace ProjectMeteor.Tests
             Metric.Log("[P6S6MINIMAL] ended t=" + F(gm.PlayTime) + " state=" + gm.State + " reason=" + gm.EndReason
                 + ";setup_complete=" + policyReady + "; policy=T1+Turret1+wires_then_harvest; no survival outcome forced");
             Assert.IsTrue(policyReady, "natural ending data is retained, but this policy completes only after the actual T1, turret and two wires are built");
+            Assert.IsTrue(targetOk, "11차 판정(포탑 1기: 본부 파괴 16~32분, 또는 30분 생존): " + targetWhy);
 #else
             Assert.Fail("Actual Game policy requires the Editor runner."); yield break;
 #endif
@@ -293,7 +295,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(1, Building.All.Count); Assert.AreEqual(ringNests, Nest.Active.Count);
             Assert.AreEqual(new ResourceCost(250, 434), gm.Wallet.Balance);
             Assert.AreEqual(seed == 0 ? 0 : 20240131 + seed, gm.Config.wave.randomSeed, "seed 0 retains the actual nondeterministic default meteor seed; other seeds fix it");
-            Assert.AreEqual(45, gm.Config.schemaVersion);
+            Assert.AreEqual(46, gm.Config.schemaVersion);
             Assert.AreEqual(600f, gm.Config.invasion.firstInvasionSeconds);
             Assert.AreEqual(120f, gm.Config.invasion.checkInterval);
             Assert.AreEqual(30, gm.Inventory.StorageCount); Assert.AreEqual(9, gm.Inventory.HotbarCount);

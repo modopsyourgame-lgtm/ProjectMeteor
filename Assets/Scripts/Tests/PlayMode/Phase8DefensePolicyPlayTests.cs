@@ -222,7 +222,7 @@ namespace ProjectMeteor.Tests
             if(moveAtContact)
             {
                 Assert.AreEqual(0,alive); Assert.GreaterOrEqual(firstDamageTick*dt,world.Config.enemy.meleeRepositionDelay);
-                Assert.AreEqual(120,turret.ShotsFired,"two 300 HP spiders actually took all 5-point hits");
+                Assert.AreEqual((int)(2*world.Config.enemy.Get(EnemyKind.Spider).hitPoints/5),turret.ShotsFired,"two spiders (11차 2단계: 750 HP each, was 300) actually took all 5-point hits");
             }
             else { Assert.AreEqual(2,alive); Assert.AreEqual(0,turret.ShotsFired); }
             Metric.Log($"[P8WALL] relocate={moveAtContact} firstShot={firstDamageTick*dt:F3}s shots={turret.ShotsFired} alive={alive} HQ={hq.HitPoints:F3} minExcessClearance={minClear:F4}m attacks={enemies[0].AttackCount+enemies[1].AttackCount}");

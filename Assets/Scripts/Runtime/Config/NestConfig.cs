@@ -33,11 +33,11 @@ namespace ProjectMeteor
         public int seed = 20261031, count = 317, oreReward = 30, placementAttempts = 4096;
         public float minHeadquartersDistance = 1200f, minSpacing = 500f, hitPoints = 300f, footprintRadius = 3f;
         [Tooltip("플레이어 또는 탑승 우주선에서 둥지 바닥 중심까지의 직선 발견 거리(m)")] [Min(0)] public float discoveryRange = 200f;
-        public float spawnRing = 6f, firstSpawnDelay = 1f, stageSeconds = 180f;
-        public float[] spawnIntervals = { 180f, 180f, 180f, 180f };
+        public float spawnRing = 6f, firstSpawnDelay = 1f, stageSeconds = 150f;   // 11차 2단계: 8차 180
+        public float[] spawnIntervals = { 150f, 150f, 150f, 150f };   // 11차 2단계: 8차 180 x4
         // Per nest, per deadline. A first-stage global budget of two therefore uses two approaches.
-        public int[] groupSizes = { 1, 2, 2, 2 };
-        public int[] populationCaps = { 2, 6, 12, 20 };
+        public int[] groupSizes = { 1, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4 };   // 11차 2단계: 8차 { 1, 2, 2, 2 }
+        public int[] populationCaps = { 2, 5, 9, 14, 18, 22, 26, 30, 34, 38, 42 };   // 11차 2단계: 8차 { 2, 6, 12, 20 }
         public int spawnAttempts = 32;
         public NestAppearanceConfig appearance = new NestAppearanceConfig();
 

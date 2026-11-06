@@ -25,7 +25,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(.9f, c.invasion.initialChance, 1e-6f);
             Assert.AreEqual(4, c.invasion.droneEvery);
             Assert.AreEqual(9, c.nest.rings[0].count);
-            Assert.AreEqual(450f, c.enemy.archetypes[1].hitPoints, "건드리지 않은 값은 그대로");
+            Assert.AreEqual(1125f, c.enemy.archetypes[1].hitPoints, "건드리지 않은 값은 그대로 (11차 2단계의 새 기본값)");
         }
 
         [Test]

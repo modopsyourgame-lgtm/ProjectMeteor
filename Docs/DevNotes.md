@@ -678,3 +678,11 @@ NukeEffects는 기존 Fx 진입점에서 호출하며 카메라 진동은 Player
 - **구조**: `SelectWorld` 지상 후보 길은 후보 위치(`TargetPosition`, 콜라이더 경계 조회)를 한 번만 읽어 `Plan(candidate, position, …)` · `HasLineOfFireAt` 에 넘기고, `bestSqr` 로 거리에서 밀리는 후보를 일찍 버린다(best 가 운석이 아닐 때; `scan` 이유 기록은 표적을 못 골랐을 때만 쓰여 결과가 같다). `MissileLauncher.KeepTarget` 이 후보가 많을 때 재탐색을 `retargetIntervalSeconds` 로 나눈다. `Launch` 의 `CanEngage` 가 사거리 · 사선의 최종 검사이고, 거부되면 `sinceScan = float.MaxValue` 로 다음 틱에 다시 고른다.
 - **함정**: 기존 발사대 시험은 후보가 64 이하라 이 길을 안 탄다 - 새 동작은 `Phase10LauncherRetargetPlayTests`(무작위 장면 16개의 기준 비교 포함)만 본다. 빠른 길을 고칠 때는 이 기준 비교가 깨지는지 변이(예: `bestSqr * 0.5f`)로 확인한다. 공식 고정 부하(적 100 > 64)는 발사대 3기도 이 길을 타지만 3기뿐이라 값 차이는 잡음 안이다(첫 OFF 구간 10.7ms).
 - **측정 장면의 크기**: `Enemy.Spawn` 은 `enemy.maxActive`(200)에서 null 을 준다 - 적 300마리 시험은 설정 복사본에서 400으로 올린다.
+
+## 11차 — 난이도 판정(분포 기준)과 적 수치 상향
+
+- **판정**: `DifficultyTargets`(판마다 `*Game` + 15판 모음 `*Set`) - 중앙값 + 판마다 넓은 범위 + 개수. 15판 = 경우마다 씨앗 0~14(`METEOR_SEEDS`). 기본 방어는 `MinHeadquartersRatio`(스텝마다 최저 본부 체력 비율; 수리 영향 없음). `Tools/difficulty/judge.py <태그…>` 가 로그에서 같은 기준으로 판정한다(숫자를 바꾸면 C# 과 파이썬 두 곳).
+- **15판을 재는 법**: 경우마다 따로 `Tools\difficulty\run.ps1 -Tag t -Modes basic -Seeds 0,1,…,14` (기본 방어 약 4~7분/판, 포탑 1기 약 2~3분/판, 무방어 약 1분/판; 컴퓨터가 바쁘면 2배까지 느려진다). 시험의 판마다 판정은 이제 **단언**이다(`[P11TARGET]` 도 남는다).
+- **함정 1 (에셋과 코드 기본값이 어긋난다)**: 마이그레이션은 한 번만 적용되고 '정확히 옛 값'인 칸만 바꾼다. 코드 기본값을 다시 바꾼 뒤 `-Mode build` 를 해도 이미 46 으로 저장된 에셋은 안 바뀐다 -> 에셋의 `schemaVersion` 을 이전 번호로 돌려 다시 빌드하거나 `METEOR_TWEAK` 으로 잰다. 시험은 에셋을 읽으므로 **측정 전에 `GameConfig.asset` 의 값을 눈으로 확인한다**(이번에 후보 값으로 두 번 잘못 잰 뒤 알았다).
+- **함정 2 (봇 실패)**: 새 값에서 포탑 1기 시드 6 은 `actual_walk_crossed_navigation_obstacle`(봇의 걷기 실패)로 끝난다 - 난이도 결과가 아니다. 봇은 바꾸지 않았고 그 판을 시드 15 로 대체해 15판을 채웠다.
+- **병목 지식**: 후반 압력은 개체 상한(방어가 적을 빨리 죽여서 상한까지 안 찬다)이 아니라 **무리 크기(`groupSizes`)와 체력 · 공격력**이 정한다.
