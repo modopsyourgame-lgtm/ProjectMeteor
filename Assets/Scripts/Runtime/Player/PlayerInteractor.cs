@@ -151,7 +151,7 @@ namespace ProjectMeteor
                 demolishTarget = null;
                 if (target == null) return false;
                 bool demolished = gm.Buildings.TryDemolish(target, out string message);
-                if (!demolished) gm.Toast(message);
+                if (!demolished) gm.ToastDenied(message);   // 소리-2단계: 철거 거절
                 return demolished;
             }
 
@@ -168,7 +168,7 @@ namespace ProjectMeteor
             {
                 demolishHold.Cancel();
                 demolishTarget = null;
-                gm.Toast(reason);
+                gm.ToastDenied(reason);
             }
             return false;
         }
@@ -272,8 +272,9 @@ namespace ProjectMeteor
                 gm.Stats.ResourcesCollected += loot;
                 string message = gained.Wood == 0 ? "광석 +" + gained.Ore : gained.Ore == 0 ? "나무 +" + gained.Wood : "획득 +" + gained;
                 gm.Toast(full ? message + " (인벤토리 공간 부족)" : message);
+                CombatAudio.Pickup();   // 소리-2단계: 바닥 자원을 실제로 얻었을 때 한 번 (한 번에 여러 개를 주워도 한 번)
             }
-            else if (full) gm.Toast("인벤토리 공간이 부족합니다");
+            else if (full) gm.ToastDenied("인벤토리 공간이 부족합니다");
             return gained.Total;
         }
     }

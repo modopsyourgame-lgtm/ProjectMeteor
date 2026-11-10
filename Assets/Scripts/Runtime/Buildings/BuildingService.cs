@@ -351,6 +351,7 @@ namespace ProjectMeteor
             var links = gm.Power.Links;
             for (int i = 0; i < links.Count; i++) if (links[i].Involves(b)) wireRefund += links[i].Cost;
             b.Dismantle();                         // 전선 제거 + 전선 환불(지갑에 더하고 "전선 환불 +N" 알림)
+            CombatAudio.Demolish(point);           // 소리-2단계: 철거가 일어난 자리에서 한 번 (거절된 철거는 위에서 이미 돌아갔다)
             DeliveryResult delivered = gm.GiveOrDrop(bodyRefund, body, point);
             gm.Stats.BuildingsDemolished++;
 

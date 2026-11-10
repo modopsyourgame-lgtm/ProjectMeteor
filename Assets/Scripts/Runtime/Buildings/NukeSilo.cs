@@ -159,7 +159,7 @@ namespace ProjectMeteor
         void NotifyInsufficient(GameManager gm)
         {
             if (notice > 0) return;
-            gm.Toast("핵탄두 광석 부족 (필요 광석 " + Settings.warheadCost + ")");
+            gm.ToastDenied("핵탄두 광석 부족 (필요 광석 " + Settings.warheadCost + ")");
             notice = Settings.resourceNoticeInterval;
         }
 

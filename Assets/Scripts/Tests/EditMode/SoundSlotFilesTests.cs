@@ -33,6 +33,15 @@ namespace ProjectMeteor.Tests
             new Slot { Name = "NukeSiren", Path = "Assets/Audio/NukeSiren.wav", MinSeconds = 7f, MaxSeconds = 8.5f, Loop = true, Clip = c => c.nukeSiren },
             new Slot { Name = "PistolKill", Path = "Assets/Audio/PistolKill.wav", MinSeconds = 1.3f, MaxSeconds = 1.8f, Clip = c => c.pistolKill },
             new Slot { Name = "LaserFireStart", Path = "Assets/Audio/LaserFireStart.wav", MinSeconds = 3.5f, MaxSeconds = 4.5f, Clip = c => c.laserFireStart },
+            // 소리-2단계: 새 사건의 소리
+            new Slot { Name = "PlayerHurt", Path = "Assets/Audio/PlayerHurt.wav", MinSeconds = .2f, MaxSeconds = .5f, Clip = c => c.playerHurt },
+            new Slot { Name = "ShieldHit", Path = "Assets/Audio/ShieldHit.wav", MinSeconds = 3f, MaxSeconds = 4f, Clip = c => c.shieldHit },
+            new Slot { Name = "MeteorShotDown", Path = "Assets/Audio/MeteorShotDown.wav", MinSeconds = 3f, MaxSeconds = 4f, Clip = c => c.meteorShotDown },
+            new Slot { Name = "Demolish", Path = "Assets/Audio/Demolish.wav", MinSeconds = 2f, MaxSeconds = 3f, Clip = c => c.demolish },
+            new Slot { Name = "UiDeny", Path = "Assets/Audio/UiDeny.wav", MinSeconds = .4f, MaxSeconds = .8f, Clip = c => c.uiDeny },
+            new Slot { Name = "Pickup", Path = "Assets/Audio/Pickup.wav", MinSeconds = .2f, MaxSeconds = .4f, Clip = c => c.pickup },
+            new Slot { Name = "MeteorWarning", Path = "Assets/Audio/MeteorWarning.wav", MinSeconds = 5.5f, MaxSeconds = 6.5f, Clip = c => c.meteorWarning },
+            new Slot { Name = "ExtractorHumLoop", Path = "Assets/Audio/ExtractorHumLoop.wav", MinSeconds = 10f, MaxSeconds = 12f, Loop = true, Clip = c => c.extractorHumLoop },
         };
 
         static IEnumerable<Slot> AllSlots => Slots;
@@ -176,7 +185,7 @@ namespace ProjectMeteor.Tests
         public void TheTwoNewSounds_HaveDefaults_AndMigration48FillsOnlyTheMissingRows_KeepingTheUsersValues()
         {
             var fresh = new CombatAudioConfig();
-            Assert.AreEqual(13, CombatAudioConfig.SoundCount);
+            Assert.AreEqual(Enum.GetValues(typeof(CombatSound)).Length, CombatAudioConfig.SoundCount, "칸 수 = 소리 종류 수 (소리-2단계에서 21)");
             CombatSoundConfig layer = fresh.Get(CombatSound.NukeBlastLayer), start = fresh.Get(CombatSound.LaserFireStart);
             Assert.AreEqual(1f, layer.volume); Assert.AreEqual(300f, layer.minDistance); Assert.AreEqual(3200f, layer.maxDistance); Assert.AreEqual(2, layer.maxVoices);
             Assert.AreEqual(.35f, start.volume); Assert.AreEqual(2, start.maxVoices); Assert.AreEqual(.3f, start.minIntervalSeconds); Assert.AreEqual(.03f, start.pitchJitter, 1e-6f);
@@ -202,6 +211,48 @@ namespace ProjectMeteor.Tests
                 Assert.AreEqual(0, GameConfigMigrations.Apply(c)); Assert.AreEqual(before, JsonUtility.ToJson(c.combatAudio), "두 번째 적용은 아무것도 바꾸지 않는다");
             }
             finally { UnityEngine.Object.DestroyImmediate(c); }
+        }
+        [Test]
+        public void Migration49_FillsTheEightNewSounds_RaisesTheOldDefaultLoopPoolOnly_AndKeepsTheUsersValues()
+        {
+            GameConfig c = GameConfig.CreateDefault();
+            try
+            {
+                CombatSoundConfig[] defaults = CombatAudioConfig.CreateDefaultSounds();
+                var old = new CombatSoundConfig[13];
+                for (int i = 0; i < 13; i++) old[i] = defaults[i];
+                old[(int)CombatSound.LaserHit] = new CombatSoundConfig("사용자 값", .11f, 3f, 77f, 5, .5f);
+                c.schemaVersion = 48; c.combatAudio.sounds = old; c.combatAudio.loopVoices = 10;   // 48 까지 적용된 옛 기본 설정
+                Assert.AreEqual(1, GameConfigMigrations.Apply(c), "48 -> 49 한 단계");
+                Assert.AreEqual(49, c.schemaVersion);
+                Assert.AreEqual(CombatAudioConfig.SoundCount, c.combatAudio.sounds.Length); Assert.AreEqual(21, c.combatAudio.sounds.Length);
+                Assert.AreEqual(12, c.combatAudio.loopVoices, "옛 기본값 10 은 추출기 가동 루프 둘 몫으로 12");
+                Assert.AreEqual(.11f, c.combatAudio.Get(CombatSound.LaserHit).volume, "사용자가 고친 칸은 그대로"); Assert.AreEqual(5, c.combatAudio.Get(CombatSound.LaserHit).maxVoices);
+                for (int i = 13; i <= 20; i++) Assert.AreEqual(defaults[i].label, c.combatAudio.Get((CombatSound)i).label, "새 칸은 코드 기본값: " + (CombatSound)i);
+                Assert.AreEqual(2, c.combatAudio.Get(CombatSound.ExtractorHum).maxVoices); Assert.AreEqual(2, c.combatAudio.Get(CombatSound.UiDeny).maxVoices);
+                Assert.AreEqual(0, GameConfigMigrations.Apply(c), "두 번째 적용은 아무것도 바꾸지 않는다");
+
+                // 사용자가 루프 보이스 수를 따로 정했다면 그대로 둔다
+                c.schemaVersion = 48; c.combatAudio.loopVoices = 7;
+                GameConfigMigrations.Apply(c);
+                Assert.AreEqual(7, c.combatAudio.loopVoices, "10 이 아닌 값은 사용자가 정한 값");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(c); }
+        }
+
+        [Test]
+        public void EveryNewSound_HasTheRightKindOfConfig_TwoDimensionalOnesAreMarked_AndLoopsFitThePool()
+        {
+            var c = new CombatAudioConfig();
+            foreach (CombatSound kind in new[] { CombatSound.PlayerHurt, CombatSound.UiDeny, CombatSound.Pickup, CombatSound.MeteorWarning })
+                StringAssert.Contains("2D", c.Get(kind).label, kind + " 의 이름에 2D 표시");
+            for (int i = 13; i <= 20; i++)
+            {
+                CombatSoundConfig s = c.Get((CombatSound)i);
+                Assert.GreaterOrEqual(s.maxVoices, 1); Assert.LessOrEqual(s.maxVoices, 3, (CombatSound)i + ": 같은 소리 동시 상한이 있다");
+                if ((CombatSound)i != CombatSound.ExtractorHum) Assert.Greater(s.minIntervalSeconds, 0f, (CombatSound)i + ": 짧은 시간의 반복을 막는 최소 간격이 있다");
+            }
+            Assert.GreaterOrEqual(c.loopVoices, c.Get(CombatSound.TurretBurst).maxVoices + c.Get(CombatSound.LaserBeam).maxVoices + c.Get(CombatSound.MissileFlight).maxVoices + c.Get(CombatSound.ExtractorHum).maxVoices);
         }
     }
 }

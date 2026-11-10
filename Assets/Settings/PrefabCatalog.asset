@@ -43,6 +43,17 @@ MonoBehaviour:
   laserHitB: {fileID: 8300000, guid: 1472920194fea41478070b9dde7dadc3, type: 3}
   nukeBlastLayer: {fileID: 8300000, guid: 8fbb5ebc22c94794eadbc880928ccd4c, type: 3}
   laserFireStart: {fileID: 8300000, guid: e629c2cfb0af4e246a06657a6630bf9b, type: 3}
+  playerHurt: {fileID: 8300000, guid: caf35467e074d2e45818e8943ebb2acc, type: 3}
+  shieldHit: {fileID: 8300000, guid: a7044878bd23d0443b6dd6b903aec4ca, type: 3}
+  meteorShotDown: {fileID: 8300000, guid: 0c89df9545baec64e9cfc82491bcf888, type: 3}
+  demolish: {fileID: 8300000, guid: d5014377738907847859bd6ecf796a71, type: 3}
+  uiDeny: {fileID: 8300000, guid: 11a8c7f2755008d4a80ed92292b7ad0f, type: 3}
+  pickup: {fileID: 8300000, guid: 5cbf972f3b3033b489cff80142614e78, type: 3}
+  meteorWarning: {fileID: 8300000, guid: 4aaa69137f4062a4da42d5467d15559e, type: 3}
+  extractorHumLoop: {fileID: 8300000, guid: a3e538aad5c60514cab781ad5de20cc1, type: 3}
+  buildingHit: {fileID: 0}
+  buildDone: {fileID: 0}
+  uiClick: {fileID: 0}
   nukeCloudMaterial: {fileID: 2100000, guid: 04c715c3c8923e84ba7ce3a22afd1e18, type: 2}
   radarPrefab: {fileID: 8511871117679454932, guid: a09fa1bbb7b47be42bfd1b8aec1ec772, type: 3}
   impactMarkerPrefab: {fileID: 3888625314277765662, guid: c14d0becbf280c54bbb69e64fd7c674e, type: 3}

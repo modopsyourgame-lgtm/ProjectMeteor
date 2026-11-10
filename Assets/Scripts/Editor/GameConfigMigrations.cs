@@ -356,6 +356,12 @@ namespace ProjectMeteor.EditorTools
                 if (c.combatAudio == null) c.combatAudio = new CombatAudioConfig();
                 c.combatAudio.FillMissingSounds();
             }),
+            new Step(49, "소리-2단계: 새 사건의 소리 8종(플레이어 피격 · 보호막 접촉 · 운석 격추 · 철거 · UI 거부 · 자원 획득 · 운석 경보 · 추출기 가동) - 모자란 칸을 코드 기본값으로 채우고, 루프 보이스 수 10(옛 기본값)은 12로 늘린다(사용자가 바꾼 값은 보존)", c =>
+            {
+                if (c.combatAudio == null) c.combatAudio = new CombatAudioConfig();
+                c.combatAudio.FillMissingSounds();
+                if (c.combatAudio.loopVoices == 10) c.combatAudio.loopVoices = new CombatAudioConfig().loopVoices;   // 추출기 가동 루프 둘이 더해진다. 10 이 아니면 사용자가 정한 값이다
+            }),
         };
 
         static bool SameValues<T>(T[] actual, T[] expected)

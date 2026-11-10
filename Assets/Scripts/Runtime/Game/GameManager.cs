@@ -588,6 +588,13 @@ namespace ProjectMeteor
             toastUntil = Time.unscaledTime + config.fx.toastSeconds;
         }
 
+        /// <summary>거절 안내(자원 부족 · 불가): <see cref="Toast"/> 와 같은 문구 + UI 거부 소리 한 번 (소리-2단계)</summary>
+        public void ToastDenied(string message)
+        {
+            Toast(message);
+            CombatAudio.UiDeny();
+        }
+
         public void Restart()
         {
             if (Ships != null) Ships.Cancel(); // 장면을 다시 불러오기 전에 조종 상태를 정리한다

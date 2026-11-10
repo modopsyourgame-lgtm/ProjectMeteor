@@ -139,12 +139,13 @@ namespace ProjectMeteor
             Progress = 0;
             if (!gm.Resources.TryGather(target, out ResourceCost gained, out GatherFailure failure))
             {
-                if (failure == GatherFailure.InventoryFull) gm.Toast("가방이 가득 찼습니다");
+                if (failure == GatherFailure.InventoryFull) gm.ToastDenied("가방이 가득 찼습니다");   // 소리-2단계
                 waitForRelease = true;
                 ResetProgress();
                 return;
             }
             gm.Toast("채집 +" + gained);
+            CombatAudio.Pickup();   // 소리-2단계: 채집이 끝나 자원을 실제로 얻었을 때 한 번
             if (!gm.Resources.IsAvailable(target))
             {
                 // 고갈 뒤 재생 대기 중에는 시간을 모으지 않는다. 재생되어도 새 누름이 있어야 시작한다.

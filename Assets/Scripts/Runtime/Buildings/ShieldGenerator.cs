@@ -191,6 +191,7 @@ namespace ProjectMeteor
             LastHitPoint = contactPoint;
             flash = 1f;
             Fx.Spark(contactPoint);
+            CombatAudio.ShieldHit(contactPoint);   // 소리-2단계: 돔이 운석을 막은 접촉마다 한 번 (운석이 돔 둘을 지나면 접촉이 둘이라 소리도 둘)
             RefreshDomeVisual();
             return hit;
         }

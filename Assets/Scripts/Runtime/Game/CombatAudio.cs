@@ -19,7 +19,7 @@ namespace ProjectMeteor
     {
         const int KindCount = CombatAudioConfig.SoundCount;
         const int CandidateCapacity = 64;
-        const int CandidatesPerLoopKind = CandidateCapacity / 3;   // 루프 세 종류(연사 · 빔 · 비행)
+        const int CandidatesPerLoopKind = CandidateCapacity / 4;   // 루프 네 종류(연사 · 빔 · 비행 · 추출기 가동)
 
         struct Voice
         {
@@ -140,6 +140,10 @@ namespace ProjectMeteor
             if (catalog != null)
             {
                 clips[(int)CombatSound.NukeBlastLayer] = catalog.nukeBlastLayer; clips[(int)CombatSound.LaserFireStart] = catalog.laserFireStart;
+                clips[(int)CombatSound.PlayerHurt] = catalog.playerHurt; clips[(int)CombatSound.ShieldHit] = catalog.shieldHit;
+                clips[(int)CombatSound.MeteorShotDown] = catalog.meteorShotDown; clips[(int)CombatSound.Demolish] = catalog.demolish;
+                clips[(int)CombatSound.UiDeny] = catalog.uiDeny; clips[(int)CombatSound.Pickup] = catalog.pickup;
+                clips[(int)CombatSound.MeteorWarning] = catalog.meteorWarning; clips[(int)CombatSound.ExtractorHum] = catalog.extractorHumLoop;
                 altClips[(int)CombatSound.LaserHit] = catalog.laserHitB;
                 clips[(int)CombatSound.TurretBurst] = catalog.turretBurstLoop; clips[(int)CombatSound.BulletHit] = catalog.bulletHit;
                 clips[(int)CombatSound.LaserBeam] = catalog.laserBeamLoop; clips[(int)CombatSound.LaserHit] = catalog.laserHit;
@@ -248,6 +252,7 @@ namespace ProjectMeteor
         {
             int k = (int)kind;
             requested[k]++;
+            if (IsFlat(kind)) position = ListenerPosition;   // 2D 소리는 자리가 없다: 리스너 자리에서 평면 소리로 낸다 (거리 컷 · 감쇠 없음)
             if (!(IsNukeSound(kind) ? Switched : Usable) || !CombatAudioMath.IsFinite(position)) { ignored[k]++; return false; }
             CombatSoundConfig sound = cfg.Get(kind);
             AudioClip clip = clips[k];
@@ -297,8 +302,10 @@ namespace ProjectMeteor
             source.clip = clip; source.pitch = pitch; source.volume = Mathf.Clamp01(sound.volume * Mathf.Max(0f, scale) * UserVolume);
             source.minDistance = sound.minDistance; source.maxDistance = sound.maxDistance;
             source.transform.position = position;
+            source.spatialBlend = IsFlat(kind) ? 0f : 1f;   // 풀의 보이스는 종류가 바뀌며 재사용된다: 시작할 때마다 3D / 2D 를 다시 정한다
             source.Play();
-            CelestialBody body = CelestialBody.Nearest(position);
+            bool flat = IsFlat(kind);
+            CelestialBody body = flat ? null : CelestialBody.Nearest(position);
             oneShots[slot].Frame = body != null ? body.transform : null;
             oneShots[slot].Local = body != null ? body.transform.InverseTransformPoint(position) : position;
             oneShots[slot].Kind = kind; oneShots[slot].Score = score; oneShots[slot].Active = true; oneShots[slot].EndsAt = now + clip.length / pitch;
@@ -337,6 +344,26 @@ namespace ProjectMeteor
         public static void SiloLaunch(Vector3 position) { if (Instance != null && !Muted) Instance.Play(CombatSound.MissileLaunch, position, 1f, Instance.cfg.siloLaunchPitch); }
         public static void PistolShot(Vector3 position) { if (Instance != null && !Muted) Instance.Play(CombatSound.PistolShot, position); }
         public static void EnemyShot(Vector3 position) { if (Instance != null && !Muted) Instance.Play(CombatSound.EnemyShot, position); }
+
+        // ── 소리-2단계: 새 사건의 입구 (규칙 쪽은 이 한 줄만 부른다). 사건 하나에 요청 하나, 같은 소리 동시 재생 상한과 최소 간격은 종류별 설정이 막는다. ──
+
+        /// <summary>위치 없는 평면(2D) 소리인가: 리스너 자리에서 3D 감쇠 없이 낸다</summary>
+        public static bool IsFlat(CombatSound kind) => kind == CombatSound.PlayerHurt || kind == CombatSound.UiDeny || kind == CombatSound.Pickup || kind == CombatSound.MeteorWarning;
+
+        /// <summary>플레이어가 맞아 체력이 실제로 줄었다 (2D). 시간 배속 중 마지막 하위 스텝이 아니면 내지 않는다.</summary>
+        public static void PlayerHurt() { if (Instance != null && !Muted) Instance.Play(CombatSound.PlayerHurt, Vector3.zero); }
+        /// <summary>보호막 돔이 운석을 막았다: 접촉점에서</summary>
+        public static void ShieldHit(Vector3 contactPoint) { if (Instance != null && !Muted) Instance.Play(CombatSound.ShieldHit, contactPoint); }
+        /// <summary>운석이 격추돼 터졌다: 운석 자리에서 (보호막 흡수 · 지표 충돌 · 조용한 증발은 아니다)</summary>
+        public static void MeteorShotDown(Vector3 position) { if (Instance != null && !Muted) Instance.Play(CombatSound.MeteorShotDown, position); }
+        /// <summary>플레이어가 건물을 철거했다: 건물이 있던 자리에서 (플레이어의 동작이라 배속 규칙을 따르지 않는다)</summary>
+        public static void Demolish(Vector3 position) { if (Instance != null) Instance.Play(CombatSound.Demolish, position); }
+        /// <summary>자원 부족 · 불가 안내 (2D). 플레이어의 동작에 대한 응답이라 배속 규칙을 따르지 않는다.</summary>
+        public static void UiDeny() { if (Instance != null) Instance.Play(CombatSound.UiDeny, Vector3.zero); }
+        /// <summary>채집 · 바닥 자원 줍기에 성공했다 (2D)</summary>
+        public static void Pickup() { if (Instance != null) Instance.Play(CombatSound.Pickup, Vector3.zero); }
+        /// <summary>운석 접근 경보 (2D). 아직 이 입구를 부르는 사건이 없다 - 어느 사건에 달지는 Docs/AudioReport.md 의 후보 위치를 보고 정한다.</summary>
+        public static void MeteorWarning() { if (Instance != null && !Muted) Instance.Play(CombatSound.MeteorWarning, Vector3.zero); }
 
         /// <summary>포탑이 방금 쐈다: 연사 루프를 turretLoopHoldSeconds 더 유지한다. 연사 루프는 상태를 읽어 켜므로 배속과 무관하게 매 발 기록한다.</summary>
         public static void NoteTurretShot(Turret turret)
@@ -381,6 +408,7 @@ namespace ProjectMeteor
                 ChooseLoops(CombatSound.TurretBurst);
                 ChooseLoops(CombatSound.LaserBeam);
                 ChooseLoops(CombatSound.MissileFlight);
+                ChooseLoops(CombatSound.ExtractorHum);
             }
             for (int i = 0; i < loops.Length; i++)
             {
@@ -412,7 +440,7 @@ namespace ProjectMeteor
             System.Array.Clear(candPerKind, 0, KindCount);
             double now = Now;
             Vector3 listenerPosition = ListenerPosition;
-            CombatSoundConfig turretSound = cfg.Get(CombatSound.TurretBurst), laserSound = cfg.Get(CombatSound.LaserBeam), missileSound = cfg.Get(CombatSound.MissileFlight);
+            CombatSoundConfig turretSound = cfg.Get(CombatSound.TurretBurst), laserSound = cfg.Get(CombatSound.LaserBeam), missileSound = cfg.Get(CombatSound.MissileFlight), extractorSound = cfg.Get(CombatSound.ExtractorHum);
             var buildings = Building.All;
             for (int i = 0; i < buildings.Count; i++)
             {
@@ -435,6 +463,14 @@ namespace ProjectMeteor
                     Vector3 p = CombatAudioMath.ClosestPointOnSegment(from, to, listenerPosition, out _);   // 긴 빔이 가까이 지나가면 소리가 따라온다
                     AddCandidate(CombatSound.LaserBeam, laser.GetInstanceID(), p,
                         CombatAudioMath.Audibility(laserSound.volume, 1f, Vector3.Distance(p, listenerPosition), laserSound.minDistance, laserSound.maxDistance));
+                }
+                else if (building is Extractor extractor)
+                {
+                    // 소리-2단계: 가동 중 = 모델의 드릴 · 기어가 도는 조건(전력망 충족률 > 0, ExtractorMotion 과 같다)
+                    if (!(extractor.PowerSatisfaction > 0f)) continue;
+                    Vector3 p = extractor.transform.position;
+                    AddCandidate(CombatSound.ExtractorHum, extractor.GetInstanceID(), p,
+                        CombatAudioMath.Audibility(extractorSound.volume, 1f, Vector3.Distance(p, listenerPosition), extractorSound.minDistance, extractorSound.maxDistance));
                 }
             }
             var missiles = Missile.Active;

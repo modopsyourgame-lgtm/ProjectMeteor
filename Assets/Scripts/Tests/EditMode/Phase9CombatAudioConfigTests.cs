@@ -31,15 +31,16 @@ namespace ProjectMeteor.Tests
             Assert.GreaterOrEqual(c.oneShotVoices, 1);
             Assert.GreaterOrEqual(c.oneShotVoices + c.loopVoices, 1);
             Assert.LessOrEqual(c.oneShotVoices + c.loopVoices, 28, "Unity 실제 보이스 한도 32 안에서 기존 소리(사이렌 · 권총 · 핵)의 몫을 남긴다");
-            Assert.GreaterOrEqual(c.loopVoices, c.sounds[(int)CombatSound.TurretBurst].maxVoices + c.sounds[(int)CombatSound.LaserBeam].maxVoices + c.sounds[(int)CombatSound.MissileFlight].maxVoices,
-                "루프 풀이 세 루프의 상한 합(포탑 연사 + 레이저 + 미사일 비행)을 담는다");
+            Assert.GreaterOrEqual(c.loopVoices, c.sounds[(int)CombatSound.TurretBurst].maxVoices + c.sounds[(int)CombatSound.LaserBeam].maxVoices + c.sounds[(int)CombatSound.MissileFlight].maxVoices
+                + c.sounds[(int)CombatSound.ExtractorHum].maxVoices,
+                "루프 풀이 네 루프의 상한 합(포탑 연사 + 레이저 + 미사일 비행 + 추출기 가동)을 담는다");
         }
 
         [Test]
         public void TheSpecifiedDefaultValues_AreExactlyTheDocumentedTable()
         {
             var c = new CombatAudioConfig();
-            Assert.IsTrue(c.enabled); Assert.AreEqual(14, c.oneShotVoices); Assert.AreEqual(10, c.loopVoices);
+            Assert.IsTrue(c.enabled); Assert.AreEqual(14, c.oneShotVoices); Assert.AreEqual(12, c.loopVoices, "소리-2단계: 추출기 가동 루프 2개가 더해져 10 -> 12");
             Assert.AreEqual(.25f, c.turretLoopHoldSeconds); Assert.AreEqual(.08f, c.loopFadeSeconds);
             Assert.AreEqual(6f, c.whizDistance); Assert.AreEqual(8f, c.whizMinTravel); Assert.AreEqual(1f, c.listenerRefreshSeconds); Assert.AreEqual(22050, c.sampleRate);
             Assert.AreEqual(.6f, c.siloLaunchPitch, "핵 사일로 발사음 음높이");

@@ -31,6 +31,14 @@ namespace ProjectMeteor.EditorTools
                 case CombatSound.BulletWhiz: return Folder + "/BulletWhiz.wav";
                 case CombatSound.NukeBlastLayer: return NukeBlastLayerPath;   // 소리-1단계: 합성하지 않는 외부 파일 (SoundImportPolicy.ChosenFiles)
                 case CombatSound.LaserFireStart: return LaserFireStartPath;
+                case CombatSound.PlayerHurt: return Folder + "/PlayerHurt.wav";   // 소리-2단계: 새 사건의 외부 소리
+                case CombatSound.ShieldHit: return Folder + "/ShieldHit.wav";
+                case CombatSound.MeteorShotDown: return Folder + "/MeteorShotDown.wav";
+                case CombatSound.Demolish: return Folder + "/Demolish.wav";
+                case CombatSound.UiDeny: return Folder + "/UiDeny.wav";
+                case CombatSound.Pickup: return Folder + "/Pickup.wav";
+                case CombatSound.MeteorWarning: return Folder + "/MeteorWarning.wav";
+                case CombatSound.ExtractorHum: return Folder + "/ExtractorHumLoop.wav";
                 default: return null;
             }
         }
@@ -81,6 +89,11 @@ namespace ProjectMeteor.EditorTools
             catalog.laserHitB = LoadExternal(LaserHitBPath);
             catalog.nukeBlastLayer = LoadExternal(NukeBlastLayerPath);
             catalog.laserFireStart = LoadExternal(LaserFireStartPath);
+            catalog.playerHurt = LoadExternal(PathOf(CombatSound.PlayerHurt)); catalog.shieldHit = LoadExternal(PathOf(CombatSound.ShieldHit));
+            catalog.meteorShotDown = LoadExternal(PathOf(CombatSound.MeteorShotDown)); catalog.demolish = LoadExternal(PathOf(CombatSound.Demolish));
+            catalog.uiDeny = LoadExternal(PathOf(CombatSound.UiDeny)); catalog.pickup = LoadExternal(PathOf(CombatSound.Pickup));
+            catalog.meteorWarning = LoadExternal(PathOf(CombatSound.MeteorWarning)); catalog.extractorHumLoop = LoadExternal(PathOf(CombatSound.ExtractorHum));
+            // 아직 고르지 않은 자리(buildingHit · buildDone · uiClick)는 건드리지 않는다: 비어 있으면 소리 없음, 사용자가 직접 연결한 것은 그대로
             EditorUtility.SetDirty(catalog);
         }
 

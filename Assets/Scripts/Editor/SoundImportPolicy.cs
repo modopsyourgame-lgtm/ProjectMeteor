@@ -77,6 +77,9 @@ namespace ProjectMeteor.EditorTools
             "Assets/Audio/LaserBeamLoop.wav", "Assets/Audio/LaserHit.wav", "Assets/Audio/LaserHitB.wav", "Assets/Audio/MissileFlightLoop.wav",
             "Assets/Audio/BulletWhiz.wav", "Assets/Audio/NukeExplosion.wav", "Assets/Audio/NukeBlastLayer.wav", "Assets/Audio/NukeSiren.wav",
             "Assets/Audio/PistolKill.wav", "Assets/Audio/LaserFireStart.wav",
+            // 소리-2단계: 새 사건의 소리
+            "Assets/Audio/PlayerHurt.wav", "Assets/Audio/ShieldHit.wav", "Assets/Audio/MeteorShotDown.wav", "Assets/Audio/Demolish.wav",
+            "Assets/Audio/UiDeny.wav", "Assets/Audio/Pickup.wav", "Assets/Audio/MeteorWarning.wav", "Assets/Audio/ExtractorHumLoop.wav",
         };
 
         public static bool IsLong(float seconds) => seconds >= LongSeconds;

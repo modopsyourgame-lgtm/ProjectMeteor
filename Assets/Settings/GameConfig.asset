@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 48
+  schemaVersion: 49
   planet:
     radius: 6000
     gravity: 22
@@ -419,7 +419,7 @@ MonoBehaviour:
   combatAudio:
     enabled: 1
     oneShotVoices: 14
-    loopVoices: 10
+    loopVoices: 12
     turretLoopHoldSeconds: 0.25
     loopFadeSeconds: 0.08
     whizDistance: 6
@@ -519,6 +519,62 @@ MonoBehaviour:
       maxVoices: 2
       minIntervalSeconds: 0.3
       pitchJitter: 0.03
+    - label: "\uD50C\uB808\uC774\uC5B4 \uD53C\uACA9(2D)"
+      volume: 0.6
+      minDistance: 1
+      maxDistance: 2
+      maxVoices: 2
+      minIntervalSeconds: 0.3
+      pitchJitter: 0.05
+    - label: "\uBCF4\uD638\uB9C9 \uC811\uCD09"
+      volume: 0.5
+      minDistance: 10
+      maxDistance: 500
+      maxVoices: 2
+      minIntervalSeconds: 0.15
+      pitchJitter: 0.05
+    - label: "\uC6B4\uC11D \uACA9\uCD94"
+      volume: 0.6
+      minDistance: 12
+      maxDistance: 900
+      maxVoices: 3
+      minIntervalSeconds: 0.08
+      pitchJitter: 0.05
+    - label: "\uAC74\uBB3C \uCCA0\uAC70"
+      volume: 0.6
+      minDistance: 6
+      maxDistance: 300
+      maxVoices: 2
+      minIntervalSeconds: 0.2
+      pitchJitter: 0.03
+    - label: "UI \uAC70\uBD80(2D)"
+      volume: 0.5
+      minDistance: 1
+      maxDistance: 2
+      maxVoices: 2
+      minIntervalSeconds: 0.15
+      pitchJitter: 0.05
+    - label: "\uC790\uC6D0 \uD68D\uB4DD(2D)"
+      volume: 0.5
+      minDistance: 1
+      maxDistance: 2
+      maxVoices: 2
+      minIntervalSeconds: 0.08
+      pitchJitter: 0.05
+    - label: "\uC6B4\uC11D \uACBD\uBCF4(2D)"
+      volume: 0.6
+      minDistance: 1
+      maxDistance: 2
+      maxVoices: 1
+      minIntervalSeconds: 1
+      pitchJitter: 0
+    - label: "\uCD94\uCD9C\uAE30 \uAC00\uB3D9(\uB8E8\uD504)"
+      volume: 0.22
+      minDistance: 6
+      maxDistance: 120
+      maxVoices: 2
+      minIntervalSeconds: 0
+      pitchJitter: 0.02
   transmission:
     maxDistance: 15000
     antennaHeight: 6

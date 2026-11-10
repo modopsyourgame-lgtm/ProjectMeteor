@@ -213,14 +213,14 @@ namespace ProjectMeteor
             Placement p = LastPlacement;
             if (!p.IsValid)
             {
-                gm.Toast(Describe(p.Result));
+                gm.ToastDenied(Describe(p.Result));   // 소리-2단계: 자원 부족 · 너무 멂 · 겹침 등 건설 거절
                 return false;
             }
 
             Building b = gm.Buildings.Place(kind, p);
             if (b == null)
             {
-                gm.Toast("건설에 실패했습니다");
+                gm.ToastDenied("건설에 실패했습니다");
                 return false;
             }
             gm.Toast(b.DisplayName + " 건설 (-" + gm.Buildings.CostOf(kind) + ")");

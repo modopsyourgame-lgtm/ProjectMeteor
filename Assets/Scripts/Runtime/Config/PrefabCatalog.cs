@@ -41,6 +41,18 @@ namespace ProjectMeteor
         [Tooltip("레이저 명중 둘째 소리 (Assets/Audio/LaserHitB.wav). 명중마다 LaserHit 과 무작위로 번갈아 난다")] public AudioClip laserHitB;
         [Tooltip("핵 폭심의 낮은 울림 층 (Assets/Audio/NukeBlastLayer.wav). NukeExplosion 과 같은 순간 같은 자리에서 겹쳐 난다")] public AudioClip nukeBlastLayer;
         [Tooltip("레이저 발사 시작 (Assets/Audio/LaserFireStart.wav). 레이저 빔 루프가 시작될 때 한 번")] public AudioClip laserFireStart;
+        // 소리-2단계: 새 사건의 소리 8개 + 아직 고르지 않은 자리 3개(비어 있다: 소리 없음)
+        [Tooltip("플레이어 피격 (Assets/Audio/PlayerHurt.wav). 2D")] public AudioClip playerHurt;
+        [Tooltip("보호막 접촉 (Assets/Audio/ShieldHit.wav). 돔이 운석을 막은 자리")] public AudioClip shieldHit;
+        [Tooltip("운석 격추 (Assets/Audio/MeteorShotDown.wav). 운석이 터진 자리")] public AudioClip meteorShotDown;
+        [Tooltip("건물 철거 (Assets/Audio/Demolish.wav). 철거한 건물 자리")] public AudioClip demolish;
+        [Tooltip("UI 거부 (Assets/Audio/UiDeny.wav). 자원 부족 · 불가 안내, 2D")] public AudioClip uiDeny;
+        [Tooltip("자원 획득 (Assets/Audio/Pickup.wav). 채집 · 바닥 자원 줍기, 2D")] public AudioClip pickup;
+        [Tooltip("운석 접근 경보 (Assets/Audio/MeteorWarning.wav). 2D. 호출할 사건이 아직 정해지지 않아 연결만 되어 있다")] public AudioClip meteorWarning;
+        [Tooltip("추출기 가동 루프 (Assets/Audio/ExtractorHumLoop.wav)")] public AudioClip extractorHumLoop;
+        [Tooltip("아직 고르지 않은 자리: 적이 건물을 맞히는 소리. 비어 있으면 소리 없음 (재생 코드도 아직 없다)")] public AudioClip buildingHit;
+        [Tooltip("아직 고르지 않은 자리: 건물을 놓을 때. 비어 있으면 소리 없음 (재생 코드도 아직 없다)")] public AudioClip buildDone;
+        [Tooltip("아직 고르지 않은 자리: 버튼 · 인벤토리 열기/닫기. 비어 있으면 소리 없음 (재생 코드도 아직 없다)")] public AudioClip uiClick;
         public Material nukeCloudMaterial;
         [Tooltip("2차 5단계 레이더. 건물마다 프리팹을 분리해 둔다 (임시 기본 도형 조합 + 연두/황록 발광)")]
         public GameObject radarPrefab;

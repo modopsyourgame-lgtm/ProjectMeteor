@@ -96,6 +96,7 @@ namespace ProjectMeteor
             hitPoints -= Mathf.Min(hitPoints, amount);
             // 요청값이 아니라 실제로 줄어든 HP를 더한다. 건물과 같은 기준이다
             gm.Stats.PlayerDamageTaken += before - hitPoints;
+            if (before - hitPoints > 0f) CombatAudio.PlayerHurt();   // 소리-2단계: 체력이 실제로 줄었을 때만, 맞아서 죽는 한 방도 포함한다 (소리는 규칙을 바꾸지 않는다)
             if (hitPoints > 0) return;
             if (player.IsRiding) gm.Ships.Cancel();
             IsDead = true;

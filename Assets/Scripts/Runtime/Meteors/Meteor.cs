@@ -414,6 +414,7 @@ namespace ProjectMeteor
             if (fragments)
             {
                 Fx.MeteorBurst(transform.position, Settings.visualRadius);
+                CombatAudio.MeteorShotDown(transform.position);   // 소리-2단계: 터지는 이펙트와 같은 순간 (조용한 증발 Vaporize 는 이펙트도 소리도 없다)
                 Debris.Spawn(transform.position, Settings.debrisAmount);
             }
             ReportEnd(false);
