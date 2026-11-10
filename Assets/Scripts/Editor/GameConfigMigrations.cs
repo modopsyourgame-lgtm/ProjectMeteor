@@ -346,6 +346,11 @@ namespace ProjectMeteor.EditorTools
                     if (c.invasion.maxChance == .8f) c.invasion.maxChance = invasion.maxChance;
                 }
             }),
+            new Step(47, "12차 1단계: 미사일 발사대 지상 호 비행(정점 비율 0.2 · 최대 회전 360도/초)", c =>
+            {
+                // 새 필드(groundArcPeakRatio · groundTurnSpeedDeg)는 필드 초기값이 채운다: 옛 설정에는 이 필드가 없었으므로 사용자가 고친 값이 있을 수 없다
+                if (c.missileLauncher == null) c.missileLauncher = new MissileLauncherConfig();
+            }),
         };
 
         static bool SameValues<T>(T[] actual, T[] expected)

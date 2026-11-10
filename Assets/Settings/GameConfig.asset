@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 46
+  schemaVersion: 47
   planet:
     radius: 6000
     gravity: 22
@@ -163,6 +163,8 @@ MonoBehaviour:
     groundCruiseHeight: 250
     groundFlightSpeed: 600
     groundLifetime: 90
+    groundArcPeakRatio: 0.2
+    groundTurnSpeedDeg: 360
     defaultTargetMode: 0
     salvoIntervalSeconds: 0.5
     groundDirectRange: 300

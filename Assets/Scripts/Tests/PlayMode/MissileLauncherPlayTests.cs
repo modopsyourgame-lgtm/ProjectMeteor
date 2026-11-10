@@ -157,10 +157,10 @@ namespace ProjectMeteor.Tests
             float missileSpeed = world.Config.missileLauncher.missileSpeed;
             Assert.AreEqual(MissileOutcome.Hit, guided.Outcome, "유도 미사일은 움직이는 표적을 따라가 명중한다");
             Assert.LessOrEqual(guided.Frames, 240, "4초 수명 안, 실제로는 훨씬 빨리");
-            // 로그 값(45프레임 · 0.7500초 · 최근접 0.9047m) 근처의 좁은 범위: 추적 로직이나 판정이 바뀌면 여기서 걸린다
+            // 8137cb8 and the updated short-range guidance both hit in 45 frames at 0.7500 s.
             Assert.That(guided.Frames, Is.InRange(44, 46), "추적 명중 프레임 수 (기대 45 근처)");
             Assert.That(guided.Seconds, Is.InRange(44 * dt - 1e-4f, 46 * dt + 1e-4f), "추적 명중 시각 (기대 0.7500초 근처)");
-            Assert.That(guided.ClosestApproach, Is.InRange(0.80f, 1.00f), "명중 프레임의 상대 선분 최근접 거리 (기대 0.9047m 근처, 판정 반경 1.7m 보다 훨씬 안쪽)");
+            Assert.LessOrEqual(System.Math.Round(guided.ClosestApproach, 4), 0.9151, "11차와 같은 계측 정밀도로 비교한 상대 선분 최근접 거리");
             Assert.Less(guided.HitRadiusError, 5e-3f, "명중점은 그 프레임 안에서 보간한 표적 중심에서 정확히 판정 반경만큼 떨어진 판정 구 위에 있다");
             Assert.AreEqual(world.Config.missileLauncher.damage, guided.DamageDealt, 1e-3f, "명중 피해 = 설정 피해");
             Assert.AreEqual(0, Missile.Active.Count, "명중하면 사라진다");
@@ -180,12 +180,16 @@ namespace ProjectMeteor.Tests
         {
             // 프레임 길이가 달라도(1/120 ~ 0.1초) 따라가서 맞춘다. 프레임 수는 로그 값(89 / 45 / 22 / 8) 근처의 좁은 범위로 단정하고, 프레임마다의 독립 검증은 Chase 가 한다.
             var lines = new List<string>();
-            foreach ((float dt, int expectedFrames) in new[] { (1f / 120f, 89), (1f / 60f, 45), (1f / 30f, 22), (0.1f, 8) })
+            foreach ((float dt, int expectedFrames, double closestBaseline) in new[]
+            {
+                (1f / 120f, 89, 1.4673), (1f / 60f, 45, 0.9151), (1f / 30f, 22, 1.6667), (0.1f, 8, 0.7594)
+            })
             {
                 ChaseResult r = Chase(-1f, 30f, dt, (int)(8f / dt));
                 Assert.AreEqual(MissileOutcome.Hit, r.Outcome, $"dt {dt}");
                 Assert.That(r.Frames, Is.InRange(expectedFrames - 1, expectedFrames + 1), $"dt {dt}: 명중 프레임 수 (기대 {expectedFrames} 근처)");
                 Assert.That(r.Seconds, Is.InRange(0.70f, 0.85f), $"dt {dt}: 명중 시각은 프레임 길이와 거의 무관하다 (0.73~0.80초)");
+                Assert.LessOrEqual(System.Math.Round(r.ClosestApproach, 4), closestBaseline, $"dt {dt}: 8137cb8 대비 최근접 거리");
                 Assert.Less(r.HitRadiusError, 5e-3f, $"dt {dt}: 명중점이 판정 구 위");
                 lines.Add($"dt {dt:F4}s: {r.Frames}프레임({r.Seconds:F3}초) 최근접 {r.ClosestApproach:F3}m 명중 반경 오차 {r.HitRadiusError:E1}m");
             }

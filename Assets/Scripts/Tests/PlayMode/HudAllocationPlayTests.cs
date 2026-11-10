@@ -174,10 +174,14 @@ namespace ProjectMeteor.Tests
             // 대조군 2: GetTotalMemory 는 잡는다 - 1KB 배열 200개, 그리고 짧은 문자열 연결 5000번(각 수십 바이트).
             // GetTotalMemory 는 힙 청크(수 KB) 단위로 늘어서 작은 합계(수 KB)는 0 으로 보일 수 있다 - 그래서 대조군도 수백 KB 규모로 잡는다.
             const int stringCount = 5000;
+            var retained = new byte[200][];
+            byte[][] priming = null;
             long arrays = MeasureBytes(1, () =>
             {
-                for (int i = 0; i < 200; i++) keep = new byte[1024];
-            });
+                for (int i = 0; i < retained.Length; i++) retained[i] = new byte[1024];
+            }, prime: false, beforeAttempt: () => priming = PrimeKnownArrayClass(out _, out _));
+            GC.KeepAlive(priming);
+            GC.KeepAlive(retained);
             string text = "";
             int counter = 0;
             long strings = MeasureBytes(stringCount, () => text = "낙하 구역 반경 " + (counter++) + " m");

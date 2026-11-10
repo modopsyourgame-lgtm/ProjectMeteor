@@ -29,6 +29,10 @@ namespace ProjectMeteor
         bool collideWithWorld;
         CelestialBody directGroundBody, routeBody;
         SurfaceFlightPath route;
+        ArcFlight arc;            // 12차 1단계: 발사대 로켓의 지상 호 비행 (핵은 route 를 그대로 쓴다)
+        Vector3 targetVelocity;   // 공중 표적의 속도 추정 (시간 상수 0.05초의 지수 평균, 첫 표본은 그대로): 요격점을 앞서 겨눈다
+        bool velocityKnown;
+        float leadWeight;
         Vector3 coordinate;
         System.Action<Missile> coordinateArrival;
         Vector3 direction = Vector3.forward;
@@ -54,7 +58,7 @@ namespace ProjectMeteor
         public Vector3 Direction => direction;
         public float Speed => speed;
         public float Damage => damage;
-        public bool IsSurfaceFlight => route != null;
+        public bool IsSurfaceFlight => route != null || arc != null;
 
         /// <summary>쏜 뒤 흐른 시간 (초)</summary>
         public float Age { get; private set; }
@@ -96,7 +100,7 @@ namespace ProjectMeteor
             launchOwner = owner;
             collideWithWorld = CombatTargets.Alive(target) && target.Kind != CombatTargetKind.Meteor;
             directGroundBody = TargetSelector.TryGetTroopSurface(target, out CelestialBody body, out _) ? body : null;
-            route = null; routeBody = null; coordinateArrival = null;
+            route = null; routeBody = null; coordinateArrival = null; arc = null; targetVelocity = Vector3.zero; velocityKnown = false;
             direction = launchDirection.sqrMagnitude > 1e-8f ? launchDirection.normalized : transform.forward;
             speed = cfg.missileSpeed;
             turnSpeedDeg = cfg.turnSpeedDeg;
@@ -104,6 +108,13 @@ namespace ProjectMeteor
             damage = cfg.damage;
             hitMargin = cfg.hitMargin;
             lastTargetPosition = CombatTargets.Present(target) ? target.TargetPosition : transform.position;
+            // Close shots spend much of their flight turning out of the launcher. An immediate
+            // lead command can send them past the target on a long frame. Enable prediction
+            // progressively for shots with more time to turn, and keep that weight on approach.
+            float turnDistance = speed * 360f / Mathf.Max(1f, turnSpeedDeg);
+            leadWeight = directGroundBody == null && turnDistance > 0f
+                ? Mathf.Clamp01(Vector3.Distance(lastTargetPosition, transform.position) / turnDistance - 1f)
+                : 0f;
             Outcome = MissileOutcome.Flying;
             transform.rotation = Quaternion.LookRotation(direction);
             if (!Active.Contains(this)) Active.Add(this);
@@ -123,11 +134,15 @@ namespace ProjectMeteor
         {
             speed = Mathf.Max(.1f, cfg.groundFlightSpeed);
             lifetime = Mathf.Max(.1f, cfg.groundLifetime);
-            SetSurfacePath(body, cfg.groundCruiseHeight);
+            // 12차 1단계: 수직 상승 -> 순항 -> 수직 하강(직각 꺾임) 대신 방향이 끊기지 않는 포물선. 핵(BeginCoordinateApproach)은 예전 경로 그대로다
+            routeBody = body; route = null;
+            Transform frame = body.transform;
+            arc = new ArcFlight(frame.InverseTransformPoint(transform.position), frame.InverseTransformDirection(direction), speed, cfg.groundArcPeakRatio, cfg.groundTurnSpeedDeg);
         }
 
         public void BeginCoordinateApproach(CelestialBody body, Vector3 localDirection, float cruiseHeight, System.Action<Missile> arrived)
         {
+            arc = null;
             coordinate = localDirection.normalized * body.Radius;
             coordinateArrival = arrived;
             pointGuidance = null; pointReached = null;
@@ -144,7 +159,7 @@ namespace ProjectMeteor
         public void InitPointFlight(float metersPerSecond, float seconds, System.Func<Missile, Vector3> guidance, System.Func<Missile, bool> reached)
         {
             target = null;
-            directGroundBody = null; route = null; routeBody = null; coordinateArrival = null;
+            directGroundBody = null; route = null; routeBody = null; coordinateArrival = null; arc = null;
             launchOwner = null; collideWithWorld = false;
             speed = Mathf.Max(1, metersPerSecond);
             lifetime = Mathf.Max(.01f, seconds);
@@ -178,6 +193,11 @@ namespace ProjectMeteor
             if (gm != null && gm.State != GameState.Playing) return;
             if (Outcome != MissileOutcome.Flying || !(dt > 0f)) return;
             Steps++;
+            if (arc != null)
+            {
+                StepArc(dt);
+                return;
+            }
             if (route != null)
             {
                 StepSurface(dt);
@@ -197,9 +217,18 @@ namespace ProjectMeteor
             {
                 targetNow = target.TargetPosition;
                 Vector3 toTarget = targetNow - from;
-                if (toTarget.sqrMagnitude > 1e-8f)
+                // 12차 1단계: 표적 속도로 도착 시각만큼 앞선 요격점을 겨눠 옆으로 빠르게 지나가는 표적에서도 급하게 꺾지 않는다
+                Vector3 toAim = toTarget;
+                if (leadWeight > 0f)
                 {
-                    direction = Vector3.RotateTowards(direction, toTarget.normalized, turnSpeedDeg * Mathf.Deg2Rad * dt, 0f);
+                    Vector3 measured = Vector3.ClampMagnitude((targetNow - lastTargetPosition) / dt, speed * 4f);
+                    targetVelocity = velocityKnown ? Vector3.Lerp(targetVelocity, measured, 1f - Mathf.Exp(-dt / .05f)) : measured;
+                    velocityKnown = true;
+                    toAim += targetVelocity * (leadWeight * Mathf.Min(toTarget.magnitude / Mathf.Max(speed, .1f), 3f));
+                }
+                if (toAim.sqrMagnitude > 1e-8f)
+                {
+                    direction = Vector3.RotateTowards(direction, toAim.normalized, turnSpeedDeg * Mathf.Deg2Rad * dt, 0f);
                 }
             }
             Vector3 to = from + direction * (speed * dt);
@@ -255,6 +284,50 @@ namespace ProjectMeteor
         {
             Active.Remove(this);
             Destroy(gameObject);
+        }
+
+        /// <summary>
+        /// 12차 1단계: 지상 표적 호 비행 한 프레임. 천체 로컬 좌표에서 1/120초 이하 하위 스텝으로 <see cref="ArcFlight"/> 를 돌리고(방향 회전율 제한), 표적 반지름 안으로 들어오면 명중이다.
+        /// 표적이 죽었으면 마지막 방향으로 직진한다 (예전과 같다).
+        /// </summary>
+        void StepArc(float dt)
+        {
+            float flightTime = Mathf.Min(dt, Mathf.Max(0, lifetime - Age));
+            if (routeBody == null || !IsTracking)
+            {
+                transform.position += direction * (speed * flightTime);
+                Age += flightTime;
+            }
+            else
+            {
+                Transform frame = routeBody.transform;
+                int sub = Mathf.Max(1, Mathf.CeilToInt(flightTime * 120f));
+                double h = flightTime / (double)sub;
+                float radius = target.HitRadius + hitMargin;
+                bool hit = false; Vector3 hitLocal = default; double used = 0;
+                for (int i = 0; i < sub && !hit; i++)
+                {
+                    Vector3 targetLocal = frame.InverseTransformPoint(target.TargetPosition);
+                    hit = arc.Step(h, targetLocal, radius, out double consumed, out hitLocal);
+                    used += consumed;
+                }
+                Age += (float)used;
+                lastTargetPosition = target.TargetPosition;
+                Vector3 worldPosition = frame.TransformPoint(hit ? hitLocal : arc.LocalPosition);
+                Vector3 worldDirection = frame.TransformDirection(arc.LocalDirection);
+                if (worldDirection.sqrMagnitude > 1e-10f) { direction = worldDirection.normalized; transform.rotation = Quaternion.LookRotation(direction); }
+                transform.position = worldPosition;
+                ClosestApproach = Mathf.Min(ClosestApproach, Vector3.Distance(worldPosition, lastTargetPosition));
+                if (hit)
+                {
+                    // 명중 반지름 안에서 닿은 점을 표적 위치로 옮긴다: 예전 호 비행(지표 경로)처럼 맞은 점 오차가 0 이다 (옮기는 거리는 명중 반지름 이하다)
+                    Outcome = MissileOutcome.Hit; HitPoint = lastTargetPosition; transform.position = HitPoint;
+                    Fx.Spark(HitPoint, frame); CombatAudio.Hit(HitWeapon.Missile, HitPoint); target.TakeDamage(damage);
+                    Finish();
+                    return;
+                }
+            }
+            if (Age >= lifetime - 1e-5f) { Outcome = MissileOutcome.Expired; Finish(); }
         }
 
         void StepSurface(float dt)

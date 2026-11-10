@@ -397,6 +397,8 @@ namespace ProjectMeteor
         [Tooltip("명중 판정 여유 (m): 명중 구 = 운석 반지름 + 이 값. 이동 구간(선분)과 이 구의 최소 거리로 판정해서 저프레임에서도 뚫고 지나가지 않는다")] [Min(0f)] public float hitMargin = 0.5f;
         [Min(0)] public float groundLoftMinDistance = 200f, groundCruiseHeight = 250f;
         [Min(.1f)] public float groundFlightSpeed = 600f, groundLifetime = 90f;
+        [Tooltip("12차 1단계: 지상 표적 호 비행의 정점 높이 = 출발점에서 표적까지 지표를 따라 잰 거리 x 이 값 (가까우면 낮게, 멀면 높게). 위의 groundCruiseHeight 는 12차부터 발사대 로켓이 쓰지 않는다")] [Min(0f)] public float groundArcPeakRatio = .2f;
+        [Tooltip("12차 1단계: 지상 표적 호 비행의 최대 방향 회전 속도 (도/초). 종말 유도에도 같은 상한을 적용한다")] [Min(1f)] public float groundTurnSpeedDeg = 360f;
         public TurretTargetMode defaultTargetMode = TurretTargetMode.Nearest;
         [Tooltip("9차 5단계: 연사 사이 최소 간격 (초, 전력 효율 100% 기준). 발사관이 가득 찬 채 쏘기 시작하면 이 간격으로 발사관 수만큼 연달아 나간 뒤 재장전 시간마다 한 발씩 나간다. 장기 평균 발사 속도(초당 피해 120)는 그대로다")] [Min(0f)] public float salvoIntervalSeconds = .5f;
         [Tooltip("9차 5단계: 레이더 없이 쏠 수 있는 지상 표적까지의 거리 (m, 발사대 바닥에서 지표를 따라 잰 호 길이, 경계 포함). 이 안의 지상 적은 사선이 트이면 레이더 없이 직사하고, 밖은 전력이 들어간 레이더 구역 안일 때만 쏜다")] [Min(0f)] public float groundDirectRange = 300f;

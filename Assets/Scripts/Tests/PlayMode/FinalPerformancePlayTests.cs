@@ -390,10 +390,25 @@ namespace ProjectMeteor.Tests
                 string configName = load ? "부하 세계" : c.BaseName;
                 if (load)
                 {
-                    ResetState(c);
-                    BuildLoadWorld(c);
-                    ResetState(c);
-                    for (int i = 0; i < 3; i++) yield return null;
+                    float previousTimeScale = Time.timeScale;
+                    try
+                    {
+                        // Match the allocation benchmark setup. Settle rendering and detection
+                        // before live combat can consume any of the 60 seeded meteors.
+                        Time.timeScale = 0;
+                        yield return null;
+                        ResetState(c);
+                        BuildLoadWorld(c);
+                        ResetState(c);
+                        double setupTime = c.Gm.PlayTime;
+                        for (int i = 0; i < 3; i++)
+                        {
+                            yield return null;
+                            Assert.Zero(Time.deltaTime);
+                            Assert.AreEqual(setupTime, c.Gm.PlayTime);
+                        }
+                    }
+                    finally { Time.timeScale = previousTimeScale; }
                     ValidateLoadWorld(c);
                 }
 

@@ -52,12 +52,32 @@ namespace ProjectMeteor.Tests
             }
             Assert.AreEqual(MissileOutcome.Hit, missile.Outcome); Assert.AreEqual(700f, target.Health);
             Assert.AreEqual(0, Missile.Active.Count); Assert.IsTrue(crossedQuarter && crossedThreeQuarters);
-            Assert.That(maxAltitude, Is.EqualTo(world.Config.missileLauncher.groundCruiseHeight).Within(.01f));
+            double surfaceDistance = radians * body.Radius;
+            double nominalPeak = world.Config.missileLauncher.groundArcPeakRatio * surfaceDistance;
+            Assert.That(maxAltitude, Is.EqualTo(nominalPeak).Within(.15 * nominalPeak));
             Assert.Less(Vector3.Distance(missile.HitPoint, target.TargetPosition), .005f);
             Assert.Greater(Vector3.Angle(targetStart, target.Mover.LocalDirection), .05f, "actual moving target, not a frozen coordinate");
-            Assert.That(missile.Age, Is.InRange(25f, 45f));
+            // Independently integrate the ideal spherical parabola. The real path starts with
+            // a launch bend and follows a moving target, so allow 5% for those differences.
+            double nominalFlightTime = IdealArcLength(body.Radius, surfaceDistance, nominalPeak) / 600.0;
+            Assert.That(missile.Age, Is.EqualTo(nominalFlightTime).Within(.05 * nominalFlightTime));
             Metric.Log($"[P8GROUND_MISSILE] kind={kind} surface={radians * body.Radius:F3}m dt={dt:R} " +
                        $"flight={missile.Age:F3}s peak={maxAltitude:F3}m error={Vector3.Distance(missile.HitPoint, target.TargetPosition):F6}m HP={target.Health}");
+        }
+
+        static double IdealArcLength(double radius, double surfaceDistance, double peak)
+        {
+            const int samples = 1000;
+            double sum = 0;
+            for (int i = 0; i < samples; i++)
+            {
+                double u = (i + .5) / samples;
+                double h = 4 * peak * u * (1 - u);
+                double horizontal = surfaceDistance * (1 + h / radius);
+                double vertical = 4 * peak * (1 - 2 * u);
+                sum += Math.Sqrt(horizontal * horizontal + vertical * vertical);
+            }
+            return sum / samples;
         }
 
         [TestCase(1f / 60)]
