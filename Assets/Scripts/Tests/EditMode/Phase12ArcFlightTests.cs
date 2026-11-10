@@ -181,8 +181,8 @@ namespace ProjectMeteor.Tests
                 var config = AssetDatabase.LoadAssetAtPath<GameConfig>(path);
                 Assert.AreEqual(46, config.schemaVersion);
                 string originalLauncher = JsonUtility.ToJson(config.missileLauncher);
-                Assert.AreEqual(1, GameConfigMigrations.Apply(config));
-                Assert.AreEqual(47, config.schemaVersion);
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 46, GameConfigMigrations.Apply(config), "46 이후의 모든 단계(47 + 이후 단계)가 적용된다");
+                Assert.AreEqual(GameConfigMigrations.LatestVersion, config.schemaVersion);
                 Assert.AreEqual(.2f, config.missileLauncher.groundArcPeakRatio);
                 Assert.AreEqual(360f, config.missileLauncher.groundTurnSpeedDeg);
                 Assert.AreEqual(312.5f, config.missileLauncher.groundCruiseHeight);

@@ -112,7 +112,7 @@ namespace ProjectMeteor
                 CombatAudio.SetUserVolume(savedVolume);
                 volume = gm.Settings != null && gm.Settings.Preferences != null && Mathf.Approximately(CombatAudio.UserVolume, gm.Settings.Preferences.Effects);
             }
-            Debug.Log("[SMOKE] combataudio system=" + system + " clips=" + clips + " pool=" + pool + " played=" + played + " volume=" + volume);
+            Debug.Log("[SMOKE] combataudio system=" + system + " clips=" + clips + " slots=" + CombatAudioConfig.SoundCount + " pool=" + pool + " played=" + played + " volume=" + volume);
         }
         static void Count(string condition, string stackTrace, LogType type)
         {

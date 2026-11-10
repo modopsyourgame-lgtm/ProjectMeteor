@@ -85,8 +85,20 @@ namespace ProjectMeteor
                         // 재생기가 없는 경우(에디터 도구 등)에만 예전의 2D 소리를 쓴다.
                         // 폭심은 천체 기준 좌표로 기억해 둔다: 소리가 닿기까지 최대 8초 동안 행성과 리스너가 함께 돈다.
                         CombatAudio audio = CombatAudio.Instance;
-                        if (audio != null && audio.Ready) audio.Play(CombatSound.NukeBlast, p.Body != null ? p.Body.TransformPoint(p.Center) : p.Center, c.explosionVolume);
-                        else boom.PlayOneShot(gm.Catalog.nukeExplosion, c.explosionVolume * Mathf.Max(.05f, NukeEffectMath.Attenuation(p.Distance, c)) * CombatAudio.UserVolume);
+                        // 소리-1단계: 폭발음은 두 소리를 겹친다 - 본 소리(NukeExplosion)와 낮은 울림 층(NukeBlastLayer)이 같은 순간 같은 자리에서 난다.
+                        // 층 소리는 본 소리의 카운터(ExplosionSounds · LastSoundAge)를 건드리지 않고 자기 카운터(재생기의 NukeBlastLayer)로만 센다.
+                        float attenuation = c.explosionVolume * Mathf.Max(.05f, NukeEffectMath.Attenuation(p.Distance, c)) * CombatAudio.UserVolume;
+                        if (audio != null && audio.Ready)
+                        {
+                            Vector3 center = p.Body != null ? p.Body.TransformPoint(p.Center) : p.Center;
+                            audio.Play(CombatSound.NukeBlast, center, c.explosionVolume);
+                            audio.Play(CombatSound.NukeBlastLayer, center, c.explosionVolume);
+                        }
+                        else
+                        {
+                            boom.PlayOneShot(gm.Catalog.nukeExplosion, attenuation);
+                            if (gm.Catalog.nukeBlastLayer != null) boom.PlayOneShot(gm.Catalog.nukeBlastLayer, attenuation);
+                        }
                     }
                 }
                 if (p.SoundPlayed && p.Age >= Mathf.Max(c.flashSeconds, c.shakeSeconds)) pulses.RemoveAt(i);

@@ -17,7 +17,7 @@ namespace ProjectMeteor
     [DefaultExecutionOrder(40)]
     public sealed class CombatAudio : MonoBehaviour
     {
-        const int KindCount = 11;
+        const int KindCount = CombatAudioConfig.SoundCount;
         const int CandidateCapacity = 64;
         const int CandidatesPerLoopKind = CandidateCapacity / 3;   // 루프 세 종류(연사 · 빔 · 비행)
 
@@ -45,7 +45,7 @@ namespace ProjectMeteor
 
         GameManager gm;
         CombatAudioConfig cfg;
-        AudioClip[] clips;
+        AudioClip[] clips, altClips;   // altClips: 같은 종류의 둘째 소리 (있으면 재생마다 무작위로 번갈아 쓴다)
         Voice[] oneShots, loops;
         GameObject voiceRoot;
         readonly int[] requested = new int[KindCount], played = new int[KindCount], culledFar = new int[KindCount], cooldown = new int[KindCount],
@@ -74,6 +74,18 @@ namespace ProjectMeteor
             return (noise & 0xFFFFFFu) / 16777216f;
         }
 
+        static uint flatNoise = 2463534243u;
+
+        /// <summary>
+        /// 재생기 밖의 2D 소리(권총 처치음 등)용 음높이: 1 +- amount 비율. 게임 난수(<c>UnityEngine.Random</c>)를 당기지 않는 자체 xorshift32 라서 소리 켬/끔이 같은 시드의 두 세계를 갈라놓지 않는다.
+        /// </summary>
+        public static float JitteredPitch(float amount)
+        {
+            flatNoise ^= flatNoise << 13; flatNoise ^= flatNoise >> 17; flatNoise ^= flatNoise << 5;
+            float unit = (flatNoise & 0xFFFFFFu) / 16777216f;
+            return 1f + Mathf.Clamp(amount, 0f, .5f) * (unit * 2f - 1f);
+        }
+
         public bool Ready => oneShots != null;
         public CombatAudioConfig Config => cfg;
         public int OneShotVoiceCount => oneShots != null ? oneShots.Length : 0;
@@ -88,6 +100,8 @@ namespace ProjectMeteor
         public int NoListener(CombatSound kind) => noListener[(int)kind];
         public int Ignored(CombatSound kind) => ignored[(int)kind];
         public AudioClip ClipOf(CombatSound kind) => clips != null ? clips[(int)kind] : null;
+        /// <summary>종류의 둘째 소리 (없으면 null). 지금은 레이저 명중(LaserHitB)뿐이다.</summary>
+        public AudioClip AltClipOf(CombatSound kind) => altClips != null ? altClips[(int)kind] : null;
         public bool HasListener => listener != null;
 
         /// <summary>시계 (초, 실시간). 설정 메뉴가 열려 timeScale 이 0 이어도 흐른다. 시험은 <see cref="SetClock"/> 으로 직접 고정할 수 있다.</summary>
@@ -122,8 +136,11 @@ namespace ProjectMeteor
             Instance = this;
             PrefabCatalog catalog = manager.Catalog;
             clips = new AudioClip[KindCount];
+            altClips = new AudioClip[KindCount];
             if (catalog != null)
             {
+                clips[(int)CombatSound.NukeBlastLayer] = catalog.nukeBlastLayer; clips[(int)CombatSound.LaserFireStart] = catalog.laserFireStart;
+                altClips[(int)CombatSound.LaserHit] = catalog.laserHitB;
                 clips[(int)CombatSound.TurretBurst] = catalog.turretBurstLoop; clips[(int)CombatSound.BulletHit] = catalog.bulletHit;
                 clips[(int)CombatSound.LaserBeam] = catalog.laserBeamLoop; clips[(int)CombatSound.LaserHit] = catalog.laserHit;
                 clips[(int)CombatSound.MissileLaunch] = catalog.missileLaunch; clips[(int)CombatSound.MissileFlight] = catalog.missileFlightLoop;
@@ -131,7 +148,11 @@ namespace ProjectMeteor
                 clips[(int)CombatSound.EnemyShot] = catalog.enemyShot; clips[(int)CombatSound.BulletWhiz] = catalog.bulletWhiz;
                 clips[(int)CombatSound.NukeBlast] = catalog.nukeExplosion;
             }
-            for (int i = 0; i < clips.Length; i++) if (clips[i] != null && clips[i].loadState == AudioDataLoadState.Unloaded) clips[i].LoadAudioData();   // 첫 재생 때 동기 로드가 걸리지 않게
+            for (int i = 0; i < clips.Length; i++)   // 첫 재생 때 동기 로드가 걸리지 않게
+            {
+                if (clips[i] != null && clips[i].loadState == AudioDataLoadState.Unloaded) clips[i].LoadAudioData();
+                if (altClips[i] != null && altClips[i].loadState == AudioDataLoadState.Unloaded) altClips[i].LoadAudioData();
+            }
             for (int i = 0; i < KindCount; i++) lastVoice[i] = -1;
             voiceRoot = new GameObject("Combat Audio");
             voiceRoot.transform.SetParent(transform, false);
@@ -215,6 +236,9 @@ namespace ProjectMeteor
 
         bool Usable => Switched && gm.State == GameState.Playing;
 
+        /// <summary>핵 폭심의 소리(본 소리 · 낮은 울림 층): 게임 중에 터진 폭발의 소리가 늦게 닿는 것이라 게임이 끝나도 난다</summary>
+        static bool IsNukeSound(CombatSound kind) => kind == CombatSound.NukeBlast || kind == CombatSound.NukeBlastLayer;
+
         /// <summary>
         /// 순간음 요청. 소리가 시작됐으면 true. 거리 · 간격 · 상한 · 중요도로 거르고, 가득 차면 가장 약한 것을 밀어낸다.
         /// 요청 하나는 정확히 한 가지 결과로 끝난다: 시작(Played) · 무시(Ignored: 꺼짐 · 게임 중 아님 · 좌표 이상) · 클립 없음 · 리스너 없음 · 너무 멂 · 간격 · 상한(Dropped).
@@ -224,7 +248,7 @@ namespace ProjectMeteor
         {
             int k = (int)kind;
             requested[k]++;
-            if (!(kind == CombatSound.NukeBlast ? Switched : Usable) || !CombatAudioMath.IsFinite(position)) { ignored[k]++; return false; }
+            if (!(IsNukeSound(kind) ? Switched : Usable) || !CombatAudioMath.IsFinite(position)) { ignored[k]++; return false; }
             CombatSoundConfig sound = cfg.Get(kind);
             AudioClip clip = clips[k];
             if (clip == null) { missingClip[k]++; return false; }
@@ -267,6 +291,8 @@ namespace ProjectMeteor
         {
             AudioSource source = oneShots[slot].Source;
             source.Stop();
+            AudioClip alt = altClips[(int)kind];
+            if (alt != null && NextUnit() < .5f) clip = alt;   // 둘째 소리가 있으면 재생마다 무작위로 번갈아 (게임 난수가 아니라 재생기 안의 난수)
             float pitch = Mathf.Max(.1f, pitchScale) * (1f + sound.pitchJitter * (NextUnit() * 2f - 1f));
             source.clip = clip; source.pitch = pitch; source.volume = Mathf.Clamp01(sound.volume * Mathf.Max(0f, scale) * UserVolume);
             source.minDistance = sound.minDistance; source.maxDistance = sound.maxDistance;
@@ -444,8 +470,10 @@ namespace ProjectMeteor
                 int voice = FindLoopVoice(kind, candOwner[i]);
                 if (voice < 0) voice = FreeLoopVoice();
                 if (voice < 0) continue;   // 풀이 가득: 줄어드는 보이스가 비는 다음 프레임에 붙는다
-                if (!loops[voice].Active || loops[voice].Owner != candOwner[i] || loops[voice].Kind != kind) StartLoop(voice, kind, clip, sound, candOwner[i]);
+                bool started = !loops[voice].Active || loops[voice].Owner != candOwner[i] || loops[voice].Kind != kind;
+                if (started) StartLoop(voice, kind, clip, sound, candOwner[i]);
                 loops[voice].Source.transform.position = candPosition[i];
+                if (started && kind == CombatSound.LaserBeam && !Muted) Play(CombatSound.LaserFireStart, candPosition[i]);   // 소리-1단계: 빔이 켜지는 순간 한 번 (루프가 다시 붙을 때마다가 아니라 새로 시작할 때만)
                 loops[voice].Target = crowd;
             }
         }

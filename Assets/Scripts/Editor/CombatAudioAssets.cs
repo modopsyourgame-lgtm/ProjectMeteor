@@ -29,8 +29,20 @@ namespace ProjectMeteor.EditorTools
                 case CombatSound.PistolShot: return Folder + "/PistolShot.wav";
                 case CombatSound.EnemyShot: return Folder + "/EnemyShot.wav";
                 case CombatSound.BulletWhiz: return Folder + "/BulletWhiz.wav";
+                case CombatSound.NukeBlastLayer: return NukeBlastLayerPath;   // 소리-1단계: 합성하지 않는 외부 파일 (SoundImportPolicy.ChosenFiles)
+                case CombatSound.LaserFireStart: return LaserFireStartPath;
                 default: return null;
             }
+        }
+
+        public const string LaserHitBPath = Folder + "/LaserHitB.wav", NukeBlastLayerPath = Folder + "/NukeBlastLayer.wav", LaserFireStartPath = Folder + "/LaserFireStart.wav";
+
+        /// <summary>합성하지 않고 사용자가 고른 외부 파일(가공본)을 그대로 쓰는 새 슬롯의 클립을 불러 잇는다. 파일이 없으면 null (슬롯이 비면 그 소리는 나지 않는다).</summary>
+        static AudioClip LoadExternal(string path)
+        {
+            if (!File.Exists(path)) { Debug.LogWarning("[CombatAudioAssets] 소리 파일이 없다: " + path); return null; }
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            return AssetDatabase.LoadAssetAtPath<AudioClip>(path);
         }
 
         /// <summary>루프 클립인가 (처음과 끝이 이어지도록 합성한다)</summary>
@@ -56,6 +68,19 @@ namespace ProjectMeteor.EditorTools
             catalog.pistolShot = BuildClip(CombatSound.PistolShot, config);
             catalog.enemyShot = BuildClip(CombatSound.EnemyShot, config);
             catalog.bulletWhiz = BuildClip(CombatSound.BulletWhiz, config);
+            // 소리-1단계: 사용자가 고른 외부 소리로 바꾼 슬롯의 임포트 정책(모노 강제 · 짧은 소리 풀어서 / 긴 소리 압축)을 파일마다 한 번 적용하고,
+            // 다시 가져오면서 바뀐 클립 참조를 새로 잇는다 (기존 자리 + 새 자리)
+            SoundImportPolicy.ApplyAll();
+            catalog.laserBeamLoop = AssetDatabase.LoadAssetAtPath<AudioClip>(PathOf(CombatSound.LaserBeam));
+            catalog.laserHit = AssetDatabase.LoadAssetAtPath<AudioClip>(PathOf(CombatSound.LaserHit));
+            catalog.missileFlightLoop = AssetDatabase.LoadAssetAtPath<AudioClip>(PathOf(CombatSound.MissileFlight));
+            catalog.bulletWhiz = AssetDatabase.LoadAssetAtPath<AudioClip>(PathOf(CombatSound.BulletWhiz));
+            catalog.nukeSiren = AssetDatabase.LoadAssetAtPath<AudioClip>(NukeAudioAssets.SirenPath);
+            catalog.nukeExplosion = AssetDatabase.LoadAssetAtPath<AudioClip>(NukeAudioAssets.BoomPath);
+            catalog.pistolKill = AssetDatabase.LoadAssetAtPath<AudioClip>(ShotAudioAssets.KillPath);
+            catalog.laserHitB = LoadExternal(LaserHitBPath);
+            catalog.nukeBlastLayer = LoadExternal(NukeBlastLayerPath);
+            catalog.laserFireStart = LoadExternal(LaserFireStartPath);
             EditorUtility.SetDirty(catalog);
         }
 

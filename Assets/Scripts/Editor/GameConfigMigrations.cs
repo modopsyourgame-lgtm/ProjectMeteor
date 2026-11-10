@@ -351,6 +351,11 @@ namespace ProjectMeteor.EditorTools
                 // 새 필드(groundArcPeakRatio · groundTurnSpeedDeg)는 필드 초기값이 채운다: 옛 설정에는 이 필드가 없었으므로 사용자가 고친 값이 있을 수 없다
                 if (c.missileLauncher == null) c.missileLauncher = new MissileLauncherConfig();
             }),
+            new Step(48, "소리-1단계: 전투 소리 종류 2개 추가(핵 폭심 낮은 울림 층 · 레이저 발사 시작) - 모자란 칸만 코드 기본값으로 채우고 사용자 값은 보존", c =>
+            {
+                if (c.combatAudio == null) c.combatAudio = new CombatAudioConfig();
+                c.combatAudio.FillMissingSounds();
+            }),
         };
 
         static bool SameValues<T>(T[] actual, T[] expected)

@@ -185,7 +185,7 @@ namespace ProjectMeteor.Tests
             Assert.AreEqual(1, audio.Played(CombatSound.LaserHit), kind + ": 첫 틱에 지직 한 번 (스파크 간격이 0 에서 시작)");
             AudioSource voice = audio.LastOneShot(CombatSound.LaserHit);
             Assert.AreEqual(0f, Vector3.Distance(target.TargetPosition, voice.transform.position), .01f, "빔 끝(맞은 자리)에서 난다");
-            Assert.AreSame(world.Catalog.laserHit, voice.clip);
+            Assert.IsTrue(voice.clip == world.Catalog.laserHit || voice.clip == world.Catalog.laserHitB, "소리-1단계: 레이저 명중은 두 소리(LaserHit · LaserHitB) 중 하나가 무작위로 난다");
             // 스파크 간격(0.1초) 안의 틱에서는 더 나지 않고, 간격이 지나면 다시 난다
             laser.Tick(.04f); laser.Tick(.04f);
             Assert.AreEqual(1, audio.Played(CombatSound.LaserHit), "0.08초: 아직 간격 안");

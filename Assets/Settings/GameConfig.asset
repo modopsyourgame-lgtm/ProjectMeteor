@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 47
+  schemaVersion: 48
   planet:
     radius: 6000
     gravity: 22
@@ -505,6 +505,20 @@ MonoBehaviour:
       maxVoices: 2
       minIntervalSeconds: 0
       pitchJitter: 0
+    - label: "\uD575 \uD3ED\uC2EC \uB0AE\uC740 \uC6B8\uB9BC \uCE35"
+      volume: 1
+      minDistance: 300
+      maxDistance: 3200
+      maxVoices: 2
+      minIntervalSeconds: 0
+      pitchJitter: 0
+    - label: "\uB808\uC774\uC800 \uBC1C\uC0AC \uC2DC\uC791"
+      volume: 0.35
+      minDistance: 5
+      maxDistance: 350
+      maxVoices: 2
+      minIntervalSeconds: 0.3
+      pitchJitter: 0.03
   transmission:
     maxDistance: 15000
     antennaHeight: 6

@@ -37,6 +37,10 @@ namespace ProjectMeteor
         [Tooltip("권총 발사 (Assets/Audio/PistolShot.wav)")] public AudioClip pistolShot;
         [Tooltip("적(로봇 · 드론) 사격 (Assets/Audio/EnemyShot.wav)")] public AudioClip enemyShot;
         [Tooltip("스쳐 가는 탄 (Assets/Audio/BulletWhiz.wav)")] public AudioClip bulletWhiz;
+        // 소리-1단계: 사용자가 고른 외부 효과음(C:\Unity\SoundPick -> 가공본)을 잇는 슬롯. 같은 경로에 같은 이름으로 덮어쓰면 그 파일이 쓰인다.
+        [Tooltip("레이저 명중 둘째 소리 (Assets/Audio/LaserHitB.wav). 명중마다 LaserHit 과 무작위로 번갈아 난다")] public AudioClip laserHitB;
+        [Tooltip("핵 폭심의 낮은 울림 층 (Assets/Audio/NukeBlastLayer.wav). NukeExplosion 과 같은 순간 같은 자리에서 겹쳐 난다")] public AudioClip nukeBlastLayer;
+        [Tooltip("레이저 발사 시작 (Assets/Audio/LaserFireStart.wav). 레이저 빔 루프가 시작될 때 한 번")] public AudioClip laserFireStart;
         public Material nukeCloudMaterial;
         [Tooltip("2차 5단계 레이더. 건물마다 프리팹을 분리해 둔다 (임시 기본 도형 조합 + 연두/황록 발광)")]
         public GameObject radarPrefab;

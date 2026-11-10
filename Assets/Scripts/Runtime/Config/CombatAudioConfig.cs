@@ -16,7 +16,9 @@ namespace ProjectMeteor
         PistolShot = 7,
         EnemyShot = 8,
         BulletWhiz = 9,       // 스쳐 가는 탄
-        NukeBlast = 10        // 핵 폭심 (기존 NukeExplosion 클립을 3D 로)
+        NukeBlast = 10,       // 핵 폭심 (기존 NukeExplosion 클립을 3D 로)
+        NukeBlastLayer = 11,  // 핵 폭심의 낮은 울림 층 (소리-1단계: 폭심 소리와 같은 순간 같은 자리에서 겹쳐 난다)
+        LaserFireStart = 12   // 레이저 빔 루프가 시작될 때 한 번 (소리-1단계)
     }
 
     /// <summary>소리 한 종류의 재생 설정 (9차 4단계). 거리는 m, 간격은 실시간 초.</summary>
@@ -49,7 +51,7 @@ namespace ProjectMeteor
     public class CombatAudioConfig
     {
         /// <summary><see cref="sounds"/> 의 칸 수 (= <see cref="CombatSound"/> 값의 수)</summary>
-        public const int SoundCount = 11;
+        public const int SoundCount = 13;
 
         [Tooltip("전투 소리 전체 켜기. 끄면 어떤 요청도 소리를 만들지 않는다")] public bool enabled = true;
         [Tooltip("순간음 보이스 수 (동시에 울릴 수 있는 짧은 소리의 합). 풀은 시작할 때 한 번 만든다")] [Min(1)] public int oneShotVoices = 14;
@@ -61,7 +63,7 @@ namespace ProjectMeteor
         [Tooltip("활성 AudioListener 를 다시 찾는 간격 (실시간 초)")] [Min(.1f)] public float listenerRefreshSeconds = 1f;
         [Tooltip("핵 사일로 발사음: 미사일 발사음을 이 음높이 배율로 쓴다")] [Range(.1f, 2f)] public float siloLaunchPitch = .6f;
         [Tooltip("합성 표본율 (Hz)")] [Min(8000)] public int sampleRate = 22050;
-        [Tooltip("종류별 설정. 칸 번호 = CombatSound 값 (0 포탑 연사, 1 총알 명중, 2 레이저 빔, 3 레이저 명중, 4 미사일 발사, 5 미사일 비행, 6 미사일 폭발, 7 권총 발사, 8 적 사격, 9 스침, 10 핵 폭심)")]
+        [Tooltip("종류별 설정. 칸 번호 = CombatSound 값 (0 포탑 연사, 1 총알 명중, 2 레이저 빔, 3 레이저 명중, 4 미사일 발사, 5 미사일 비행, 6 미사일 폭발, 7 권총 발사, 8 적 사격, 9 스침, 10 핵 폭심, 11 핵 폭심 낮은 울림 층, 12 레이저 발사 시작)")]
         public CombatSoundConfig[] sounds = CreateDefaultSounds();
 
         /// <summary>코드 기본값 (칸 번호 = <see cref="CombatSound"/>). 마이그레이션 · 새 설정이 쓴다.</summary>
@@ -79,6 +81,10 @@ namespace ProjectMeteor
             new CombatSoundConfig("스쳐 가는 탄", .55f, 2f, 12f, 2, .12f),
             // 핵 폭심: 음량은 기존 nukeFx.explosionVolume(.8)이 곱해진다. 가까운 곳(300m 안)은 최대, 멀수록 min/거리 로 줄고 3,200m 밖은 소리를 만들지 않는다.
             new CombatSoundConfig("핵 폭심", 1f, 300f, 3200f, 2, 0f, 0f),
+            // 소리-1단계: 폭심 소리와 같은 설정(음량 1 x 기존 explosionVolume .8, 반경 · 동시 상한 2)으로 겹친다. 두 소리의 크기 균형은 가공 단계에서 이미 맞췄다.
+            new CombatSoundConfig("핵 폭심 낮은 울림 층", 1f, 300f, 3200f, 2, 0f, 0f),
+            // 레이저가 켜지는 순간 한 번: 빔 루프와 같은 반경, 같은 순간 여럿이 켜져도 둘까지만, 연달아 켜져도 .3초에 한 번
+            new CombatSoundConfig("레이저 발사 시작", .35f, 5f, 350f, 2, .3f, .03f),
         };
 
         /// <summary>종류의 설정 (없거나 칸이 모자라면 코드 기본값)</summary>

@@ -40,6 +40,9 @@ MonoBehaviour:
   pistolShot: {fileID: 8300000, guid: f5fdcea50a08fa244b74fc22c1627989, type: 3}
   enemyShot: {fileID: 8300000, guid: 6bad70548bfbf9c4fb7e523613f12565, type: 3}
   bulletWhiz: {fileID: 8300000, guid: 2646691f93de911458fa4dc2b1456b7e, type: 3}
+  laserHitB: {fileID: 8300000, guid: 1472920194fea41478070b9dde7dadc3, type: 3}
+  nukeBlastLayer: {fileID: 8300000, guid: 8fbb5ebc22c94794eadbc880928ccd4c, type: 3}
+  laserFireStart: {fileID: 8300000, guid: e629c2cfb0af4e246a06657a6630bf9b, type: 3}
   nukeCloudMaterial: {fileID: 2100000, guid: 04c715c3c8923e84ba7ce3a22afd1e18, type: 2}
   radarPrefab: {fileID: 8511871117679454932, guid: a09fa1bbb7b47be42bfd1b8aec1ec772, type: 3}
   impactMarkerPrefab: {fileID: 3888625314277765662, guid: c14d0becbf280c54bbb69e64fd7c674e, type: 3}

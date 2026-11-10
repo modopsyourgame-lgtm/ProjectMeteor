@@ -92,6 +92,7 @@ namespace ProjectMeteor
                     feedbackAudio.spatialBlend = 0f;
                 }
                 feedbackAudio.clip = clip;
+                feedbackAudio.pitch = killed ? CombatAudio.JitteredPitch(.05f) : 1f;   // 소리-1단계: 연달아 잡는 처치음이 같은 음으로 겹치지 않게 +-5% (명중음은 그대로)
                 feedbackAudio.volume = Mathf.Clamp01(feedback.soundVolume) * CombatAudio.UserVolume;   // 9차 4단계: 사용자 효과음 음량
                 feedbackAudio.Play();
             }

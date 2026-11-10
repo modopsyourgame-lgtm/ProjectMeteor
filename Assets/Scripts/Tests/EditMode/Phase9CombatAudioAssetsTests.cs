@@ -281,7 +281,10 @@ namespace ProjectMeteor.Tests
             CollectionAssert.Contains(dependencies, AssetDatabase.GetAssetPath(catalog.nukeExplosion));
         }
 
-        [TestCaseSource(nameof(AllKinds))]
+        /// <summary>합성한 파일 그대로인 종류 (소리-1단계에서 사용자가 고른 외부 소리로 바꾼 자리는 제외: 그 파일은 <see cref="SoundImportPolicy"/> 를 따르고 SoundSlotFilesTests 가 확인한다)</summary>
+        static IEnumerable<CombatSound> SynthesizedFileKinds { get { foreach (CombatSound k in AllKinds) if (System.Array.IndexOf(SoundImportPolicy.ChosenFiles, CombatAudioAssets.PathOf(k)) < 0) yield return k; } }
+
+        [TestCaseSource(nameof(SynthesizedFileKinds))]
         public void TheBuiltFiles_AreImportedAsUncompressedPcm_DecompressedOnLoad_AndPreloaded(CombatSound kind)
         {
             string path = CombatAudioAssets.PathOf(kind);
