@@ -88,3 +88,24 @@
 | 출시·개발 플레이어 스모크 | 각각 통과 · 70.1초 및 70.5초, 오류·예외 0 |
 
 에셋 빌드 및 스모크가 바꾼 파일을 대조해 동등한 자동 직렬화 변경을 되돌렸다. 스키마 50의 의도한 지도 설정만 에셋 변경에 포함했다. [EditMode XML](../TestResults/codex_p12s2_smoke_fix_edit_results.xml) · [PlayMode XML](../TestResults/codex_p12s2_final_play_results.xml) · [출시 스모크](../TestResults/smoke/codex_p12s2_smoke_fix_release/report.txt) · [개발 스모크](../TestResults/smoke/codex_p12s2_smoke_fix_dev/report.txt)
+
+## 3단계 · 레이더 운석 경보
+
+전력이 공급된 레이더가 예상 착탄 지점의 지표 구역과 현재 운석 고도를 덮으면 경보를 표시한다. 기존 탐지 계산의 전력 비례 탐지 고도와 합산 방식을 사용한다. 화면 안의 실제 운석 위치는 빨간 삼각형, 화면 밖 운석은 가장자리 방향 화살표로 표시한다. 나침반과 M 지도는 예상 착탄 위치에 빨간 마름모를 그린다. 각 표시에는 관측자와 운석 사이의 직선거리 및 게임 시간으로 잰 착탄까지의 초를 적는다. 일반 탐지의 기존 황색 표시는 기본 탐지 조건에 따라 계속 표시한다.
+
+세 화면은 같은 레이더 판정을 참조한다. 경보 표시가 처음 켜진 프레임에 해당 운석의 `CombatAudio.MeteorWarning()`을 한 번 요청한다. 탐지 구역 이탈, 레이더 전력 상실, 격추, 착탄 뒤에는 빨간 경보가 사라진다. 같은 운석의 재진입이나 전력 복구, 지도 열기는 경보음을 다시 요청하지 않는다. 현재 경보음 설정은 최소 간격 1초와 동시 재생 1개다. [경보음 파일](../Assets/Audio/MeteorWarning.wav)
+
+집중 시험 61/61에서 1,200m·27초 표시가 화면, 나침반, 지도에 일치하는지 확인했다. 운석 세 개의 경보 요청 중 하나가 재생되고 하나는 최소 간격, 하나는 동시 재생 상한으로 제한됐다. [화면 안](../TestResults/shots_p12s3/p12s3_meteor_warning_world.png) · [화면 밖](../TestResults/shots_p12s3/p12s3_meteor_warning_edge.png) · [지도](../TestResults/shots_p12s3/p12s3_meteor_warning_map.png)
+
+첫 전체 PlayMode를 건물 50개·운석 100개 부하 시험에서 중단했다. 운석 경보 사각형을 일반 HUD 패널 후보에 함께 넣었더니 화면 배치 후보가 경보 수에 따라 급증했고, 레이더가 탐지한 70개를 표시할 때 한 회차 평균이 925.766ms였다. 패널 회피는 기존 배치기를 쓰고, 경보끼리는 한정된 인접 행에서 간격을 찾도록 분리했다. 인접 행이 모두 차면 경보 표시를 유지한다. 같은 지점에 겹치는 두 경보가 서로 다른 사각형에 놓이는 검사를 추가했다. [첫 부하 로그](../TestResults/codex_p12s3_final_play.log)
+
+수정 후 집중 PlayMode 78/78을 통과했다. 위와 같은 대조 모드 첫 회차는 15.726ms였다. 전력망 캐시를 사용하는 일반 모드 3회 평균은 15.761ms, 프레임당 할당은 18,005B였다. 2단계 같은 부하의 6.484ms·466B와 비교하면 70개 경보를 표시하는 스트레스 상황의 추가 비용이 남는다. [수정 후 부하 로그](../TestResults/codex_p12s3_r1_focus_play.log)
+
+| 검증 | 결과 |
+|---|---|
+| Unity 6000.3.14f1 컴파일·에셋 빌드 | 오류 0, 경고 0, 빌드 통과 |
+| 전체 EditMode | **1,297/1,297** · 출시 및 개발 플레이어 스크립트 컴파일 포함 |
+| 전체 PlayMode | **1,675/1,675** |
+| 출시·개발 플레이어 스모크 | 각각 통과 · 70.2초 및 70.1초, 오류·예외 0 |
+
+기존 `GameConfig`의 레이더·전투 소리 설정을 사용했다. 빌드 후 참조가 동등한 자동 직렬화 변경을 되돌렸다. [EditMode XML](../TestResults/codex_p12s3_r1_edit_results.xml) · [PlayMode XML](../TestResults/codex_p12s3_r1_play_results.xml) · [출시 스모크](../TestResults/smoke/codex_p12s3_r1_release/report.txt) · [개발 스모크](../TestResults/smoke/codex_p12s3_r1_dev/report.txt)

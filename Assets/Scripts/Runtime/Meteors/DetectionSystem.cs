@@ -145,6 +145,24 @@ namespace ProjectMeteor
             return meteor.DetectedCache;
         }
 
+        /// <summary>기본 고도 탐지와 별도로, 작동 중인 레이더가 예상 낙하 구역과 고도를 모두 덮는지 판정한다.</summary>
+        public bool IsRadarWarning(Meteor meteor)
+            => meteor != null && meteor.IsPresent && IsDetected(meteor) && meteor.RadarWarningCache;
+
+        internal int CopyRadarWarnings(List<Meteor> into)
+        {
+            into.Clear();
+            Prepare();
+            if (radars.Count == 0) return 0;
+            List<Meteor> active = Meteor.Active;
+            for (int i = 0; i < active.Count; i++)
+            {
+                Meteor meteor = active[i];
+                if (IsRadarWarning(meteor)) into.Add(meteor);
+            }
+            return into.Count;
+        }
+
         /// <summary>운석의 예상 낙하 지점에서의 탐지 고도 (m, 지표 위)</summary>
         public float DetectionAltitudeFor(Meteor meteor)
         {
@@ -265,7 +283,7 @@ namespace ProjectMeteor
         public double DetectionAltitudeAt(Vector3 location)
         {
             Prepare();
-            return DetectionAltitudeUnit(Normalize(location));
+            return DetectionAltitudeUnit(Normalize(location), out _);
         }
 
         /// <summary>location 을 담당 구역에 두는 레이더 수 (전력 효율과 무관)</summary>
@@ -382,14 +400,17 @@ namespace ProjectMeteor
             }
         }
 
-        double DetectionAltitudeUnit(Vector3d u)
+        double DetectionAltitudeUnit(Vector3d u, out bool poweredCoverage)
         {
             double sum = 0.0;
             double bonus = cfg.radar.altitudeBonus;
+            poweredCoverage = false;
             for (int i = 0; i < radars.Count; i++)
             {
                 RadarSnapshot r = radars[i];
-                if (DetectionMath.InZoneByDot(u.X * r.X + u.Y * r.Y + u.Z * r.Z, cosZone)) sum += bonus * Mathf.Clamp01(r.Efficiency);
+                if (!DetectionMath.InZoneByDot(u.X * r.X + u.Y * r.Y + u.Z * r.Z, cosZone)) continue;
+                sum += bonus * Mathf.Clamp01(r.Efficiency);
+                poweredCoverage |= r.Efficiency > 0f;
             }
             return DetectionMath.Cap(cfg.detection.baseAltitude, cfg.detection.maxAltitude, sum);
         }
@@ -400,12 +421,14 @@ namespace ProjectMeteor
             if (gm.Planet == null)
             {
                 meteor.DetectedCache = true;
+                meteor.RadarWarningCache = false;
                 meteor.DetectionAltitudeCache = float.PositiveInfinity;
                 meteor.DetectionEpoch = epoch;
                 return;
             }
-            double detectionAltitude = DetectionAltitudeUnit(Normalize(meteor.ImpactLocalDirection));
+            double detectionAltitude = DetectionAltitudeUnit(Normalize(meteor.ImpactLocalDirection), out bool poweredCoverage);
             meteor.DetectedCache = DetectionMath.IsDetected(meteor.AltitudeMeters, detectionAltitude);
+            meteor.RadarWarningCache = poweredCoverage;
             meteor.DetectionAltitudeCache = (float)detectionAltitude;
             meteor.DetectionEpoch = epoch;
         }

@@ -150,6 +150,8 @@ namespace ProjectMeteor
             public RectTransform Root;
             public RectTransform Leader;
             public Text Label;
+            public Image Diamond, LeaderImage;
+            public Text EdgeArrow;
             public Meteor Meteor;
             public InvasionShip Ship;
             public bool Shown;
@@ -157,12 +159,15 @@ namespace ProjectMeteor
             public Rect DisplayBounds;
             public int LastAltitude = int.MinValue;
             public int LastSeconds = int.MinValue;
+            public bool RadarWarning;
         }
 
         static readonly Color MarkerColor = new Color(1f, 0.82f, 0.30f, 0.95f);
+        internal static readonly Color MeteorWarningColor = new Color(1f, .14f, .20f, 1f);
         const float MarkerRootSize = 14f, MarkerDiamondSize = 11f;
         const float MarkerLabelX = 16f, MarkerLabelY = -5f, MarkerLabelWidth = 240f, MarkerLabelHeight = 24f, MarkerOutline = 1.2f;
         static readonly Rect MarkerLocalBounds = MakeMarkerBounds();
+        static readonly Rect ArrowLocalBounds = Rect.MinMaxRect(-15f, -15f, MarkerLocalBounds.xMax, 15f);
         RectTransform markerRoot;
         readonly List<MeteorMarker> meteorMarkers = new List<MeteorMarker>();
         readonly List<MeteorMarker> shipMarkers = new List<MeteorMarker>();
@@ -178,11 +183,13 @@ namespace ProjectMeteor
         public Rect InvasionMarkerBounds(int index) => shipMarkers[index].DisplayBounds;
         public Vector2 InvasionMarkerProjectedViewport(int index) => shipMarkers[index].ProjectedViewport;
         readonly List<Meteor> markerScratch = new List<Meteor>();
+        readonly List<Meteor> radarWarningScratch = new List<Meteor>();
         readonly List<RectTransform> markerPanels = new List<RectTransform>();
         RectTransform inventoryHotbarPanel, inventoryStoragePanel;
         bool inventoryLayoutOpen;
         ResourceCost debrisPromptResources = new ResourceCost(-1, -1);
         readonly List<Rect> markerPanelRects = new List<Rect>();
+        readonly List<Rect> radarMarkerRects = new List<Rect>();
         readonly Vector3[] markerCorners = new Vector3[4];
         readonly HudMarkerLayout markerLayout = new HudMarkerLayout();
 
@@ -197,10 +204,10 @@ namespace ProjectMeteor
                 Mathf.Max(halfDiamond, labelTop + MarkerLabelHeight) + MarkerOutline);
         }
 
-        /// <summary>이번 프레임에 마커를 배정한 탐지 운석 수 (탐지 운석 수와 같다. 최대 개수 <c>detection.hudMarkerMax</c> 까지, 넘으면 낙하가 임박한 순)</summary>
+        /// <summary>이번 프레임에 마커를 배정한 탐지 운석 수. 일반 탐지는 <c>detection.hudMarkerMax</c>까지이고 레이더 경보는 상한 밖에도 표시한다.</summary>
         public int DetectionMarkerCount { get; private set; }
 
-        /// <summary>그중 화면 안에 보이는 마커 수 (카메라 앞이고 화면 안. 화면 밖 운석은 마커를 생략한다 - 화면 가장자리 표시는 하지 않는다)</summary>
+        /// <summary>그중 화면에 보이는 마커 수. 화면 밖 레이더 경보 화살표를 포함한다.</summary>
         public int VisibleDetectionMarkerCount { get; private set; }
 
         /// <summary>마커 i (0 ~ DetectionMarkerCount-1)가 가리키는 운석</summary>
@@ -1096,6 +1103,18 @@ namespace ProjectMeteor
             return Mathf.Max(0, Mathf.RoundToInt(altitudeMeters)).ToString(Inv) + "m · " + seconds;
         }
 
+        internal static int MeteorWarningSeconds(Meteor meteor)
+        {
+            float seconds = meteor.SecondsToImpact;
+            return float.IsInfinity(seconds) || float.IsNaN(seconds) ? -1 : Mathf.CeilToInt(seconds);
+        }
+
+        internal static int MeteorWarningDistance(Meteor meteor, DVec3 observer)
+            => Mathf.RoundToInt((float)(DVec3.From(meteor.TargetPosition) - observer).Length);
+
+        internal static string MeteorWarningLabel(int meters, int seconds)
+            => "운석 " + DetectedMeteorLabel(meters, seconds < 0 ? float.PositiveInfinity : seconds);
+
         // ── 탐지된 운석 마커 ────────────────────────────────────
 
         MeteorMarker AcquireMarker(int index)
@@ -1116,32 +1135,60 @@ namespace ProjectMeteor
                 var outline = label.gameObject.AddComponent<Outline>();
                 outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
                 outline.effectDistance = new Vector2(MarkerOutline, -MarkerOutline);
+                Text arrow = ship ? null : UiKit.Label(r, "EdgeArrow", 20, TextAnchor.MiddleCenter, MeteorWarningColor, 0, 0, 20, 20);
+                if (arrow != null)
+                {
+                    arrow.text = "▲";
+                    arrow.rectTransform.anchorMin = arrow.rectTransform.anchorMax = arrow.rectTransform.pivot = Vector2.one * .5f;
+                    arrow.rectTransform.anchoredPosition = Vector2.zero;
+                    arrow.enabled = false;
+                }
                 r.gameObject.SetActive(false);
-                items.Add(new MeteorMarker { Root = r, Leader = leader, Label = label });
+                items.Add(new MeteorMarker { Root = r, Leader = leader, Label = label, Diamond = diamond.GetComponent<Image>(),
+                    LeaderImage = leader.GetComponent<Image>(), EdgeArrow = arrow });
             }
             return items[index];
         }
 
         /// <summary>
         /// 탐지된 운석마다 마커를 놓는다. HUD 패널에 가리면 패널 밖으로 옮기고 실제 투영점까지 연결선을 그린다.
-        /// 카메라 앞이고 화면 안일 때만 보이며 화면 밖 운석은 생략한다.
-        /// 마커 수 = 탐지 운석 수(최대 hudMarkerMax). 라벨은 정수로 반올림한 값이 바뀔 때만 다시 만든다.
+        /// 일반 탐지는 화면 안에만, 전원이 공급된 레이더 경보는 화면 밖에서도 가장자리 화살표로 보인다.
+        /// 기존 탐지 마커의 착탄 순서를 유지하고 상한 밖의 레이더 경보를 추가한다.
         /// </summary>
         void RefreshDetectionMarkers()
         {
             int tracked = 0, visible = 0;
+            radarMarkerRects.Clear();
             DetectionSystem detection = gm.Detection;
             Camera cam = gm.MainCamera;
             if (detection != null && markerRoot != null)
             {
                 detection.CopySoonest(markerScratch, gm.Config.detection.hudMarkerMax);
+                detection.CopyRadarWarnings(radarWarningScratch);
+                for (int i = 0; i < radarWarningScratch.Count; i++)
+                {
+                    Meteor meteor = radarWarningScratch[i];
+                    if (!markerScratch.Contains(meteor)) markerScratch.Add(meteor);
+                }
                 RectTransform canvasRoot = (RectTransform)canvas.transform;
                 Vector2 canvasSize = canvasRoot.rect.size;
+                DVec3 observerPosition = default;
+                if (radarWarningScratch.Count > 0)
+                    observerPosition = gm.TryGetMapObserver(out MapObserver observer) ? observer.Position
+                        : cam != null ? DVec3.From(cam.transform.position) : default;
                 if (markerScratch.Count > 0) ReadMarkerPanels(canvasRoot);
                 for (int i = 0; i < markerScratch.Count; i++)
                 {
-                    MeteorMarker marker = AcquireMarker(i);
                     Meteor m = markerScratch[i];
+                    if (!m.IsPresent || !m.IsDetected) continue;
+                    MeteorMarker marker = AcquireMarker(tracked);
+                    bool radarWarning = detection.IsRadarWarning(m);
+                    if (marker.RadarWarning != radarWarning)
+                    {
+                        marker.RadarWarning = radarWarning;
+                        marker.LastAltitude = marker.LastSeconds = int.MinValue;
+                        marker.Label.color = marker.Diamond.color = marker.LeaderImage.color = radarWarning ? MeteorWarningColor : MarkerColor;
+                    }
                     marker.Meteor = m;
                     tracked++;
 
@@ -1149,17 +1196,38 @@ namespace ProjectMeteor
                     if (cam != null)
                     {
                         Vector3 vp = cam.WorldToViewportPoint(m.TargetPosition);
-                        shown = vp.z > 0f && vp.x >= 0f && vp.x <= 1f && vp.y >= 0f && vp.y <= 1f;
+                        bool onScreen = vp.z > 0f && vp.x >= 0f && vp.x <= 1f && vp.y >= 0f && vp.y <= 1f;
+                        shown = onScreen || radarWarning;
                         if (shown)
                         {
                             marker.ProjectedViewport = new Vector2(vp.x, vp.y);
-                            Vector2 source = new Vector2(vp.x * canvasSize.x, (1f - vp.y) * canvasSize.y);
-                            Vector2 displayed = markerLayout.Place(source, MarkerLocalBounds, canvasSize, markerPanelRects, gm.Config.hud.markerAvoidancePadding);
-                            marker.DisplayBounds = HudMarkerLayout.BoundsAt(displayed, MarkerLocalBounds);
+                            Vector2 point = marker.ProjectedViewport;
+                            bool arrow = !onScreen && radarWarning;
+                            marker.EdgeArrow.enabled = radarWarning;
+                            marker.Diamond.enabled = !radarWarning;
+                            if (radarWarning) marker.EdgeArrow.text = arrow ? "▲" : "▼";
+                            if (arrow)
+                            {
+                                Vector2 direction = point - Vector2.one * .5f;
+                                if (vp.z <= 0f) direction = -direction;
+                                if (!CompassMath.Finite(direction.x) || !CompassMath.Finite(direction.y) || direction.sqrMagnitude < 1e-10f)
+                                    direction = Vector2.down;
+                                point = Vector2.one * .5f + direction * (.5f / Mathf.Max(Mathf.Abs(direction.x), Mathf.Abs(direction.y)));
+                                marker.EdgeArrow.rectTransform.localRotation = Quaternion.Euler(0f, 0f,
+                                    Mathf.Atan2(direction.y * canvasSize.y, direction.x * canvasSize.x) * Mathf.Rad2Deg - 90f);
+                            }
+                            else if (radarWarning) marker.EdgeArrow.rectTransform.localRotation = Quaternion.identity;
+                            Vector2 source = new Vector2(point.x * canvasSize.x, (1f - point.y) * canvasSize.y);
+                            Rect localBounds = radarWarning ? ArrowLocalBounds : MarkerLocalBounds;
+                            float padding = gm.Config.hud.markerAvoidancePadding;
+                            Vector2 displayed = markerLayout.Place(source, localBounds, canvasSize, markerPanelRects, padding);
+                            if (radarWarning) displayed = SeparateRadarMarkers(displayed, localBounds, canvasSize, padding);
+                            marker.DisplayBounds = HudMarkerLayout.BoundsAt(displayed, localBounds);
+                            if (radarWarning) radarMarkerRects.Add(marker.DisplayBounds);
                             marker.Root.anchorMin = marker.Root.anchorMax = new Vector2(displayed.x / canvasSize.x, 1f - displayed.y / canvasSize.y);
                             marker.Root.anchoredPosition = Vector2.zero;
                             Vector2 delta = new Vector2(source.x - displayed.x, displayed.y - source.y);
-                            bool leaderShown = delta.sqrMagnitude > 0.000001f && gm.Config.hud.markerLeaderWidth > 0f;
+                            bool leaderShown = !arrow && delta.sqrMagnitude > 0.000001f && gm.Config.hud.markerLeaderWidth > 0f;
                             if (marker.Leader.gameObject.activeSelf != leaderShown) marker.Leader.gameObject.SetActive(leaderShown);
                             if (leaderShown)
                             {
@@ -1168,18 +1236,20 @@ namespace ProjectMeteor
                             }
                             float altitude = (float)m.AltitudeMeters;
                             float seconds = m.SecondsToImpact;
-                            int a = Mathf.RoundToInt(altitude);
-                            int s = float.IsInfinity(seconds) || float.IsNaN(seconds) ? -1 : Mathf.RoundToInt(seconds);
+                            int a = radarWarning ? MeteorWarningDistance(m, observerPosition) : Mathf.RoundToInt(altitude);
+                            int s = radarWarning ? MeteorWarningSeconds(m)
+                                : float.IsInfinity(seconds) || float.IsNaN(seconds) ? -1 : Mathf.RoundToInt(seconds);
                             if (a != marker.LastAltitude || s != marker.LastSeconds)
                             {
                                 marker.LastAltitude = a;
                                 marker.LastSeconds = s;
-                                marker.Label.text = DetectedMeteorLabel(altitude, seconds);
+                                marker.Label.text = radarWarning ? MeteorWarningLabel(a, s) : DetectedMeteorLabel(altitude, seconds);
                             }
                         }
                     }
                     marker.Shown = shown;
                     if (marker.Root.gameObject.activeSelf != shown) marker.Root.gameObject.SetActive(shown);
+                    if (shown && radarWarning && gm.State == GameState.Playing) m.AnnounceRadarWarning();
                     if (shown) visible++;
                 }
             }
@@ -1193,6 +1263,25 @@ namespace ProjectMeteor
             DetectionMarkerCount = tracked;
             VisibleDetectionMarkerCount = visible;
             RefreshInvasionMarkers();
+        }
+
+        Vector2 SeparateRadarMarkers(Vector2 anchor, Rect localBounds, Vector2 canvasSize, float padding)
+        {
+            padding = Mathf.Max(0f, padding);
+            if (HudMarkerLayout.ClearOfPanels(HudMarkerLayout.BoundsAt(anchor, localBounds), radarMarkerRects, padding)) return anchor;
+
+            // Keep the HUD panel search bounded by the number of panels. Check adjacent rows for other alerts.
+            float rowHeight = localBounds.height + padding;
+            for (int i = 1; i <= 16; i++)
+            {
+                int row = (i + 1) / 2 * (i % 2 == 0 ? -1 : 1);
+                Vector2 candidate = anchor + Vector2.up * (row * rowHeight);
+                Rect bounds = HudMarkerLayout.BoundsAt(candidate, localBounds);
+                if (bounds.yMin < padding || bounds.yMax > canvasSize.y - padding) continue;
+                if (HudMarkerLayout.ClearOfPanels(bounds, markerPanelRects, padding) && HudMarkerLayout.ClearOfPanels(bounds, radarMarkerRects, padding))
+                    return candidate;
+            }
+            return anchor;
         }
 
         void RefreshInvasionMarkers()
@@ -1209,7 +1298,7 @@ namespace ProjectMeteor
                 {
                     ReadMarkerPanels(root);
                     for (int i = 0; i < DetectionMarkerCount; i++)
-                        if (meteorMarkers[i].Shown) markerPanelRects.Add(meteorMarkers[i].DisplayBounds);
+                        if (meteorMarkers[i].Shown && !meteorMarkers[i].RadarWarning) markerPanelRects.Add(meteorMarkers[i].DisplayBounds);
                 }
                 for (int i = 0; i < shipMarkerScratch.Count; i++)
                 {
@@ -1222,7 +1311,9 @@ namespace ProjectMeteor
                     {
                         marker.ProjectedViewport = new Vector2(vp.x, vp.y);
                         Vector2 source = new Vector2(vp.x * size.x, (1 - vp.y) * size.y);
-                        Vector2 displayed = markerLayout.Place(source, MarkerLocalBounds, size, markerPanelRects, gm.Config.hud.markerAvoidancePadding);
+                        float padding = gm.Config.hud.markerAvoidancePadding;
+                        Vector2 displayed = markerLayout.Place(source, MarkerLocalBounds, size, markerPanelRects, padding);
+                        displayed = SeparateRadarMarkers(displayed, MarkerLocalBounds, size, padding);
                         marker.DisplayBounds = HudMarkerLayout.BoundsAt(displayed, MarkerLocalBounds);
                         markerPanelRects.Add(marker.DisplayBounds);
                         marker.Root.anchorMin = marker.Root.anchorMax = new Vector2(displayed.x / size.x, 1 - displayed.y / size.y);

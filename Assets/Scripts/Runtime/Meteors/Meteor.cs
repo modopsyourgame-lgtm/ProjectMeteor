@@ -117,7 +117,16 @@ namespace ProjectMeteor
         // 탐지 캐시 (DetectionSystem 이 채운다): 계산한 에포크 / 결과 / 그때의 탐지 고도. 에포크가 -1 이면 아직 계산 안 함(또는 이 운석이 움직여 무효)
         internal int DetectionEpoch = -1;
         internal bool DetectedCache;
+        internal bool RadarWarningCache;
         internal float DetectionAltitudeCache;
+        bool radarWarningAnnounced;
+
+        internal void AnnounceRadarWarning()
+        {
+            if (radarWarningAnnounced) return;
+            radarWarningAnnounced = true;
+            CombatAudio.MeteorWarning();
+        }
 
         /// <summary>
         /// 지표 위 고도 (m) = 행성 중심까지 거리 - 행성 반지름 (탐지 판정의 운석 고도). 낙하 상태(double)에서 읽고, 누가 transform 을 직접 옮겼으면 그 위치에서 잰다.
@@ -222,6 +231,8 @@ namespace ProjectMeteor
             detection = gm.Detection;
             Health = Settings.health;
             IsAlive = true;
+            DetectionEpoch = -1;
+            radarWarningAnnounced = false;
             transform.localScale = Vector3.one * (Settings.visualRadius * 2f);
             spinAxis = Random.onUnitSphere;
             if (planet != null)

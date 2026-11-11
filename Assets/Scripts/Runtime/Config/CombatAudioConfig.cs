@@ -26,7 +26,7 @@ namespace ProjectMeteor
         Demolish = 16,        // 플레이어가 건물을 철거했다 (건물 자리에서 3D)
         UiDeny = 17,          // 자원 부족 · 불가 안내 (2D)
         Pickup = 18,          // 채집 · 바닥 자원 줍기 성공 (2D)
-        MeteorWarning = 19,   // 운석 접근 경보 (2D). 호출할 사건이 아직 코드에 없어 재생 입구(CombatAudio.MeteorWarning)만 있다
+        MeteorWarning = 19,   // 운석 접근 경보 (2D). 전원이 공급된 레이더의 경보 마커가 처음 보일 때
         ExtractorHum = 20     // 가동 중인 추출기의 웅웅 (루프, 추출기 자리에서 3D)
     }
 

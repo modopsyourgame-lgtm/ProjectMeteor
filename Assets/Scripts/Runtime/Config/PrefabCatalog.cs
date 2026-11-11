@@ -48,7 +48,7 @@ namespace ProjectMeteor
         [Tooltip("건물 철거 (Assets/Audio/Demolish.wav). 철거한 건물 자리")] public AudioClip demolish;
         [Tooltip("UI 거부 (Assets/Audio/UiDeny.wav). 자원 부족 · 불가 안내, 2D")] public AudioClip uiDeny;
         [Tooltip("자원 획득 (Assets/Audio/Pickup.wav). 채집 · 바닥 자원 줍기, 2D")] public AudioClip pickup;
-        [Tooltip("운석 접근 경보 (Assets/Audio/MeteorWarning.wav). 2D. 호출할 사건이 아직 정해지지 않아 연결만 되어 있다")] public AudioClip meteorWarning;
+        [Tooltip("운석 접근 경보 (Assets/Audio/MeteorWarning.wav). 전원이 공급된 레이더의 경보 마커가 처음 보일 때 2D로 재생한다")] public AudioClip meteorWarning;
         [Tooltip("추출기 가동 루프 (Assets/Audio/ExtractorHumLoop.wav)")] public AudioClip extractorHumLoop;
         [Tooltip("아직 고르지 않은 자리: 적이 건물을 맞히는 소리. 비어 있으면 소리 없음 (재생 코드도 아직 없다)")] public AudioClip buildingHit;
         [Tooltip("아직 고르지 않은 자리: 건물을 놓을 때. 비어 있으면 소리 없음 (재생 코드도 아직 없다)")] public AudioClip buildDone;

@@ -19,6 +19,7 @@ namespace ProjectMeteor
         {
             public int Id; public Building Building; public Nest Nest; public Transform Anchor; public RectTransform Icon; public Text Label, ListLabel;
             public string Prefix; public int LastDistance = int.MinValue; public bool Seen;
+            public int LastSeconds = int.MinValue;
         }
         readonly GameManager gm;
         readonly MapController owner;
@@ -26,6 +27,8 @@ namespace ProjectMeteor
         readonly List<BodyRow> bodies = new List<BodyRow>();
         readonly List<Pin> users = new List<Pin>(), buildings = new List<Pin>();
         readonly List<Pin> nests = new List<Pin>();
+        readonly List<Pin> meteorPins = new List<Pin>();
+        readonly List<Meteor> meteorWarnings = new List<Meteor>();
         readonly RectTransform veil, listContent;
         readonly RawImage image;
         readonly Text hint;
@@ -324,6 +327,7 @@ namespace ProjectMeteor
             for (int i = 0; i < users.Count; i++) ShowPin(users[i], false);
             for (int i = 0; i < buildings.Count; i++) ShowPin(buildings[i], false);
             for (int i = 0; i < nests.Count; i++) if (nests[i].Icon != null && nests[i].Icon.gameObject.activeSelf) nests[i].Icon.gameObject.SetActive(false);
+            for (int i = 0; i < meteorPins.Count; i++) meteorPins[i].Icon.gameObject.SetActive(false);
             for (int i = 0; i < bodies.Count; i++) if (bodies[i].Badge != null) bodies[i].Badge.Icon.gameObject.SetActive(false);
         }
 
@@ -412,8 +416,15 @@ namespace ProjectMeteor
                 Vector3 facing=Camera.WorldToViewportPoint(player.Anchor.position+observer.Forward)-Camera.WorldToViewportPoint(player.Anchor.position);
                 if(facing.x*facing.x+facing.y*facing.y>.000001f) PlayerFacing.localRotation=Quaternion.Euler(0,0,Mathf.Atan2(facing.y,facing.x)*Mathf.Rad2Deg-90);
                 RefreshPins(observer, origin, unit);
+                RefreshMeteorWarnings(observer, origin, unit);
             }
-            else { PlaceCamera(); ShowPin(player, false); }
+            else
+            {
+                PlaceCamera();
+                ShowPin(player, false);
+                meteorWarnings.Clear();
+                for (int i = 0; i < meteorPins.Count; i++) ShowPin(meteorPins[i], false);
+            }
             bool selected = owner.StrikeBody != null, nearSide = false;
             if (selected)
             {
@@ -430,7 +441,9 @@ namespace ProjectMeteor
                 row.Badge.Anchor.position = row.Visual.position;
                 ShowPin(row.Badge, true);
             }
-            if (lastExpanded) ArrangePins();
+            if (lastExpanded || meteorWarnings.Count > 0) ArrangePins();
+            for (int i = 0; i < meteorWarnings.Count; i++)
+                if (meteorPins[i].Icon.gameObject.activeSelf && gm.State == GameState.Playing) meteorWarnings[i].AnnounceRadarWarning();
             RaiseTargetPin();
             radiation.Refresh(gm, this, gm.MapMarkers.Entries.Count);
         }
@@ -453,6 +466,7 @@ namespace ProjectMeteor
         {
             occupiedPins.Clear();
             PlacePin(targetPin);
+            for (int i = 0; i < meteorWarnings.Count; i++) PlacePin(meteorPins[i]);
             PlacePin(player);
             for (int i = 0; i < buildings.Count; i++)
                 if (buildings[i].Building.Kind == BuildingKind.Headquarters) PlacePin(buildings[i]);
@@ -542,6 +556,37 @@ namespace ProjectMeteor
         {
             Transform model = BodyVisual(body); return model != null && Vector3.Dot(-Camera.transform.forward, point - model.position) >= 0;
         }
+        void RefreshMeteorWarnings(MapObserver observer, DVec3 origin, double unit)
+        {
+            if (gm.Detection != null) gm.Detection.CopyRadarWarnings(meteorWarnings); else meteorWarnings.Clear();
+            for (int i = 0; i < meteorWarnings.Count; i++)
+            {
+                if (i == meteorPins.Count)
+                {
+                    Pin created = CreatePin("Meteor warning", HudView.MeteorWarningColor, false);
+                    created.Icon.GetComponent<Image>().color = Color.clear;
+                    RectTransform diamond = UiKit.Panel(created.Icon, "Diamond", Vector2.one * .5f, Vector2.one * .5f,
+                        Vector2.zero, Vector2.one * (cfg.mapIconSize * .7071f), HudView.MeteorWarningColor);
+                    diamond.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                    meteorPins.Add(created);
+                }
+                Meteor meteor = meteorWarnings[i];
+                Pin pin = meteorPins[i];
+                pin.Anchor.position = MapMath.ToMap(MapMath.SurfacePoint(gm.Planet.CenterExact, gm.Planet.transform.rotation,
+                    gm.Planet.Radius, meteor.ImpactLocalDirection), origin, Quaternion.identity, unit);
+                int meters = HudView.MeteorWarningDistance(meteor, observer.Position);
+                int seconds = HudView.MeteorWarningSeconds(meteor);
+                if (meters != pin.LastDistance || seconds != pin.LastSeconds)
+                {
+                    pin.LastDistance = meters;
+                    pin.LastSeconds = seconds;
+                    pin.Label.text = HudView.MeteorWarningLabel(meters, seconds);
+                }
+                ShowPin(pin, true);
+            }
+            for (int i = meteorWarnings.Count; i < meteorPins.Count; i++) ShowPin(meteorPins[i], false);
+        }
+
         void RefreshNests(MapObserver observer, DVec3 origin, double unit)
         {
             int count = 0;
