@@ -83,7 +83,11 @@ namespace ProjectMeteor
                 if (mapOpened)
                 {
                     gm.MapUi.ToggleStrike();
-                    coordinatesRejected = !gm.MapUi.SubmitCoordinates("abc", "0") && gm.MapUi.StrikeInfo == CoordinateMath.LatitudeRangeMessage;
+                    coordinatesRejected =
+                        !gm.MapUi.SubmitCoordinates("abc", "0") && gm.MapUi.StrikeInfo == CoordinateMath.LatitudeNumberMessage &&
+                        !gm.MapUi.SubmitCoordinates("", "0") && gm.MapUi.StrikeInfo == CoordinateMath.MissingMessage &&
+                        !gm.MapUi.SubmitCoordinates("100", "100") && gm.MapUi.StrikeInfo == CoordinateMath.LatitudeRangeMessage &&
+                        !gm.MapUi.SubmitCoordinates("0", "181") && gm.MapUi.StrikeInfo == CoordinateMath.LongitudeRangeMessage;
                     gm.MapUi.Close();
                 }
             }

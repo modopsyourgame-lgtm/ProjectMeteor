@@ -57,7 +57,7 @@ namespace ProjectMeteor.Tests
             Assert.IsFalse(CoordinateMath.TryParseLatitudeLongitude("91", "0", out _, out _, out error)); Assert.AreEqual(CoordinateMath.LatitudeRangeMessage, error);
             Assert.IsFalse(CoordinateMath.TryParseLatitudeLongitude("", "0", out _, out _, out error)); Assert.AreEqual(CoordinateMath.MissingMessage, error);
             Assert.IsFalse(CoordinateMath.TryParseLatitudeLongitude("0", " ", out _, out _, out error)); Assert.AreEqual(CoordinateMath.MissingMessage, error);
-            Assert.IsFalse(CoordinateMath.TryParseLatitudeLongitude("x", "y", out _, out _, out error)); Assert.AreEqual(CoordinateMath.LatitudeRangeMessage, error, "위도부터 본다");
+            Assert.IsFalse(CoordinateMath.TryParseLatitudeLongitude("x", "y", out _, out _, out error)); Assert.AreEqual(CoordinateMath.LatitudeNumberMessage, error, "위도부터 본다");
         }
 
         [Test]

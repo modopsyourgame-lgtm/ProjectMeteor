@@ -174,7 +174,9 @@ namespace ProjectMeteor.Tests
                 var m = config.map;
                 Assert.AreEqual(1100, m.panelWidth); Assert.AreEqual(760, m.panelHeight); Assert.AreEqual(200, m.listWidth);
                 Assert.AreEqual(16, m.padding); Assert.AreEqual(1024, m.renderTextureSize); Assert.AreEqual(30, m.mapLayer);
-                Assert.AreEqual(1.1f, m.initialZoom); Assert.AreEqual(.25f, m.minZoom); Assert.AreEqual(4, m.maxZoom); Assert.AreEqual(.15f, m.zoomStep);
+                Assert.AreEqual(1.1f, m.initialZoom); Assert.AreEqual(0f, m.minZoom); Assert.AreEqual(4, m.maxZoom); Assert.AreEqual(.15f, m.zoomStep);
+                Assert.AreEqual(.9f, m.coordinatePanelFraction); Assert.AreEqual(200f, m.closestGlobeWidth);
+                Assert.AreEqual(16f, m.mapIconSize); Assert.AreEqual(16, m.mapMarkerFontSize);
                 Assert.AreEqual(.25f, m.dragDegreesPerPixel); Assert.AreEqual(5, m.dragThresholdPixels); Assert.AreEqual(12, m.markerPickPixels);
                 Assert.AreEqual(12, m.iconSize); Assert.AreEqual(96, m.orbitSegments); Assert.AreEqual(640, m.compassWidth);
                 Assert.AreEqual(20, m.mapLabelHeight);
@@ -207,6 +209,31 @@ namespace ProjectMeteor.Tests
                 config.map = null; config.schemaVersion = 32;
                 Assert.AreEqual(GameConfigMigrations.LatestVersion - 32, GameConfigMigrations.Apply(config));
                 Assert.AreEqual(JsonUtility.ToJson(new MapConfig()), JsonUtility.ToJson(config.map));
+            }
+            finally { Object.DestroyImmediate(config); }
+        }
+
+        [TestCase(.25f, 0f)]
+        [TestCase(.42f, .42f)]
+        public void Map50_OnlyReplacesTheFormerZoomDefault(float previousMinimum, float expected)
+        {
+            var config = GameConfig.CreateDefault();
+            try
+            {
+                config.schemaVersion = 49;
+                config.map.minZoom = previousMinimum;
+                config.map.coordinatePanelFraction = .8f;
+                config.map.closestGlobeWidth = 350f;
+                config.map.mapMarkerFontSize = 19;
+                config.map.mapIconSize = 21f;
+                GameConfigMigrations.Apply(config);
+                Assert.AreEqual(GameConfigMigrations.LatestVersion, config.schemaVersion);
+                Assert.AreEqual(expected, config.map.minZoom);
+                Assert.AreEqual(.8f, config.map.coordinatePanelFraction);
+                Assert.AreEqual(350f, config.map.closestGlobeWidth);
+                Assert.AreEqual(19, config.map.mapMarkerFontSize);
+                Assert.AreEqual(21f, config.map.mapIconSize);
+                Assert.Zero(GameConfigMigrations.Apply(config));
             }
             finally { Object.DestroyImmediate(config); }
         }

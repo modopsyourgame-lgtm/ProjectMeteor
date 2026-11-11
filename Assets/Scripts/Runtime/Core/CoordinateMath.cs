@@ -14,6 +14,8 @@ namespace ProjectMeteor
         public const string LatitudeRangeMessage = "위도는 -90 ~ 90 사이 숫자여야 합니다";
         public const string LongitudeRangeMessage = "경도는 -180 ~ 180 사이 숫자여야 합니다";
         public const string MissingMessage = "위도와 경도를 모두 입력하세요";
+        public const string LatitudeNumberMessage = "위도를 숫자로 입력하세요";
+        public const string LongitudeNumberMessage = "경도를 숫자로 입력하세요";
 
         /// <summary>위도 · 경도(도)에 해당하는 천체 로컬 단위 방향. <see cref="MapMath.LatitudeLongitude"/> 의 역이다.</summary>
         public static Vector3 DirectionFromLatitudeLongitude(float latitudeDegrees, float longitudeDegrees, Vector3 northAxis)
@@ -54,6 +56,14 @@ namespace ProjectMeteor
         public static bool TryParseAngle(string text, double min, double max, out double value)
         {
             value = 0.0;
+            if (!TryParseNumber(text, out double parsed) || parsed < min || parsed > max) return false;
+            value = parsed;
+            return true;
+        }
+
+        static bool TryParseNumber(string text, out double value)
+        {
+            value = 0.0;
             if (string.IsNullOrWhiteSpace(text)) return false;
             string trimmed = text.Trim().Replace(',', '.');
             if (trimmed.Length == 0 || trimmed.Length > MaxTextLength) return false;
@@ -68,7 +78,7 @@ namespace ProjectMeteor
             }
             if (!digit) return false;
             if (!double.TryParse(trimmed, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double parsed)) return false;
-            if (double.IsNaN(parsed) || double.IsInfinity(parsed) || parsed < min || parsed > max) return false;
+            if (double.IsNaN(parsed) || double.IsInfinity(parsed)) return false;
             value = parsed == 0.0 ? 0.0 : parsed;
             return true;
         }
@@ -78,8 +88,10 @@ namespace ProjectMeteor
         {
             latitudeDegrees = 0f; longitudeDegrees = 0f; error = string.Empty;
             if (string.IsNullOrWhiteSpace(latitude) || string.IsNullOrWhiteSpace(longitude)) { error = MissingMessage; return false; }
-            if (!TryParseAngle(latitude, -90.0, 90.0, out double lat)) { error = LatitudeRangeMessage; return false; }
-            if (!TryParseAngle(longitude, -180.0, 180.0, out double lon)) { error = LongitudeRangeMessage; return false; }
+            if (!TryParseNumber(latitude, out double lat)) { error = LatitudeNumberMessage; return false; }
+            if (lat < -90.0 || lat > 90.0) { error = LatitudeRangeMessage; return false; }
+            if (!TryParseNumber(longitude, out double lon)) { error = LongitudeNumberMessage; return false; }
+            if (lon < -180.0 || lon > 180.0) { error = LongitudeRangeMessage; return false; }
             latitudeDegrees = (float)lat; longitudeDegrees = (float)lon;
             return true;
         }

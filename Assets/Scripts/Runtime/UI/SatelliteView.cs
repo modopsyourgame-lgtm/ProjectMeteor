@@ -176,7 +176,7 @@ namespace ProjectMeteor
             Vector3 aim = gm.Planet.Center + (radial * radius + offset).normalized * radius;
             camera.transform.SetPositionAndRotation(position, Quaternion.LookRotation(aim - position, forward));
             camera.fieldOfView = fov;
-            camera.aspect = 1f;
+            camera.aspect = viewport.rect.width / Mathf.Max(1f, viewport.rect.height);
         }
 
         /// <summary>지표 위 미터 / 화면 픽셀 (위성 바로 아래, 현재 시야각). 드래그 거리를 지표 이동으로 바꾼다.</summary>

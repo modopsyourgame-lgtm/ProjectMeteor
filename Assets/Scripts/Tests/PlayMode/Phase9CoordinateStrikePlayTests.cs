@@ -19,12 +19,13 @@ namespace ProjectMeteor.Tests
         static readonly (string lat, string lon, string message)[] RejectedCoordinates =
         {
             ("", "10", CoordinateMath.MissingMessage), ("10", "", CoordinateMath.MissingMessage), (" ", " ", CoordinateMath.MissingMessage),
-            ("abc", "10", CoordinateMath.LatitudeRangeMessage), ("10", "abc", CoordinateMath.LongitudeRangeMessage),
+            ("abc", "10", CoordinateMath.LatitudeNumberMessage), ("10", "abc", CoordinateMath.LongitudeNumberMessage),
+            ("100", "100", CoordinateMath.LatitudeRangeMessage),
             ("91", "0", CoordinateMath.LatitudeRangeMessage), ("-91", "0", CoordinateMath.LatitudeRangeMessage), ("90.0000001", "0", CoordinateMath.LatitudeRangeMessage),
             ("0", "181", CoordinateMath.LongitudeRangeMessage), ("0", "-181", CoordinateMath.LongitudeRangeMessage), ("0", "180.0001", CoordinateMath.LongitudeRangeMessage),
-            ("NaN", "0", CoordinateMath.LatitudeRangeMessage), ("0", "Infinity", CoordinateMath.LongitudeRangeMessage), ("1e1", "0", CoordinateMath.LatitudeRangeMessage),
-            ("1.2.3", "0", CoordinateMath.LatitudeRangeMessage), ("--5", "0", CoordinateMath.LatitudeRangeMessage), ("0", "1 2", CoordinateMath.LongitudeRangeMessage),
-            ("12345678901234567", "0", CoordinateMath.LatitudeRangeMessage),
+            ("NaN", "0", CoordinateMath.LatitudeNumberMessage), ("0", "Infinity", CoordinateMath.LongitudeNumberMessage), ("1e1", "0", CoordinateMath.LatitudeNumberMessage),
+            ("1.2.3", "0", CoordinateMath.LatitudeNumberMessage), ("--5", "0", CoordinateMath.LatitudeNumberMessage), ("0", "1 2", CoordinateMath.LongitudeNumberMessage),
+            ("12345678901234567", "0", CoordinateMath.LatitudeNumberMessage),
         };
 
         static float Number(string text) => float.Parse(text, CultureInfo.InvariantCulture);
@@ -179,6 +180,26 @@ namespace ProjectMeteor.Tests
                 InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
                 keyboard = InputSystem.AddDevice<Keyboard>(); keyboard.MakeCurrent();
                 map.ToggleStrike(); map.RefreshNow(); yield return null;
+                view.LatitudeField.Focus();
+                foreach (char c in "100") InputSystem.QueueTextEvent(keyboard, c);
+                yield return null;
+                view.CoordinateButton.onClick.Invoke();
+                StringAssert.Contains(CoordinateMath.MissingMessage, map.StrikeInfo);
+                view.LongitudeField.Focus();
+                foreach (char c in "100") InputSystem.QueueTextEvent(keyboard, c);
+                yield return null;
+                Assert.AreEqual("100", view.LatitudeField.Value);
+                Assert.AreEqual("100", view.LongitudeField.Value);
+                view.CoordinateButton.onClick.Invoke();
+                StringAssert.Contains(CoordinateMath.LatitudeRangeMessage, map.StrikeInfo);
+                view.LatitudeField.SetValue("0");
+                view.LongitudeField.SetValue(string.Empty);
+                foreach (char c in "1..2") InputSystem.QueueTextEvent(keyboard, c);
+                yield return null;
+                view.CoordinateButton.onClick.Invoke();
+                StringAssert.Contains(CoordinateMath.LongitudeNumberMessage, map.StrikeInfo);
+                view.LatitudeField.SetValue(string.Empty);
+                view.LongitudeField.SetValue(string.Empty);
                 view.LatitudeField.Focus(); Assert.IsTrue(view.LatitudeField.Focused); Assert.IsTrue(view.CoordinateFieldFocused);
                 foreach (char c in "-12.5x") InputSystem.QueueTextEvent(keyboard, c);
                 yield return null;

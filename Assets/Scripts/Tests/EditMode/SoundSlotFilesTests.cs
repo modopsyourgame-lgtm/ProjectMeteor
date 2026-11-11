@@ -223,8 +223,8 @@ namespace ProjectMeteor.Tests
                 for (int i = 0; i < 13; i++) old[i] = defaults[i];
                 old[(int)CombatSound.LaserHit] = new CombatSoundConfig("사용자 값", .11f, 3f, 77f, 5, .5f);
                 c.schemaVersion = 48; c.combatAudio.sounds = old; c.combatAudio.loopVoices = 10;   // 48 까지 적용된 옛 기본 설정
-                Assert.AreEqual(1, GameConfigMigrations.Apply(c), "48 -> 49 한 단계");
-                Assert.AreEqual(49, c.schemaVersion);
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 48, GameConfigMigrations.Apply(c));
+                Assert.AreEqual(GameConfigMigrations.LatestVersion, c.schemaVersion);
                 Assert.AreEqual(CombatAudioConfig.SoundCount, c.combatAudio.sounds.Length); Assert.AreEqual(21, c.combatAudio.sounds.Length);
                 Assert.AreEqual(12, c.combatAudio.loopVoices, "옛 기본값 10 은 추출기 가동 루프 둘 몫으로 12");
                 Assert.AreEqual(.11f, c.combatAudio.Get(CombatSound.LaserHit).volume, "사용자가 고친 칸은 그대로"); Assert.AreEqual(5, c.combatAudio.Get(CombatSound.LaserHit).maxVoices);

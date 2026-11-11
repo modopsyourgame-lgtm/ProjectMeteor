@@ -234,6 +234,7 @@ namespace ProjectMeteor
         }
         public void Rotate(Vector2 delta) { if (IsOpen) view?.Rotate(delta); }
         public void Zoom(float wheel) { if (IsOpen) view?.Zoom(Mathf.Sign(wheel)); }
+        public void Zoom(float wheel, Vector2 screen) { if (IsOpen && wheel != 0) view?.Zoom(Mathf.Sign(wheel), screen); }
         public bool AddAt(Vector2 screenPoint)
         {
             if (!IsOpen || view == null) return false;

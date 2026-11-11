@@ -24,6 +24,6 @@ namespace ProjectMeteor
             if (data.button == PointerEventData.InputButton.Left) owner.AddAt(data.position);
             else if (data.button == PointerEventData.InputButton.Right) owner.DeleteAt(data.position);
         }
-        public void OnScroll(PointerEventData data) { if (owner != null) owner.Zoom(data.scrollDelta.y); }
+        public void OnScroll(PointerEventData data) { if (owner != null) owner.Zoom(data.scrollDelta.y, data.position); }
     }
 }

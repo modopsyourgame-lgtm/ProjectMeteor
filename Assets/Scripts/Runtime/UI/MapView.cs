@@ -14,7 +14,7 @@ namespace ProjectMeteor
         const string WarningHelp = "핵 발사 경보  /  " + Help;
         const string StrikeHelp = "핵 목표 지정  ·  드래그: 회전  ·  좌클릭: 목표 선택  ·  우클릭: 지정 취소";
         const string WarningStrikeHelp = "핵 발사 경보  /  " + StrikeHelp;
-        sealed class BodyRow { public CelestialBody Body; public Transform Visual; public LineRenderer Orbit; public Vector3[] Points; public RectTransform Badge; }
+        sealed class BodyRow { public CelestialBody Body; public Transform Visual; public LineRenderer Orbit; public Vector3[] Points; public Pin Badge; }
         sealed class Pin
         {
             public int Id; public Building Building; public Nest Nest; public Transform Anchor; public RectTransform Icon; public Text Label, ListLabel;
@@ -45,9 +45,13 @@ namespace ProjectMeteor
         bool originalMapBit, open, disposed, cameraOriented, warning;
         Vector3 viewDirection = Vector3.back, viewUp = Vector3.up;
         float zoom, radius = 1f;
+        Vector2 pan;
+        readonly List<Rect> occupiedPins = new List<Rect>();
         readonly int layer, layerBit;
         Vector2 lastCanvasSize;
         float lastStrikeHeight;
+        bool lastExpanded;
+        int normalVeilOrder;
         string notice;           // 7차 5단계: 안내 줄에 잠깐 보이는 문구 (표식 상한 등)
         float noticeUntil;
         bool noticeApplied, targeting;
@@ -157,7 +161,7 @@ namespace ProjectMeteor
                 targetPin = CreatePin("Nuclear target", UiKit.Warn, false); StyleTargetPin();
                 ShowPin(targetPin, false);
                 player = CreatePin("Player", UiKit.Good, false); player.Prefix = "현재 위치";
-                PlayerFacing = UiKit.Rect(player.Icon,"Facing",new Vector2(.5f,.5f),new Vector2(.5f,.5f),Vector2.zero,Vector2.one*cfg.iconSize*2);
+                PlayerFacing = UiKit.Rect(player.Icon,"Facing",new Vector2(.5f,.5f),new Vector2(.5f,.5f),Vector2.zero,Vector2.one*cfg.mapIconSize*2);
                 UiKit.Panel(PlayerFacing,"Stem",new Vector2(.5f,.5f),new Vector2(.5f,0),Vector2.zero,new Vector2(cfg.iconSize/6,cfg.iconSize*2),UiKit.Good);
                 RectTransform headLeft=UiKit.Panel(PlayerFacing,"HeadLeft",new Vector2(.5f,.5f),new Vector2(.5f,1),new Vector2(0,cfg.iconSize*2),new Vector2(cfg.iconSize/6,cfg.iconSize),UiKit.Good);
                 RectTransform headRight=UiKit.Panel(PlayerFacing,"HeadRight",new Vector2(.5f,.5f),new Vector2(.5f,1),new Vector2(0,cfg.iconSize*2),new Vector2(cfg.iconSize/6,cfg.iconSize),UiKit.Good);
@@ -186,9 +190,9 @@ namespace ProjectMeteor
         {
             var anchor = new GameObject(name + " position"); anchor.layer = layer; anchor.transform.SetParent(world.transform, false);
             var icon = UiKit.Panel(image.transform, name, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero,
-                Vector2.one * cfg.iconSize, color);
-            var label = Outlined(UiKit.Label(icon, "Distance", cfg.compassMarkerFontSize, TextAnchor.MiddleLeft, color,
-                cfg.iconSize, 0, cfg.listWidth, cfg.mapLabelHeight));
+                Vector2.one * cfg.mapIconSize, color);
+            var label = Outlined(UiKit.Label(icon, "Distance", cfg.mapMarkerFontSize, TextAnchor.MiddleLeft, color,
+                cfg.mapIconSize, 0, cfg.listWidth, cfg.mapLabelHeight));
             var pin = new Pin { Anchor = anchor.transform, Icon = icon, Label = label };
             if (listed) pin.ListLabel = UiKit.Label(listContent, name, cfg.compassMarkerFontSize, TextAnchor.MiddleLeft, color,
                 0, 0, cfg.listWidth, cfg.padding * 2);
@@ -202,7 +206,7 @@ namespace ProjectMeteor
         // 고침: 핀이 새로 생길 때마다 목표 핀을 맨 위로 올리고(RaiseTargetPin), 더 크고(22px) 테두리 · 가운데 점이 있는 모양으로 만들고, 지구 뒷면이면 숨기지 않고 옅게 '(뒷면)'으로 보인다.
         void StyleTargetPin()
         {
-            float size = Mathf.Max(cfg.iconSize, cfg.targetMarkerSize);
+            float size = Mathf.Max(cfg.mapIconSize, cfg.targetMarkerSize);
             targetPin.Icon.sizeDelta = Vector2.one * size;
             var outline = targetPin.Icon.gameObject.AddComponent<Outline>();
             outline.effectColor = new Color(0f, 0f, 0f, .95f); outline.effectDistance = new Vector2(2f, -2f); outline.useGraphicAlpha = true;
@@ -234,16 +238,26 @@ namespace ProjectMeteor
         {
             if (!IsAlive) return;
             Vector2 canvasSize = ((RectTransform)Canvas.transform).rect.size;
-            if (canvasSize == lastCanvasSize && strikePanel.Height == lastStrikeHeight) return;
+            bool expanded = owner.IsPicking || owner.StrikeMode != MapStrikeMode.Off;
+            if (canvasSize == lastCanvasSize && strikePanel.Height == lastStrikeHeight && expanded == lastExpanded) return;
             lastCanvasSize = canvasSize; lastStrikeHeight = strikePanel.Height;
-            Vector2 size = new Vector2(Mathf.Min(cfg.panelWidth, Mathf.Max(1, canvasSize.x - cfg.padding * 2)),
-                Mathf.Min(cfg.panelHeight, Mathf.Max(1, canvasSize.y - cfg.padding * 2)));
+            if (expanded != lastExpanded)
+            {
+                if (expanded) { normalVeilOrder = veil.GetSiblingIndex(); veil.SetAsLastSibling(); }
+                else veil.SetSiblingIndex(normalVeilOrder);
+            }
+            lastExpanded = expanded;
+            Vector2 desired = expanded ? canvasSize * cfg.coordinatePanelFraction : new Vector2(cfg.panelWidth, cfg.panelHeight);
+            Vector2 size = Vector2.Max(Vector2.one, Vector2.Min(desired, canvasSize - Vector2.one * (cfg.padding * 2)));
             Rect.sizeDelta = size;
             hint.rectTransform.sizeDelta=new Vector2(Mathf.Max(1,size.x-cfg.padding*2),cfg.padding*2);
             float availableWidth = Mathf.Max(1, size.x - cfg.listWidth - cfg.padding * 3);
-            float side = Mathf.Max(1, Mathf.Min(availableWidth, size.y - cfg.padding * 4));
+            float availableHeight = Mathf.Max(1, size.y - cfg.padding * 4);
+            float side = Mathf.Min(availableWidth, availableHeight);
             image.rectTransform.anchoredPosition = new Vector2(cfg.padding, -cfg.padding * 3);
-            image.rectTransform.sizeDelta = Vector2.one * side;
+            Vector2 viewportSize = expanded ? new Vector2(availableWidth, availableHeight) : Vector2.one * side;
+            image.rectTransform.sizeDelta = viewportSize;
+            Camera.aspect = viewportSize.x / viewportSize.y;
             var list = (RectTransform)listContent.parent;
             list.anchoredPosition = new Vector2(-cfg.padding, -cfg.padding * 3);
             list.sizeDelta = new Vector2(Mathf.Min(cfg.listWidth, size.x - cfg.padding * 2), Mathf.Max(1, size.y - cfg.padding * 5 - strikePanel.Height));
@@ -299,6 +313,7 @@ namespace ProjectMeteor
             Vector3 point = visual.position + toward * (float)(body.Radius / gm.Planet.Radius);
             if (point.sqrMagnitude < 1e-8f) return;
             viewDirection = point.normalized;
+            pan = Vector2.zero;
             if (open) Refresh();
         }
 
@@ -309,7 +324,7 @@ namespace ProjectMeteor
             for (int i = 0; i < users.Count; i++) ShowPin(users[i], false);
             for (int i = 0; i < buildings.Count; i++) ShowPin(buildings[i], false);
             for (int i = 0; i < nests.Count; i++) if (nests[i].Icon != null && nests[i].Icon.gameObject.activeSelf) nests[i].Icon.gameObject.SetActive(false);
-            for (int i = 0; i < bodies.Count; i++) if (bodies[i].Badge != null && bodies[i].Badge.gameObject.activeSelf) bodies[i].Badge.gameObject.SetActive(false);
+            for (int i = 0; i < bodies.Count; i++) if (bodies[i].Badge != null) bodies[i].Badge.Icon.gameObject.SetActive(false);
         }
 
         public void SetOpen(bool value)
@@ -357,8 +372,8 @@ namespace ProjectMeteor
                     row = new BodyRow { Body = body, Visual = Model(body.BodyName, body is Planet ? planetMaterial : asteroidMaterial) };
                     if (body is Asteroid)
                     {
-                        row.Badge=UiKit.Panel(image.transform,body.BodyName+" icon",new Vector2(.5f,.5f),new Vector2(.5f,.5f),Vector2.zero,Vector2.one*cfg.iconSize,UiKit.Warn);
-                        Outlined(UiKit.Label(row.Badge,"Name",cfg.compassMarkerFontSize,TextAnchor.MiddleLeft,UiKit.Warn,cfg.iconSize,0,cfg.listWidth,cfg.mapLabelHeight)).text=body.BodyName;
+                        row.Badge = CreatePin(body.BodyName + " icon", UiKit.Warn, false);
+                        row.Badge.Label.text = body.BodyName;
                     }
                     if (body is Asteroid asteroid && asteroid.Orbit != null)
                     {
@@ -380,7 +395,7 @@ namespace ProjectMeteor
                 }
             }
             for (int i = 0; i < bodies.Count; i++) if (bodies[i].Body == null || !bodies[i].Body.isActiveAndEnabled)
-            { if (bodies[i].Visual != null) bodies[i].Visual.gameObject.SetActive(false); if (bodies[i].Orbit != null) bodies[i].Orbit.enabled = false; if(bodies[i].Badge!=null) bodies[i].Badge.gameObject.SetActive(false); }
+            { if (bodies[i].Visual != null) bodies[i].Visual.gameObject.SetActive(false); if (bodies[i].Orbit != null) bodies[i].Orbit.enabled = false; if(bodies[i].Badge!=null) bodies[i].Badge.Icon.gameObject.SetActive(false); }
             if (gm.TryGetMapObserver(out MapObserver observer))
             {
                 Vector3 observerPoint=MapMath.ToMap(observer.Position,origin,Quaternion.identity,unit);
@@ -408,24 +423,75 @@ namespace ProjectMeteor
             }
             ShowPin(targetPin, selected);   // 뒷면이어도 보인다(옅게): 모든 각도에서 목표가 어디인지 알 수 있다
             if (selected) ApplyTargetFacing(nearSide);
+            for (int i = 0; i < bodies.Count; i++)
+            {
+                BodyRow row = bodies[i];
+                if (row.Badge == null || row.Body == null || !row.Body.isActiveAndEnabled) continue;
+                row.Badge.Anchor.position = row.Visual.position;
+                ShowPin(row.Badge, true);
+            }
+            if (lastExpanded) ArrangePins();
             RaiseTargetPin();
             radiation.Refresh(gm, this, gm.MapMarkers.Entries.Count);
-            for(int i=0;i<bodies.Count;i++) if(bodies[i].Badge!=null&&bodies[i].Body!=null&&bodies[i].Body.isActiveAndEnabled)
-            {
-                Vector3 p=Camera.WorldToViewportPoint(bodies[i].Visual.position);
-                bodies[i].Badge.gameObject.SetActive(p.z>0&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1);
-                bodies[i].Badge.anchoredPosition=new Vector2((p.x-.5f)*ViewportRect.rect.width,(p.y-.5f)*ViewportRect.rect.height);
-            }
         }
         void PlaceCamera()
         {
             Vector3 up = Vector3.ProjectOnPlane(viewUp, viewDirection);
             if (up.sqrMagnitude < .000001f) up = OrbitMath.ReferenceDirection(viewDirection).ToVector3();
-            Camera.orthographicSize = Mathf.Max(.001f, radius * zoom);
-            Camera.transform.SetPositionAndRotation(viewDirection * (radius * 2 + 1), Quaternion.LookRotation(-viewDirection, up));
+            zoom = Mathf.Max(zoom, MinimumZoom());
+            Camera.orthographicSize = radius * zoom;
+            Quaternion rotation = Quaternion.LookRotation(-viewDirection, up);
+            Camera.transform.SetPositionAndRotation(viewDirection * (radius * 2 + 1) + rotation * new Vector3(pan.x, pan.y), rotation);
             Camera.nearClipPlane = .001f; Camera.farClipPlane = radius * 4 + 2;
             float width = Camera.orthographicSize * 2 / Mathf.Max(1, cfg.renderTextureSize) * cfg.orbitLinePixels;
             for (int i = 0; i < bodies.Count; i++) if (bodies[i].Orbit != null) bodies[i].Orbit.widthMultiplier = width;
+        }
+        float MinimumZoom() => cfg.minZoom > 0f ? cfg.minZoom
+            : Mathf.Max(1f, cfg.closestGlobeWidth) / (2f * gm.Planet.Radius * radius * Camera.aspect);
+
+        void ArrangePins()
+        {
+            occupiedPins.Clear();
+            PlacePin(targetPin);
+            PlacePin(player);
+            for (int i = 0; i < buildings.Count; i++)
+                if (buildings[i].Building.Kind == BuildingKind.Headquarters) PlacePin(buildings[i]);
+            for (int i = 0; i < users.Count; i++) PlacePin(users[i]);
+            for (int i = 0; i < nests.Count; i++) PlacePin(nests[i]);
+            for (int i = 0; i < bodies.Count; i++)
+                if (bodies[i].Badge != null) PlacePin(bodies[i].Badge);
+            for (int i = 0; i < buildings.Count; i++)
+                if (buildings[i].Building.Kind != BuildingKind.Headquarters) PlacePin(buildings[i]);
+        }
+
+        void PlacePin(Pin pin)
+        {
+            if (!pin.Icon.gameObject.activeSelf) return;
+            Vector2 viewportSize = ViewportRect.rect.size;
+            Rect bounds = new Rect(-viewportSize / 2f, viewportSize);
+            Vector2 projected = pin.Icon.anchoredPosition;
+            Vector2 size = pin.Icon.rect.size;
+            float padding = pin == player ? Mathf.Max(PlayerFacing.rect.width, PlayerFacing.rect.height) * .71f - size.x / 2f : 2f;
+            float labelWidth = pin.Label.preferredWidth + 4f;
+            float height = Mathf.Max(size.y, pin.Label.rectTransform.rect.height) + 2f * padding;
+            for (int offset = 0; offset < 9; offset++)
+            {
+                int row = (offset + 1) / 2 * (offset % 2 == 0 ? -1 : 1);
+                Vector2 center = projected + Vector2.up * (row * (height + 3f));
+                float left = center.x - size.x / 2f - padding;
+                float bottom = center.y + size.y / 2f + padding - height;
+                bool labelLeft = left + size.x + 2f * padding + labelWidth > bounds.xMax;
+                Rect area = new Rect(left - (labelLeft ? labelWidth : 0f), bottom, size.x + 2f * padding + labelWidth, height);
+                if (!bounds.Contains(area.min) || area.xMax > bounds.xMax || area.yMax > bounds.yMax) continue;
+                bool overlaps = false;
+                for (int i = 0; i < occupiedPins.Count && !overlaps; i++) overlaps = occupiedPins[i].Overlaps(area);
+                if (overlaps) continue;
+                pin.Icon.anchoredPosition = center;
+                pin.Label.rectTransform.anchoredPosition = new Vector2(labelLeft ? -labelWidth - padding : size.x + padding, 0f);
+                occupiedPins.Add(area);
+                return;
+            }
+            pin.Icon.gameObject.SetActive(false);
         }
         void RefreshPins(MapObserver observer, DVec3 origin, double unit)
         {
@@ -517,6 +583,7 @@ namespace ProjectMeteor
             visible &= viewport.z > 0 && viewport.x >= 0 && viewport.x <= 1 && viewport.y >= 0 && viewport.y <= 1;
             pin.Icon.gameObject.SetActive(visible);
             pin.Icon.anchoredPosition = new Vector2((viewport.x - .5f) * ViewportRect.rect.width, (viewport.y - .5f) * ViewportRect.rect.height);
+            pin.Label.rectTransform.anchoredPosition = new Vector2(pin.Icon.rect.width, 0f);
         }
         /// <summary>안내 줄(맨 위 도움말 자리)에 seconds 초 동안 문구를 보인다 (7차 5단계). 핵 경보 문구보다 우선하고, 끝나면 원래 줄로 돌아간다</summary>
         public void ShowNotice(string text, float seconds)
@@ -541,10 +608,14 @@ namespace ProjectMeteor
             Quaternion pitch = Quaternion.AngleAxis(-direction * delta.y * cfg.dragDegreesPerPixel, Camera.transform.right);
             viewDirection = (pitch * yaw * viewDirection).normalized; viewUp = (pitch * yaw * Camera.transform.up).normalized; Refresh();
         }
-        public void Zoom(float wheel)
+        public void Zoom(float wheel, Vector2? screen = null)
         {
             if (SatelliteMode) { satellite.ZoomBy(wheel); Refresh(); return; }   // 위성 시점: 휠 = 시야각(확대)
-            zoom =Mathf.Clamp(zoom - wheel * cfg.zoomStep, Mathf.Max(.001f, cfg.minZoom), Mathf.Max(.001f, cfg.maxZoom)); Refresh();
+            float previous = zoom;
+            zoom = Mathf.Clamp(zoom * Mathf.Exp(-wheel * cfg.zoomStep), MinimumZoom(), Mathf.Max(MinimumZoom(), cfg.maxZoom));
+            if (screen.HasValue && ViewportPoint(screen.Value, out Vector2 uv))
+                pan += Vector2.Scale(uv - Vector2.one * .5f, new Vector2(Camera.aspect, 1f)) * (2f * radius * (previous - zoom));
+            Refresh();
         }
         bool ViewportPoint(Vector2 screen, out Vector2 viewport)
         {
@@ -589,13 +660,12 @@ namespace ProjectMeteor
         public bool DeleteNearest(Vector2 screen)
         {
             if (!open || !ViewportPoint(screen, out Vector2 viewport)) return false;
-            Vector2 point = new Vector2(viewport.x * ViewportRect.rect.width, viewport.y * ViewportRect.rect.height);
+            Vector2 point = Vector2.Scale(viewport - Vector2.one * .5f, ViewportRect.rect.size);
             float best = cfg.markerPickPixels * cfg.markerPickPixels; int id = 0;
             for (int i = 0; i < users.Count; i++)
             {
                 Pin pin = users[i]; if (!pin.Seen || pin.Icon == null || !pin.Icon.gameObject.activeSelf) continue;
-                Vector3 p = Camera.WorldToViewportPoint(pin.Anchor.position);
-                float distance = (new Vector2(p.x * ViewportRect.rect.width, p.y * ViewportRect.rect.height) - point).sqrMagnitude;
+                float distance = (pin.Icon.anchoredPosition - point).sqrMagnitude;
                 if (distance <= best) { best = distance; id = pin.Id; }
             }
             return id != 0 && gm.MapMarkers.Remove(id);

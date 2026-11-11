@@ -362,6 +362,11 @@ namespace ProjectMeteor.EditorTools
                 c.combatAudio.FillMissingSounds();
                 if (c.combatAudio.loopVoices == 10) c.combatAudio.loopVoices = new CombatAudioConfig().loopVoices;   // 추출기 가동 루프 둘이 더해진다. 10 이 아니면 사용자가 정한 값이다
             }),
+            new Step(50, "12차 2단계: 좌표 지정 화면과 지도 확대", c =>
+            {
+                if (c.map == null) c.map = new MapConfig();
+                else if (c.map.minZoom == .25f) c.map.minZoom = new MapConfig().minZoom;
+            }),
         };
 
         static bool SameValues<T>(T[] actual, T[] expected)
