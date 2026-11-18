@@ -35,7 +35,7 @@ namespace ProjectMeteor
         // 적
         SandboxActor actor = SandboxActor.Spider;
         SandboxPlace enemyPlace = SandboxPlace.Aim;
-        Image[] actorImages = new Image[6];
+        Image[] actorImages = new Image[8];
         Image[] enemyPlaceImages = new Image[3];
         SandboxField countField, enemyAheadField, enemyHpField, enemyDamageField;
         Text enemyNote;
@@ -77,7 +77,8 @@ namespace ProjectMeteor
         public Button SpawnEnemyButton { get; private set; }
         public Button DropMeteorButton { get; private set; }
         public Button CloseButton { get; private set; }
-        public Button[] ActorButtons { get; } = new Button[6];
+        public Button[] ActorButtons { get; } = new Button[8];
+        public Button[] DefenseButtons { get; } = new Button[3];
         public Button[] EnemyPlaceButtons { get; } = new Button[3];
         public Button[] SizeButtons { get; } = new Button[3];
         public Button[] MeteorPlaceButtons { get; } = new Button[3];
@@ -275,7 +276,7 @@ namespace ProjectMeteor
             meteorLabel.text = "운석 이벤트 자연 생성   " + OnOff(gm.Dev.NaturalSpawnEnabled(SandboxSwitch.MeteorEvents));
             invincibleLabel.text = "플레이어 무적   " + OnOff(gm.Dev.PlayerInvincible);
             for (int i = 0; i < 3; i++) tabImages[i].color = i == tab ? SelectedColor : ButtonColor;
-            for (int i = 0; i < 6; i++) actorImages[i].color = i == (int)actor ? SelectedColor : ButtonColor;
+            for (int i = 0; i < actorImages.Length; i++) actorImages[i].color = i == (int)actor ? SelectedColor : ButtonColor;
             for (int i = 0; i < 3; i++)
             {
                 enemyPlaceImages[i].color = i == (int)enemyPlace ? SelectedColor : ButtonColor;
@@ -308,7 +309,7 @@ namespace ProjectMeteor
                     note = "둥지는 공격하지 않고 번식도 하지 않는 표적입니다 (공격력 칸은 쓰이지 않음).";
                     break;
                 default:
-                    EnemyArchetypeConfig settings = enemy.Get(value == SandboxActor.Spider ? EnemyKind.Spider : value == SandboxActor.Insect ? EnemyKind.Insect : value == SandboxActor.Robot ? EnemyKind.Robot : EnemyKind.Drone);
+                    EnemyArchetypeConfig settings = gm.Sandbox.ActorSettings(value);
                     hp = Num(settings.hitPoints); dmg = Num(settings.damage);
                     note = "비워 두면 기본값을 씁니다. 활성 적 한도는 " + enemy.maxActive + "마리입니다.";
                     break;
@@ -411,19 +412,27 @@ namespace ProjectMeteor
             ClearButton = MakeButton(root, "Clear", "소환물 모두 지우기  (이 패널이 만든 적 · 운석 · 우주선 · 둥지)", 30, 352, 800, 56, () => { gm.Sandbox.ClearSpawned(); SetStatus(gm.Sandbox.LastMessage); }, out Text clearLabel);
             clearLabel.color = Color.white;
             ClearButton.GetComponent<Image>().color = WarnButtonColor;
-            Text note = UiKit.Label(root, "Note", 18, TextAnchor.UpperLeft, UiKit.Dim, 30, 428, WindowWidth - 60, 150);
+            Text note = UiKit.Label(root, "Note", 18, TextAnchor.UpperLeft, UiKit.Dim, 30, 428, WindowWidth - 60, 130);
             note.supportRichText = false; note.horizontalOverflow = HorizontalWrapMode.Wrap;
             note.text = "· 자연 생성을 끄면 새로 생기는 것만 멈춥니다. 이미 떠 있는 우주선은 계속 내려옵니다.\n· 플레이어 무적은 적 · 방사능 · 우주선 파괴로 받는 피해를 막습니다 (본부 · 행성 체력은 그대로).\n· 이 창은 개발 빌드와 에디터에서만 열리며, 자동 측정 · 밸런스 시험에서는 잠깁니다.";
+            Section(root, "본부 방어 배치", 566);
+            string[] defenses = { "방어 없음", "포탑 1기", "기본 방어" };
+            for (int i = 0; i < defenses.Length; i++)
+            {
+                SandboxDefensePreset preset = (SandboxDefensePreset)i;
+                DefenseButtons[i] = MakeButton(root, "Defense" + i, defenses[i], 30 + i * 270, 604, 260, 48,
+                    () => SetStatus(gm.Sandbox.ApplyDefensePreset(preset).Message), out _);
+            }
         }
 
         void BuildEnemy(Transform root)
         {
             Section(root, "종류", 0);
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < ActorButtons.Length; i++)
             {
                 int index = i;
                 SandboxActor value = (SandboxActor)i;
-                ActorButtons[i] = MakeButton(root, "Actor" + i, SandboxSpawner.Name(value), 30 + (i % 3) * 270, 40 + (i / 3) * 58, 260, 50, () => SelectActor((SandboxActor)index), out _);
+                ActorButtons[i] = MakeButton(root, "Actor" + i, SandboxSpawner.Name(value), 30 + (i % 4) * 202, 40 + (i / 4) * 58, 194, 50, () => SelectActor((SandboxActor)index), out _);
                 actorImages[i] = ActorButtons[i].GetComponent<Image>();
             }
             UiKit.Label(root, "CountLabel", 22, TextAnchor.MiddleLeft, UiKit.TextMain, 30, 166, 150, 44).text = "수량";

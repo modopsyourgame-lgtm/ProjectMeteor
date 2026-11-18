@@ -211,11 +211,21 @@ namespace ProjectMeteor
             => Place(kind, placement, out _);
 
         public Building Place(BuildingKind kind, Placement placement, out ResourceCost paid)
+            => Place(kind, placement, out paid, false);
+
+        internal Building PlaceSandbox(BuildingKind kind, Placement placement)
+        {
+            if (gm.Dev == null || !gm.Dev.Available || gm.State != GameState.Playing) return null;
+            if (placement.Result == PlaceResult.NotEnoughResources) placement.Result = PlaceResult.Ok;
+            return Place(kind, placement, out _, true);
+        }
+
+        Building Place(BuildingKind kind, Placement placement, out ResourceCost paid, bool free)
         {
             paid = default;
             if (!placement.IsValid || placement.Body == null || !BuildingRules.AllowedOn(kind, placement.Body) || !HasClearance(placement.Body, placement.Point, FootprintOf(kind, 1))) return null;
             GameObject prefab = PrefabOf(kind);
-            if (prefab == null || !gm.Wallet.TrySpend(CostOf(kind), out paid)) return null;
+            if (prefab == null || (!free && !gm.Wallet.TrySpend(CostOf(kind), out paid))) return null;
 
             // 그 천체의 자식으로 두어 자전/공전을 따라 움직인다.
             GameObject go = Object.Instantiate(prefab, placement.Point, placement.Rotation, placement.Body.transform);

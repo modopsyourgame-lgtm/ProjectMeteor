@@ -27,7 +27,10 @@ namespace ProjectMeteor.Tests
             {
                 EighthPhaseValues(c);
                 Assert.GreaterOrEqual(GameConfigMigrations.LatestVersion, 46);
-                Assert.AreEqual(GameConfigMigrations.LatestVersion - 45, GameConfigMigrations.Apply(c));
+                var phase11 = GameConfigMigrations.Steps[45];
+                Assert.AreEqual(46, phase11.Version);
+                phase11.Apply(c);
+                c.schemaVersion = phase11.Version;
                 Assert.AreEqual(750f, c.enemy.archetypes[0].hitPoints); Assert.AreEqual(.3f, c.enemy.archetypes[0].damage);
                 Assert.AreEqual(1125f, c.enemy.archetypes[1].hitPoints); Assert.AreEqual(.36f, c.enemy.archetypes[1].damage);
                 Assert.AreEqual(150f, c.nest.stageSeconds);
@@ -35,6 +38,11 @@ namespace ProjectMeteor.Tests
                 CollectionAssert.AreEqual(new[] { 1, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4 }, c.nest.groupSizes);
                 CollectionAssert.AreEqual(new[] { 2, 5, 9, 14, 18, 22, 26, 30, 34, 38, 42 }, c.nest.populationCaps);
                 Assert.AreEqual(.9f, c.invasion.initialChance); Assert.AreEqual(.9f, c.invasion.maxChance);
+                Assert.AreEqual(GameConfigMigrations.LatestVersion - 46, GameConfigMigrations.Apply(c));
+                Assert.AreEqual(1125f, c.enemy.Get(EnemyKind.Insect).hitPoints);
+                Assert.AreEqual(.28f, c.enemy.Get(EnemyKind.Insect).damage);
+                CollectionAssert.AreEqual(new[] { 1, 1, 1, 1, 2, 3, 3, 3, 4, 4, 4 }, c.nest.groupSizes);
+                CollectionAssert.AreEqual(new[] { 4, 8, 12, 17, 18, 22, 26, 30, 34, 38, 42 }, c.nest.populationCaps);
                 string once = JsonUtility.ToJson(c);
                 Assert.AreEqual(0, GameConfigMigrations.Apply(c)); Assert.AreEqual(once, JsonUtility.ToJson(c), "두 번째 적용은 아무것도 바꾸지 않는다");
             }
@@ -79,6 +87,8 @@ namespace ProjectMeteor.Tests
             {
                 Assert.AreEqual(defaults.enemy.archetypes[0].hitPoints, asset.enemy.archetypes[0].hitPoints);
                 Assert.AreEqual(750f, asset.enemy.archetypes[0].hitPoints); Assert.AreEqual(1125f, asset.enemy.archetypes[1].hitPoints);
+                Assert.AreEqual(.28f, asset.enemy.Get(EnemyKind.Insect).damage);
+                Assert.AreEqual(defaults.enemy.Get(EnemyKind.Insect).damage, asset.enemy.Get(EnemyKind.Insect).damage);
                 CollectionAssert.AreEqual(defaults.nest.groupSizes, asset.nest.groupSizes);
                 CollectionAssert.AreEqual(defaults.nest.populationCaps, asset.nest.populationCaps);
                 Assert.AreEqual(150f, asset.nest.stageSeconds); Assert.AreEqual(.9f, asset.invasion.initialChance);

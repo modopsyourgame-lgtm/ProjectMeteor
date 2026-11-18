@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2b828331c682ff40a5ff8833243037c, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Meteor.Runtime::ProjectMeteor.GameConfig
-  schemaVersion: 50
+  schemaVersion: 51
   planet:
     radius: 6000
     gravity: 22
@@ -882,7 +882,7 @@ MonoBehaviour:
       attackRange: 1.5
       oreDrop: 3
     - hitPoints: 1125
-      damage: 0.36
+      damage: 0.28
       attackInterval: 1.2
       attackRange: 2
       oreDrop: 5
@@ -896,6 +896,43 @@ MonoBehaviour:
       attackInterval: 1
       attackRange: 100
       oreDrop: 6
+    nativeTiers:
+      unlockSeconds:
+      - 0
+      - 480
+      - 840
+      - 1320
+      afterSpider:
+      - 0.22
+      - 0.78
+      - 0
+      - 0
+      afterInsect:
+      - 0.06
+      - 0.3
+      - 0.64
+      - 0
+      afterGiant:
+      - 0.03
+      - 0.17
+      - 0.42
+      - 0.38
+      hatchling:
+        hitPoints: 120
+        damage: 0.21
+        attackInterval: 1
+        attackRange: 1.5
+        oreDrop: 3
+      giant:
+        hitPoints: 2500
+        damage: 0.55
+        attackInterval: 1
+        attackRange: 1.5
+        oreDrop: 3
+      hatchlingScale: 0.65
+      giantScale: 1.7
+      hatchlingColor: {r: 0.82, g: 0.63, b: 0.41, a: 1}
+      giantColor: {r: 0.37, g: 0.11, b: 0.38, a: 1}
   nest:
     seed: 20261031
     count: 317
@@ -914,8 +951,8 @@ MonoBehaviour:
     - 150
     - 150
     - 150
-    groupSizes: 0100000002000000020000000200000002000000030000000300000003000000040000000400000004000000
-    populationCaps: 0200000005000000090000000e00000012000000160000001a0000001e00000022000000260000002a000000
+    groupSizes: 0100000001000000010000000100000002000000030000000300000003000000040000000400000004000000
+    populationCaps: 04000000080000000c0000001100000012000000160000001a0000001e00000022000000260000002a000000
     spawnAttempts: 32
     appearance:
       moundColor: {r: 0.17, g: 0.065, b: 0.26, a: 1}

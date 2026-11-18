@@ -145,8 +145,9 @@ namespace ProjectMeteor
                 {
                     processed++;
                     if (!TrySpawnDirection(schedule, out Vector3 direction)) { noFree++; blocked = true; continue; }
-                    EnemyKind kind = (WorldHash.Hash(gm.Config.nest.seed, schedule.Nest.StableId, schedule.Sequence++, n) & 1) == 0 ? EnemyKind.Spider : EnemyKind.Insect;
-                    Enemy enemy = Enemy.Spawn(gm, kind, gm.Planet, direction);
+                    ulong roll = WorldHash.Hash(gm.Config.nest.seed, schedule.Nest.StableId, schedule.Sequence++, n);
+                    NativeEnemyTier tier = gm.Config.enemy.ChooseNative(due, WorldHash.To01(roll));
+                    Enemy enemy = Enemy.SpawnNative(gm, tier, gm.Planet, direction);
                     if (enemy != null)
                     {
                         SpawnedCount++; spawned++;

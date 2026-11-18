@@ -17,6 +17,109 @@ namespace ProjectMeteor.Tests
         SandboxSpot Spot(Vector3 direction) => world.Gm.Sandbox.SpotFromMap(world.Planet, direction);
 
         [Test]
+        public void P12NativeTiers_UseTheNestDeadlineAndGiveEveryMemberOfTheCohortAnEligibleTier()
+        {
+            world = TestWorld.Create(c =>
+            {
+                StillPlanet(c);
+                c.nest.rings = new[] { new NestRingConfig(1050f, 1) };
+                c.nest.firstSpawnDelay = 0f;
+                c.nest.spawnIntervals = new[] { 480f };
+                c.nest.groupSizes = new[] { 2 };
+                c.nest.populationCaps = new[] { 10 };
+                c.enemy.nativeTiers.afterSpider = new[] { 0f, 1f, 0f, 0f };
+            }, withHeadquarters: true, withEnemies: true);
+            GameManager gm = world.Gm;
+            Assert.AreEqual(1, gm.Enemies.NestCount);
+            gm.Enemies.SimStep(479f);
+            Assert.AreEqual(2, Enemy.Active.Count);
+            Assert.AreEqual(NativeEnemyTier.Hatchling, Enemy.Active[0].NativeTier);
+            Assert.AreEqual(NativeEnemyTier.Hatchling, Enemy.Active[1].NativeTier);
+            gm.Enemies.SimStep(1f);
+            Assert.AreEqual(4, Enemy.Active.Count);
+            Assert.AreEqual(NativeEnemyTier.Spider, Enemy.Active[2].NativeTier);
+            Assert.AreEqual(NativeEnemyTier.Spider, Enemy.Active[3].NativeTier);
+            Assert.AreEqual(4, gm.Stats.NativeEnemiesSpawned);
+        }
+
+        [Test]
+        public void P12Sandbox_SpawnsEveryNativeTierAndScalesOnlyTheExistingSpiderVisuals()
+        {
+            world = TestWorld.Create(StillPlanet, withHeadquarters: true);
+            SandboxSpot spot = Spot(Vector3.right);
+            GameManager gm = world.Gm;
+            SandboxActor[] actors = { SandboxActor.Hatchling, SandboxActor.Spider, SandboxActor.Insect, SandboxActor.GiantSpider };
+            float[] health = { 120, 750, 1125, 2500 };
+            for (int i = 0; i < actors.Length; i++)
+            {
+                Assert.AreEqual(1, gm.Sandbox.SpawnActors(actors[i], 1, spot, null, null).Count);
+                Assert.AreEqual((NativeEnemyTier)i, Enemy.Active[i].NativeTier);
+                Assert.AreEqual(health[i], Enemy.Active[i].Health);
+                Assert.AreEqual(gm.Config.nav.agentRadius, Enemy.Active[i].HitRadius, .001f);
+            }
+            foreach (int variant in new[] { 0, 3 })
+            {
+                Enemy enemy = Enemy.Active[variant];
+                Transform visual = enemy.transform.Find("Native visual");
+                Assert.IsNotNull(visual);
+                NativeTierConfig cfg = gm.Config.enemy.nativeTiers;
+                Assert.AreEqual(variant == 0 ? cfg.hatchlingScale : cfg.giantScale, visual.localScale.x);
+                var block = new MaterialPropertyBlock();
+                visual.GetChild(0).GetComponent<Renderer>().GetPropertyBlock(block);
+                int colorProperty = Shader.PropertyToID("_BaseColor");
+                // Unity converts colors to linear storage and back when reading a property block.
+                var expected = new MaterialPropertyBlock();
+                expected.SetColor(colorProperty, variant == 0 ? cfg.hatchlingColor : cfg.giantColor);
+                Assert.AreEqual(expected.GetColor(colorProperty), block.GetColor(colorProperty));
+            }
+            Assert.AreEqual(4, gm.Stats.NativeEnemiesSpawned);
+        }
+
+        [Test]
+        public void P12Sandbox_DefenseButtonsReproduceTheBotsGeometryAndWiringWithoutChargingTheWallet()
+        {
+            world = TestWorld.Create(StillPlanet, withPlayer: true, withHeadquarters: true);
+            GameManager gm = world.Gm;
+            Headquarters hq = gm.Headquarters;
+            Assert.IsTrue(gm.SandboxUi.Open());
+            ResourceCost initial = gm.Wallet.Balance;
+            gm.SandboxUi.DefenseButtons[(int)SandboxDefensePreset.Basic].onClick.Invoke();
+            Assert.AreEqual(6, Building.All.Count, gm.Sandbox.LastMessage);
+            Assert.AreEqual(5, gm.Power.Links.Count);
+            BuildingKind[] kinds = { BuildingKind.Extractor, BuildingKind.Turret, BuildingKind.Turret, BuildingKind.Radar, BuildingKind.MissileLauncher };
+            Vector2[] offsets = { new Vector2(-14, 18), new Vector2(0, 25), new Vector2(14, 18), new Vector2(-14, -5), new Vector2(14, 7) };
+            Vector3 up = gm.Planet.UpAt(hq.transform.position);
+            Vector3 forward = Vector3.ProjectOnPlane(gm.HeadquartersExitDirection(), up).normalized;
+            Vector3 right = Vector3.Cross(up, forward);
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                Building current = Building.All[i + 1];
+                Assert.AreEqual(kinds[i], current.Kind);
+                Vector3 tangent = Vector3.ProjectOnPlane(current.transform.position - hq.transform.position, up);
+                Assert.AreEqual(offsets[i].x, Vector3.Dot(tangent, right), .02f);
+                Assert.AreEqual(offsets[i].y, Vector3.Dot(tangent, forward), .02f);
+                Assert.IsTrue(gm.Power.IsLinked(i < 3 ? hq : Building.All[1], current));
+                Assert.IsTrue(current.InstallPaid.HasValue);
+                Assert.AreEqual(default(ResourceCost), current.InstallPaid.Value);
+            }
+            Assert.AreEqual(50, hq.Grid.Production, .001);
+            Assert.AreEqual(48, hq.Grid.Consumption, .001);
+            gm.SandboxUi.DefenseButtons[(int)SandboxDefensePreset.OneTurret].onClick.Invoke();
+            Assert.AreEqual(3, Building.All.Count);
+            Assert.AreEqual(2, gm.Power.Links.Count);
+            Assert.AreEqual(12, hq.Grid.Consumption, .001);
+            gm.SandboxUi.DefenseButtons[(int)SandboxDefensePreset.None].onClick.Invoke();
+            Assert.AreEqual(1, Building.All.Count);
+            Assert.AreSame(hq, Building.All[0]);
+            Assert.Zero(gm.Power.Links.Count);
+            Assert.AreEqual(initial, gm.Wallet.Balance);
+            Assert.IsFalse(gm.Dev.InfiniteResourcesEnabled);
+            gm.Dev.LockForAutomation();
+            Assert.Zero(gm.Sandbox.ApplyDefensePreset(SandboxDefensePreset.Basic).Count);
+            Assert.AreEqual(1, Building.All.Count);
+        }
+
+        [Test]
         public void LockedForAutomation_RefusesEveryEntryPoint_AndRestoresOnlyWhatTheSandboxSwitchedOff()
         {
             world = TestWorld.Create(c => { StillPlanet(c); c.invasion.initialChance = 1; c.invasion.maxChance = 1; },

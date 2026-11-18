@@ -4,9 +4,10 @@ using UnityEngine;
 
 namespace ProjectMeteor
 {
-    public enum SandboxActor { Spider, Insect, Robot, Drone, InvasionShip, Nest }
+    public enum SandboxActor { Spider, Insect, Robot, Drone, InvasionShip, Nest, Hatchling, GiantSpider }
     public enum SandboxPlace { Aim, Ahead, Map }
     public enum SandboxSwitch { NativeSpawns, InvasionSpawns, MeteorEvents }
+    public enum SandboxDefensePreset { None, OneTurret, Basic }
 
     /// <summary>소환 위치: 천체 + 그 천체 로컬 방향(위쪽) + 그 자리의 접선 방향(여러 개를 펼칠 때의 앞쪽).</summary>
     public readonly struct SandboxSpot
@@ -36,6 +37,16 @@ namespace ProjectMeteor
     {
         readonly GameManager gm;
         readonly List<PendingMeteor> pending = new List<PendingMeteor>();
+        // 11차 난이도 봇의 OffsetHome과 연결 순서. 좌표는 본부 출구 쪽을 앞으로 한 지표 거리다.
+        static readonly (BuildingKind kind, Vector2 meters, int wireFrom)[] DefenseLayout =
+        {
+            (BuildingKind.Extractor, new Vector2(-14, 18), -1),
+            (BuildingKind.Turret, new Vector2(0, 25), -1),
+            (BuildingKind.Turret, new Vector2(14, 18), -1),
+            (BuildingKind.Radar, new Vector2(-14, -5), 0),
+            (BuildingKind.MissileLauncher, new Vector2(14, 7), 0),
+        };
+        readonly Building[] presetBuildings = new Building[DefenseLayout.Length];
         int nestSerial;
 
         struct PendingMeteor
@@ -50,6 +61,78 @@ namespace ProjectMeteor
         public int PendingMeteorCount => pending.Count;
         public bool Allowed => gm != null && gm.Dev != null && gm.Dev.Available;
         bool CanSpawn => Allowed && gm.State == GameState.Playing;
+
+        public SandboxResult ApplyDefensePreset(SandboxDefensePreset preset)
+        {
+            if (!CanSpawn) return Report(0, "개발 도구를 쓸 수 없습니다");
+            if ((uint)preset > (uint)SandboxDefensePreset.Basic) return Report(0, "알 수 없는 방어 배치입니다");
+            int count = preset == SandboxDefensePreset.Basic ? DefenseLayout.Length : preset == SandboxDefensePreset.OneTurret ? 2 : 0;
+            Headquarters hq = gm.Headquarters;
+            if (count > 0 && (hq == null || !hq.IsAlive || hq.Body == null)) return Report(0, "살아 있는 본부가 없습니다");
+
+            bool[] placed = new bool[count], linked = new bool[count];
+            for (int i = 0; i < count; i++)
+            {
+                (BuildingKind kind, Vector2 meters, int _) = DefenseLayout[i];
+                if (presetBuildings[i] != null && presetBuildings[i].IsAlive) continue;
+                Placement placement = DefensePlacement(hq, kind, meters);
+                presetBuildings[i] = gm.Buildings.PlaceSandbox(kind, placement);
+                if (presetBuildings[i] == null)
+                {
+                    Rollback();
+                    return Report(0, "본부 주변 프리셋 위치에 놓을 수 없습니다 (" + placement.Result + ")");
+                }
+                placed[i] = true;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                Building hub = DefenseLayout[i].wireFrom < 0 ? hq : presetBuildings[DefenseLayout[i].wireFrom];
+                WireCheck check = gm.Wiring.Check(hub, presetBuildings[i], out _, out _);
+                if (check == WireCheck.Duplicate) continue;
+                if ((check != WireCheck.Ok && check != WireCheck.Funds) || !gm.Power.Connect(hub, presetBuildings[i]))
+                {
+                    Rollback();
+                    return Report(0, "프리셋 전선을 연결할 수 없습니다 (" + check + ")");
+                }
+                linked[i] = true;
+            }
+            for (int i = count; i < presetBuildings.Length; i++)
+            {
+                if (presetBuildings[i] != null) presetBuildings[i].Dismantle();
+                presetBuildings[i] = null;
+            }
+            gm.Power.Refresh();
+            return Report(count, count == 0 ? "샌드박스 방어 배치를 해제했습니다"
+                : (preset == SandboxDefensePreset.Basic ? "기본 방어" : "포탑 1기") + " · 시설 " + count + "개와 전선 " + count + "개");
+
+            void Rollback()
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    if (!linked[i]) continue;
+                    Building hub = DefenseLayout[i].wireFrom < 0 ? hq : presetBuildings[DefenseLayout[i].wireFrom];
+                    gm.Power.Disconnect(hub, presetBuildings[i]);
+                }
+                for (int i = 0; i < count; i++)
+                {
+                    if (!placed[i]) continue;
+                    presetBuildings[i].Dismantle();
+                    presetBuildings[i] = null;
+                }
+            }
+        }
+
+        Placement DefensePlacement(Headquarters hq, BuildingKind kind, Vector2 meters)
+        {
+            CelestialBody body = hq.Body;
+            Vector3 up = body.UpAt(hq.transform.position);
+            Vector3 forward = SurfaceNav.TangentToward(up, up, hq.transform.forward);
+            Vector3 tangent = Vector3.Cross(up, forward) * meters.x + forward * meters.y;
+            Vector3 direction = Quaternion.AngleAxis(tangent.magnitude / body.Radius * Mathf.Rad2Deg, Vector3.Cross(up, tangent)) * up;
+            Vector3 point = body.Center + direction * body.Radius;
+            Vector3 aimHeading = SurfaceNav.TangentToward(gm.HeadquartersExitDirection(), direction, forward);
+            return gm.Buildings.EvaluateAt(body, point, aimHeading, null, kind);
+        }
 
         // ── 위치 ────────────────────────────────────────────────
 
@@ -128,7 +211,7 @@ namespace ProjectMeteor
             {
                 case SandboxActor.InvasionShip: return SpawnShips(count, spot, hitPoints, damage);
                 case SandboxActor.Nest: return SpawnNests(count, spot, hitPoints);
-                default: return SpawnEnemies(ToKind(actor), count, spot, hitPoints, damage);
+                default: return SpawnEnemies(actor, count, spot, hitPoints, damage);
             }
         }
 
@@ -143,12 +226,32 @@ namespace ProjectMeteor
             }
         }
 
+        static NativeEnemyTier? TierOf(SandboxActor actor)
+        {
+            switch (actor)
+            {
+                case SandboxActor.Hatchling: return NativeEnemyTier.Hatchling;
+                case SandboxActor.Spider: return NativeEnemyTier.Spider;
+                case SandboxActor.Insect: return NativeEnemyTier.Insect;
+                case SandboxActor.GiantSpider: return NativeEnemyTier.GiantSpider;
+                default: return null;
+            }
+        }
+
+        internal EnemyArchetypeConfig ActorSettings(SandboxActor actor)
+        {
+            NativeEnemyTier? tier = TierOf(actor);
+            return tier.HasValue ? gm.Config.enemy.GetNative(tier.Value) : gm.Config.enemy.Get(ToKind(actor));
+        }
+
         public static string Name(SandboxActor actor)
         {
             switch (actor)
             {
-                case SandboxActor.Spider: return "거미";
-                case SandboxActor.Insect: return "곤충";
+                case SandboxActor.Hatchling: return "1단계 새끼 거미";
+                case SandboxActor.Spider: return "2단계 거미";
+                case SandboxActor.Insect: return "3단계 곤충";
+                case SandboxActor.GiantSpider: return "4단계 대형 거미";
                 case SandboxActor.Robot: return "로봇";
                 case SandboxActor.Drone: return "드론";
                 case SandboxActor.InvasionShip: return "침공 우주선";
@@ -156,19 +259,21 @@ namespace ProjectMeteor
             }
         }
 
-        SandboxResult SpawnEnemies(EnemyKind kind, int count, SandboxSpot spot, float? hitPoints, float? damage)
+        SandboxResult SpawnEnemies(SandboxActor actor, int count, SandboxSpot spot, float? hitPoints, float? damage)
         {
             int made = 0;
+            NativeEnemyTier? tier = TierOf(actor);
             for (int i = 0; i < count; i++)
             {
                 Vector3 direction = Spread(spot, SandboxMath.SpreadOffset(i, SandboxMath.SpawnSpacingMeters));
-                Enemy enemy = Enemy.Spawn(gm, kind, spot.Body, direction);
+                Enemy enemy = tier.HasValue ? Enemy.SpawnNative(gm, tier.Value, spot.Body, direction)
+                    : Enemy.Spawn(gm, ToKind(actor), spot.Body, direction);
                 if (enemy == null) break; // 활성 적 한도(enemy.maxActive) 또는 프리팹 없음
                 enemy.ApplyOverrides(hitPoints, damage);
                 enemy.SandboxSpawned = true;
                 made++;
             }
-            string name = Name(kind == EnemyKind.Spider ? SandboxActor.Spider : kind == EnemyKind.Insect ? SandboxActor.Insect : kind == EnemyKind.Robot ? SandboxActor.Robot : SandboxActor.Drone);
+            string name = Name(actor);
             if (made == 0) return Report(0, "더 놓을 수 없습니다 (활성 적 " + Enemy.Active.Count + " / 한도 " + gm.Config.enemy.maxActive + ")");
             if (made < count) return Report(made, name + " " + made + "마리만 놓았습니다 (활성 적 한도 " + gm.Config.enemy.maxActive + ")");
             return Report(made, name + " " + made + "마리를 놓았습니다");

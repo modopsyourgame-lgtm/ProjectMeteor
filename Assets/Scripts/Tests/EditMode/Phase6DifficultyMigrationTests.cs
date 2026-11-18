@@ -36,11 +36,12 @@ namespace ProjectMeteor.Tests
             // 11차 2단계: 승인된 골든이 후보 3 + 무리 증가 값으로 바뀌었다 (사양 변경; 8차 값은 180초 · {1,2,2,2} · {2,6,12,20} · 300/.1 · 450/.12 · 침공 .2/.8)
             c.nest.count = 317; c.nest.firstSpawnDelay = 1; c.nest.stageSeconds = 150;
             c.nest.spawnIntervals = new[] { 150f, 150f, 150f, 150f };
-            c.nest.groupSizes = new[] { 1, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4 }; c.nest.populationCaps = new[] { 2, 5, 9, 14, 18, 22, 26, 30, 34, 38, 42 };
+            // 12차 4단계: 초기 네 번의 생성에 더 많은 둥지가 참여하고, 이후 수치는 유지한다.
+            c.nest.groupSizes = new[] { 1, 1, 1, 1, 2, 3, 3, 3, 4, 4, 4 }; c.nest.populationCaps = new[] { 4, 8, 12, 17, 18, 22, 26, 30, 34, 38, 42 };
             c.invasion.initialChance = .9f; c.invasion.maxChance = .9f;
             c.invasion.firstInvasionSeconds = 600;
             MeteorGates(c, 600, 1500);
-            float[] hp = { 750, 1125, 100, 60 }, damage = { .3f, .36f, .1f, .1f };
+            float[] hp = { 750, 1125, 100, 60 }, damage = { .3f, .28f, .1f, .1f };
             for (int i = 0; i < 4; i++) { c.enemy.archetypes[i].hitPoints = hp[i]; c.enemy.archetypes[i].damage = damage[i]; }
         }
 

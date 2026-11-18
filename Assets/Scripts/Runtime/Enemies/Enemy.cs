@@ -21,10 +21,13 @@ namespace ProjectMeteor
         int perimeterSign;
         // 9차 2단계 샌드박스: 소환분 하나만의 체력 · 공격력 값 (null = 종류별 설정 값). Configure 가 비운다.
         float? hitPointsOverride, damageOverride;
+        Transform nativeVisual;
+        static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
 
         /// <summary>샌드박스(F7)가 만든 개체. '소환물 모두 지우기'가 이 표식으로 자연 생성분과 가른다 (인스턴스 필드: 정적 목록은 시험 사이에 샌다).</summary>
         public bool SandboxSpawned { get; internal set; }
         public EnemyKind Archetype { get; private set; }
+        public NativeEnemyTier? NativeTier { get; private set; }
         public CelestialBody Body => body;
         public SurfaceMover Mover { get; private set; }
         public IHealthTarget Target => target;
@@ -53,7 +56,14 @@ namespace ProjectMeteor
         public Vector3 Velocity => velocity;
         public float SecondsToImpact => float.PositiveInfinity;
         internal GameManager Manager => gm;
-        EnemyArchetypeConfig Settings => gm != null ? gm.Config.enemy.Get(Archetype) : FallbackSettings.Get(Archetype);
+        EnemyArchetypeConfig Settings
+        {
+            get
+            {
+                EnemyConfig config = gm != null ? gm.Config.enemy : FallbackSettings;
+                return NativeTier.HasValue ? config.GetNative(NativeTier.Value) : config.Get(Archetype);
+            }
+        }
         float AgentRadius => gm != null ? NonNegative(gm.Config.nav.agentRadius) : 0;
         bool Melee => Archetype == EnemyKind.Spider || Archetype == EnemyKind.Insect;
 
@@ -61,6 +71,13 @@ namespace ProjectMeteor
         static void ResetStatics() => Active.Clear();
 
         public static Enemy Spawn(GameManager gm, EnemyKind kind, CelestialBody body, Vector3 localDirection)
+            => Spawn(gm, kind, body, localDirection, kind == EnemyKind.Spider ? NativeEnemyTier.Spider
+                : kind == EnemyKind.Insect ? NativeEnemyTier.Insect : (NativeEnemyTier?)null);
+
+        public static Enemy SpawnNative(GameManager gm, NativeEnemyTier tier, CelestialBody body, Vector3 localDirection)
+            => Spawn(gm, tier == NativeEnemyTier.Insect ? EnemyKind.Insect : EnemyKind.Spider, body, localDirection, tier);
+
+        static Enemy Spawn(GameManager gm, EnemyKind kind, CelestialBody body, Vector3 localDirection, NativeEnemyTier? tier)
         {
             if (gm == null || body == null || gm.State != GameState.Playing || Active.Count >= Math.Max(0, gm.Config.enemy.maxActive)) return null;
             GameObject prefab = gm.Catalog != null ? gm.Catalog.GetEnemyPrefab(kind) : null;
@@ -68,16 +85,22 @@ namespace ProjectMeteor
             GameObject go = Instantiate(prefab, body.transform, false);
             Enemy enemy = go.GetComponent<Enemy>();
             if (enemy == null) { Destroy(go); return null; }
-            enemy.Configure(gm, kind, body, localDirection);
+            enemy.Configure(gm, kind, body, localDirection, tier);
             return enemy;
         }
 
         public void Configure(GameManager manager, EnemyKind kind, CelestialBody celestialBody, Vector3 localDirection)
+            => Configure(manager, kind, celestialBody, localDirection, kind == EnemyKind.Spider ? NativeEnemyTier.Spider
+                : kind == EnemyKind.Insect ? NativeEnemyTier.Insect : (NativeEnemyTier?)null);
+
+        void Configure(GameManager manager, EnemyKind kind, CelestialBody celestialBody, Vector3 localDirection, NativeEnemyTier? tier)
         {
             Unregister(); Active.Remove(this);
             gm = manager; body = celestialBody; Archetype = (EnemyKind)Mathf.Clamp((int)kind, 0, 3);
+            NativeTier = tier;
             configured = gm != null && body != null; ended = !configured;
             if (!configured) return;
+            ConfigureNativeVisual();
             hitPointsOverride = damageOverride = null; SandboxSpawned = false;
             health = MaxHealth; AttackCount = 0; target = null; retargetRemaining = 0; attackRemaining = 0; velocity = Vector3.zero;
             ResetContact();
@@ -89,6 +112,33 @@ namespace ProjectMeteor
             previousPosition = TargetPosition;
             if (isActiveAndEnabled) { Active.Add(this); Register(); }
             if (Melee) gm.Stats.NativeEnemiesSpawned++; else gm.Stats.InvaderEnemiesSpawned++;
+        }
+
+        void ConfigureNativeVisual()
+        {
+            NativeTierConfig config = gm.Config.enemy.nativeTiers;
+            bool hatchling = NativeTier == NativeEnemyTier.Hatchling;
+            bool variant = config != null && (hatchling || NativeTier == NativeEnemyTier.GiantSpider);
+            if (nativeVisual == null && !variant) return;
+            if (nativeVisual == null)
+            {
+                nativeVisual = new GameObject("Native visual").transform;
+                nativeVisual.SetParent(transform, false);
+                for (int i = transform.childCount - 2; i >= 0; i--)
+                {
+                    Transform child = transform.GetChild(i);
+                    if (child.TryGetComponent<Renderer>(out _)) child.SetParent(nativeVisual, false);
+                }
+            }
+            nativeVisual.localScale = Vector3.one * (variant ? Mathf.Max(.01f, hatchling ? config.hatchlingScale : config.giantScale) : 1f);
+            MaterialPropertyBlock color = null;
+            if (variant)
+            {
+                color = new MaterialPropertyBlock();
+                color.SetColor(BaseColor, hatchling ? config.hatchlingColor : config.giantColor);
+            }
+            for (int i = 0; i < nativeVisual.childCount; i++)
+                nativeVisual.GetChild(i).GetComponent<Renderer>().SetPropertyBlock(color);
         }
 
         /// <summary>

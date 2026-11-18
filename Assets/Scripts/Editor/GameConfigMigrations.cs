@@ -30,6 +30,10 @@ namespace ProjectMeteor.EditorTools
             }
         }
 
+        static readonly int[] Phase11NestGroupSizes = { 1, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4 };
+        static readonly int[] Phase11NativePopulationCaps = { 2, 5, 9, 14, 18, 22, 26, 30, 34, 38, 42 };
+        const float Phase11InsectDamage = .36f;
+
         /// <summary>버전 1부터 연속 번호로, 오름차순</summary>
         public static readonly IReadOnlyList<Step> Steps = new[]
         {
@@ -332,13 +336,17 @@ namespace ProjectMeteor.EditorTools
             {
                 // 정확히 8차 값일 때만 새 값으로 바꾼다: 사용자가 이미 고친 값은 그대로 둔다 (칸마다 따로 본다)
                 var enemy = new EnemyConfig(); var nest = new NestConfig(); var invasion = new InvasionConfig();
-                if (c.enemy != null) { MigrateEnemyArchetype(c.enemy.archetypes, enemy.archetypes, 0, 300f, .1f); MigrateEnemyArchetype(c.enemy.archetypes, enemy.archetypes, 1, 450f, .12f); }
+                if (c.enemy != null)
+                {
+                    MigrateEnemyArchetype(c.enemy.archetypes, enemy.archetypes, 0, 300f, .1f);
+                    MigrateEnemyArchetype(c.enemy.archetypes, enemy.archetypes, 1, 450f, .12f, Phase11InsectDamage);
+                }
                 if (c.nest != null)
                 {
                     if (c.nest.stageSeconds == 180f) c.nest.stageSeconds = nest.stageSeconds;
                     if (SameValues(c.nest.spawnIntervals, new[] { 180f, 180f, 180f, 180f })) c.nest.spawnIntervals = nest.spawnIntervals;
-                    if (SameValues(c.nest.populationCaps, new[] { 2, 6, 12, 20 })) c.nest.populationCaps = nest.populationCaps;
-                    if (SameValues(c.nest.groupSizes, new[] { 1, 2, 2, 2 })) c.nest.groupSizes = nest.groupSizes;
+                    if (SameValues(c.nest.populationCaps, new[] { 2, 6, 12, 20 })) c.nest.populationCaps = (int[])Phase11NativePopulationCaps.Clone();
+                    if (SameValues(c.nest.groupSizes, new[] { 1, 2, 2, 2 })) c.nest.groupSizes = (int[])Phase11NestGroupSizes.Clone();
                 }
                 if (c.invasion != null)
                 {
@@ -367,6 +375,22 @@ namespace ProjectMeteor.EditorTools
                 if (c.map == null) c.map = new MapConfig();
                 else if (c.map.minZoom == .25f) c.map.minZoom = new MapConfig().minZoom;
             }),
+            new Step(51, "12차 4단계: 토착 생물 단계 · 곤충 공격력 0.28 · 초반 둥지별 생성 수와 개체 상한", c =>
+            {
+                if (c.enemy == null) c.enemy = new EnemyConfig();
+                if (c.enemy.nativeTiers == null) c.enemy.nativeTiers = new NativeTierConfig();
+                const int insectIndex = (int)EnemyKind.Insect;
+                var archetypes = c.enemy.archetypes;
+                if (archetypes != null && archetypes.Length > insectIndex
+                    && archetypes[insectIndex]?.damage == Phase11InsectDamage)
+                    archetypes[insectIndex].damage = .28f;
+                if (c.nest != null)
+                {
+                    var defaults = new NestConfig();
+                    if (SameValues(c.nest.populationCaps, Phase11NativePopulationCaps)) c.nest.populationCaps = defaults.populationCaps;
+                    if (SameValues(c.nest.groupSizes, Phase11NestGroupSizes)) c.nest.groupSizes = defaults.groupSizes;
+                }
+            }),
         };
 
         static bool SameValues<T>(T[] actual, T[] expected)
@@ -377,12 +401,13 @@ namespace ProjectMeteor.EditorTools
             return true;
         }
 
-        static void MigrateEnemyArchetype(EnemyArchetypeConfig[] actual, EnemyArchetypeConfig[] fresh, int index, float oldHp, float oldDamage)
+        static void MigrateEnemyArchetype(EnemyArchetypeConfig[] actual, EnemyArchetypeConfig[] fresh, int index,
+            float oldHp, float oldDamage, float? replacementDamage = null)
         {
             // Never write through Get(): a missing/custom entry resolves to a shared runtime fallback.
             if (actual == null || index >= actual.Length || actual[index] == null) return;
             if (actual[index].hitPoints == oldHp) actual[index].hitPoints = fresh[index].hitPoints;
-            if (actual[index].damage == oldDamage) actual[index].damage = fresh[index].damage;
+            if (actual[index].damage == oldDamage) actual[index].damage = replacementDamage ?? fresh[index].damage;
         }
 
         static void CostPair(ref int total, ref int wood, int oldTotal, int oldWood, int newTotal, int newWood)
