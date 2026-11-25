@@ -44,6 +44,35 @@ namespace ProjectMeteor.Tests
         }
 
         [UnityTest]
+        public IEnumerator GlobeKeepsThePlayersPlanetSteadyWhileOtherBodiesOrbit()
+        {
+            yield return Setup();
+            MapView view = gm.MapUi.View;
+            view.Rotate(new Vector2(42f, 18f));
+            Transform globe = view.BodyVisual(gm.Planet);
+            Vector3 localPoint = globe.InverseTransformDirection(-view.Camera.transform.forward) * .5f;
+            Vector2 surfaceBefore = GlobePointViewport(globe.TransformPoint(localPoint));
+            Assert.IsNotEmpty(gm.Asteroids);
+            var asteroidBefore = new Vector2[gm.Asteroids.Count];
+            for (int i = 0; i < asteroidBefore.Length; i++)
+                asteroidBefore[i] = GlobePointViewport(view.BodyVisual(gm.Asteroids[i]).position);
+
+            gm.Planet.RotationSpeedDeg = .8f;
+            world.StepFrame(60f);
+            gm.MapUi.RefreshNow();
+
+            Assert.Less(Vector2.Distance(surfaceBefore, GlobePointViewport(globe.TransformPoint(localPoint))), .0001f,
+                "a surface point stays in place while time advances, even after dragging the globe");
+            float largestMotion = 0f;
+            for (int i = 0; i < asteroidBefore.Length; i++)
+            {
+                Vector2 after = GlobePointViewport(view.BodyVisual(gm.Asteroids[i]).position);
+                largestMotion = Mathf.Max(largestMotion, Vector2.Distance(asteroidBefore[i], after));
+            }
+            Assert.Greater(largestMotion, .05f, "other bodies still move relative to the player's planet");
+        }
+
+        [UnityTest]
         public IEnumerator P9Drag_TheSettingFlipsBothAxes_SurvivesCloseAndIsSavedForTheNextRun()
         {
             yield return Setup();

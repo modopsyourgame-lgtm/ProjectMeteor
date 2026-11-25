@@ -14,12 +14,17 @@ namespace ProjectMeteor
         const string WarningHelp = "핵 발사 경보  /  " + Help;
         const string StrikeHelp = "핵 목표 지정  ·  드래그: 회전  ·  좌클릭: 목표 선택  ·  우클릭: 지정 취소";
         const string WarningStrikeHelp = "핵 발사 경보  /  " + StrikeHelp;
+        const string RearMarkerSuffix = " (뒷면)";
+        static readonly Color GlobeColor = new Color32(38, 91, 124, 255);
+        static readonly Color RearMarkerColor = new Color32(162, 190, 230, 255);
         sealed class BodyRow { public CelestialBody Body; public Transform Visual; public LineRenderer Orbit; public Vector3[] Points; public Pin Badge; }
         sealed class Pin
         {
             public int Id; public Building Building; public Nest Nest; public Transform Anchor; public RectTransform Icon; public Text Label, ListLabel;
+            public UnityEngine.UI.Image Glyph;
             public string Prefix; public int LastDistance = int.MinValue; public bool Seen;
             public int LastSeconds = int.MinValue;
+            public bool Front = true;
         }
         readonly GameManager gm;
         readonly MapController owner;
@@ -37,6 +42,7 @@ namespace ProjectMeteor
         readonly Material planetMaterial, asteroidMaterial;
         readonly Material modelSource;   // 카탈로그가 직렬화로 든 지도 모형 재질 (PrefabCatalog.mapMaterial). 공유 에셋이므로 파괴하지 않는다
         readonly Pin player;
+        readonly Graphic[] playerFacingGraphics;
         readonly MapStrikePanel strikePanel;
         readonly MapRadiationLayer radiation;
         readonly Pin targetPin;
@@ -46,6 +52,9 @@ namespace ProjectMeteor
         readonly Material radiationMaterial;
         Camera maskedCamera;
         bool originalMapBit, open, disposed, cameraOriented, warning;
+        CelestialBody cameraFrameBody;
+        Quaternion cameraFrameRotation = Quaternion.identity;
+        // 드래그로 고른 방향을 현재 천체의 로컬 방향으로 보존한다.
         Vector3 viewDirection = Vector3.back, viewUp = Vector3.up;
         float zoom, radius = 1f;
         Vector2 pan;
@@ -152,7 +161,7 @@ namespace ProjectMeteor
                 world = new GameObject("Map models (isolated layer)"); world.layer = layer;
                 int segments = Mathf.Max(3, cfg.orbitSegments);
                 sphere = SphereMeshBuilder.Create(segments, Mathf.Max(3, segments / 2));
-                planetMaterial = Material(UiKit.Dim); asteroidMaterial = Material(UiKit.Warn);
+                planetMaterial = Material(GlobeColor); asteroidMaterial = Material(UiKit.Warn);
                 radiationMaterial = Material(cfg.radiationColor);
                 radiation = new MapRadiationLayer(cfg, world.transform, listContent, radiationMaterial);
                 var cameraObject = new GameObject("Map camera", typeof(Camera)); cameraObject.layer = layer; cameraObject.transform.SetParent(world.transform, false);
@@ -164,11 +173,13 @@ namespace ProjectMeteor
                 targetPin = CreatePin("Nuclear target", UiKit.Warn, false); StyleTargetPin();
                 ShowPin(targetPin, false);
                 player = CreatePin("Player", UiKit.Good, false); player.Prefix = "현재 위치";
+                player.Label.text = player.Prefix;
                 PlayerFacing = UiKit.Rect(player.Icon,"Facing",new Vector2(.5f,.5f),new Vector2(.5f,.5f),Vector2.zero,Vector2.one*cfg.mapIconSize*2);
                 UiKit.Panel(PlayerFacing,"Stem",new Vector2(.5f,.5f),new Vector2(.5f,0),Vector2.zero,new Vector2(cfg.iconSize/6,cfg.iconSize*2),UiKit.Good);
                 RectTransform headLeft=UiKit.Panel(PlayerFacing,"HeadLeft",new Vector2(.5f,.5f),new Vector2(.5f,1),new Vector2(0,cfg.iconSize*2),new Vector2(cfg.iconSize/6,cfg.iconSize),UiKit.Good);
                 RectTransform headRight=UiKit.Panel(PlayerFacing,"HeadRight",new Vector2(.5f,.5f),new Vector2(.5f,1),new Vector2(0,cfg.iconSize*2),new Vector2(cfg.iconSize/6,cfg.iconSize),UiKit.Good);
                 headLeft.localRotation=Quaternion.Euler(0,0,-45); headRight.localRotation=Quaternion.Euler(0,0,45);
+                playerFacingGraphics = PlayerFacing.GetComponentsInChildren<Graphic>();
                 Layout();
             }
             catch
@@ -196,7 +207,7 @@ namespace ProjectMeteor
                 Vector2.one * cfg.mapIconSize, color);
             var label = Outlined(UiKit.Label(icon, "Distance", cfg.mapMarkerFontSize, TextAnchor.MiddleLeft, color,
                 cfg.mapIconSize, 0, cfg.listWidth, cfg.mapLabelHeight));
-            var pin = new Pin { Anchor = anchor.transform, Icon = icon, Label = label };
+            var pin = new Pin { Anchor = anchor.transform, Icon = icon, Glyph = icon.GetComponent<UnityEngine.UI.Image>(), Label = label };
             if (listed) pin.ListLabel = UiKit.Label(listContent, name, cfg.compassMarkerFontSize, TextAnchor.MiddleLeft, color,
                 0, 0, cfg.listWidth, cfg.padding * 2);
             RaiseTargetPin();
@@ -225,14 +236,14 @@ namespace ProjectMeteor
             Transform parent = targetPin.Icon.parent;
             if (parent != null && targetPin.Icon.GetSiblingIndex() != parent.childCount - 1) targetPin.Icon.SetAsLastSibling();
         }
-        /// <summary>목표가 지구 앞면이면 또렷하게, 뒷면이면 옅게 + '(뒷면)'. 바뀔 때만 글자 · 색을 쓴다.</summary>
+        /// <summary>뒷면 목표는 별도 색과 '(뒷면)'으로 표시한다. 바뀔 때만 글자와 색을 쓴다.</summary>
         void ApplyTargetFacing(bool front)
         {
             if (front == targetFront) return;
             targetFront = front;
             float alpha = front ? 1f : Mathf.Clamp01(cfg.targetGhostAlpha);
-            Color color = UiKit.Warn; color.a = alpha;
-            targetPin.Icon.GetComponent<Image>().color = color;
+            Color color = front ? UiKit.Warn : RearMarkerColor;
+            targetPin.Glyph.color = new Color(color.r, color.g, color.b, alpha);
             if (targetCenter != null) targetCenter.color = new Color(1f, 1f, 1f, alpha);
             targetPin.Label.color = color;
             targetPin.Label.text = front ? TargetLabelFront : TargetLabelBack;
@@ -312,10 +323,10 @@ namespace ProjectMeteor
         {
             if (!IsAlive || SatelliteMode || body == null || !(local.sqrMagnitude > 1e-12f)) return;
             Transform visual = BodyVisual(body); if (visual == null) return;
-            Vector3 toward = (body.transform.rotation * local.normalized);
+            Vector3 toward = visual.rotation * local.normalized;
             Vector3 point = visual.position + toward * (float)(body.Radius / gm.Planet.Radius);
             if (point.sqrMagnitude < 1e-8f) return;
-            viewDirection = point.normalized;
+            viewDirection = Quaternion.Inverse(cameraFrameRotation) * point.normalized;
             pan = Vector2.zero;
             if (open) Refresh();
         }
@@ -363,6 +374,8 @@ namespace ProjectMeteor
                 satellite.Refresh(owner);
                 return;
             }
+            bool hasObserver = gm.TryGetMapObserver(out MapObserver observer);
+            UpdateCameraFrame(observer.FrameBody != null ? observer.FrameBody : gm.Planet);
             DVec3 origin = gm.Planet.CenterExact; double unit = gm.Planet.Radius;
             radius = 1;
             var all = CelestialBody.All;
@@ -400,19 +413,29 @@ namespace ProjectMeteor
             }
             for (int i = 0; i < bodies.Count; i++) if (bodies[i].Body == null || !bodies[i].Body.isActiveAndEnabled)
             { if (bodies[i].Visual != null) bodies[i].Visual.gameObject.SetActive(false); if (bodies[i].Orbit != null) bodies[i].Orbit.enabled = false; if(bodies[i].Badge!=null) bodies[i].Badge.Icon.gameObject.SetActive(false); }
-            if (gm.TryGetMapObserver(out MapObserver observer))
+            if (hasObserver)
             {
                 Vector3 observerPoint=MapMath.ToMap(observer.Position,origin,Quaternion.identity,unit);
                 radius=Mathf.Max(radius,observerPoint.magnitude);
                 if (!cameraOriented)
                 {
                     Vector3 direction = (observer.Position - origin).ToVector3();
-                    if (direction.sqrMagnitude > 0) viewDirection = direction.normalized;
-                    viewUp = gm.Planet.Axis; cameraOriented = true;
+                    Quaternion toFrame = Quaternion.Inverse(cameraFrameRotation);
+                    if (direction.sqrMagnitude > 0) viewDirection = toFrame * direction.normalized;
+                    viewUp = toFrame * gm.Planet.Axis; cameraOriented = true;
                 }
                 PlaceCamera();
                 player.Anchor.position = observerPoint;
-                ShowPin(player, true); player.Label.text = player.Prefix;
+                ShowPin(player, true);
+                bool playerFront = Visible(observer.FrameBody, observerPoint);
+                if (playerFront != player.Front)
+                {
+                    player.Front = playerFront;
+                    Color color = playerFront ? UiKit.Good : RearMarkerColor;
+                    player.Glyph.color = player.Label.color = color;
+                    for (int i = 0; i < playerFacingGraphics.Length; i++) playerFacingGraphics[i].color = color;
+                    player.Label.text = playerFront ? player.Prefix : player.Prefix + RearMarkerSuffix;
+                }
                 Vector3 facing=Camera.WorldToViewportPoint(player.Anchor.position+observer.Forward)-Camera.WorldToViewportPoint(player.Anchor.position);
                 if(facing.x*facing.x+facing.y*facing.y>.000001f) PlayerFacing.localRotation=Quaternion.Euler(0,0,Mathf.Atan2(facing.y,facing.x)*Mathf.Rad2Deg-90);
                 RefreshPins(observer, origin, unit);
@@ -447,14 +470,28 @@ namespace ProjectMeteor
             RaiseTargetPin();
             radiation.Refresh(gm, this, gm.MapMarkers.Entries.Count);
         }
+        void UpdateCameraFrame(CelestialBody body)
+        {
+            Quaternion rotation = body.transform.rotation;
+            if (body != cameraFrameBody)
+            {
+                // 기준 천체를 바꿀 때 화면의 기존 방향을 새 천체 기준으로 옮긴다.
+                Quaternion toNewFrame = Quaternion.Inverse(rotation) * cameraFrameRotation;
+                viewDirection = toNewFrame * viewDirection;
+                viewUp = toNewFrame * viewUp;
+                cameraFrameBody = body;
+            }
+            cameraFrameRotation = rotation;
+        }
         void PlaceCamera()
         {
             Vector3 up = Vector3.ProjectOnPlane(viewUp, viewDirection);
             if (up.sqrMagnitude < .000001f) up = OrbitMath.ReferenceDirection(viewDirection).ToVector3();
             zoom = Mathf.Max(zoom, MinimumZoom());
             Camera.orthographicSize = radius * zoom;
-            Quaternion rotation = Quaternion.LookRotation(-viewDirection, up);
-            Camera.transform.SetPositionAndRotation(viewDirection * (radius * 2 + 1) + rotation * new Vector3(pan.x, pan.y), rotation);
+            Quaternion rotation = cameraFrameRotation * Quaternion.LookRotation(-viewDirection, up);
+            Vector3 outward = cameraFrameRotation * viewDirection;
+            Camera.transform.SetPositionAndRotation(outward * (radius * 2 + 1) + rotation * new Vector3(pan.x, pan.y), rotation);
             Camera.nearClipPlane = .001f; Camera.farClipPlane = radius * 4 + 2;
             float width = Camera.orthographicSize * 2 / Mathf.Max(1, cfg.renderTextureSize) * cfg.orbitLinePixels;
             for (int i = 0; i < bodies.Count; i++) if (bodies[i].Orbit != null) bodies[i].Orbit.widthMultiplier = width;
@@ -564,10 +601,11 @@ namespace ProjectMeteor
                 if (i == meteorPins.Count)
                 {
                     Pin created = CreatePin("Meteor warning", HudView.MeteorWarningColor, false);
-                    created.Icon.GetComponent<Image>().color = Color.clear;
+                    created.Glyph.color = Color.clear;
                     RectTransform diamond = UiKit.Panel(created.Icon, "Diamond", Vector2.one * .5f, Vector2.one * .5f,
                         Vector2.zero, Vector2.one * (cfg.mapIconSize * .7071f), HudView.MeteorWarningColor);
                     diamond.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                    created.Glyph = diamond.GetComponent<UnityEngine.UI.Image>();
                     meteorPins.Add(created);
                 }
                 Meteor meteor = meteorWarnings[i];
@@ -576,11 +614,19 @@ namespace ProjectMeteor
                     gm.Planet.Radius, meteor.ImpactLocalDirection), origin, Quaternion.identity, unit);
                 int meters = HudView.MeteorWarningDistance(meteor, observer.Position);
                 int seconds = HudView.MeteorWarningSeconds(meteor);
-                if (meters != pin.LastDistance || seconds != pin.LastSeconds)
+                bool front = Visible(gm.Planet, pin.Anchor.position);
+                if (front != pin.Front)
                 {
+                    Color color = front ? HudView.MeteorWarningColor : RearMarkerColor;
+                    pin.Glyph.color = pin.Label.color = color;
+                }
+                if (meters != pin.LastDistance || seconds != pin.LastSeconds || front != pin.Front)
+                {
+                    pin.Front = front;
                     pin.LastDistance = meters;
                     pin.LastSeconds = seconds;
-                    pin.Label.text = HudView.MeteorWarningLabel(meters, seconds);
+                    string label = HudView.MeteorWarningLabel(meters, seconds);
+                    pin.Label.text = front ? label : label + RearMarkerSuffix;
                 }
                 ShowPin(pin, true);
             }
@@ -649,9 +695,11 @@ namespace ProjectMeteor
             if (SatelliteMode) { satellite.PanBy(delta); Refresh(); return; }   // 위성 시점: 끌기 = 보는 점 옮기기
             // 9차 3단계: 기본은 '잡고 끄는' 느낌 - 끄는 쪽으로 지구 표면이 따라온다(오른쪽으로 끌면 표면이 오른쪽, 위로 끌면 위). 예전 방향(카메라가 커서를 따라 도는 쪽)은 F10 '지도 회전 반전'이다.
             float direction = gm.Settings != null && gm.Settings.Preferences != null && gm.Settings.Preferences.MapRotationInverted ? -1f : 1f;
-            Quaternion yaw = Quaternion.AngleAxis(direction * delta.x * cfg.dragDegreesPerPixel, Camera.transform.up);
-            Quaternion pitch = Quaternion.AngleAxis(-direction * delta.y * cfg.dragDegreesPerPixel, Camera.transform.right);
-            viewDirection = (pitch * yaw * viewDirection).normalized; viewUp = (pitch * yaw * Camera.transform.up).normalized; Refresh();
+            Quaternion toFrame = Quaternion.Inverse(cameraFrameRotation);
+            Vector3 up = toFrame * Camera.transform.up;
+            Quaternion yaw = Quaternion.AngleAxis(direction * delta.x * cfg.dragDegreesPerPixel, up);
+            Quaternion pitch = Quaternion.AngleAxis(-direction * delta.y * cfg.dragDegreesPerPixel, toFrame * Camera.transform.right);
+            viewDirection = (pitch * yaw * viewDirection).normalized; viewUp = (pitch * yaw * up).normalized; Refresh();
         }
         public void Zoom(float wheel, Vector2? screen = null)
         {

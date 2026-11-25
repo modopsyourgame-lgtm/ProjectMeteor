@@ -111,12 +111,14 @@ namespace ProjectMeteor.Tests
             StringAssert.Contains("(뒷면)", view.TargetLabelText);
             Image icon = view.TargetIcon.GetComponent<Image>();
             Assert.AreEqual(gm.Config.map.targetGhostAlpha, icon.color.a, 1e-4f, "옅게");
+            Assert.Greater(icon.color.b, icon.color.r, "뒷면은 푸른색으로 표시한다");
             int ghost = -1; yield return MarkerPixels(resolution, "p9s3_marker_behind_1920x1080", p => ghost = p);
             Metric.Log($"[P9Marker] behind iconPixels={ghost} alpha={icon.color.a:F2}");
             Assert.GreaterOrEqual(ghost, MarkerPixelFloor, "옅어도 실제 화소를 그린다");
             // 지도를 돌려 목표가 앞면에 오면 또렷해지고 글자가 '핵 목표'로 돌아온다
             view.CenterOn(gm.Planet, behind); yield return null; yield return null;
             Assert.IsTrue(view.TargetOnNearSide); Assert.AreEqual(1f, icon.color.a, 1e-4f); Assert.AreEqual("핵 목표", view.TargetLabelText);
+            Assert.AreEqual(UiKit.Warn, icon.color, "앞면으로 돌리면 원래 경고색으로 돌아온다");
             // 정면으로 돌렸으니 마커는 지구본 한가운데에 온다
             Vector3 viewport = view.Camera.WorldToViewportPoint(view.TargetAnchor.position);
             Assert.AreEqual(.5f, viewport.x, .003f); Assert.AreEqual(.5f, viewport.y, .003f);
