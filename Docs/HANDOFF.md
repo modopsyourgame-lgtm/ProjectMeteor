@@ -1,6 +1,6 @@
 # ProjectMeteor 인수인계 메모
 
-마지막 갱신: 2026-11-26 (KST) | Codex · 추론 강도 안내와 중단 기준 정리
+마지막 갱신: 2026-11-26 (KST) | Codex · 지도 확대 개선 및 검증 상태 기록
 
 ## 0. 이 문서의 용도
 Claude Code와 Codex가 번갈아 작업한다. 이 문서만 읽고 바로 이어서 작업할 수 있어야 한다. 기획 판단과 우선순위는 사용자와 기획 담당(claude.ai 채팅)이 정하고, 이 문서에 반영한다.
@@ -43,6 +43,8 @@ Claude Code와 Codex가 번갈아 작업한다. 이 문서만 읽고 바로 이�
 - 현재 스키마: 51(마이그레이션 번호 47 = 12차 1단계, 48~49 = 소리 1~2단계, 50 = 12차 2단계, 51 = 12차 4단계).
 - 12차 5단계 검증은 EditMode 1,299/1,299, PlayMode 1,679/1,679다. 지도 집중 시험 3개, 컴파일·에셋 빌드, Windows 출시·개발 스모크 모두 통과했다. 결과 태그는 `codex_map_feedback_1126`이며, 스모크 실행 기록과 새 개발 빌드는 `TestResults/smoke/` 아래에 있다.
 - 직접 플레이에서 받은 지도 피드백 두 건을 반영했다. 행성 모형을 청색으로 바꿨고, 양쪽에서 보이는 현재 위치·핵 목표·운석 경고 핀은 뒷면일 때 푸른 계열과 `(뒷면)`을 표시한다. 지구본 지도 카메라는 현재 천체의 회전을 따라 지표를 고정해 보이고 다른 천체의 궤도 움직임은 계속 보인다. 이 변경은 지구본 지도에 적용한다. 사용자 재확인과 이전 체크리스트의 나머지 플레이 확인을 기다린다.
+- 추가 지도 피드백을 반영했다. 기본 배율은 `1.00×`로 표시하고, 확대할수록 회전 각도를 줄여 같은 드래그의 화면 이동량이 기본 배율과 비슷하게 했다. 컴파일, 에셋 빌드, EditMode 1,299개, 지도 집중 시험 3개, Windows 출시·개발 스모크가 통과했다. [새 개발 빌드](../TestResults/smoke/codex_map_zoom_1126_dev/player/ProjectMeteorSmoke.exe)
+- 전체 PlayMode 최초 실행은 1,677/1,680이었다. 시간 초과 2개는 재시험에서 통과했다. 난이도 시간 초과가 반복된 구간에는 Windows 절전 기록이 있었고, 테스트 중에만 자동 절전을 막고 다시 실행하니 통과했다. 남은 실패는 `FinalPerformancePlayTests.SystemCpuCosts_FiveAsteroids_FortyBuildings_SixtyMeteors`에서 운석 수가 60개 대신 59개인 경우다. 이번 변경을 잠시 제외한 `c70302f` 지도 코드로 같은 실패를 재현했다. `codex_map_zoom_1126`과 접미사 `_retry`, `_awake`, `_baseline`의 PlayMode XML 참조. 전체 시험 통과 규칙에 따라 `Assets/Scripts/Runtime/UI/MapView.cs`, `Assets/Scripts/Tests/PlayMode/Phase9MapDragPlayTests.cs`는 미커밋으로 보존했다.
 - Codex·Claude Code 공용 규칙에 추론 강도를 높일 때의 안내와 두 단계 이상 차이 날 때의 중단 기준을 반영했다(2-1절).
 - claude.ai 기획 채팅에서 보완한 2-1절과 4절, 음원 라이선스 메모를 Codex가 `git diff`로 확인해 `b164d9f`로 커밋했다.
 - 2차 청음 후보는 `C:\Unity\SoundPick\round2\listen2.html`에 준비했다. 10자리마다 6~7개, 총 63개다. 이전 후보 및 게임에 적용된 원본 80개를 이름·SHA-256으로 제외했다. `candidates.csv`에 원본 경로, 사용 구간, 미리듣기 파일을 기록했다. 후보는 게임에 적용하지 않았다.
@@ -63,7 +65,7 @@ Claude Code와 Codex가 번갈아 작업한다. 이 문서만 읽고 바로 이�
 - 첫 무리 3~5분, 이후 2~4분 간격, 우주 침공은 10분부터. 후반 무리 증가 {1,2,2,2,2,3,3,3,4,4,4}, 주기 150초, 상한 {2,5,9,14,18,22,26,30,34,38,42}(11차 기준, 12차에서 단계 비율이 더해짐 — 현재 값은 GameConfig 확인).
 
 ### 3D 에셋 규칙 (Meshy 결과를 넣을 때)
-- 제작 도구: 3D 모델 Meshy Pro(필요한 달만 구독), 효과음 Freesound(CC0 필터)·Sonniss 먼저 → 없는 것만 ElevenLabs Starter, 배경음악 Suno Pro(출시 직전 달에 최종 생성; 무료 플랜 생성물은 유료 전환해도 상업 권리 소급 안 됨).
+- 제작 도구: 3D 모델은 사용자가 연결해 둔 Meshy를 사용한다(Pro는 필요한 달만 구독). 효과음은 Freesound(CC0 필터)·Sonniss 먼저 → 없는 것만 ElevenLabs Starter, 배경음악은 Suno Pro(출시 직전 달에 최종 생성; 무료 플랜 생성물은 유료 전환해도 상업 권리 소급 안 됨).
 - Meshy 결과는 통짜 덩어리이므로 Blender에서 후처리 후 넣는다: 미터 단위 실제 크기, 회전부(Yaw/Pitch/Dish) 분리, `Socket_*` 빈 오브젝트(+Z가 방향), 전원 단자 `Socket_Power`, 재질 슬롯 Body/Mech/Accent/Emissive.
 - Unity 가져오기 규칙(AssetPostprocessor): Scale 1, Bake Axis Conversion 끔, 가져온 루트 회전(X −90° 등) 유지, 부모 회전 0, 슬롯 이름으로 재질 연결. Meshy 텍스처를 쓸지 기존 슬롯 재질로 바꿀지는 첫 모델을 넣을 때 사용자에게 화면으로 보여주고 정한다(미정).
 - 기존 절차 모델 원본·검증 도구는 C:\Unity\MeteorArt(36개 모델, `scripts/validate.py`, `reports/validation.md` 전부 PASS).
@@ -97,9 +99,9 @@ Claude Code와 Codex가 번갈아 작업한다. 이 문서만 읽고 바로 이�
 - 후보 파일: C:\Unity\SoundWork(원본 WAV 347개, `index.csv`, `processed` 가공본 18개와 `report.json`), C:\Unity\SoundPick(분류 12개 후보, `_이전_후보정리`, `Reserve\텔레포트용_운석경보_3.wav`는 보관만).
 
 ## 5. 다음 할 일 (위에서부터)
-1. 사용자 직접 플레이 피드백을 받는다. 먼저 `TestResults/smoke/codex_map_feedback_1126_dev/player/ProjectMeteorSmoke.exe`에서 지도의 뒷면 표시와 입력 없이 두었을 때의 지표 고정을 재확인한다. 좌표 지정 지도 크기·커서 중심 확대와 7절의 나머지 피드백을 받은 뒤 요청된 수정을 처리한다. 피드백 반영을 끝내거나 사용자가 이 단계를 명시적으로 건너뛴 뒤 2번으로 진행한다.
+1. 사용자 직접 플레이 피드백을 받는다. 먼저 `TestResults/smoke/codex_map_zoom_1126_dev/player/ProjectMeteorSmoke.exe`에서 높은 배율의 드래그 움직임과 배율 숫자를 확인한다. 지도의 뒷면 표시·지표 고정과 7절의 나머지 항목도 이어서 확인한다. 지도 코드 커밋 전에는 3절에서 기록한 기존 성능 검증 실패를 확인한다. 피드백 반영을 끝내거나 사용자가 이 단계를 명시적으로 건너뛴 뒤 2번으로 진행한다.
 2. 2차 효과음 10자리의 청음 결과를 기다린다. `C:\Unity\SoundPick\round2\listen2.html`에서 채택·다시 찾기와 메모를 정한 뒤 복사한 결과를 받는다. 채택 음원과 더 찾을 자리를 확인한 다음 적용 또는 추가 탐색을 진행한다.
-3. 발사대 새 외형: Meshy로 생성 -> 조각내기·소켓(Socket_Missile_01~04, Socket_Power)·회전부(Yaw/Pitch) 후처리 -> 교체. 사용자가 Meshy 결과를 준비하면 진행. (소켓 이름은 `Docs/DevNotes.md`: 발사대는 MissileLauncher_Yaw/Pitch + Socket_Missile_01~04, 전원 단자 Socket_Power)
+3. 발사대 새 외형: 사용자가 연결해 둔 Meshy에서 기존 시안을 확인하고, 확정된 외형에 따라 필요한 모델을 만든다. 사용자가 모델을 고르면 조각내기·소켓(Socket_Missile_01~04, Socket_Power)·회전부(Yaw/Pitch) 후처리 후 교체한다. (소켓 이름은 `Docs/DevNotes.md`: 발사대는 MissileLauncher_Yaw/Pitch + Socket_Missile_01~04, 전원 단자 Socket_Power)
 4. (필요 시) 토착 생물 외형 모델: 크기·색만으로 구분이 부족하다는 피드백이 오면 Meshy로.
 5. 보류: 발사대 50기+적 300마리 프레임 +6.6~7.0ms(표적 선택 밖 원인: 발사대 그리기, 적 쪽). 난이도 B안(적응형 압력)은 콘텐츠가 굳은 뒤.
 6. 장기: 소행성 전초기지 확장, 우주 침공 내용 확장.
@@ -114,6 +116,7 @@ Claude Code와 Codex가 번갈아 작업한다. 이 문서만 읽고 바로 이�
 - 운석 격추 때 미사일 폭발음(임시)과 새 격추음이 함께 난다. 미사일 폭발의 새 소리가 정해지면 함께 들어 보고 균형을 정한다.
 
 ## 7. 사용자 확인 대기 (사람만 할 수 있는 것)
+- [ ] 지구본의 높은 확대 배율에서 원하는 만큼 드래그할 수 있는지, 상단 배율 숫자가 보기 쉬운지
 - [ ] 지구본 앞면과 뒷면 마커의 색이 구분되는지, 가만히 둘 때 내 천체 지도는 고정되고 소행성은 움직이는지
 - [ ] 좌표 지정 지도 크기와 커서 기준 확대
 - [ ] 레이더 운석 경고 표시와 경보음이 함께 나오는지
@@ -126,6 +129,7 @@ Claude Code와 Codex가 번갈아 작업한다. 이 문서만 읽고 바로 이�
 - [ ] 9차 기능: F7 패널, 지도 드래그, 위도·경도 입력, 우주선 고도 유지·중력
 
 ## 8. 작업 기록 (최신이 위)
+- 2026-11-26 | Codex | `git log -1 --oneline --fixed-strings --grep='[문서] 지도 확대 개선과 검증 상태 기록'` | 확대 배율 표시·드래그 감도 보정과 음소거 검증, 3D 모델에는 연결된 Meshy 사용 기록 | 새 빌드 체감 확인 및 기존 성능 시험 1개 실패로 지도 코드 미커밋
 - 2026-11-26 | Codex | `git log -1 --oneline --fixed-strings --grep='[문서] 추론 강도 안내와 중단 기준 반영'` | 추론 강도를 높일 때의 안내와 두 단계 이상 차이 날 때의 중단 기준을 공용 규칙에 반영 | 지도 앞뒷면 표시와 시점 고정 플레이 확인 대기
 - 2026-11-26 | Codex | `git log -1 --oneline --fixed-strings --grep='[12차-5단계] 지도 앞뒷면 표시와 시점 고정'` | 플레이 피드백으로 지도 색과 뒷면 핀을 구분하고 현재 천체 기준 시점을 적용, 전체 시험과 출시·개발 스모크 통과 | 새 빌드에서 지도 조작과 앞뒷면 표시 체감 확인 대기
 - 2026-11-25 | Codex | `git log -1 --oneline --fixed-strings --grep='[문서] 순차 진행과 사용자 확인 규칙 반영'` | 공용 규칙에 순차 진행, 사용자 확인 대기, 추론 강도·모델 변경 사전 안내를 반영 | 첫 플레이 피드백 대기
