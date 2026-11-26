@@ -8,9 +8,9 @@ namespace ProjectMeteor.EditorTools
 {
     /// <summary>
     /// 아트(MeteorArt) 모델 연결 (에셋 연결 1단계): 가져올 모델 목록과 가져오기 설정.
-    /// 모델 FBX 는 <c>Assets/Art/Models/</c> 에 복사해 둔다 (원본 <c>C:\Unity\MeteorArt</c> 는 읽기 전용). 이 폴더의 FBX 는 <see cref="ArtModelPostprocessor"/> 가 가져올 때마다 같은 설정을 다시 적용하므로,
+    /// 모델 FBX 는 <c>Assets/Art/Models/</c> 에 복사해 둔다 (원본 <c>D:\Unity\MeteorArt</c> 는 읽기 전용). 이 폴더의 FBX 는 <see cref="ArtModelPostprocessor"/> 가 가져올 때마다 같은 설정을 다시 적용하므로,
     /// 아트 쪽이 같은 이름의 FBX 를 새로 만들어 덮어써도(Codex 가 모델을 고치는 경우) 설정과 재질 연결이 유지된다.
-    /// 규칙의 출처는 <c>C:\Unity\MeteorArt\CLAUDE_HANDOFF.md</c> 4장 (단위 1 unit = 1 m, Blender Z-up / -Y front 원본을 Y-up 으로 내보냄, Bake Axis Conversion 은 끈다 -
+    /// 규칙의 출처는 <c>D:\Unity\MeteorArt\CLAUDE_HANDOFF.md</c> 4장 (단위 1 unit = 1 m, Blender Z-up / -Y front 원본을 Y-up 으로 내보냄, Bake Axis Conversion 은 끈다 -
     /// 켜면 앞쪽 방향이 바뀐다. Unity 가 FBX 좌표 변환을 모델 루트 X=270° 로 나타내는 것은 정상이고 0 으로 되돌리면 방향이 틀어진다).
     /// 3차 2단계: Spaceship(PBR 텍스처 + 노멀 맵)이 31번째 모델로 들어왔다. 이 모델만 탄젠트를 계산하고(<see cref="UsesNormalMap"/>), 재질은 자기 전용 4종(Art_Ship_*)에 연결하며(<see cref="ArtMaterials"/>),
     /// 텍스처 6장의 가져오기 규칙은 <see cref="ArtTextures"/> 가 지킨다.

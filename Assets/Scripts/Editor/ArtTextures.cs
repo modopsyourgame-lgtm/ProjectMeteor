@@ -7,7 +7,7 @@ using UnityEngine;
 namespace ProjectMeteor.EditorTools
 {
     /// <summary>
-    /// 우주선(Spaceship) PBR 텍스처 6장 (3차 2단계). 원본은 아트 저장소 <c>C:\Unity\MeteorArt\textures\Spaceship\</c> (읽기 전용)이고 <c>Assets/Art/Textures/Spaceship/</c> 에 복사해 뒀다 (목록과 SHA-256 은 <c>Docs/ArtModelSources.txt</c>).
+    /// 우주선(Spaceship) PBR 텍스처 6장 (3차 2단계). 원본은 아트 저장소 <c>D:\Unity\MeteorArt\textures\Spaceship\</c> (읽기 전용)이고 <c>Assets/Art/Textures/Spaceship/</c> 에 복사해 뒀다 (목록과 SHA-256 은 <c>Docs/ArtModelSources.txt</c>).
     /// 6장은 모두 2048x2048 이고 같은 UV 아틀라스를 쓴다. 재질(<see cref="ArtMaterials"/> 의 Art_Ship_*)이 쓰는 것은 4장이다:
     ///  - BaseColor (sRGB) = 기본 색 / Normal (Normal Map) = 노멀 맵 / MetallicSmoothness (sRGB 끔, R = 금속성, A = 매끄러움) = 금속성 · 스무스니스 맵 / Emission (sRGB) = 발광 맵 (Emissive 슬롯에만).
     ///  - Roughness · Metallic 단독 맵은 DCC(Blender) 용이라 재질에 쓰지 않는다: 선형(sRGB 끔)으로 가져오고 밉맵은 만들지 않는다.

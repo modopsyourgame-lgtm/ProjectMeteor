@@ -402,7 +402,7 @@ namespace ProjectMeteor.Tests
         [Test]
         public void TheExtractorPistonStrokes_MatchTheArtManifests_WhenTheArtFolderIsPresent()
         {
-            string dir = @"C:\Unity\MeteorArt\manifests";
+            string dir = @"D:\Unity\MeteorArt\manifests";
             Assume.That(System.IO.Directory.Exists(dir), "아트 저장소(읽기 전용)가 이 PC 에 없으면 건너뛴다: " + dir);
             for (int level = 1; level <= 5; level++)
             {

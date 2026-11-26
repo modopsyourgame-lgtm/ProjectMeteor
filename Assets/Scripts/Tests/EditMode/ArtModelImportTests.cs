@@ -10,7 +10,7 @@ namespace ProjectMeteor.Tests
 {
     /// <summary>
     /// 에셋 연결 1단계(3차 2단계에서 우주선이 더해져 33종): 아트(MeteorArt) 모델 33종의 가져오기 규칙 검증 (Scale Factor 1 / Bake Axis Conversion OFF / 애니메이션 OFF / Player 만 Humanoid / 공유 재질 4종 자동 연결 / 크기 / 노드 / 소켓).
-    /// 크기와 노드 목록은 아트 쪽 manifest(<c>C:\Unity\MeteorArt\manifests</c>)의 값을 옮겨 적은 것이다 (테스트가 프로젝트 밖 폴더를 읽지 않게).
+    /// 크기와 노드 목록은 아트 쪽 manifest(<c>D:\Unity\MeteorArt\manifests</c>)의 값을 옮겨 적은 것이다 (테스트가 프로젝트 밖 폴더를 읽지 않게).
     /// 3차 2단계: Spaceship 이 31번째 모델로 들어왔다 - 이 모델만 탄젠트를 계산하고 PBR 텍스처 6장(가져오기 규칙)과 전용 재질 4종(Art_Ship_*)을 쓴다. Rocket 은 연결하지 않는다.
     /// 3차 3단계: 전선 기둥 등급을 가르는 Accent 변형 재질 2종(Art_Accent_Mk2 · Art_Accent_Mk3)이 공유/변형 재질 목록에 더해졌다 (15 -> 17종). 모델 파일의 재질 연결(슬롯 이름 -> 공유 재질)은 그대로다.
     /// </summary>
