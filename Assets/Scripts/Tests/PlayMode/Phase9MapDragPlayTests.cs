@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Globalization;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -70,6 +71,41 @@ namespace ProjectMeteor.Tests
                 largestMotion = Mathf.Max(largestMotion, Vector2.Distance(asteroidBefore[i], after));
             }
             Assert.Greater(largestMotion, .05f, "other bodies still move relative to the player's planet");
+        }
+
+        [UnityTest]
+        public IEnumerator GlobeZoomShowsMagnificationAndKeepsDragTravelSteadyAtMaximumZoom()
+        {
+            yield return Setup();
+            MapView view = gm.MapUi.View;
+            var label = view.Rect.Find("MapZoom").GetComponent<Text>();
+            Assert.IsTrue(label.isActiveAndEnabled);
+            Assert.AreEqual("확대 1.00×", label.text);
+
+            gm.MapUi.ToggleStrike();
+            float initialZoom = view.ZoomFactor;
+            Vector2 drag = new Vector2(40f, 0f);
+            float ProjectedTravel()
+            {
+                Vector3 point = view.BodyVisual(gm.Planet).position - view.Camera.transform.forward;
+                Vector2 before = GlobePointViewport(point);
+                view.Rotate(drag);
+                return Vector2.Distance(before, GlobePointViewport(point));
+            }
+
+            float normalTravel = ProjectedTravel();
+            Assert.Greater(normalTravel, .01f);
+            view.Rotate(-drag);
+            view.Zoom(100f);
+            float magnification = initialZoom / view.ZoomFactor;
+            Assert.Greater(magnification, 10f, "the test reaches a magnification where a fixed angle would overshoot");
+            Assert.AreEqual("확대 " + magnification.ToString("F2", CultureInfo.InvariantCulture) + "×", label.text);
+            Assert.LessOrEqual(label.preferredWidth, label.rectTransform.rect.width);
+            Assert.AreEqual(normalTravel, ProjectedTravel(), normalTravel * .03f,
+                "the same drag moves the map by nearly the same screen distance when zoomed far in");
+
+            view.Zoom(-100f);
+            StringAssert.StartsWith("확대 0.", label.text, "zooming out updates the label too");
         }
 
         [UnityTest]

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.Rendering;
@@ -36,7 +37,7 @@ namespace ProjectMeteor
         readonly List<Meteor> meteorWarnings = new List<Meteor>();
         readonly RectTransform veil, listContent;
         readonly RawImage image;
-        readonly Text hint;
+        readonly Text hint, zoomLabel;
         readonly GameObject world;
         readonly Mesh sphere;
         readonly Material planetMaterial, asteroidMaterial;
@@ -56,7 +57,8 @@ namespace ProjectMeteor
         Quaternion cameraFrameRotation = Quaternion.identity;
         // 드래그로 고른 방향을 현재 천체의 로컬 방향으로 보존한다.
         Vector3 viewDirection = Vector3.back, viewUp = Vector3.up;
-        float zoom, radius = 1f;
+        readonly float defaultZoom;
+        float zoom, lastLabelZoom, radius = 1f;
         Vector2 pan;
         readonly List<Rect> occupiedPins = new List<Rect>();
         readonly int layer, layerBit;
@@ -136,7 +138,8 @@ namespace ProjectMeteor
             try
             {
                 layer = Mathf.Clamp(cfg.mapLayer, 8, 31); layerBit = 1 << layer;
-                zoom = Mathf.Clamp(cfg.initialZoom, Mathf.Max(.001f, cfg.minZoom), Mathf.Max(.001f, cfg.maxZoom));
+                defaultZoom = Mathf.Clamp(cfg.initialZoom, Mathf.Max(.001f, cfg.minZoom), Mathf.Max(.001f, cfg.maxZoom));
+                zoom = defaultZoom;
                 if (canvas.GetComponent<GraphicRaycaster>() == null) canvas.gameObject.AddComponent<GraphicRaycaster>();
                 veil = UiKit.Panel(canvas.transform, "MapVeil", Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, UiKit.PanelColor);
                 veil.anchorMax = Vector2.one; veil.offsetMin = veil.offsetMax = Vector2.zero;
@@ -146,6 +149,11 @@ namespace ProjectMeteor
                 Rect.GetComponent<Image>().raycastTarget = true;
                 hint=UiKit.Label(Rect, "MapHint", cfg.compassFontSize, TextAnchor.MiddleLeft, UiKit.TextMain, cfg.padding, 0,
                     cfg.panelWidth - cfg.padding * 2, cfg.padding * 2); hint.text=Help;
+                hint.horizontalOverflow = HorizontalWrapMode.Wrap;
+                zoomLabel = UiKit.Label(Rect, "MapZoom", cfg.compassFontSize, TextAnchor.MiddleRight, UiKit.Accent,
+                    0, 0, 1f, cfg.padding * 2);
+                zoomLabel.rectTransform.anchorMin = zoomLabel.rectTransform.anchorMax = zoomLabel.rectTransform.pivot = Vector2.one;
+                zoomLabel.rectTransform.anchoredPosition = new Vector2(-cfg.padding, 0f);
                 var viewport = UiKit.Rect(Rect, "MapViewport", new Vector2(0, 1), new Vector2(0, 1), Vector2.zero, Vector2.one);
                 image = viewport.gameObject.AddComponent<RawImage>(); image.material = UiKit.Foreground; image.color = Color.white; image.raycastTarget = true;
                 viewport.gameObject.AddComponent<RectMask2D>();
@@ -264,7 +272,10 @@ namespace ProjectMeteor
             Vector2 desired = expanded ? canvasSize * cfg.coordinatePanelFraction : new Vector2(cfg.panelWidth, cfg.panelHeight);
             Vector2 size = Vector2.Max(Vector2.one, Vector2.Min(desired, canvasSize - Vector2.one * (cfg.padding * 2)));
             Rect.sizeDelta = size;
-            hint.rectTransform.sizeDelta=new Vector2(Mathf.Max(1,size.x-cfg.padding*2),cfg.padding*2);
+            float headerWidth = Mathf.Max(1f, size.x - cfg.padding * 2);
+            float zoomWidth = Mathf.Min(cfg.compassFontSize * 8f, headerWidth * .35f);
+            zoomLabel.rectTransform.sizeDelta = new Vector2(zoomWidth, cfg.padding * 2);
+            hint.rectTransform.sizeDelta = new Vector2(Mathf.Max(1f, headerWidth - zoomWidth - cfg.padding), cfg.padding * 2);
             float availableWidth = Mathf.Max(1, size.x - cfg.listWidth - cfg.padding * 3);
             float availableHeight = Mathf.Max(1, size.y - cfg.padding * 4);
             float side = Mathf.Min(availableWidth, availableHeight);
@@ -364,6 +375,7 @@ namespace ProjectMeteor
             if(alarm!=warning||choosing!=targeting||inSatellite!=satelliteApplied||noticeShown!=noticeApplied||noticeShown&&hint.text!=notice)
             {
                 warning=alarm; targeting=choosing; satelliteApplied=inSatellite; noticeApplied=noticeShown;
+                zoomLabel.enabled = !inSatellite;
                 hint.text=noticeShown?notice:inSatellite?(alarm?WarningSatelliteHelp:SatelliteHelp):choosing?(alarm?WarningStrikeHelp:StrikeHelp):(alarm?WarningHelp:Help);
                 hint.color=noticeShown?UiKit.Accent:alarm?UiKit.Warn:UiKit.TextMain; HeaderWriteCount++;
             }
@@ -488,6 +500,11 @@ namespace ProjectMeteor
             Vector3 up = Vector3.ProjectOnPlane(viewUp, viewDirection);
             if (up.sqrMagnitude < .000001f) up = OrbitMath.ReferenceDirection(viewDirection).ToVector3();
             zoom = Mathf.Max(zoom, MinimumZoom());
+            if (lastLabelZoom != zoom)
+            {
+                zoomLabel.text = "확대 " + (defaultZoom / zoom).ToString("F2", CultureInfo.InvariantCulture) + "×";
+                lastLabelZoom = zoom;
+            }
             Camera.orthographicSize = radius * zoom;
             Quaternion rotation = cameraFrameRotation * Quaternion.LookRotation(-viewDirection, up);
             Vector3 outward = cameraFrameRotation * viewDirection;
@@ -695,10 +712,12 @@ namespace ProjectMeteor
             if (SatelliteMode) { satellite.PanBy(delta); Refresh(); return; }   // 위성 시점: 끌기 = 보는 점 옮기기
             // 9차 3단계: 기본은 '잡고 끄는' 느낌 - 끄는 쪽으로 지구 표면이 따라온다(오른쪽으로 끌면 표면이 오른쪽, 위로 끌면 위). 예전 방향(카메라가 커서를 따라 도는 쪽)은 F10 '지도 회전 반전'이다.
             float direction = gm.Settings != null && gm.Settings.Preferences != null && gm.Settings.Preferences.MapRotationInverted ? -1f : 1f;
+            // 화면에 보이는 범위가 좁아진 만큼 회전 각도를 줄여 같은 드래그의 화면 이동량을 맞춘다.
+            float degreesPerPixel = cfg.dragDegreesPerPixel * Mathf.Min(1f, zoom / defaultZoom);
             Quaternion toFrame = Quaternion.Inverse(cameraFrameRotation);
             Vector3 up = toFrame * Camera.transform.up;
-            Quaternion yaw = Quaternion.AngleAxis(direction * delta.x * cfg.dragDegreesPerPixel, up);
-            Quaternion pitch = Quaternion.AngleAxis(-direction * delta.y * cfg.dragDegreesPerPixel, toFrame * Camera.transform.right);
+            Quaternion yaw = Quaternion.AngleAxis(direction * delta.x * degreesPerPixel, up);
+            Quaternion pitch = Quaternion.AngleAxis(-direction * delta.y * degreesPerPixel, toFrame * Camera.transform.right);
             viewDirection = (pitch * yaw * viewDirection).normalized; viewUp = (pitch * yaw * up).normalized; Refresh();
         }
         public void Zoom(float wheel, Vector2? screen = null)
