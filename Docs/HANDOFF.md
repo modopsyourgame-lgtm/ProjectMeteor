@@ -8,7 +8,7 @@ Claude Code와 Codex가 번갈아 작업한다. 이 문서만 읽고 바로 이�
 문서 표기: "(미확인)"은 저장소·문서·git 기록으로 확인하지 못한 것이다. 도구 이름(Claude Code/Codex)은 커밋의 `Co-Authored-By` 트레일러와 TestResults 파일 이름 접두사(`codex_…`)로 추정한 것이다(트레일러가 없고 `codex_` 결과가 있으면 Codex).
 
 ## 1. 프로젝트 개요
-- Unity 6000.3.14f1(`ProjectSettings/ProjectVersion.txt`), URP 17.3.0, Input System 1.19.0. 경로 C:\Unity\ProjectMeteor. 3D 원본 작업 폴더 C:\Unity\MeteorArt(Blender 절차 모델, 그 폴더의 `CLAUDE_HANDOFF.md` 참고).
+- Unity 6000.3.14f1(`ProjectSettings/ProjectVersion.txt`), URP 17.3.0, Input System 1.19.0. 경로 D:\Unity\ProjectMeteor. 3D 원본 작업 폴더 D:\Unity\MeteorArt(Blender 절차 모델, 그 폴더의 `CLAUDE_HANDOFF.md` 참고).
 - git 작성자 SUL. 원격 저장소 없음(`git remote` 결과 없음). 브랜치 main 하나.
 - 장르: 구형 행성(반지름 6,000m, 반대편까지 걸어서 약 39분 16초) 위의 1인칭 생존·기지 방어. 나무·광석을 모아 건설하고, 토착 생물(둥지)과 우주 침공을 막고, 소행성 전초기지로 확장한다. 운석은 가끔 오는 부수 이벤트.
 - 주요 시스템: 추출기 3종x3레벨, 전선·전신주 Mk1~3(Socket_Power), 포탑·레이저·발사대(MissileLauncher)·보호막·레이더·송전탑·중계기, 광역 장치(NukeSilo, 좌표 지정, 반경 600m 오염 7,200초), 우주선(직접 비행, 이착륙, 체력·수리·재건), 본부(HQ), 플레이어 체력·부활, 핫바 9칸+인벤토리 30칸, M 3D 지구본 지도와 상단 나침반, 소행성 5개(궤도 2개: L 고도 2,500m 주기 1,200초에 3개, H 고도 6,000m 주기 2,400초에 2개).
@@ -47,7 +47,7 @@ Claude Code와 Codex가 번갈아 작업한다. 이 문서만 읽고 바로 이�
 - 전체 PlayMode 최초 실행은 1,677/1,680이었다. 시간 초과 2개는 재시험에서 통과했다. 난이도 시간 초과가 반복된 구간에는 Windows 절전 기록이 있었고, 테스트 중에만 자동 절전을 막고 다시 실행하니 통과했다. 남은 실패는 `FinalPerformancePlayTests.SystemCpuCosts_FiveAsteroids_FortyBuildings_SixtyMeteors`에서 운석 수가 60개 대신 59개인 경우다. 이번 변경을 잠시 제외한 `c70302f` 지도 코드로 같은 실패를 재현했다. `codex_map_zoom_1126`과 접미사 `_retry`, `_awake`, `_baseline`의 PlayMode XML 참조. 전체 시험 통과 규칙에 따라 `Assets/Scripts/Runtime/UI/MapView.cs`, `Assets/Scripts/Tests/PlayMode/Phase9MapDragPlayTests.cs`는 미커밋으로 보존했다.
 - Codex·Claude Code 공용 규칙에 추론 강도를 높일 때의 안내와 두 단계 이상 차이 날 때의 중단 기준을 반영했다(2-1절).
 - claude.ai 기획 채팅에서 보완한 2-1절과 4절, 음원 라이선스 메모를 Codex가 `git diff`로 확인해 `b164d9f`로 커밋했다.
-- 2차 청음 후보는 `C:\Unity\SoundPick\round2\listen2.html`에 준비했다. 10자리마다 6~7개, 총 63개다. 이전 후보 및 게임에 적용된 원본 80개를 이름·SHA-256으로 제외했다. `candidates.csv`에 원본 경로, 사용 구간, 미리듣기 파일을 기록했다. 후보는 게임에 적용하지 않았다.
+- 2차 청음 후보는 `D:\Unity\SoundPick\round2\listen2.html`에 준비했다. 10자리마다 6~7개, 총 63개다. 이전 후보 및 게임에 적용된 원본 80개를 이름·SHA-256으로 제외했다. `candidates.csv`에 원본 경로, 사용 구간, 미리듣기 파일을 기록했다. 후보는 게임에 적용하지 않았다.
 - WAV 63개와 채택·다시 찾기·메모·저장·결과 복사 로직을 검증했다. 브라우저 도구가 로컬 파일 열기를 제한해 실제 재생 화면과 청감은 미확인이다. 포탑 연사·권총 발사는 전용 녹음이 부족해 대체 질감 후보임을 페이지에 표시했다.
 - Claude Code가 최초 문서 3개를 `c1c03c0`으로 커밋했고, Codex는 그 커밋을 보존한 채 이 메모의 검증 결과를 보완했다. 다음 작업 시작 전에는 현재 `git status`와 같은 폴더를 쓰는 도구·Unity 세션을 확인한다.
 
@@ -68,7 +68,7 @@ Claude Code와 Codex가 번갈아 작업한다. 이 문서만 읽고 바로 이�
 - 제작 도구: 3D 모델은 사용자가 연결해 둔 Meshy를 사용한다(Pro는 필요한 달만 구독). 효과음은 Freesound(CC0 필터)·Sonniss 먼저 → 없는 것만 ElevenLabs Starter, 배경음악은 Suno Pro(출시 직전 달에 최종 생성; 무료 플랜 생성물은 유료 전환해도 상업 권리 소급 안 됨).
 - Meshy 결과는 통짜 덩어리이므로 Blender에서 후처리 후 넣는다: 미터 단위 실제 크기, 회전부(Yaw/Pitch/Dish) 분리, `Socket_*` 빈 오브젝트(+Z가 방향), 전원 단자 `Socket_Power`, 재질 슬롯 Body/Mech/Accent/Emissive.
 - Unity 가져오기 규칙(AssetPostprocessor): Scale 1, Bake Axis Conversion 끔, 가져온 루트 회전(X −90° 등) 유지, 부모 회전 0, 슬롯 이름으로 재질 연결. Meshy 텍스처를 쓸지 기존 슬롯 재질로 바꿀지는 첫 모델을 넣을 때 사용자에게 화면으로 보여주고 정한다(미정).
-- 기존 절차 모델 원본·검증 도구는 C:\Unity\MeteorArt(36개 모델, `scripts/validate.py`, `reports/validation.md` 전부 PASS).
+- 기존 절차 모델 원본·검증 도구는 D:\Unity\MeteorArt(36개 모델, `scripts/validate.py`, `reports/validation.md` 전부 PASS).
 
 ### 차수별 완료 내용
 - 7차(2026-11-03~04, 6단계): 6차 독립 검사에서 나온 문제 수정. 출시 빌드 지도 셰이더 크래시(H1), 채집 홀드 프레임(H2), F6 철거 환불 정정 등. 시험 896/896 · 1,271/1,271. 공식 성능 재측정 2회(Roblox 종료 후). `Docs/Phase7Report.md`.
@@ -96,11 +96,11 @@ Claude Code와 Codex가 번갈아 작업한다. 이 문서만 읽고 바로 이�
 - 연결됨: LaserBeamLoop, LaserHit(+LaserHitB 무작위), LaserFireStart, MissileFlightLoop, BulletWhiz, NukeExplosion(+NukeBlastLayer 겹침), NukeSiren, PistolKill, PlayerHurt, ShieldHit, MeteorShotDown, Demolish, UiDeny, Pickup, MeteorWarning(12차 3단계에서 전력 레이더 첫 탐지 때 운석당 한 번 재생 요청, 실제 재생에는 최소 간격 1초·동시 재생 1개 적용), ExtractorHum(파일명 `ExtractorHumLoop.wav`).
 - 미선택(임시 합성음 유지): TurretBurstLoop, BulletHit, MissileLaunch, MissileExplosion, PistolShot, EnemyShot, PistolHit. BuildingHit, BuildDone, UiClick은 `PrefabCatalog`에 빈 슬롯만 있다(소리 없음, 재생 코드 없음).
 - 구조: 소리 종류 21개(`CombatSound`), 새 외부 소리 파일은 `SoundImportPolicy.ChosenFiles` + `SoundSlotFilesTests.Slots` + `CombatAudioAssets.PathOf` + 마이그레이션에 함께 더한다. 임포트 정책: 모노 강제, 2초 미만 PCM 풀어서 로드 / 2초 이상 Vorbis 압축, 정규화 끔. 루프 보이스 기본 12.
-- 후보 파일: C:\Unity\SoundWork(원본 WAV 347개, `index.csv`, `processed` 가공본 18개와 `report.json`), C:\Unity\SoundPick(분류 12개 후보, `_이전_후보정리`, `Reserve\텔레포트용_운석경보_3.wav`는 보관만).
+- 후보 파일: D:\Unity\SoundWork(원본 WAV 347개, `index.csv`, `processed` 가공본 18개와 `report.json`), D:\Unity\SoundPick(분류 12개 후보, `_이전_후보정리`, `Reserve\텔레포트용_운석경보_3.wav`는 보관만).
 
 ## 5. 다음 할 일 (위에서부터)
 1. 사용자 직접 플레이 피드백을 받는다. 먼저 `TestResults/smoke/codex_map_zoom_1126_dev/player/ProjectMeteorSmoke.exe`에서 높은 배율의 드래그 움직임과 배율 숫자를 확인한다. 지도의 뒷면 표시·지표 고정과 7절의 나머지 항목도 이어서 확인한다. 지도 코드 커밋 전에는 3절에서 기록한 기존 성능 검증 실패를 확인한다. 피드백 반영을 끝내거나 사용자가 이 단계를 명시적으로 건너뛴 뒤 2번으로 진행한다.
-2. 2차 효과음 10자리의 청음 결과를 기다린다. `C:\Unity\SoundPick\round2\listen2.html`에서 채택·다시 찾기와 메모를 정한 뒤 복사한 결과를 받는다. 채택 음원과 더 찾을 자리를 확인한 다음 적용 또는 추가 탐색을 진행한다.
+2. 2차 효과음 10자리의 청음 결과를 기다린다. `D:\Unity\SoundPick\round2\listen2.html`에서 채택·다시 찾기와 메모를 정한 뒤 복사한 결과를 받는다. 채택 음원과 더 찾을 자리를 확인한 다음 적용 또는 추가 탐색을 진행한다.
 3. 발사대 새 외형: 사용자가 연결해 둔 Meshy에서 기존 시안을 확인하고, 확정된 외형에 따라 필요한 모델을 만든다. 사용자가 모델을 고르면 조각내기·소켓(Socket_Missile_01~04, Socket_Power)·회전부(Yaw/Pitch) 후처리 후 교체한다. (소켓 이름은 `Docs/DevNotes.md`: 발사대는 MissileLauncher_Yaw/Pitch + Socket_Missile_01~04, 전원 단자 Socket_Power)
 4. (필요 시) 토착 생물 외형 모델: 크기·색만으로 구분이 부족하다는 피드백이 오면 Meshy로.
 5. 보류: 발사대 50기+적 300마리 프레임 +6.6~7.0ms(표적 선택 밖 원인: 발사대 그리기, 적 쪽). 난이도 B안(적응형 압력)은 콘텐츠가 굳은 뒤.
@@ -110,7 +110,7 @@ Claude Code와 Codex가 번갈아 작업한다. 이 문서만 읽고 바로 이�
 - 11차에서 포탑 1기 씨앗 6의 시험 봇이 걷기에 실패해 씨앗 15로 대체했다(`Docs/Phase11Report.md`). 12차-4단계의 최종 측정은 씨앗 0~14 전부 15/15 통과라 대체 없이 측정됐다. 11차의 실패를 현재 재현할 수 있는지는 (미확인).
 - NukeSiren 반복 이음새의 도약 수치가 다른 반복음보다 크다(안쪽 도약 99.9% 분위값의 0.738배, 다른 반복음은 0.04~0.35배, 기준 1 이하라 통과). 박자 경계는 귀로 확인해야 한다.
 - 운석 경보 70개를 함께 표시하는 스트레스 시험에서 배치 수정 후 일반 모드 평균은 15.761ms·18,005B/프레임이었다. 2단계 동일 부하 기준은 6.484ms·466B/프레임이다. [12차 보고서](Phase12Report.md#3단계--레이더-운석-경보)
-- 소리 일부는 최대 음량 -1dBFS 상한 때문에 목표 음량보다 조금 작다: NukeBlastLayer, MeteorShotDown, MeteorWarning, PistolKill, Demolish(`C:\Unity\SoundWork\processed\report.json`의 `peak_limited`).
+- 소리 일부는 최대 음량 -1dBFS 상한 때문에 목표 음량보다 조금 작다: NukeBlastLayer, MeteorShotDown, MeteorWarning, PistolKill, Demolish(`D:\Unity\SoundWork\processed\report.json`의 `peak_limited`).
 - 긴 소리(2초 이상)는 압축 로드라 에디터에서 표본을 읽을 수 없어 반복 이음매·정규화 끔을 `.meta` 값으로만 확인했다.
 - 소리 3~11초짜리가 많다(레이저 명중 3.5초, 보호막 접촉 3.5초, 운석 격추 3.5초, 레이저 발사 시작 4초, 핵 폭발 7.2초). 같은 소리 동시 상한(`combatAudio.sounds`)에 걸리면 그 사이의 같은 사건 소리는 나지 않는다.
 - 운석 격추 때 미사일 폭발음(임시)과 새 격추음이 함께 난다. 미사일 폭발의 새 소리가 정해지면 함께 들어 보고 균형을 정한다.
